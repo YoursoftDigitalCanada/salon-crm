@@ -1,0 +1,901 @@
+# Salon CRM SaaS — End-to-End Build Plan
+
+Multi-tenant SaaS CRM for salons, barbershops, spas and clinics. Every salon signs up and runs on the
+same servers and the same database, kept apart by `tenant_id`. The dashboard UI is your purchased
+**Dashboard 26 (Planora)** theme. Its feature set is Pronto's full feature set **plus** every page in
+the theme, **plus** your **AI calling agent** (`YoursoftDigitalCanada/ai-agent-platform`, ported in as `apps/voice`)
+and a full **WhatsApp automation + booking bot**. **Nothing is cut.**
+
+When the last phase is done, every item in the [Feature checklist](#2-feature-checklist-nothing-skipped)
+works end to end and passes the [acceptance scenarios](#13-final-acceptance-scenarios).
+
+---
+
+## 0. Defaults I picked (change any of them before Phase 0)
+
+| Decision | Default | Why |
+|---|---|---|
+| Market | India first, global ready | INR, UPI, Razorpay, WhatsApp-heavy. Currency, timezone and locale are set per tenant |
+| SaaS billing | Razorpay Subscriptions (Stripe adapter behind the same interface) | UPI autopay and Indian cards |
+| Booking deposits / online pay | Razorpay Payment Links / Checkout, using each salon's own keys | The money goes straight to the salon |
+| Messaging | Email (Resend + SMTP), WhatsApp Cloud API, Telegram, Viber, SMS (MSG91 / Twilio) | All Pronto channels, plus SMS |
+| Dashboard URL | `app.yourcrm.com` (tenant comes from the login token, with a switcher for multi-salon users) | One cookie domain and simpler auth |
+| Booking URL | `yourcrm.com/b/{slug}` + optional `{slug}.yourcrm.com` + custom domain | All three are supported (Phase 7) |
+| Languages | English, Hindi, Spanish, Portuguese, Italian | Pronto's 4 languages plus Hindi |
+| Voice telephony | **Exotel** for Indian numbers, **Twilio** elsewhere | Both providers are already built into your agent |
+| Voice AI | OpenAI Realtime (`gpt-realtime-2`), with transcription and summaries | Already wired in your agent |
+| WhatsApp | **Meta WhatsApp Cloud API direct** (no BSP markup), per-salon numbers through Embedded Signup | Cheapest option; Flows, interactive messages and documents are all supported |
+
+---
+
+## 1. Tech stack
+
+| Layer | Choice |
+|---|---|
+| Dashboard | Your theme: React 19 + Vite, plain CSS, **plain JSX (not TypeScript)**: keep `allowJs`, write new files in TS, convert theme files as they get touched. Add **React Router 7**, **TanStack Query**, **react-hook-form + zod**, **date-fns-tz**, **i18next**, **@dnd-kit**, **Serwist/Workbox** (PWA) |
+| Public booking app | Separate small Vite + React app that reuses the theme's `tokens.css` |
+| Super-admin panel | A route group inside the dashboard, gated by `users.is_platform_admin` |
+| API | Node 22 + TypeScript + **NestJS** + zod pipes + `@nestjs/swagger` (OpenAPI docs). *Your agent already runs NestJS on the **Fastify adapter** with a raw `ws` upgrade listener for media streams, so we use exactly that setup* |
+| Voice service | `apps/voice`: NestJS app holding your agent's realtime/media-stream/telephony/tool/prompt/RAG/recording modules. Its own process (long-lived WebSockets, latency-sensitive), but the **same DB and tenant model** |
+| ORM / DB | **Prisma** + **PostgreSQL 16** (RLS, `btree_gist`, `citext`, `pg_trgm`, **`pgvector`** for the agent's knowledge base) |
+| Jobs | **Redis 7 + BullMQ** worker process (reminders, automations, imports, exports, webhooks) |
+| Realtime | **Socket.IO** with the Redis adapter (calendar updates, inbox, team chat, notifications) |
+| Files | S3-compatible storage (Cloudflare R2), presigned uploads |
+| PDFs | `@react-pdf/renderer` for receipts and invoices |
+| Auth | Built in-house: argon2id, 15-minute JWT access token, rotating refresh token in an httpOnly cookie, TOTP 2FA, Google OAuth |
+| Proxy / TLS | **Caddy** with on-demand TLS (wildcard subdomains + salons' custom domains) |
+| Infra | Docker Compose on a VPS. GitHub Actions → GHCR → SSH deploy |
+| Monitoring | Sentry (web + api + worker), pino logs → Loki/Grafana, Uptime Kuma, BullMQ dashboard |
+| Tests | Vitest (unit), Supertest (API), Playwright (E2E), plus a dedicated tenant-isolation suite |
+
+---
+
+## 2. Feature checklist (nothing skipped)
+
+### A. SaaS platform
+- [ ] Salon signup → create tenant → onboarding wizard (business type preset, hours, services, staff, branding)
+- [ ] Plans (Free trial / Starter / Pro / Enterprise), 14-day trial, Razorpay subscription, upgrade/downgrade, proration, cancel, invoices + PDF
+- [ ] Plan limits enforced (staff, branches, clients, bookings/month, SMS/WhatsApp credits, modules)
+- [ ] Dunning: past_due → grace period → read-only → suspended, with email notices
+- [ ] Super-admin: tenant list/search, impersonate (audited), suspend/activate, change plan, extend trial, MRR/churn/signup metrics, global announcements, feature flags per tenant
+- [ ] Multiple branches (locations) per tenant
+- [ ] Module toggles (Bookings, CRM, POS, Inventory, Notifications, Leads, Inbox, Team chat, Workflows); disabled modules disappear from the nav
+- [ ] Business-type presets (Salon, Barbershop, Spa, Clinic, Fitness, Tattoo, Shop/Kiosk, Cafe)
+- [ ] White-label: logo, brand color (drives the theme accent), custom booking domain
+
+### B. Auth & team
+- [ ] Register, login, logout, email verification, forgot/reset password, change email
+- [ ] Google OAuth, TOTP 2FA, session list + revoke
+- [ ] Invite team members by email; roles **Owner / Manager / Receptionist / Staff** + custom permission overrides
+- [ ] One user can belong to several salons (tenant switcher)
+- [ ] Audit log of every write
+
+### C. Bookings & calendar
+- [ ] Calendar views: day (staff columns / resources), week, month, list, plus a "my calendar" view for staff
+- [ ] Drag and drop to move or reassign, resize to change duration, color by staff/service/status
+- [ ] Create from an empty slot, multi-service appointments (back-to-back, different staff per service)
+- [ ] Status flow: pending → confirmed → checked-in → in-progress → completed / cancelled / no-show
+- [ ] Recurring appointments, group/class capacity bookings, waitlist with auto-offer
+- [ ] Business hours with breaks, staff shifts with breaks, staff time off, holidays/closures, buffer time
+- [ ] Double booking impossible (Postgres exclusion constraint)
+- [ ] Walk-in queue
+- [ ] Google Calendar two-way sync per staff member, plus an "Add to Google Calendar" link for clients, plus an ICS feed
+- [ ] Realtime: a new online booking pops up on every open calendar
+
+### D. Public booking page
+- [ ] Book with name + phone only (no account); OTP phone verification is optional
+- [ ] Choose service(s) → staff (or "any") → date → slot → details → confirm
+- [ ] Deposit / full prepayment via Razorpay (optional per service)
+- [ ] Self-service manage link: reschedule / cancel within the policy window
+- [ ] Salon mini-site: services + prices, staff, hours, address/map, reviews
+- [ ] Embeddable widget (`<script>` / iframe) and a QR code
+- [ ] Post-visit review request + rating collection
+
+### E. CRM / Clients
+- [ ] Client list: search, filters, sort, bulk actions (tag, message, export, delete), saved segments
+- [ ] Client profile: contact info, birthday, gender, notes, tags, visit history, purchases, spend/LTV, no-shows, upcoming bookings, messages, files/photos (before/after), allergies/formula notes, consent forms
+- [ ] Duplicate detection + merge
+- [ ] CSV/Excel import with column auto-detect, including Fresha, Vagaro, Booksy, Mindbody and Square formats
+- [ ] Export CSV/Excel/JSON
+- [ ] Opt-in flags per channel (marketing vs transactional), unsubscribe links
+- [ ] Loyalty points, memberships/packages (prepaid N sessions), gift cards, client wallet/credit
+
+### F. Leads pipeline (theme "Deals" page)
+- [ ] Enquiries from the booking page, WhatsApp, Instagram, walk-in and phone
+- [ ] Kanban + list, stages New → Contacted → Interested → Booked → Won/Lost, value, owner, convert to client
+
+### G. POS & checkout
+- [ ] Cart with services + products + packages + gift cards; open sales straight from an appointment
+- [ ] Discounts (line/cart, % or fixed, coupon codes), tax (GST, inclusive/exclusive), tips, staff per line
+- [ ] Split payments: cash, card, UPI, bank transfer, gift card, wallet, online link
+- [ ] Receipts: print (80 mm thermal), PDF, email, WhatsApp; per-tenant receipt numbering
+- [ ] Refunds (full/partial), void, sales history with search by client/item/date, day-end cash register close (Z-report)
+- [ ] **Offline POS**: PWA + IndexedDB queue that syncs when back online, with idempotency keys
+- [ ] Barcode scanner (USB/Bluetooth keyboard wedge) + manual product grid
+- [ ] Staff commissions (per service/product %, or fixed) + commission report
+
+### H. Inventory
+- [ ] Products: SKU, barcode, category, brand, unit, cost/sell price, tax, photo, retail vs professional use
+- [ ] Stock movements ledger (purchase, sale, adjustment, return, internal use, transfer between branches)
+- [ ] Suppliers + purchase orders → receive stock
+- [ ] Low-stock alerts (email/WhatsApp/Telegram), stock-take
+- [ ] CSV/Excel import (auto-detect columns) and export of products + sales
+
+### I. Notifications & automations (theme "Workflows" page)
+- [ ] Channels: Email (Resend/SMTP), WhatsApp Cloud API, Telegram bot, Viber bot, SMS
+- [ ] Events: booking confirmation, rescheduled, cancelled, 24h reminder, 1h reminder, thank-you + review request, reactivation (no visit in N days), birthday, low stock, owner new-booking alert, payment receipt
+- [ ] Editable templates per event × channel × language, with variables (`{{client.name}}`, `{{appointment.time}}`…)
+- [ ] Workflow builder: trigger → conditions → actions (send message, wait, add tag, create task, notify staff), on/off, run log
+- [ ] Marketing campaigns: pick a segment → template → schedule → delivery/open stats
+- [ ] Per-tenant credentials (own WhatsApp number / bot / SMTP) with fallback to platform credentials
+- [ ] Notification log with status + retry
+
+### J. Inbox & messages
+- [ ] **Inbox** (theme Inbox page): unified two-way client conversations across WhatsApp, Email, Telegram, Viber and SMS, with assign/close/snooze, quick replies, and booking straight from a thread
+- [ ] **Messages** (theme Messages page): internal team chat, channels + DMs, replies, realtime
+
+### K. Tasks, activity, dashboard, analytics
+- [ ] Tasks: board/list/cards, due dates, assignee, linked client/appointment, auto-created by workflows
+- [ ] Activity feed (theme Activity page): everything that happened, filterable
+- [ ] Dashboard: today's appointments, revenue today + 7-day sparkline, KPIs, notifications, my tasks, week calendar, goals
+- [ ] Analytics: revenue (by day/service/staff/branch/payment method), top services/products, client LTV, retention/rebooking rate, visit frequency, no-show rate, staff utilisation + targets, lead funnel, campaign ROI, CSAT from reviews; exports
+- [ ] Command palette (⌘K): search clients/appointments/products, run actions
+- [ ] Notifications bell (in-app) + web push
+
+### L. Settings & integrations
+- [ ] Profile, appearance (theme light/dark/accent/density from your theme), language
+- [ ] Business: details, branches, hours, holidays, booking policy, tax, receipt layout, currency/timezone
+- [ ] Services & categories, staff & shifts, roles & permissions, modules, templates, billing
+- [ ] Integrations page: WhatsApp, Telegram, Viber, SMTP/Resend, SMS, Razorpay, Google Calendar, Google Business reviews link, Meta/Instagram leads webhook, Zapier-style outgoing webhooks + public API keys
+- [ ] Data export (GDPR/DPDP): full tenant export; account deletion
+
+### M. Cross-cutting
+- [ ] Multi-language UI (5 locales) + per-client notification language
+- [ ] PWA installable on desktop/mobile, responsive (theme's bottom dock on phones)
+- [ ] Rate limiting, CAPTCHA (Turnstile) on public booking/signup, CSP, encrypted secrets; OTP SMS capped per phone and IP (SMS pumping protection)
+- [ ] Compliance: call-recording + AI disclosure line at the start of every AI call ("This call is answered by our AI assistant and may be recorded"),
+      per-tenant recording retention (auto-delete after N days), DPDP consent records, TRAI rules (transactional vs promotional, DND, 9:00–21:00 calling)
+
+### N. WhatsApp automation & booking bot
+- [ ] **Connect:** each salon connects its own WhatsApp number through Meta **Embedded Signup** (button in Integrations); platform number as fallback.
+      Most salons already use the **WhatsApp Business app** on their number, so support **coexistence onboarding** (the app keeps working, history syncs,
+      messages sent from the phone show up in the Inbox). Otherwise salons must give up the app or use a new number, and many won't
+- [ ] **Template manager:** create, submit and sync Meta templates (utility / marketing / authentication) with approval status, per language
+- [ ] **E-bill:** on every paid sale, the receipt PDF is sent as a WhatsApp document (utility template `receipt_v1`: "Hi {{name}}, thanks for visiting {{salon}}. Your bill of ₹{{total}} is attached"), plus a **Pay balance** button when partly paid, and a re-send action from sales history
+- [ ] **Reminders with buttons:** 24h + 2h reminder with `Confirm` / `Reschedule` / `Cancel` quick replies, which update the appointment immediately; no reply after N hours → escalate to an AI voice call (see O)
+- [ ] **Booking confirmation, reschedule and cancellation messages**, each with the manage link + Google Calendar link + location pin
+- [ ] **Book via WhatsApp, structured:** "Hi" → menu (Book / My bookings / Prices / Location / Talk to us) → **WhatsApp Flow** form (service → staff → date picker → live slots from the availability engine → confirm), so no free-text parsing is needed
+- [ ] **Book via WhatsApp, AI conversational:** free text in English, Hindi or Hinglish ("kal shaam 5 baje haircut with Rahul") handled by the **same agent tool registry** as the voice agent (check_availability, book, reschedule, cancel, prices, FAQ from the knowledge base) using a text LLM; voice notes are transcribed and answered too
+- [ ] **Human handoff:** "talk to human", low confidence or an angry tone → conversation assigned in the Inbox, bot paused for that thread, auto-resumes after 24h idle
+- [ ] **Deposits/payments in chat:** Razorpay payment link (or WhatsApp Pay in India) with a "booking confirmed after payment" webhook
+- [ ] **Feedback:** after `completed` + 2h, a rating message (1–5 buttons or Flow) → `reviews`; ≥4 → send the Google review link; ≤2 → task for the manager + owner alert
+- [ ] **Rebooking nudges** ("It's been 4 weeks since your haircut — book again?"), birthday offers, package expiry, membership renewal, waitlist slot offers (first to tap gets it), reactivation campaigns
+- [ ] **Owner/staff bot:** owner gets daily summary + new-booking alerts; staff get "your schedule tomorrow" and can reply `done` / `late 10`
+- [ ] **Marketing broadcasts** to segments with opt-in checks, 24h session-window rules, per-tenant messaging tier/quality tracking, and cost tracking per message (Meta's per-message pricing)
+- [ ] **Catalog:** sync products/services into the WhatsApp catalog; customers order retail products in chat → POS sale
+- [ ] Opt-in capture (booking page checkbox, keyword `START`), `STOP` keyword opt-out, delivery/read receipts into `messages`
+
+### O. AI voice agent (your ai-agent-platform, ported in)
+**Inbound — AI receptionist on the salon's number (Exotel/Twilio, purchased, forwarded or ported):**
+- [ ] Answers 24/7, or only after hours / when busy / on no answer (call-forwarding rules per salon)
+- [ ] Books, reschedules and cancels using the **real salon availability engine** (service, staff, multi-service)
+- [ ] Answers prices, services, hours, location, offers and policies from the knowledge base (RAG over services, FAQs and the salon website)
+- [ ] Recognises returning clients by caller ID (customer memory): "Hi Priya, same as last time with Rahul?"
+- [ ] Transfers to the front desk / owner (warm transfer), takes a message → task, or sends a WhatsApp/SMS link
+- [ ] After the call: WhatsApp confirmation, recording, transcript, AI summary, sentiment and outcome on the client timeline
+- [ ] Languages: English, Hindi, Hinglish (plus the other UI locales), chosen per salon or auto-detected
+
+**Outbound — calls the agent places (each one is a workflow action and a campaign type):**
+- [ ] **Reminder + confirmation call** for high-value or new-client appointments, or when the WhatsApp reminder is unanswered → confirm / reschedule / cancel live
+- [ ] **Feedback / NPS call** after the visit → rating + comment saved to `reviews`, complaint → manager task + callback
+- [ ] **No-show follow-up** → "we missed you, want to rebook?" → books on the call
+- [ ] **Rebooking-due call** (service-specific interval, e.g. colour touch-up at 6 weeks)
+- [ ] **Waitlist offer call** when a slot frees up (calls in order until someone accepts)
+- [ ] **Reactivation call** for clients not seen in N days, with an offer
+- [ ] **Lead follow-up** for enquiries from Instagram, web or missed calls
+- [ ] **Missed-call callback:** a call the salon missed gets an AI callback within minutes, plus a WhatsApp message
+- [ ] **Staff absence reschedule:** a stylist calls in sick → the agent calls every affected client and moves them to another staff member or time
+- [ ] **Deposit/payment due, package expiring, membership renewal, birthday offer** calls
+- [ ] **Campaign calling** to a segment (new service launch), with per-tenant concurrency, calling hours 9:00–21:00 local, DND/opt-out checks and voicemail detection (leaves a message + sends WhatsApp)
+
+**Agent management (in the CRM, not a separate app):**
+- [ ] AI Agent page: voice, persona, greeting, language, business hours behaviour, transfer number, which tools are enabled
+- [ ] Prompt layers + templates per call reason (from your prompt-engine), with a preview/test call from the browser (WebRTC)
+- [ ] Knowledge base: auto-filled from services/prices/hours/policies, plus uploaded PDFs, website scraping and FAQs
+- [ ] Phone numbers: buy (Twilio/Exotel marketplace), forward an existing number, port in (your port-request module)
+- [ ] Calls page: list, filters, search, recording player, transcript, summary, outcome, export
+- [ ] Usage metering of call minutes + AI cost per tenant → plan limits and billing add-ons
+- [ ] Web chat widget on the booking page, backed by the same agent
+
+---
+
+## 2B. Your ai-agent-platform: audit and reuse map
+
+I read the repo (last commit July 2026; NestJS + Next.js + Prisma; ~45 API modules, ~60 migrations, ~150 spec files).
+**It is further along than "incomplete":** the voice core is built, hardened and unit-tested. What it lacks is real production
+call evidence, salon-specific booking logic and WhatsApp. Its own launch report says `CONDITIONAL_GO`, with 0 real inbound/outbound calls,
+reminders and campaigns executed in production.
+
+| Module(s) | State | Plan |
+|---|---|---|
+| `realtime`, `media-stream`, `openai` (OpenAI Realtime ↔ Twilio/Exotel bidirectional audio, VAD, barge-in, latency metrics) | ✅ Built + audited | **Port as is** into `apps/voice` |
+| `telephony` (Twilio + Exotel providers), `twilio`, `voice` (inbound routing, TwiML, webhooks, signature guards, number marketplace) | ✅ Built | **Port**; add Exotel inbound streaming test with an Indian number |
+| `external-number`, `port-request` (forwarding, porting) | ✅ Built | **Port** |
+| `outbound-call`, `campaign` (serial dialer, voicemail detection, scheduling) | ✅ Built, serial only | **Port**; add per-tenant concurrency (2–5 lines), calling-hours window, DND check, salon call reasons |
+| `tool` (registry, validation, audit, executor) | ✅ Framework solid | **Port the framework, rewrite the tools** (see below) |
+| `prompt-engine` (layered prompts, templates, versioning, preview) | ✅ Built | **Port**; add salon prompt templates per call reason, in English and Hindi |
+| `knowledge-base`, `rag`, `embedding`, `faq`, `website-scraper` (pgvector) | ✅ Built, never run on live data | **Port**; auto-sync services/prices/hours into the KB |
+| `customer-memory`, `call-summary`, `recording`, `transcription` | ✅ Built | **Port**; write summaries to the CRM client timeline |
+| `usage` (metering) | ✅ Built | **Port**; feed CRM billing |
+| `widget` (web chat) | ✅ Built | **Port**; embed on the booking page |
+| `appointment` + `availability` | ⚠️ Generic: per organisation/agent, fixed duration, **no staff, services, multi-service, breaks or time off** | **Replace** with the CRM availability engine (§8) |
+| `lead`, `customer`, `customer-timeline`, `contact` models | ⚠️ Duplicates the CRM | **Replace** with CRM clients/leads/timeline |
+| `automation`, `workflow-builder` (triggers: new lead, missed/completed/upcoming appointment; actions: CALL/SMS/EMAIL) | ⚠️ Narrow | **Merge** into the CRM workflow engine; `CALL` becomes one action type next to WhatsApp |
+| `communication` (SMS via Twilio/Exotel, threads, retry) | ⚠️ `WHATSAPP` exists only as an enum value, **no provider** | **Replace** with CRM channel adapters + the new WhatsApp module |
+| `auth`, `user`, `organization`, `tenant`, `billing`, `payments`, `admin` | Duplicates the CRM | **Drop**; the CRM owns them. `organizationId` maps to `tenant_id` |
+| Next.js dashboard (`apps/web`) | Separate UI | **Drop**; its screens are rebuilt in your theme (Calls, AI Agent, Numbers, Knowledge) |
+
+**Gaps to close (Phases 12–13, 17):**
+1. Agent tools today are only `book_appointment`, `create_lead`, `search_knowledge`, `send_email`, `send_sms`. **Add:** `find_client`, `list_services`, `get_prices`,
+   `check_availability`, `book_appointment` (service+staff aware), `reschedule_appointment`, `cancel_appointment`, `confirm_appointment`,
+   `get_my_appointments`, `add_to_waitlist`, `record_feedback`, `send_whatsapp`, `take_message`, `transfer_call`, `end_call`.
+2. `transfer_call` is referenced in the prompt orchestrator but **no tool implements it** → build warm transfer (Twilio `<Dial>` / Exotel connect).
+3. `APPOINTMENT_REMINDER` is mapped to `MANUAL_CALL` (a workaround) → add proper reasons: `REMINDER`, `FEEDBACK`, `NO_SHOW`, `REBOOK_DUE`, `WAITLIST_OFFER`,
+   `MISSED_CALL_CALLBACK`, `STAFF_ABSENCE_RESCHEDULE`, `PAYMENT_DUE`, `PACKAGE_EXPIRY`, `BIRTHDAY`, `CAMPAIGN`.
+4. VAD/turn-taking was tuned for a US/Canada corpus (its own QA doc says so) → test and tune with Indian English, Hindi and Hinglish in noisy salon settings.
+5. No live provider soak test yet → run the 50-call soak from its QA doc before launch.
+6. Metrics are stored locally on the VPS → send them to Grafana/Prometheus.
+7. It has no Docker (native services only) → add it to our compose stack.
+
+---
+
+## 3. System architecture
+
+```
+                         Cloudflare DNS (*.yourcrm.com, custom domains → CNAME)
+                                           │
+                                     ┌─────▼─────┐
+                                     │   Caddy   │  TLS (on-demand), routing, gzip
+                                     └─┬───┬───┬─┘
+          app.yourcrm.com ─────────────┘   │   └──────────── yourcrm.com/b/{slug}, {slug}.yourcrm.com, custom domain
+          (static dashboard SPA)           │                  (static booking SPA)
+                                     api.yourcrm.com
+                                           │
+                     ┌─────────────────────▼───────────────────┐
+                     │  API (NestJS, N replicas, stateless)    │──── Socket.IO (Redis adapter)
+                     │  auth → tenant ctx → RBAC → zod → svc    │
+                     └───┬─────────▲─────┬──────────────┬──────┘
+                         │         │     │              │ enqueue
+                         │   tool calls  │              │
+                         │  (in-process  │              │
+                         │   domain svc) │              │
+                 ┌───────▼──────┐  ┌──┴──────────┐  ┌──────▼──────┐
+                 │ PostgreSQL 16 │  │ voice svc   │  │  Worker(s)  │── WhatsApp Cloud API / Telegram /
+                 │ RLS + pgvector│◄─┤ (apps/voice)│  │  BullMQ     │   Viber / Email / SMS / Razorpay /
+                 └───────┬──────┘  │ WS media    │  └─────────────┘   Google Calendar / LLM (WA bot)
+                         │         └──┬───────┬──┘
+                  nightly backup      │       │ WebSocket (bidirectional audio)
+                     → R2       Twilio / Exotel ◄──► OpenAI Realtime
+                                (PSTN calls)
+           Redis: cache, queues, rate limits, sessions        R2: logos, photos, receipts, recordings, exports
+```
+
+**Voice call flow:** the caller dials the salon number → Exotel/Twilio webhook `voice.yourcrm.com/…/incoming` → the voice service resolves the tenant from the
+dialled number → opens a media-stream WebSocket ↔ OpenAI Realtime with the salon prompt + client memory → the model calls tools →
+tools run **the same `packages/domain` services as the API** (availability, appointments, clients) inside `db.tenant()` → the result goes back to the model →
+when the call ends: recording → transcription → summary → client timeline + WhatsApp confirmation.
+
+**WhatsApp flow:** Meta webhook → `api/webhooks/whatsapp` (signature check, tenant from `phone_number_id`) → `messages` row → router:
+button reply / Flow submit → deterministic handler; free text → **bot engine** (text LLM + the same tool registry), or a human if the thread is assigned →
+reply through the Cloud API → delivery/read webhooks update the status.
+
+**Request lifecycle (tenant-scoped):**
+1. `Authorization: Bearer <jwt>` → payload `{ sub: userId, tid: tenantId, role, perms }`.
+2. A middleware loads the membership (cached 60 s in Redis), checks tenant status (suspended → 402) and the module toggle.
+3. The RBAC guard checks the permission for the route (e.g. `appointments.write`).
+4. The handler calls `db.tenant(tid, tx => service(tx, input))`, which opens a transaction and runs
+   `SELECT set_config('app.tenant_id', tid, true)` so **RLS filters every query**.
+5. The write is recorded in `audit_logs`; domain events (e.g. `appointment.created`) → BullMQ + Socket.IO room `tenant:{tid}`.
+
+---
+
+## 4. Multi-tenancy design
+
+- **Model:** shared database, shared schema, `tenant_id uuid NOT NULL` on every tenant-owned table.
+- **Layer 1, application:** every repository function takes `tx` from `db.tenant()` only, and a lint rule bans the raw `prisma` client outside `packages/db`.
+- **Layer 2, Postgres RLS:** `ALTER TABLE x ENABLE ROW LEVEL SECURITY; ALTER TABLE x FORCE ROW LEVEL SECURITY;`
+  policy `tenant_id = current_setting('app.tenant_id', true)::uuid`. The API connects as role `app_user`
+  (not owner, `NOBYPASSRLS`). Migrations run as `app_owner`. Platform tables (users, plans) have no tenant RLS.
+- **Layer 3, composite foreign keys:** every child references `(tenant_id, parent_id)` →
+  `parent(tenant_id, id)`, so a row can never point at another salon's client/staff/service, even by a forged id.
+- **Public endpoints and webhooks have no tenant yet**, and RLS would hide the very row needed to find it. Use small
+  `SECURITY DEFINER` lookup functions that return only the `tenant_id`: `tenant_by_slug(slug)`, `tenant_by_host(host)`,
+  `tenant_by_phone_number(e164)` (voice), `tenant_by_wa_phone_id(id)` (WhatsApp), `tenant_by_manage_token(hash)`. Cache them,
+  then continue through the normal `db.tenant()` path.
+- **Prisma + RLS:** `db.tenant()` is a Prisma client extension that wraps each operation in a transaction that first runs `set_config`. Postgres is reached
+  through PgBouncer in *transaction* mode, so the setting can never leak between requests.
+- **Ported agent code:** it has ~3,200 `organizationId` references in 250 files. **Don't rename them.** Voice tables keep the Prisma field name
+  `organizationId` with `@map("tenant_id")`, and its `PrismaService` provider is swapped for the tenant-scoped client, so the code mostly works unchanged.
+- **Worker:** each job payload carries `tenantId` and runs inside `db.tenant()`.
+- **Super-admin:** uses a separate `platform` connection role with `BYPASSRLS`, only on `/v1/admin/*`; every action is audited.
+- **Tests:** CI seeds two tenants and asserts that every endpoint returns 404 for the other tenant's ids.
+- **Per-tenant numbering:** `tenant_counters(tenant_id, key)` + `UPDATE … RETURNING` for receipt and booking reference numbers.
+- **Noisy neighbours:** per-tenant rate limits (Redis) and per-tenant job concurrency in BullMQ.
+- **Custom domains:** Caddy on-demand TLS calls an `ask` endpoint (`/internal/tls-allowed?domain=`) that only approves verified `tenants.custom_domain` values. Without it, anyone could make you request certificates for any domain.
+
+---
+
+## 5. Database schema
+
+`id uuid pk default gen_random_uuid()`, `created_at`/`updated_at timestamptz`, and `deleted_at` (soft delete)
+apply to all tables unless noted. Money is stored as `numeric(12,2)`. Times are stored as `timestamptz` (UTC); the tenant/branch timezone is used for display and for slot maths.
+
+### 5.1 Platform (no tenant RLS)
+```
+plans(id, code uq, name, price_monthly, price_yearly, currency, limits jsonb, features jsonb, provider_plan_ids jsonb, is_public, sort)
+tenants(id, name, slug citext uq, business_type, status[trial|active|past_due|read_only|suspended|cancelled],
+        plan_id, trial_ends_at, country, currency, timezone, locale, logo_url, brand_color,
+        custom_domain uq null, domain_verified_at, enabled_modules text[], feature_flags jsonb, onboarding_step)
+subscriptions(id, tenant_id, provider, provider_customer_id, provider_subscription_id, status, interval,
+              current_period_start, current_period_end, cancel_at_period_end, quantity)
+platform_invoices(id, tenant_id, number, amount, tax, currency, status, provider_invoice_id, pdf_url, issued_at, paid_at)
+usage_counters(tenant_id, period yyyymm, metric[bookings|sms|whatsapp|emails], value, pk(tenant_id,period,metric))
+users(id, email citext uq, password_hash null, name, phone, avatar_url, locale, email_verified_at,
+      totp_secret_enc null, is_platform_admin bool, last_login_at)
+oauth_accounts(id, user_id, provider, provider_user_id, uq(provider, provider_user_id))
+memberships(id, tenant_id, user_id, role[owner|manager|receptionist|staff], permissions jsonb, staff_id null,
+            status[active|disabled], uq(tenant_id,user_id))
+invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at)
+refresh_tokens(id, user_id, family_id, token_hash uq, expires_at, revoked_at, ip, user_agent)
+auth_tokens(id, user_id, type[verify_email|reset_password|change_email|magic], token_hash, expires_at, used_at)
+api_keys(id, tenant_id, name, prefix, key_hash, scopes text[], last_used_at, revoked_at)
+announcements(id, title, body, audience jsonb, starts_at, ends_at)
+audit_logs(id, tenant_id null, user_id null, impersonator_id null, action, entity, entity_id, diff jsonb, ip, at)
+```
+
+### 5.2 Tenant setup
+```
+branches(id, tenant_id, name, address, city, lat, lng, phone, timezone, is_default, is_active)
+business_hours(id, tenant_id, branch_id, weekday 0-6, open_time, close_time, break_start, break_end, is_closed)
+closures(id, tenant_id, branch_id null, starts_on, ends_on, reason)
+booking_settings(tenant_id pk, slot_interval_min, min_notice_min, max_advance_days, allow_any_staff,
+                 auto_confirm, cancel_window_h, reschedule_window_h, deposit_mode[none|percent|fixed|full],
+                 deposit_value, require_otp, waitlist_enabled, terms_text)
+tax_rates(id, tenant_id, name, rate, is_inclusive, is_default)
+tenant_settings(tenant_id pk, receipt_header, receipt_footer, gstin, legal_name, state_code /* place of supply */, invoice_prefix,
+                loyalty jsonb, recording_retention_days, misc jsonb)
+pos_devices(id, tenant_id, branch_id, name, device_code /* D1, D2 */, last_seen_at)
+invoice_series(tenant_id, branch_id, device_id, fy /* 2026-27 */, prefix, next_no, pk(tenant_id, device_id, fy))
+   -- GST needs gap-free sequential numbers per series; each POS device gets its own series so offline sales
+   -- get a final invoice number on the device (e.g. B1-D2/26-27/000123), not a provisional one
+tenant_counters(tenant_id, key, value, pk(tenant_id,key))
+```
+
+### 5.3 Staff & services
+```
+staff(id, tenant_id, branch_id, user_id null, name, title, phone, email, color, avatar_url, bio,
+      commission_service_pct, commission_product_pct, is_bookable, is_active, sort, gcal_refresh_token_enc, gcal_calendar_id)
+staff_shifts(id, tenant_id, staff_id, weekday, start_time, end_time, break_start, break_end, valid_from, valid_to)
+staff_time_off(id, tenant_id, staff_id, starts_at, ends_at, reason, approved_by)
+service_categories(id, tenant_id, name, sort)
+services(id, tenant_id, category_id, name, description, duration_min, buffer_before_min, buffer_after_min,
+         price, price_type[fixed|from|free], tax_rate_id, color, capacity int default 1,
+         online_bookable, deposit_override jsonb, image_url, is_active, sort, sac_code /* GST, e.g. 999721 */,
+         rebook_interval_days null /* drives rebook-due nudges and calls */)
+staff_services(tenant_id, staff_id, service_id, price_override, duration_override, pk(staff_id, service_id))
+resources(id, tenant_id, branch_id, name, type)            -- chairs, rooms, beds
+service_resources(tenant_id, service_id, resource_id)
+```
+
+### 5.4 Clients / CRM
+```
+clients(id, tenant_id, first_name, last_name, phone_e164, email citext, gender, birthday, address,
+        source, referred_by_client_id, notes, preferred_staff_id, locale,
+        opt_in_marketing, opt_in_whatsapp, opt_in_sms, opt_in_email, telegram_chat_id, viber_user_id,
+        visits_count, total_spent, last_visit_at, no_show_count, loyalty_points, wallet_balance,
+        household_id null, is_primary_contact bool)
+        -- phone is NOT unique: families share one number (mother books for kids). Index (tenant_id, phone_e164);
+        -- WhatsApp/voice match by phone, then ask "booking for Priya or Aarav?" when several clients share it.
+        -- duplicate detection = same phone + similar name (pg_trgm). + pg_trgm index on name/phone/email
+tags(id, tenant_id, name, color, uq(tenant_id,name))
+client_tags(tenant_id, client_id, tag_id, pk(client_id, tag_id))
+client_notes(id, tenant_id, client_id, author_id, body, is_pinned, kind[note|formula|allergy|medical])
+client_files(id, tenant_id, client_id, url, kind[photo_before|photo_after|consent|doc], appointment_id null)
+consent_forms(id, tenant_id, name, body_html, is_active)
+consent_signatures(id, tenant_id, form_id, client_id, signature_url, signed_at, ip)
+segments(id, tenant_id, name, filter jsonb)
+reviews(id, tenant_id, client_id, appointment_id, staff_id, rating 1-5, comment, is_public, replied_text)
+```
+
+### 5.5 Leads
+```
+lead_stages(id, tenant_id, name, sort, kind[open|won|lost])
+leads(id, tenant_id, name, phone, email, source, stage_id, value, owner_user_id, client_id null,
+      service_interest, notes, lost_reason, last_contacted_at)
+```
+
+### 5.6 Appointments
+```
+appointments(id, tenant_id, branch_id, client_id, ref_code, status[pending|confirmed|checked_in|in_progress|completed|cancelled|no_show],
+             source[online|walk_in|phone|staff|widget|whatsapp], starts_at, ends_at, notes, internal_notes,
+             cancel_reason, cancelled_by, recurrence_id null, sale_id null, deposit_amount, deposit_status,
+             manage_token_hash, created_by)
+appointment_items(id, tenant_id, appointment_id, service_id, staff_id, resource_id null, starts_at, ends_at,
+                  blocked_range tstzrange /* starts_at - buffer_before … ends_at + buffer_after, set by trigger */,
+                  price, duration_min, status, blocks_staff bool default true /* false for class attendees */,
+                  EXCLUDE USING gist (tenant_id WITH =, staff_id WITH =, blocked_range WITH &&)
+                    WHERE (blocks_staff AND deleted_at IS NULL AND status NOT IN ('cancelled','no_show')),
+                  EXCLUDE USING gist (tenant_id WITH =, resource_id WITH =, blocked_range WITH &&)
+                    WHERE (resource_id IS NOT NULL AND deleted_at IS NULL AND status NOT IN ('cancelled','no_show')))
+class_sessions(id, tenant_id, service_id, staff_id, starts_at, ends_at, capacity)       -- group bookings
+class_attendees(id, tenant_id, session_id, client_id, appointment_id, status)
+recurrences(id, tenant_id, rule text /*RRULE*/, until)
+waitlist(id, tenant_id, client_id, service_id, staff_id null, date_from, date_to, time_pref, status, offered_at)
+walk_in_queue(id, tenant_id, branch_id, client_id null, name, service_id, staff_id null, status, position, joined_at)
+```
+Indexes: `(tenant_id, staff_id, starts_at)`, `(tenant_id, branch_id, starts_at)`, `(tenant_id, client_id, starts_at desc)`.
+
+### 5.7 POS, payments, loyalty
+```
+sales(id, tenant_id, branch_id, number, client_id null, appointment_id null, status[open|paid|partially_paid|refunded|void],
+      subtotal, discount_total, tax_total, tip_total, total, paid_total, coupon_id null, register_session_id,
+      offline_client_id uq null /* idempotency for offline POS */, device_id, invoice_no uq, place_of_supply,
+      client_gstin null /* B2B */, created_by, closed_at)
+sale_items(id, tenant_id, sale_id, item_type[service|product|package|gift_card|membership], ref_id, name,
+           qty, unit_price, discount, tax_rate, tax, cgst, sgst, igst, sac_or_hsn, total, staff_id null, commission_amount)
+payments(id, tenant_id, sale_id, method[cash|card|upi|bank|gift_card|wallet|online|loyalty], amount,
+         reference, provider, provider_payment_id, status[pending|succeeded|failed|refunded], received_by)
+refunds(id, tenant_id, payment_id, sale_item_id null, amount, reason, restock bool, created_by)
+coupons(id, tenant_id, code, type[percent|fixed], value, min_spend, max_uses, used_count, valid_from, valid_to, applies_to jsonb)
+register_sessions(id, tenant_id, branch_id, opened_by, opening_cash, closed_by, closing_cash, expected_cash, opened_at, closed_at)
+cash_movements(id, tenant_id, register_session_id, type[in|out], amount, reason)
+packages(id, tenant_id, name, price, validity_days, items jsonb /* [{service_id, qty}] */)
+client_packages(id, tenant_id, client_id, package_id, sale_id, remaining jsonb, expires_at)
+memberships_plans(id, tenant_id, name, price, interval, benefits jsonb)
+client_memberships(id, tenant_id, client_id, plan_id, status, current_period_end)
+gift_cards(id, tenant_id, code uq, initial_amount, balance, client_id null, expires_at, sale_id)
+loyalty_ledger(id, tenant_id, client_id, points, reason, ref_type, ref_id)
+wallet_ledger(id, tenant_id, client_id, amount, reason, ref_type, ref_id)
+commissions(id, tenant_id, staff_id, sale_item_id, amount, period, paid_at)
+```
+
+### 5.8 Inventory
+```
+product_categories(id, tenant_id, name)
+suppliers(id, tenant_id, name, phone, email, gstin, address)
+products(id, tenant_id, category_id, supplier_id, name, brand, sku, barcode, unit, cost_price, sell_price,
+         tax_rate_id, hsn_code, low_stock_threshold, is_retail, is_professional, photo_url, is_active,
+         uq(tenant_id,sku), uq(tenant_id,barcode))
+stock_levels(tenant_id, product_id, branch_id, qty, pk(product_id, branch_id))
+stock_movements(id, tenant_id, product_id, branch_id, qty_change, reason[purchase|sale|adjustment|return|internal_use|transfer_in|transfer_out|stocktake],
+                ref_type, ref_id, unit_cost, note, created_by)
+purchase_orders(id, tenant_id, branch_id, supplier_id, number, status[draft|ordered|partial|received|cancelled], total, expected_at)
+purchase_order_items(id, tenant_id, po_id, product_id, qty_ordered, qty_received, unit_cost)
+stocktakes(id, tenant_id, branch_id, status, started_by, completed_at)
+stocktake_items(id, tenant_id, stocktake_id, product_id, expected_qty, counted_qty)
+```
+
+### 5.9 Messaging, automations, tasks
+```
+channel_accounts(id, tenant_id, channel[whatsapp|telegram|viber|email|sms], config_enc jsonb, status, webhook_secret, is_default)
+message_templates(id, tenant_id, event, channel, locale, subject, body, wa_template_name, is_active)
+conversations(id, tenant_id, client_id null, channel, external_id, assignee_user_id, status[open|snoozed|closed], last_message_at, unread_count)
+messages(id, tenant_id, conversation_id, direction[in|out], body, attachments jsonb, status[queued|sent|delivered|read|failed],
+         provider_message_id, error, sent_by)
+notification_log(id, tenant_id, client_id, appointment_id null, event, channel, recipient, status, error, provider_id, attempts,
+                 dedupe_key /* e.g. reminder_24h:{appt_id}:whatsapp, birthday:{client_id}:2026 */, uq(tenant_id, dedupe_key))
+workflows(id, tenant_id, name, trigger_type, trigger_config jsonb, conditions jsonb, steps jsonb, is_active, preset_key)
+workflow_runs(id, tenant_id, workflow_id, subject_type, subject_id, status, current_step, next_run_at, log jsonb)
+campaigns(id, tenant_id, name, segment_id, channel, template_id, scheduled_at, status, stats jsonb)
+campaign_recipients(id, tenant_id, campaign_id, client_id, status, sent_at, opened_at, clicked_at)
+tasks(id, tenant_id, title, description, status[todo|doing|done], priority, due_at, assignee_user_id,
+      client_id null, appointment_id null, lead_id null, created_by, completed_at)
+chat_channels(id, tenant_id, name, is_private, kind[channel|dm])
+chat_members(tenant_id, channel_id, user_id, last_read_at)
+chat_messages(id, tenant_id, channel_id, user_id, body, parent_id null, attachments jsonb, edited_at)
+in_app_notifications(id, tenant_id, user_id, type, title, body, link, read_at)
+push_subscriptions(id, user_id, endpoint, keys jsonb)
+webhooks_out(id, tenant_id, url, events text[], secret, is_active)
+webhook_deliveries(id, tenant_id, webhook_id, event, payload jsonb, status, response_code, attempts)
+integrations(id, tenant_id, provider[razorpay|google_calendar|google_business|meta_leads], config_enc jsonb, status)
+import_jobs(id, tenant_id, type[clients|products|appointments], source[fresha|vagaro|booksy|mindbody|square|generic],
+            file_url, mapping jsonb, status, totals jsonb, errors_url)
+export_jobs(id, tenant_id, type, status, file_url)
+```
+
+### 5.10 WhatsApp
+```
+wa_accounts(id, tenant_id, waba_id, phone_number_id uq, display_number, access_token_enc, quality_rating, messaging_tier,
+            status, connected_via[embedded_signup|manual|platform], coexistence bool /* number also used in WA Business app */)
+wa_templates(id, tenant_id, wa_account_id, name, language, category[utility|marketing|authentication], components jsonb,
+             meta_template_id, status[draft|pending|approved|rejected|paused], rejected_reason, event_key null)
+wa_flows(id, tenant_id, wa_account_id, kind[booking|feedback|lead|signup], meta_flow_id, json jsonb, status)
+wa_sessions(tenant_id, client_id, conversation_id, window_expires_at, bot_state jsonb, bot_paused_until, pk(tenant_id, conversation_id))
+wa_message_costs(id, tenant_id, message_id, category[utility|marketing|authentication|service], billable bool, cost, currency, at)
+   -- Meta bills per template message (since July 2025); utility templates inside an open 24h service window are free
+```
+Plus the existing `messages` (type `text|template|interactive|document|image|audio|flow_response|location`) and `opt_in_whatsapp` on clients.
+
+### 5.11 Voice agent (ported from ai-agent-platform, `organizationId` → `tenant_id`)
+```
+agents(id, tenant_id, name, kind[receptionist|outbound], voice, language, persona, greeting, prompt_template_id,
+       enabled_tools text[], transfer_number, after_hours_mode, vad_config jsonb, status)
+prompt_templates / prompt_template_versions / prompt_blocks          -- from prompt-engine, tenant-scoped + platform defaults
+phone_numbers(id, tenant_id, provider[twilio|exotel], e164 uq, provider_sid, agent_id, mode[ai_always|after_hours|overflow|forward_only],
+              forward_to, status, monthly_cost)
+external_phone_numbers, port_requests, port_documents, port_request_history   -- from the agent, unchanged
+calls(id, tenant_id, agent_id, phone_number_id, direction[inbound|outbound], from_e164, to_e164, client_id null, appointment_id null,
+      provider, provider_call_sid uq, status, end_reason, answered_by, started_at, answered_at, ended_at, duration_s, cost)
+outbound_calls(id, tenant_id, call_id null, client_id, reason[REMINDER|FEEDBACK|NO_SHOW|REBOOK_DUE|WAITLIST_OFFER|REACTIVATION|LEAD_FOLLOW_UP|
+               MISSED_CALL_CALLBACK|STAFF_ABSENCE_RESCHEDULE|PAYMENT_DUE|PACKAGE_EXPIRY|BIRTHDAY|CAMPAIGN|MANUAL],
+               ref_type, ref_id, scheduled_at, attempts, max_attempts, status, outcome, workflow_run_id, campaign_id)
+call_sessions, realtime_sessions                                       -- runtime state, latency metrics
+call_recordings(id, tenant_id, call_id, url, duration_s, status)
+call_transcripts / call_transcript_segments(tenant_id, call_id, speaker, text, start_ms, end_ms)
+call_summaries(id, tenant_id, call_id, summary, sentiment, outcome[booked|rescheduled|cancelled|feedback|info|transfer|voicemail|no_outcome],
+               action_items jsonb, rating null)
+tool_executions(id, tenant_id, call_id null, conversation_id null, tool, input jsonb, output jsonb, status, latency_ms)
+knowledge_bases, documents, website_sources, website_content, knowledge_chunks,
+knowledge_embeddings(vector(1536)), faq_entries, rag_search_events       -- from the agent
+customer_profiles / memory_facts(tenant_id, client_id, fact, type, source_call_id)   -- caller memory, linked to CRM clients
+dnd_registry_cache(e164 pk, is_dnd, checked_at)                           -- India TRAI DND lookups
+voice_usage(tenant_id, period, minutes_in, minutes_out, ai_cost, telephony_cost)
+```
+
+### 5.12 Database-level rules
+- `btree_gist` exclusion constraint on `appointment_items` → no double booking, even with two concurrent requests.
+- Trigger on `sales` paid → updates `clients.visits_count/total_spent/last_visit_at` and writes loyalty + commission rows.
+- Trigger on `stock_movements` insert → upserts `stock_levels`. When stock crosses below the threshold → `pg_notify` → low-stock job.
+- `set_updated_at` trigger on every table.
+- Secrets (`*_enc`) are encrypted with AES-256-GCM in the app; the key lives in an env var / KMS.
+
+---
+
+## 6. API route map (`api.yourcrm.com/v1`)
+
+Conventions: JSON, zod-validated. Cursor pagination `?cursor=&limit=`, `?q=` search, `?sort=`.
+`Idempotency-Key` header on POST. Errors use `{ error: { code, message, fields } }`. An OpenAPI spec is served at `/docs`.
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/register` `POST /auth/login` `POST /auth/refresh` `POST /auth/logout` `POST /auth/verify-email` `POST /auth/forgot` `POST /auth/reset` `GET /auth/google` `GET /auth/google/callback` `POST /auth/2fa/setup` `POST /auth/2fa/verify` `GET/DELETE /auth/sessions` |
+| Me | `GET /me` `PATCH /me` `GET /me/tenants` `POST /me/switch-tenant` |
+| Tenant | `POST /tenants` (create + seed preset) `GET/PATCH /tenant` `PATCH /tenant/modules` `POST /tenant/logo` `POST /tenant/domain` `POST /tenant/domain/verify` `GET /tenant/export` `DELETE /tenant` |
+| Onboarding | `GET/PATCH /onboarding` |
+| Team | `GET /members` `PATCH/DELETE /members/:id` `POST /invitations` `POST /invitations/:token/accept` `GET /roles/permissions` |
+| Branches & hours | CRUD `/branches`, `PUT /branches/:id/hours`, CRUD `/closures`, `GET/PUT /booking-settings`, CRUD `/tax-rates` |
+| Staff | CRUD `/staff`, `PUT /staff/:id/shifts`, CRUD `/staff/:id/time-off`, `PUT /staff/:id/services`, `POST /staff/:id/gcal/connect` |
+| Services | CRUD `/service-categories`, CRUD `/services`, `PATCH /services/reorder`, CRUD `/resources` |
+| Clients | CRUD `/clients`, `GET /clients/:id/timeline`, `POST /clients/merge`, `POST /clients/bulk`, notes/files/tags sub-routes, CRUD `/tags`, CRUD `/segments`, `POST /clients/import` → job, `GET /clients/export` |
+| Leads | CRUD `/leads`, `PATCH /leads/:id/stage`, `POST /leads/:id/convert`, CRUD `/lead-stages` |
+| Calendar | `GET /calendar?from&to&branch&staff[]` `GET /availability?service_ids&staff_id&date` |
+| Appointments | CRUD `/appointments`, `POST /appointments/:id/{confirm,check-in,start,complete,cancel,no-show}`, `PATCH /appointments/:id/move`, `POST /appointments/:id/checkout` → sale, CRUD `/waitlist`, CRUD `/walk-ins`, CRUD `/classes` |
+| POS | `POST /sales` `PATCH /sales/:id` `POST /sales/:id/items` `POST /sales/:id/payments` `POST /sales/:id/refund` `POST /sales/:id/void` `GET /sales` `GET /sales/:id/receipt.pdf` `POST /sales/:id/send` `POST /sales/sync` (offline batch) · `/register-sessions` open/close/cash · CRUD `/coupons` `/packages` `/gift-cards` `/membership-plans` |
+| Inventory | CRUD `/products`, `GET /products/lookup?barcode=`, `POST /stock-movements`, `GET /products/:id/movements`, CRUD `/suppliers` `/purchase-orders` (+ `/receive`), `/stocktakes`, import/export |
+| Messaging | CRUD `/channels` (+ `/:id/test`, `/:id/connect-webhook`), CRUD `/templates`, `GET /conversations` `GET/POST /conversations/:id/messages` `PATCH /conversations/:id`, `GET /notification-log` (+ `/:id/retry`) |
+| Automations | CRUD `/workflows` (+ `/:id/toggle`, `/:id/runs`), CRUD `/campaigns` (+ `/:id/send`, `/:id/stats`) |
+| Tasks / chat | CRUD `/tasks`, `/chat/channels`, `/chat/channels/:id/messages`, `/notifications` (+ read-all), `/push/subscribe` |
+| Reports | `GET /reports/{dashboard,revenue,services,products,staff,clients,retention,no-shows,leads,campaigns,commissions,z-report}` (+ `?format=csv|xlsx`) |
+| Activity | `GET /activity` |
+| Billing | `GET /billing/plans` `GET /billing/subscription` `POST /billing/checkout` `POST /billing/change-plan` `POST /billing/cancel` `GET /billing/invoices` |
+| Integrations | `GET /integrations`, `PUT /integrations/:provider`, CRUD `/webhooks-out`, CRUD `/api-keys` |
+| **Public** (no auth, tenant by slug/host) | `GET /public/:slug` (profile, services, staff, hours) `GET /public/:slug/availability` `POST /public/:slug/otp` `POST /public/:slug/bookings` `GET/PATCH /public/bookings/:ref?token=` (manage) `POST /public/:slug/waitlist` `POST /public/:slug/reviews` `GET /public/:slug/ics/:ref` `GET /unsubscribe/:token` |
+| **Webhooks in** | `/webhooks/razorpay` (platform), `/webhooks/razorpay/:tenantId` (salon payments), `/webhooks/whatsapp`, `/webhooks/telegram/:channelId`, `/webhooks/viber/:channelId`, `/webhooks/sms/:provider`, `/webhooks/email/inbound`, `/webhooks/meta-leads`, `/webhooks/gcal` |
+| **Admin** | `/admin/tenants` (list, get, patch status/plan/trial/flags), `/admin/tenants/:id/impersonate`, `/admin/metrics`, CRUD `/admin/plans`, CRUD `/admin/announcements`, `/admin/audit` |
+| WhatsApp | `POST /whatsapp/embedded-signup` `GET /whatsapp/account` CRUD `/whatsapp/templates` (+ `/:id/submit`, `/sync`) CRUD `/whatsapp/flows` (+ `/:id/publish`) `GET/PUT /whatsapp/bot-settings` `POST /sales/:id/send-whatsapp` `GET /whatsapp/costs` |
+| AI agent | CRUD `/agents` (+ `/:id/test-call`, `/:id/preview-prompt`) · CRUD `/prompt-templates` · CRUD `/knowledge-bases` `/documents` `/website-sources` `/faqs` (+ `/kb/sync-from-crm`) |
+| Calls | `GET /calls` `GET /calls/:id` (recording, transcript, summary, tools used) `GET /calls/export` · `POST /outbound-calls` (manual "AI, call this client for X") `PATCH /outbound-calls/:id/cancel` · `GET /voice/usage` |
+| Numbers | `GET /phone-numbers/search` `POST /phone-numbers/purchase` `PATCH /phone-numbers/:id` (mode/agent/forwarding) `DELETE` · CRUD `/external-numbers` (+ verify) · CRUD `/port-requests` |
+| Ops | `GET /health` `GET /ready` |
+| **Voice service** (`voice.yourcrm.com`, provider-signed only) | `POST /twilio/incoming` `POST /twilio/status` `POST /twilio/recording` `POST /exotel/incoming` `POST /exotel/status` · WS `/ws/twilio-media` `/ws/exotel-media` · WS `/ws/browser-test` (test calls from the dashboard) |
+
+**Realtime (Socket.IO):** rooms `tenant:{id}`, `user:{id}`, `chat:{channelId}`. Events: `appointment.*`, `sale.paid`,
+`message.new`, `conversation.updated`, `chat.message`, `notification.new`, `stock.low`.
+
+---
+
+## 7. Permissions matrix (defaults; owners can override per member)
+
+| Permission | Owner | Manager | Receptionist | Staff |
+|---|:-:|:-:|:-:|:-:|
+| Billing, delete tenant, domains | ✅ | – | – | – |
+| Team & roles, modules, integrations | ✅ | ✅ | – | – |
+| Services, staff, hours, settings | ✅ | ✅ | – | – |
+| All appointments | ✅ | ✅ | ✅ | own only |
+| Clients (view / edit / export) | ✅ | ✅ | ✅ / ✅ / – | view own clients |
+| POS sell / refund / void | ✅ | ✅ | sell | – |
+| Inventory | ✅ | ✅ | view | – |
+| Reports (all / own commission) | ✅ | ✅ | – | own |
+| Inbox, campaigns, workflows | ✅ | ✅ | inbox | – |
+| AI agent config, phone numbers, WhatsApp setup | ✅ | ✅ | – | – |
+| Calls: listen to recordings / trigger AI call | ✅ | ✅ | ✅ / ✅ | own clients / – |
+| Tasks, team chat | ✅ | ✅ | ✅ | ✅ |
+
+---
+
+## 8. Availability engine (the hard part)
+
+`GET /availability?service_ids=a,b&staff_id=any&date=2026-12-10&branch=x`
+1. Load the branch timezone and booking settings (slot interval, min notice, max advance).
+2. Build the **open window**: business hours − break − closures for that local date.
+3. For each candidate staff member who offers *all* the requested services (respecting per-staff duration overrides): shift ∩ open window − staff break − time off − existing `appointment_items` (with buffers) − Google Calendar busy blocks (cached).
+4. Total duration = Σ service durations + buffers. Walk the free intervals in `slot_interval` steps and keep each start where the whole chain fits, checking resources too (e.g. a room) when the service needs one.
+5. For `staff=any`, union the slots and remember which staff can take each slot (assigned at booking time by least-busy).
+6. Return slots in local time plus a UTC ISO string. Cache per `(tenant, branch, date)` in Redis for 30 s, cleared on any appointment change.
+7. **Booking** re-checks inside a transaction; the exclusion constraint is the final guarantee → `409 SLOT_TAKEN`, and the UI refreshes slots.
+
+DST and timezone handling is tested with fixtures. Group classes use `class_sessions.capacity` instead of the exclusion constraint.
+
+---
+
+## 9. Background jobs (worker)
+
+| Job | Schedule / trigger |
+|---|---|
+| `reminders.scan` | Every 5 min: find appointments needing 24h/1h reminders, enqueue `notify` (idempotent via `notification_log` unique key) |
+| `notify.send` | Per message: render template → channel adapter → log status; retries with exponential backoff, fall back to another channel |
+| `workflow.tick` | Every minute: advance `workflow_runs` whose `next_run_at` ≤ now; event triggers enqueue directly |
+| `birthday.daily` / `reactivation.daily` | 09:00 in each tenant's timezone |
+| `campaign.send` | Scheduled; batches of 50, respecting channel rate limits and opt-outs |
+| `stock.low` | On threshold crossing + a daily digest |
+| `gcal.sync` | Push to Google on appointment change; Google watch channel webhook → pull busy blocks |
+| `import.run` / `export.run` | On request; progress over Socket.IO; error report uploaded to R2 |
+| `billing.dunning` | Daily: trial ending emails, past_due → read_only → suspended |
+| `usage.rollup` | Hourly into `usage_counters` |
+| `waitlist.offer` | When an appointment is cancelled |
+| `no_show.auto` | Every 15 min: mark appointments still `confirmed` 2h past their end as `no_show` (optional per tenant) |
+| `stats.rebuild` | Nightly: recompute client stats and refresh materialised report views |
+| `cleanup` | Nightly: expired tokens, old logs, orphaned uploads |
+| `backup` | Nightly `pg_dump` → R2 (30-day retention) + weekly restore test |
+| `wa.ebill` | On `sale.paid`: render the receipt PDF → upload media to Meta → send the `receipt` template (retried; falls back to email) |
+| `wa.reminder.escalate` | When a WhatsApp reminder gets no button reply within X hours → enqueue a `REMINDER` outbound call (if the tenant enabled it) |
+| `wa.feedback` | `completed` + 2h → rating message; on reply → review + routing (Google link / manager task) |
+| `wa.templates.sync` | Hourly: template approval status + quality rating/tier from Meta |
+| `wa.bot.resume` | Every 15 min: un-pause bot threads idle for 24h |
+| `voice.dial` | Picks due `outbound_calls`, respecting per-tenant concurrency, 9:00–21:00 local, DND/opt-out, retries (busy/no answer → +2h, max 3) |
+| `voice.post_call` | Recording download → transcription → summary/sentiment/outcome → client timeline, review/task/appointment updates → WhatsApp follow-up |
+| `voice.missed_call` | Missed call on the salon number → WhatsApp "sorry we missed you" + an AI callback after 5 min |
+| `voice.staff_absence` | When time off is added over existing bookings → one `STAFF_ABSENCE_RESCHEDULE` call per affected client |
+| `kb.sync` | On a service/price/hours change → re-embed the salon's KB documents |
+| `voice.usage.rollup` | Hourly minutes + AI cost → `voice_usage` + plan limits |
+
+---
+
+## 10. Frontend: mapping your theme to the product
+
+The theme is a Vite SPA with hash routing, one big `store.jsx` and `data/seed.js`. The conversion:
+1. Replace hash routing with **React Router** (`/login`, `/register`, `/onboarding`, `/:page/:id?`) and keep `nav.js` as the source of truth (add `module` and `perm` keys so nav items hide automatically).
+2. Swap `seed.js` exports for **TanStack Query hooks** (`useClients()`, `useAppointments(range)`…), one per seed export. Keep `store.jsx` only for UI prefs, toasts, modals and the command palette.
+3. Delete `live.jsx` fake ticking and drive the same "live" UI from Socket.IO events.
+4. Keep `tokens.css`, `ui.jsx`, `Charts.jsx`, the modals/drawers, the Boot intro, the dock and themes **as they are**. The tenant brand color maps to a new `data-accent`.
+
+| Theme page | Becomes | Main changes |
+|---|---|---|
+| Dashboard | Salon home | Today's appointments, revenue + sparkline, KPIs, notifications, my tasks, week calendar, goals → real APIs |
+| Calendar | **Appointment calendar** | Add **Day / staff-resource view**, a time grid, drag/resize (dnd-kit), slot-click create, status colors; keep week/month |
+| Contacts (People) | **Clients** | Columns, filters, segments, bulk actions, import/export, profile drawer → full profile page |
+| Contacts (Companies tab) | **Staff** directory | Staff cards, shifts editor, time off, services offered |
+| Deals | **Leads pipeline** | Stages from `lead_stages`, convert to client/booking |
+| Tasks | Tasks | Bind to API, link to client/appointment |
+| Activity | Activity feed | `/activity` |
+| Inbox | **Unified client inbox** | Channel badges, two-way send, assign, book-from-thread |
+| Messages | Team chat | Socket.IO |
+| Analytics | Reports | All reports in §2K + export |
+| Workflows | **Automations + Campaigns** | Trigger/condition/action builder bound to `workflows` |
+| Integrations | Integrations | Connect WhatsApp/Telegram/Viber/SMTP/SMS/Razorpay/Google |
+| Settings | Settings | Panels: Profile, Appearance, Business, Branches, Hours, Booking policy, Services, Staff, Roles, Modules, Templates, Tax/Receipts, Billing, Data export |
+
+**New pages to build in the theme's style:** Login · Register · Forgot/Reset · Verify email · Accept invite · Onboarding wizard ·
+**POS terminal** · Sales history · Register/Z-report · **Inventory** (products, stock, suppliers, POs, stocktake) ·
+Services catalogue · Packages / Gift cards / Memberships / Coupons · Walk-in queue · Waitlist · Reviews ·
+Super-admin (Tenants, Tenant detail, Plans, Metrics, Announcements, Audit) · Billing/upgrade · 402 read-only state ·
+**AI Agent** (persona, voice, language, tools, transfer, hours behaviour, browser test call) · **Calls** (list + detail with recording player,
+transcript, summary, tools used) · **Phone numbers** (buy / forward / port) · **Knowledge base** (auto-synced, PDFs, website, FAQs) ·
+**WhatsApp** (connect via Embedded Signup, templates + approval status, Flows, bot settings, costs).
+A new rail item **"AI & Calls"** groups Agent, Calls and Numbers, and WhatsApp sits under Integrations + Inbox.
+The client profile gets a **Calls tab** (recordings, summaries) and a **"Call with AI"** button (pick a reason → queue an outbound call).
+
+**Public booking app:** Salon page → Services → Staff → Date/Slot → Details (+OTP) → Pay deposit → Confirmed (Add to calendar / manage link) · Manage booking · Review · Unsubscribe · Embeddable widget build (`widget.js`).
+
+**Offline POS:** a Serwist service worker caches the app shell + catalogue; the cart and finished sales go into IndexedDB (`idb`) with
+a client UUID; a background sync sends them to `POST /sales/sync`, and the server dedupes on `offline_client_id`.
+
+---
+
+## 11. Repository layout
+
+```
+salon-crm/
+  apps/
+    web/          ← your Dashboard 26 theme, converted (React Router, TanStack Query, PWA)
+    booking/      ← public booking SPA + embeddable widget
+    api/          ← NestJS (src/modules/<area>/{controller,service,dto}.ts, guards/{auth,tenant,rbac}, throttler)
+    voice/        ← NestJS, ported from ai-agent-platform: realtime, media-stream, telephony, twilio, voice, openai,
+                    outbound-call, campaign, prompt-engine, recording, transcription, call-summary, customer-memory,
+                    knowledge-base, rag, embedding, faq, website-scraper, widget, usage, external-number, port-request
+    worker/       ← BullMQ processors + schedulers
+  packages/
+    db/           ← Prisma schema, SQL migrations (RLS, exclusion constraints, triggers, pgvector), seed, db.tenant()
+    domain/       ← business services shared by api, voice and worker (availability slot engine + tests, appointments, clients, sales, reviews)
+    ai-tools/     ← tool registry + salon tools (used by the voice agent AND the WhatsApp bot)
+    whatsapp/     ← Cloud API client, webhook parser, template/Flow builders, bot router
+    shared/       ← zod schemas, types, permission constants, money/time utils (used by web + api)
+    channels/     ← one `send/parseWebhook` interface; adapters for email, telegram, viber, sms. WhatsApp's adapter lives in `packages/whatsapp`
+    payments/     ← razorpay (+ stripe) adapter
+    templates/    ← message + email + receipt templates, i18n
+  infra/
+    docker-compose.yml  docker-compose.prod.yml  Caddyfile  backup.sh
+  .github/workflows/ci.yml  deploy.yml
+  e2e/            ← Playwright
+```
+
+### Environment variables
+```
+NODE_ENV, APP_URL, API_URL, BOOKING_URL, ROOT_DOMAIN
+DATABASE_URL (app_user), DATABASE_OWNER_URL (migrations), DATABASE_ADMIN_URL (bypassrls)
+REDIS_URL
+JWT_ACCESS_SECRET, REFRESH_TOKEN_PEPPER, ENCRYPTION_KEY (32 bytes, base64)
+GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_PUBLIC_URL
+RESEND_API_KEY | SMTP_HOST/PORT/USER/PASS, MAIL_FROM
+META_WA_PHONE_ID, META_WA_TOKEN, META_WA_VERIFY_TOKEN, META_APP_SECRET   (platform fallback)
+TELEGRAM_WEBHOOK_SECRET, VIBER_DEFAULT_TOKEN, MSG91_KEY | TWILIO_SID/TOKEN
+RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
+TURNSTILE_SECRET, SENTRY_DSN, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
+META_APP_ID, META_CONFIG_ID (Embedded Signup), META_SYSTEM_USER_TOKEN, WA_FLOWS_PRIVATE_KEY (Flow encryption)
+VOICE_PUBLIC_URL, OPENAI_API_KEY, OPENAI_REALTIME_MODEL, OPENAI_TRANSCRIPTION_MODEL, OPENAI_MODEL (summaries + WA bot), OPENAI_EMBEDDING_MODEL
+TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_API_KEY, TWILIO_API_SECRET
+EXOTEL_SID, EXOTEL_API_KEY, EXOTEL_API_TOKEN, EXOTEL_SUBDOMAIN
+```
+
+---
+
+## 12. Build phases
+
+Each phase ends with something working and tested. The estimates assume one experienced developer
+working with AI help, at full speed. **Total ≈ 28–32 focused working days, so 2–3 calendar months in practice**
+(provider approvals, Meta template reviews, real-device testing and bug fixing always add time).
+
+**Dependencies:** messages that Phases 6–9 trigger (booking confirmations, receipts on WhatsApp) are emitted as **domain events** from day one.
+Phases 10–11 add the channels that deliver them, so nothing earlier needs rework. The WhatsApp work in Phase 11 and the voice work in Phase 12 can start
+as soon as Phase 6 (availability engine) is done, if two people are working.
+
+**First paying salon (launch gate):** Phases 0–8 + 10 + 11 (core WhatsApp) + 16 + 17. Everything else ships after that as updates. Nothing is dropped; this only changes the order of shipping.
+
+| # | Phase | Delivers (definition of done) | Est. |
+|---|---|---|---|
+| 0 | **Foundation** | pnpm + Turborepo monorepo; theme copied into `apps/web` and running; NestJS `apps/api` + `apps/voice` hello; Docker Compose (Postgres+pgvector, Redis, api, voice, worker, web, booking, Caddy); ESLint/Prettier/TS strict; CI (lint, typecheck, test) | 0.5 d |
+| 1 | **Database** | Full Prisma schema (§5, incl. WhatsApp + voice tables) + raw SQL migrations for RLS, roles, exclusion constraints, triggers, pgvector; `db.tenant()`; seed with 2 demo tenants; tenant-isolation test harness | 2 d |
+| 2 | **Auth & tenancy** | Register → create tenant (preset seeds services/hours/modules) → owner; login/refresh/logout; verify email; reset; Google OAuth; 2FA; sessions; invites; RBAC guard; tenant switch; audit log | 1.5 d |
+| 3 | **Web foundation** | React Router, API client with refresh, TanStack Query, auth pages in theme style, protected routes, module/permission-aware nav, i18n scaffold, onboarding wizard, seed data removed, Socket.IO client | 1 d |
+| 4 | **Setup modules** | Branches, hours + breaks, closures, booking settings, tax rates, services + categories, resources, staff + shifts + time off + staff_services, logo upload (R2), brand color → accent, Settings panels | 1.5 d |
+| 5 | **Clients CRM** | Clients list/filters/segments/bulk, profile page (timeline, notes, files, photos, consent, tags), merge duplicates, import (Fresha/Vagaro/Booksy/Mindbody/Square/generic, xlsx/csv) via job, export | 1.5 d |
+| 6 | **Appointments & calendar** | Availability engine + tests; calendar day/staff/week/month/list; drag/resize/reassign; multi-service; status flow; recurring; classes; waitlist; walk-in queue; realtime updates; Google Calendar 2-way + ICS | 2.5 d |
+| 7 | **Public booking** | Booking SPA (full flow + OTP + Turnstile), deposits via Razorpay, manage/reschedule/cancel link, mini-site, reviews, embeddable widget + QR, `{slug}` subdomain + custom domain via Caddy on-demand TLS | 1.5 d |
+| 8 | **POS & payments** | POS terminal (services/products/packages/gift cards), barcode scanner, discounts/coupons, GST, tips, split payments, receipts (thermal print/PDF/email/WhatsApp), refunds/void, sales history, register open/close + Z-report, commissions, loyalty, wallet, packages, memberships, gift cards, **offline PWA sync** | 2.5 d |
+| 9 | **Inventory** | Products, stock levels per branch, movements ledger, suppliers, purchase orders + receive, transfers, stocktake, low-stock alerts, import/export | 1 d |
+| 10 | **Messaging & automations** | Channel adapters (Email, Telegram, Viber, SMS) + webhooks; templates per event/channel/locale; all 12 notification events; reminders scanner; workflow builder + runner (actions: message, wait, tag, task, **AI call**, **WhatsApp**); campaigns; unified Inbox (two-way); notification log + retry; unsubscribe | 2 d |
+| 11 | **WhatsApp automation & bot** | `packages/whatsapp`; Embedded Signup; template manager + Meta sync; e-bill PDF on every sale; reminders with Confirm/Reschedule/Cancel buttons; confirmation/reschedule/cancel messages; **booking Flow** (live slots); **AI chat booking** via `packages/ai-tools` (text + voice notes, Hindi/Hinglish); human handoff in Inbox; payment links; feedback → reviews/Google link; rebooking/birthday/package/waitlist nudges; owner + staff bot; broadcasts with opt-in + 24h-window rules; catalog orders; cost tracking | 2.5 d |
+| 12 | **Voice agent port** | Copy agent modules into `apps/voice`; `organizationId` → `tenant_id` + RLS; drop its duplicate auth/billing/CRM; Docker it; move salon logic into `packages/domain`; rewrite tools in `packages/ai-tools` (find_client, list_services, check_availability, book/reschedule/cancel/confirm, waitlist, record_feedback, send_whatsapp, take_message, **transfer_call**, end_call); salon prompt templates (EN/HI); KB auto-sync from services/prices/hours; browser test call works end to end | 2.5 d |
+| 13 | **Voice use cases + UI** | Inbound modes (always / after-hours / overflow / no-answer) on Exotel + Twilio numbers; returning-client memory; post-call pipeline → timeline + WhatsApp; all outbound reasons wired as workflow actions (reminder escalation, feedback/NPS, no-show, rebook-due, waitlist offer, reactivation, lead follow-up, missed-call callback, staff-absence reschedule, payment/package/birthday); campaign dialer with per-tenant concurrency, 9–21 window, DND/opt-out, voicemail → WhatsApp; theme pages: AI Agent, Calls, Phone numbers, Knowledge base, client Calls tab + "Call with AI" | 2 d |
+| 14 | **Leads, tasks, chat, activity** | Leads pipeline + Meta leads webhook; tasks; team chat; activity feed; in-app notifications + web push; ⌘K command palette on real search | 1 d |
+| 15 | **Dashboard & analytics** | Home widgets on real data; all reports (§2K) **plus call analytics (volume, answer rate, AI-booked revenue, outcomes, sentiment) and WhatsApp analytics (delivery/read, bot bookings, cost)** via SQL views/materialised views; CSV/XLSX export | 1 d |
+| 16 | **SaaS billing & super-admin** | Plans, trial, Razorpay subscription checkout + webhooks, change/cancel, invoices PDF, limits + usage counters (**incl. AI call minutes, WhatsApp conversations, phone number rental as add-ons**), dunning/read-only/suspend, super-admin panel (tenants, impersonate, plans, metrics, voice/WA usage, announcements, flags) | 1.5 d |
+| 17 | **Hardening & launch** | Security pass (rate limits, CSP, secret encryption, webhook signatures, OWASP checks), full tenant-isolation suite (API **and** voice tools **and** WA bot), Playwright E2E of §13, load test availability + booking, **50-call live voice soak + VAD tuning for Indian English/Hindi**, backups + restore drill, Sentry/Grafana/Uptime, production deploy on VPS, data export/delete | 2 d |
+
+**Tonight, realistically:** all of Phase 0 (monorepo + Docker + theme running + NestJS api/voice skeletons + CI) and the core of Phase 1
+(platform + tenant + staff/services/clients/appointments tables with RLS and the tenant-isolation test). Phases 0–3 add up to ~5 days in the table above,
+so the earlier "Phase 0–3 in one night" was wrong.
+
+---
+
+## 13. Final acceptance scenarios
+
+The system is complete when all of these pass in production:
+
+1. Salon A signs up, finishes onboarding with the "Salon" preset, invites a receptionist and a stylist (who accept by email).
+2. Salon B signs up. **No API call made as Salon B can read or change any row of Salon A** (automated suite, every endpoint).
+3. A client books on `yourcrm.com/b/salon-a` with name + phone, pays a 20 % deposit, and gets WhatsApp + email confirmation; the appointment appears live on the receptionist's open calendar.
+4. Two clients try to book the same slot at the same moment → one succeeds, the other gets "slot taken" and new slots.
+5. The 24h and 1h reminders go out exactly once; the client reschedules through the manage link; staff Google Calendar updates.
+6. The receptionist checks in, the stylist completes, then checkout in POS: 2 services + 1 product scanned by barcode, 10 % coupon, GST, tip, split cash + UPI → receipt printed and sent on WhatsApp; stock decremented, client stats + loyalty + commission updated.
+7. The internet goes down at the POS → 3 sales are made offline → they sync with no duplicates when it comes back.
+8. A product falls below its threshold → the owner gets a Telegram alert; a PO is created and received; stock is correct.
+9. The birthday workflow and 60-day reactivation workflow fire; a campaign goes to a segment, skipping opted-out clients; a client replies on WhatsApp and it lands in the Inbox; staff reply from the Inbox.
+10. Import 5,000 clients from a Fresha CSV → duplicates are flagged → merge works; export to Excel.
+11. Reports match the raw sales totals; the Z-report balances the cash drawer.
+12. The trial ends → the owner pays through Razorpay → plan limits update; a failed renewal → past_due → read-only after the grace period → restored after payment.
+13. Super-admin finds Salon A, impersonates (audit logged), extends its trial and toggles a feature flag.
+14. Works in 5 languages, light/dark themes, installable PWA, on mobile (bottom dock).
+15. Nightly backup is restored to a scratch DB successfully.
+16. **WhatsApp booking:** a new client messages "Hi" → books haircut + beard with a staff member through the Flow → gets the confirmation; another client types
+    "kal 5 baje Rahul ke saath haircut" → the AI bot offers real free slots and books; "talk to human" → the thread appears assigned in the Inbox and the bot stops.
+17. **E-bill:** every paid sale sends the PDF bill on WhatsApp within 30 s; when WhatsApp fails, it falls back to email.
+18. **Reminder chain:** a WhatsApp reminder with buttons → client taps *Reschedule* → picks a new slot; an unanswered reminder → the AI calls 2h later and confirms live.
+19. **AI receptionist:** an after-hours call to the salon's Exotel number → the agent recognises a returning client, quotes prices from the KB, books into a real
+    staff slot (the calendar updates live), sends a WhatsApp confirmation; the recording + transcript + summary appear on the client profile. "I want to talk to the owner" → warm transfer.
+20. **Feedback call:** the day after a visit the agent calls, takes a 2/5 rating with a complaint → review saved, manager task created, owner alerted on WhatsApp.
+21. **Staff absence:** a stylist's sick day is added → the agent calls all 6 affected clients and moves each to another staff member or time; results are logged.
+22. Voice tools and the WhatsApp bot for Salon B can never read or book into Salon A (isolation suite covers `packages/ai-tools`).
+23. AI minutes and WhatsApp conversation costs show up in the salon's usage and in the super-admin view, and plan limits stop calls when exceeded.
+24. A mother and her son share one phone number → two client profiles; the WhatsApp bot and the voice agent ask which person the booking is for.
+25. A GST-registered salon's WhatsApp e-bill is a valid tax invoice (GSTIN, SAC/HSN, CGST/SGST split, gap-free number per device series), including sales made offline.
+26. Every AI call starts with the AI/recording disclosure; recordings older than the salon's retention setting are deleted automatically.
+
+---
+
+## 14. What I need from you to start Phase 0
+
+1. Confirm or change the defaults in §0 (market, payment provider, domains, languages).
+2. Your product name + domain (placeholder `yourcrm.com` for now).
+3. Confirm the code goes in `/Users/abhishek/Downloads/Saloon` and that I may copy the theme into `apps/web`.
+   **Check your theme's license allows a paid SaaS.** Many marketplace licenses (e.g. Envato "Regular") forbid end products that users are charged for; you may need an "Extended" or SaaS license.
+4. **Local dev needs only Docker.** You'll need these accounts later, at the phase where each is used (put the keys in `.env` yourself, never in chat):
+   Resend (P2), Google OAuth (P2), Cloudflare R2 (P4), Google Calendar API (P6), Razorpay test keys (P7, P8, P16),
+   Telegram BotFather, Viber partner account, MSG91 or Twilio (P10), Meta WhatsApp Cloud API (P11; start business verification **now**, it takes days),
+   OpenAI API key (P11–13), Exotel account with **KYC done + an Indian virtual number** (P12), Twilio (P12, non-India),
+   a VPS + domain on Cloudflare (P17), Sentry (P17).
+5. **Start these today, because they take days to weeks:**
+   - **Meta Business Verification** of your company, then apply as a **WhatsApp Tech Provider** (needed for Embedded Signup, so each salon can connect its own number). Until it's approved, use one platform WhatsApp number for testing.
+   - Pre-write the utility templates (`receipt_v1`, `booking_confirmed_v1`, `reminder_24h_v1`, `reminder_2h_v1`, `rescheduled_v1`, `cancelled_v1`, `feedback_v1`), because each needs Meta approval.
+   - **Exotel KYC** (business documents) and, for promotional calls/SMS in India, **DLT/TRAI registration**. Reminder and feedback calls to existing clients count as transactional.
+6. `ai-agent-platform` is public on GitHub. We **copy** its modules into this repo, and the original stays untouched (it can keep living as its own product). If anything newer exists only on your machine or a branch, push it first.
+
+---
+
+## 15. Reusing existing code (and licensing)
+
+### From your ai-agent-platform
+Reuse is allowed and planned: the voice modules are copied into `apps/voice` as described in §2B, with their tests.
+The repo sits under the **YoursoftDigitalCanada** GitHub organisation and has **no LICENSE file**. If that organisation is your own company, nothing more is needed.
+If it belongs to a company you worked for, confirm that you own the rights to the code before copying it into a product you sell.
+
+### From Pronto (MIT license)
+**Copying is legal.** MIT allows copying, changing and selling. The single condition: the MIT copyright + permission notice must stay
+with the copied code. Removing it is what would make the copy a license violation. In practice the notice is invisible to salons:
+- One file, `THIRD_PARTY_NOTICES.md`, in the repo root holding Pronto's MIT notice ("Copyright (c) 2026 Pronto Contributors" + license text).
+- **No mention** in the UI, marketing site, booking page, emails or product name. Our product is a different name and a different design (your theme), and MIT doesn't require crediting it there.
+- Don't use the name "Pronto" or its logo anywhere in the product.
+
+Pronto's stack is Next.js + Supabase while ours is NestJS + React SPA, so **its pages and components don't fit**. What is worth copying (into the matching module):
+
+| Pronto file(s) | Copy into | Why |
+|---|---|---|
+| `components/clients/import-csv-modal.tsx`, `app/api/clients/import/route.ts` (Fresha/Vagaro/Booksy/Mindbody/Square column maps) | `packages/domain/import` | Saves reverse-engineering each export format |
+| `components/inventory/import-inventory-modal.tsx`, `app/api/inventory/import`, `export*` | `packages/domain/inventory-io` | Column auto-detect for xlsx/csv |
+| `supabase/migrations/017, 019, 031, 032, 034` (overlap checks, atomic slot allocation) | Reference for §8 + `packages/db` SQL | Edge cases they already hit |
+| `lib/booking-availability.ts` | Reference for `packages/domain/availability` | Their break-time and "no staff available" handling |
+| `lib/telegram.ts`, `lib/viber.ts`, `app/api/telegram|viber/*` | `packages/channels` | Bot linking (`/link {phone}`), webhook secret handling |
+| `lib/gcal.ts` | `packages/domain/calendar-links` | "Add to Google Calendar" URL builder |
+| `hooks/useBarcodeScanner.ts`, `lib/offline-db.ts`, `app/sw.ts` | `apps/web` POS | Keyboard-wedge scanner + offline queue |
+| `messages/{en,es,pt,it}.json` | `apps/web` i18n | Starting translations (keys renamed to ours) |
+| `supabase/email-templates/*` | `packages/templates` | Auth email layouts |
+| `lib/rate-limit.ts`, `lib/owner-chat-link.ts` | `apps/api` | Small, proven utilities |
+
+Every copied file keeps a one-line header comment `// Portions adapted from Pronto (MIT), see THIRD_PARTY_NOTICES.md`. Only developers ever see it.
+
+---
+
+## 16. Review log (changes made after reviewing this plan)
+
+| # | Problem found | Fix |
+|---|---|---|
+| 1 | "Phases 0–3 in one night" contradicted the table (~5 days) | Realistic tonight goal + 2–3 month calendar estimate + launch gate (§12) |
+| 2 | Exclusion constraint referenced a non-existent `capacity_mode` column, ignored buffers, soft deletes and rooms | `blocked_range` incl. buffers, `blocks_staff`, `deleted_at` predicate, second constraint for resources (§5.6) |
+| 3 | Unique phone per client breaks families sharing one number (very common) | Phone not unique; households; bot/voice ask who the booking is for (§5.4) |
+| 4 | Webhooks and public pages can't find their tenant under RLS | `SECURITY DEFINER` tenant lookup functions (§4) |
+| 5 | Porting the agent meant rewriting ~3,200 `organizationId` references | `@map("tenant_id")` + swapped Prisma provider; no rename (§4) |
+| 6 | Offline POS can't hand out gap-free GST invoice numbers | Per-device invoice series per financial year (§5.2, §5.7) |
+| 7 | No GST invoice fields | GSTIN, state/place of supply, SAC/HSN, CGST/SGST/IGST (§5) |
+| 8 | Reminder dedupe key used `appointment_id`, which is null for birthday/reactivation | `dedupe_key` (§5.9) |
+| 9 | WhatsApp costs modelled per conversation; Meta now bills per message | `wa_message_costs` (§5.10) |
+| 10 | Salons already use the WhatsApp Business app on their number | Coexistence onboarding (§2N) |
+| 11 | Caddy on-demand TLS without an `ask` check can be abused | `ask` endpoint for verified domains only (§4) |
+| 12 | Missing AI/recording disclosure, retention, SMS-pumping protection | Added to §2M + acceptance #26 |
+| 13 | §14 account list had old phase numbers | Corrected |
+| 14 | `packages/availability` duplicated `packages/domain`; WhatsApp adapter in two places | Merged (§11) |
+| 15 | Theme is plain JSX but the plan said "TS strict" everywhere | `allowJs`, convert gradually (§1) |
+| 16 | Purchased theme license may forbid a paid SaaS | Check before launch (§14) |
+| 17 | Earlier docs said the agent might need a different Nest adapter | Verified: it already uses NestJS + Fastify adapter + raw `ws`, same as ours (§1) |
+
+Progress is tracked in **`PHASE_TRACKER.xlsx`**. Tick a phase's *Done* box when its definition of done is met.
