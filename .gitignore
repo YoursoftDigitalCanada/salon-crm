@@ -11,3 +11,5 @@ coverage/
 playwright-report/
 test-results/
 apps/*/.vite/
+packages/db/generated/
+~$*

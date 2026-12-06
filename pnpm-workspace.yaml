@@ -3,4 +3,6 @@ packages:
   - "packages/*"
 allowBuilds:
   "@parcel/watcher": false
+  "@prisma/engines": true
   msgpackr-extract: false
+  prisma: true

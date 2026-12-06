@@ -1,0 +1,1121 @@
+# Compact schema spec -> generates prisma/schema/*.prisma (scripts/gen-schema.py).
+# The generated .prisma files are the source of truth after generation; this spec is kept so the whole
+# schema can be read in one place and regenerated while the design is still moving (Phase 1-2).
+#
+# model <Name> <table> [tenant] [nosoft] [file=<name>]
+#   <snake_field> <type>[?] [-> <Model> [cascade|setnull|restrict]] [default=<value>] [unique] [db=<native>]
+# types: uuid text citext int bigint bool money dec4 float ts date time json text[] uuid[] Enum:<Name> unsupported:<pgtype>
+# Every model gets: id uuid pk, created_at, updated_at, deleted_at (unless nosoft), tenant_id (if tenant).
+# Lines starting with @@ are copied as-is (camelCase field names).
+
+enum TenantStatus trial active past_due read_only suspended cancelled
+enum MemberRole owner manager receptionist staff
+enum MemberStatus active disabled
+enum AuthTokenType verify_email reset_password change_email magic
+enum DepositMode none percent fixed full
+enum PriceType fixed from free
+enum NoteKind note formula allergy medical
+enum FileKind photo_before photo_after consent doc
+enum LeadStageKind open won lost
+enum AppointmentStatus pending confirmed checked_in in_progress completed cancelled no_show
+enum BookingSource online walk_in phone staff widget whatsapp voice
+enum SaleStatus open paid partially_paid refunded void
+enum SaleItemType service product package gift_card membership
+enum PaymentMethod cash card upi bank gift_card wallet online loyalty
+enum PaymentStatus pending succeeded failed refunded
+enum CouponType percent fixed
+enum CashMovementType cash_in cash_out
+enum StockReason purchase sale adjustment return internal_use transfer_in transfer_out stocktake
+enum PoStatus draft ordered partial received cancelled
+enum Channel whatsapp telegram viber email sms voice
+enum ConversationStatus open snoozed closed
+enum Direction inbound outbound
+enum MessageStatus queued sent delivered read failed received
+enum MessageType text template interactive document image audio flow_response location
+enum TaskStatus todo doing done
+enum Priority low normal high urgent
+enum ChatChannelKind channel dm
+enum ImportType clients products appointments
+enum ImportSource fresha vagaro booksy mindbody square generic
+enum JobStatus queued running completed failed
+enum WaTemplateCategory utility marketing authentication
+enum WaTemplateStatus draft pending approved rejected paused
+enum WaFlowKind booking feedback lead signup
+enum WaCostCategory utility marketing authentication service
+enum WaConnectedVia embedded_signup manual platform
+enum AgentKind receptionist outbound
+enum PhoneProvider twilio exotel
+enum NumberMode ai_always after_hours overflow no_answer forward_only
+enum CallStatus queued ringing in_progress completed failed busy no_answer voicemail cancelled
+enum OutboundReason REMINDER FEEDBACK NO_SHOW REBOOK_DUE WAITLIST_OFFER REACTIVATION LEAD_FOLLOW_UP MISSED_CALL_CALLBACK STAFF_ABSENCE_RESCHEDULE PAYMENT_DUE PACKAGE_EXPIRY BIRTHDAY CAMPAIGN MANUAL
+enum OutboundStatus pending scheduled dialing in_progress completed failed cancelled
+enum CallOutcome booked rescheduled cancelled feedback info transfer voicemail no_outcome
+enum Sentiment positive neutral negative
+enum Speaker agent caller system
+enum WaitlistStatus waiting offered booked expired cancelled
+enum QueueStatus waiting serving done left
+enum RegisterStatus open closed
+enum SubscriptionStatus trialing active past_due cancelled incomplete
+enum InvoiceStatus draft open paid void uncollectible
+enum Gender female male other unspecified
+
+# ---------------------------------------------------------------- platform (no tenant RLS)
+model Plan plans nosoft file=platform
+  code text unique
+  name text
+  price_monthly money
+  price_yearly money
+  currency text default="INR"
+  limits json default="{}"
+  features json default="{}"
+  provider_plan_ids json default="{}"
+  is_public bool default=true
+  sort int default=0
+
+model Tenant tenants file=platform
+  name text
+  slug citext unique
+  business_type text default="salon"
+  status Enum:TenantStatus default=trial
+  plan_id uuid? -> Plan setnull
+  trial_ends_at ts?
+  country text default="IN"
+  currency text default="INR"
+  timezone text default="Asia/Kolkata"
+  locale text default="en"
+  logo_url text?
+  brand_color text?
+  custom_domain citext? unique
+  domain_verified_at ts?
+  enabled_modules text[] default=["bookings","crm","pos","inventory","notifications"]
+  feature_flags json default="{}"
+  onboarding_step int default=0
+
+model Subscription subscriptions nosoft file=platform
+  tenant_id uuid -> Tenant cascade
+  provider text
+  provider_customer_id text?
+  provider_subscription_id text? unique
+  status Enum:SubscriptionStatus
+  interval text default="month"
+  current_period_start ts?
+  current_period_end ts?
+  cancel_at_period_end bool default=false
+  quantity int default=1
+  @@index([tenantId])
+
+model PlatformInvoice platform_invoices nosoft file=platform
+  tenant_id uuid -> Tenant cascade
+  number text unique
+  amount money
+  tax money default=0
+  currency text default="INR"
+  status Enum:InvoiceStatus default=open
+  provider_invoice_id text?
+  pdf_url text?
+  issued_at ts
+  paid_at ts?
+  @@index([tenantId])
+
+model UsageCounter usage_counters nosoft file=platform
+  tenant_id uuid -> Tenant cascade
+  period text
+  metric text
+  value bigint default=0
+  @@unique([tenantId, period, metric])
+
+model User users file=platform
+  email citext unique
+  password_hash text?
+  name text
+  phone text?
+  avatar_url text?
+  locale text default="en"
+  email_verified_at ts?
+  totp_secret_enc text?
+  is_platform_admin bool default=false
+  last_login_at ts?
+
+model OauthAccount oauth_accounts nosoft file=platform
+  user_id uuid -> User cascade
+  provider text
+  provider_user_id text
+  @@unique([provider, providerUserId])
+
+model Membership memberships nosoft file=platform
+  tenant_id uuid -> Tenant cascade
+  user_id uuid -> User cascade
+  role Enum:MemberRole
+  permissions json default="{}"
+  staff_id uuid?
+  status Enum:MemberStatus default=active
+  @@unique([tenantId, userId])
+  @@index([userId])
+
+model Invitation invitations nosoft file=platform
+  tenant_id uuid -> Tenant cascade
+  email citext
+  role Enum:MemberRole
+  token_hash text unique
+  invited_by uuid? -> User setnull
+  expires_at ts
+  accepted_at ts?
+  @@index([tenantId])
+
+model RefreshToken refresh_tokens nosoft file=platform
+  user_id uuid -> User cascade
+  family_id uuid
+  token_hash text unique
+  expires_at ts
+  revoked_at ts?
+  ip text?
+  user_agent text?
+  @@index([userId])
+  @@index([familyId])
+
+model AuthToken auth_tokens nosoft file=platform
+  user_id uuid -> User cascade
+  type Enum:AuthTokenType
+  token_hash text unique
+  expires_at ts
+  used_at ts?
+  @@index([userId, type])
+
+model ApiKey api_keys nosoft file=platform
+  tenant_id uuid -> Tenant cascade
+  name text
+  prefix text
+  key_hash text unique
+  scopes text[] default=[]
+  last_used_at ts?
+  revoked_at ts?
+  @@index([tenantId])
+
+model Announcement announcements nosoft file=platform
+  title text
+  body text
+  audience json default="{}"
+  starts_at ts
+  ends_at ts?
+
+model AuditLog audit_logs nosoft file=platform
+  tenant_id uuid?
+  user_id uuid?
+  impersonator_id uuid?
+  action text
+  entity text
+  entity_id text?
+  diff json?
+  ip text?
+  @@index([tenantId, createdAt])
+  @@index([entity, entityId])
+
+# ---------------------------------------------------------------- tenant setup
+model Branch branches tenant file=setup
+  name text
+  address text?
+  city text?
+  lat float?
+  lng float?
+  phone text?
+  timezone text default="Asia/Kolkata"
+  is_default bool default=false
+  is_active bool default=true
+
+model BusinessHour business_hours tenant nosoft file=setup
+  branch_id uuid -> Branch cascade
+  weekday int
+  open_time text?
+  close_time text?
+  break_start text?
+  break_end text?
+  is_closed bool default=false
+  @@unique([branchId, weekday])
+
+model Closure closures tenant file=setup
+  branch_id uuid? -> Branch cascade
+  starts_on date
+  ends_on date
+  reason text?
+
+model BookingSettings booking_settings tenant nosoft file=setup
+  slot_interval_min int default=15
+  min_notice_min int default=60
+  max_advance_days int default=60
+  allow_any_staff bool default=true
+  auto_confirm bool default=true
+  cancel_window_h int default=4
+  reschedule_window_h int default=4
+  deposit_mode Enum:DepositMode default=none
+  deposit_value money default=0
+  require_otp bool default=false
+  waitlist_enabled bool default=true
+  terms_text text?
+  @@unique([tenantId])
+
+model TaxRate tax_rates tenant file=setup
+  name text
+  rate dec4
+  is_inclusive bool default=true
+  is_default bool default=false
+
+model TenantSettings tenant_settings tenant nosoft file=setup
+  receipt_header text?
+  receipt_footer text?
+  gstin text?
+  legal_name text?
+  state_code text?
+  invoice_prefix text?
+  loyalty json default="{}"
+  recording_retention_days int default=90
+  misc json default="{}"
+  @@unique([tenantId])
+
+model TenantCounter tenant_counters tenant nosoft file=setup
+  key text
+  value bigint default=0
+  @@unique([tenantId, key])
+
+model PosDevice pos_devices tenant file=setup
+  branch_id uuid -> Branch restrict
+  name text
+  device_code text
+  last_seen_at ts?
+  @@unique([tenantId, deviceCode])
+
+model InvoiceSeries invoice_series tenant nosoft file=setup
+  branch_id uuid -> Branch restrict
+  device_id uuid -> PosDevice restrict
+  fy text
+  prefix text
+  next_no int default=1
+  @@unique([tenantId, deviceId, fy])
+
+# ---------------------------------------------------------------- staff & services
+model Staff staff tenant file=staff
+  branch_id uuid? -> Branch setnull
+  user_id uuid? -> User setnull
+  name text
+  title text?
+  phone text?
+  email citext?
+  color text?
+  avatar_url text?
+  bio text?
+  commission_service_pct dec4 default=0
+  commission_product_pct dec4 default=0
+  is_bookable bool default=true
+  is_active bool default=true
+  sort int default=0
+  gcal_refresh_token_enc text?
+  gcal_calendar_id text?
+
+model StaffShift staff_shifts tenant nosoft file=staff
+  staff_id uuid -> Staff cascade
+  weekday int
+  start_time text
+  end_time text
+  break_start text?
+  break_end text?
+  valid_from date?
+  valid_to date?
+  @@index([staffId, weekday])
+
+model StaffTimeOff staff_time_off tenant file=staff
+  staff_id uuid -> Staff cascade
+  starts_at ts
+  ends_at ts
+  reason text?
+  approved_by uuid? -> User setnull
+  @@index([staffId, startsAt])
+
+model ServiceCategory service_categories tenant file=staff
+  name text
+  sort int default=0
+
+model Service services tenant file=staff
+  category_id uuid? -> ServiceCategory setnull
+  name text
+  description text?
+  duration_min int
+  buffer_before_min int default=0
+  buffer_after_min int default=0
+  price money default=0
+  price_type Enum:PriceType default=fixed
+  tax_rate_id uuid? -> TaxRate setnull
+  color text?
+  capacity int default=1
+  online_bookable bool default=true
+  deposit_override json?
+  image_url text?
+  is_active bool default=true
+  sort int default=0
+  sac_code text?
+  rebook_interval_days int?
+
+model StaffService staff_services tenant nosoft file=staff
+  staff_id uuid -> Staff cascade
+  service_id uuid -> Service cascade
+  price_override money?
+  duration_override int?
+  @@unique([staffId, serviceId])
+
+model Resource resources tenant file=staff
+  branch_id uuid? -> Branch setnull
+  name text
+  type text?
+
+model ServiceResource service_resources tenant nosoft file=staff
+  service_id uuid -> Service cascade
+  resource_id uuid -> Resource cascade
+  @@unique([serviceId, resourceId])
+
+# ---------------------------------------------------------------- clients / CRM
+model Household households tenant file=crm
+  name text?
+
+model Client clients tenant file=crm
+  first_name text
+  last_name text?
+  phone_e164 text?
+  email citext?
+  gender Enum:Gender default=unspecified
+  birthday date?
+  address text?
+  source text?
+  referred_by_client_id uuid? -> Client setnull
+  notes text?
+  preferred_staff_id uuid? -> Staff setnull
+  locale text?
+  household_id uuid? -> Household setnull
+  is_primary_contact bool default=true
+  opt_in_marketing bool default=false
+  opt_in_whatsapp bool default=false
+  opt_in_sms bool default=false
+  opt_in_email bool default=false
+  telegram_chat_id text?
+  viber_user_id text?
+  visits_count int default=0
+  total_spent money default=0
+  last_visit_at ts?
+  no_show_count int default=0
+  loyalty_points int default=0
+  wallet_balance money default=0
+  @@index([tenantId, phoneE164])
+  @@index([tenantId, email])
+
+model Tag tags tenant file=crm
+  name text
+  color text?
+  @@unique([tenantId, name])
+
+model ClientTag client_tags tenant nosoft file=crm
+  client_id uuid -> Client cascade
+  tag_id uuid -> Tag cascade
+  @@unique([clientId, tagId])
+
+model ClientNote client_notes tenant file=crm
+  client_id uuid -> Client cascade
+  author_id uuid? -> User setnull
+  body text
+  is_pinned bool default=false
+  kind Enum:NoteKind default=note
+
+model ClientFile client_files tenant file=crm
+  client_id uuid -> Client cascade
+  url text
+  kind Enum:FileKind default=doc
+  appointment_id uuid? -> Appointment setnull
+
+model ConsentForm consent_forms tenant file=crm
+  name text
+  body_html text
+  is_active bool default=true
+
+model ConsentSignature consent_signatures tenant nosoft file=crm
+  form_id uuid -> ConsentForm restrict
+  client_id uuid -> Client cascade
+  signature_url text
+  signed_at ts
+  ip text?
+
+model Segment segments tenant file=crm
+  name text
+  filter json default="{}"
+
+model Review reviews tenant file=crm
+  client_id uuid? -> Client setnull
+  appointment_id uuid? -> Appointment setnull
+  staff_id uuid? -> Staff setnull
+  rating int
+  comment text?
+  is_public bool default=false
+  replied_text text?
+  source text default="web"
+
+model LeadStage lead_stages tenant file=crm
+  name text
+  sort int default=0
+  kind Enum:LeadStageKind default=open
+
+model Lead leads tenant file=crm
+  name text
+  phone text?
+  email citext?
+  source text?
+  stage_id uuid? -> LeadStage setnull
+  value money default=0
+  owner_user_id uuid? -> User setnull
+  client_id uuid? -> Client setnull
+  service_interest text?
+  notes text?
+  lost_reason text?
+  last_contacted_at ts?
+
+# ---------------------------------------------------------------- appointments
+model Recurrence recurrences tenant file=appointments
+  rule text
+  until ts?
+
+model Appointment appointments tenant file=appointments
+  branch_id uuid -> Branch restrict
+  client_id uuid? -> Client setnull
+  ref_code text
+  status Enum:AppointmentStatus default=confirmed
+  source Enum:BookingSource default=staff
+  starts_at ts
+  ends_at ts
+  notes text?
+  internal_notes text?
+  cancel_reason text?
+  cancelled_by uuid?
+  recurrence_id uuid? -> Recurrence setnull
+  sale_id uuid?
+  deposit_amount money default=0
+  deposit_status text?
+  manage_token_hash text?
+  created_by uuid? -> User setnull
+  @@unique([tenantId, refCode])
+  @@index([tenantId, branchId, startsAt])
+  @@index([tenantId, clientId, startsAt(sort: Desc)])
+
+model AppointmentItem appointment_items tenant file=appointments
+  appointment_id uuid -> Appointment cascade
+  service_id uuid -> Service restrict
+  staff_id uuid -> Staff restrict
+  resource_id uuid? -> Resource setnull
+  starts_at ts
+  ends_at ts
+  blocked_range unsupported:tstzrange?
+  price money default=0
+  duration_min int
+  status Enum:AppointmentStatus default=confirmed
+  blocks_staff bool default=true
+  @@index([tenantId, staffId, startsAt])
+
+model ClassSession class_sessions tenant file=appointments
+  service_id uuid -> Service restrict
+  staff_id uuid -> Staff restrict
+  starts_at ts
+  ends_at ts
+  capacity int
+
+model ClassAttendee class_attendees tenant file=appointments
+  session_id uuid -> ClassSession cascade
+  client_id uuid -> Client restrict
+  appointment_id uuid? -> Appointment setnull
+  status Enum:AppointmentStatus default=confirmed
+  @@unique([sessionId, clientId])
+
+model Waitlist waitlist tenant file=appointments
+  client_id uuid -> Client cascade
+  service_id uuid -> Service cascade
+  staff_id uuid? -> Staff setnull
+  date_from date
+  date_to date
+  time_pref text?
+  status Enum:WaitlistStatus default=waiting
+  offered_at ts?
+
+model WalkIn walk_in_queue tenant file=appointments
+  branch_id uuid -> Branch cascade
+  client_id uuid? -> Client setnull
+  name text
+  service_id uuid? -> Service setnull
+  staff_id uuid? -> Staff setnull
+  status Enum:QueueStatus default=waiting
+  position int
+  joined_at ts
+
+# ---------------------------------------------------------------- POS / payments / loyalty
+model Coupon coupons tenant file=pos
+  code citext
+  type Enum:CouponType
+  value money
+  min_spend money default=0
+  max_uses int?
+  used_count int default=0
+  valid_from ts?
+  valid_to ts?
+  applies_to json default="{}"
+  @@unique([tenantId, code])
+
+model RegisterSession register_sessions tenant nosoft file=pos
+  branch_id uuid -> Branch restrict
+  device_id uuid? -> PosDevice setnull
+  status Enum:RegisterStatus default=open
+  opened_by uuid? -> User setnull
+  opening_cash money default=0
+  closed_by uuid?
+  closing_cash money?
+  expected_cash money?
+  opened_at ts
+  closed_at ts?
+
+model Sale sales tenant file=pos
+  branch_id uuid -> Branch restrict
+  device_id uuid? -> PosDevice setnull
+  invoice_no text?
+  client_id uuid? -> Client setnull
+  appointment_id uuid? -> Appointment setnull
+  status Enum:SaleStatus default=open
+  subtotal money default=0
+  discount_total money default=0
+  tax_total money default=0
+  tip_total money default=0
+  total money default=0
+  paid_total money default=0
+  coupon_id uuid? -> Coupon setnull
+  register_session_id uuid? -> RegisterSession setnull
+  offline_client_id uuid? unique
+  place_of_supply text?
+  client_gstin text?
+  created_by uuid? -> User setnull
+  closed_at ts?
+  @@unique([tenantId, invoiceNo])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, clientId])
+
+model SaleItem sale_items tenant file=pos
+  sale_id uuid -> Sale cascade
+  item_type Enum:SaleItemType
+  ref_id uuid?
+  name text
+  qty dec4 default=1
+  unit_price money
+  discount money default=0
+  tax_rate dec4 default=0
+  tax money default=0
+  cgst money default=0
+  sgst money default=0
+  igst money default=0
+  sac_or_hsn text?
+  total money
+  staff_id uuid? -> Staff setnull
+  commission_amount money default=0
+
+model Payment payments tenant file=pos
+  sale_id uuid -> Sale cascade
+  method Enum:PaymentMethod
+  amount money
+  reference text?
+  provider text?
+  provider_payment_id text?
+  status Enum:PaymentStatus default=succeeded
+  received_by uuid? -> User setnull
+
+model Refund refunds tenant file=pos
+  payment_id uuid -> Payment restrict
+  sale_item_id uuid? -> SaleItem setnull
+  amount money
+  reason text?
+  restock bool default=false
+  created_by uuid? -> User setnull
+
+model CashMovement cash_movements tenant nosoft file=pos
+  register_session_id uuid -> RegisterSession cascade
+  type Enum:CashMovementType
+  amount money
+  reason text?
+
+model Package packages tenant file=pos
+  name text
+  price money
+  validity_days int?
+  items json default="[]"
+
+model ClientPackage client_packages tenant file=pos
+  client_id uuid -> Client cascade
+  package_id uuid -> Package restrict
+  sale_id uuid? -> Sale setnull
+  remaining json default="[]"
+  expires_at ts?
+
+model MembershipPlan membership_plans tenant file=pos
+  name text
+  price money
+  interval text default="month"
+  benefits json default="{}"
+
+model ClientMembership client_memberships tenant file=pos
+  client_id uuid -> Client cascade
+  plan_id uuid -> MembershipPlan restrict
+  status text default="active"
+  current_period_end ts?
+
+model GiftCard gift_cards tenant file=pos
+  code citext
+  initial_amount money
+  balance money
+  client_id uuid? -> Client setnull
+  expires_at ts?
+  sale_id uuid? -> Sale setnull
+  @@unique([tenantId, code])
+
+model LoyaltyEntry loyalty_ledger tenant nosoft file=pos
+  client_id uuid -> Client cascade
+  points int
+  reason text
+  ref_type text?
+  ref_id uuid?
+
+model WalletEntry wallet_ledger tenant nosoft file=pos
+  client_id uuid -> Client cascade
+  amount money
+  reason text
+  ref_type text?
+  ref_id uuid?
+
+model Commission commissions tenant nosoft file=pos
+  staff_id uuid -> Staff restrict
+  sale_item_id uuid -> SaleItem cascade
+  amount money
+  period text
+  paid_at ts?
+
+# ---------------------------------------------------------------- inventory
+model ProductCategory product_categories tenant file=inventory
+  name text
+
+model Supplier suppliers tenant file=inventory
+  name text
+  phone text?
+  email citext?
+  gstin text?
+  address text?
+
+model Product products tenant file=inventory
+  category_id uuid? -> ProductCategory setnull
+  supplier_id uuid? -> Supplier setnull
+  name text
+  brand text?
+  sku text?
+  barcode text?
+  unit text default="pcs"
+  cost_price money default=0
+  sell_price money default=0
+  tax_rate_id uuid? -> TaxRate setnull
+  hsn_code text?
+  low_stock_threshold int default=0
+  is_retail bool default=true
+  is_professional bool default=false
+  photo_url text?
+  is_active bool default=true
+
+model StockLevel stock_levels tenant nosoft file=inventory
+  product_id uuid -> Product cascade
+  branch_id uuid -> Branch cascade
+  qty dec4 default=0
+  @@unique([productId, branchId])
+
+model StockMovement stock_movements tenant nosoft file=inventory
+  product_id uuid -> Product restrict
+  branch_id uuid -> Branch restrict
+  qty_change dec4
+  reason Enum:StockReason
+  ref_type text?
+  ref_id uuid?
+  unit_cost money?
+  note text?
+  created_by uuid? -> User setnull
+  @@index([tenantId, productId, createdAt])
+
+model PurchaseOrder purchase_orders tenant file=inventory
+  branch_id uuid -> Branch restrict
+  supplier_id uuid? -> Supplier setnull
+  number text
+  status Enum:PoStatus default=draft
+  total money default=0
+  expected_at date?
+  @@unique([tenantId, number])
+
+model PurchaseOrderItem purchase_order_items tenant nosoft file=inventory
+  po_id uuid -> PurchaseOrder cascade
+  product_id uuid -> Product restrict
+  qty_ordered dec4
+  qty_received dec4 default=0
+  unit_cost money
+
+model Stocktake stocktakes tenant file=inventory
+  branch_id uuid -> Branch restrict
+  status text default="open"
+  started_by uuid? -> User setnull
+  completed_at ts?
+
+model StocktakeItem stocktake_items tenant nosoft file=inventory
+  stocktake_id uuid -> Stocktake cascade
+  product_id uuid -> Product restrict
+  expected_qty dec4
+  counted_qty dec4?
+
+# ---------------------------------------------------------------- messaging / automations / tasks
+model ChannelAccount channel_accounts tenant file=messaging
+  channel Enum:Channel
+  config_enc text?
+  status text default="disconnected"
+  webhook_secret text?
+  is_default bool default=false
+
+model MessageTemplate message_templates tenant file=messaging
+  event text
+  channel Enum:Channel
+  locale text default="en"
+  subject text?
+  body text
+  wa_template_name text?
+  is_active bool default=true
+  @@index([tenantId, event, channel, locale])
+
+model Conversation conversations tenant file=messaging
+  client_id uuid? -> Client setnull
+  channel Enum:Channel
+  external_id text?
+  assignee_user_id uuid? -> User setnull
+  status Enum:ConversationStatus default=open
+  last_message_at ts?
+  unread_count int default=0
+  @@index([tenantId, status, lastMessageAt(sort: Desc)])
+
+model Message messages tenant nosoft file=messaging
+  conversation_id uuid -> Conversation cascade
+  direction Enum:Direction
+  type Enum:MessageType default=text
+  body text?
+  attachments json default="[]"
+  status Enum:MessageStatus default=queued
+  provider_message_id text?
+  error text?
+  sent_by uuid? -> User setnull
+  @@index([conversationId, createdAt])
+  @@index([providerMessageId])
+
+model NotificationLog notification_log tenant nosoft file=messaging
+  client_id uuid? -> Client setnull
+  appointment_id uuid? -> Appointment setnull
+  event text
+  channel Enum:Channel
+  recipient text
+  status Enum:MessageStatus default=queued
+  error text?
+  provider_id text?
+  attempts int default=0
+  dedupe_key text
+  @@unique([tenantId, dedupeKey])
+
+model Workflow workflows tenant file=messaging
+  name text
+  trigger_type text
+  trigger_config json default="{}"
+  conditions json default="[]"
+  steps json default="[]"
+  is_active bool default=false
+  preset_key text?
+
+model WorkflowRun workflow_runs tenant nosoft file=messaging
+  workflow_id uuid -> Workflow cascade
+  subject_type text
+  subject_id uuid
+  status Enum:JobStatus default=queued
+  current_step int default=0
+  next_run_at ts?
+  log json default="[]"
+  @@index([status, nextRunAt])
+
+model Campaign campaigns tenant file=messaging
+  name text
+  segment_id uuid? -> Segment setnull
+  channel Enum:Channel
+  template_id uuid? -> MessageTemplate setnull
+  scheduled_at ts?
+  status text default="draft"
+  stats json default="{}"
+
+model CampaignRecipient campaign_recipients tenant nosoft file=messaging
+  campaign_id uuid -> Campaign cascade
+  client_id uuid -> Client cascade
+  status Enum:MessageStatus default=queued
+  sent_at ts?
+  opened_at ts?
+  clicked_at ts?
+  @@unique([campaignId, clientId])
+
+model Task tasks tenant file=messaging
+  title text
+  description text?
+  status Enum:TaskStatus default=todo
+  priority Enum:Priority default=normal
+  due_at ts?
+  assignee_user_id uuid? -> User setnull
+  client_id uuid? -> Client setnull
+  appointment_id uuid? -> Appointment setnull
+  lead_id uuid? -> Lead setnull
+  created_by uuid? -> User setnull
+  completed_at ts?
+
+model ChatChannel chat_channels tenant file=messaging
+  name text
+  is_private bool default=false
+  kind Enum:ChatChannelKind default=channel
+
+model ChatMember chat_members tenant nosoft file=messaging
+  channel_id uuid -> ChatChannel cascade
+  user_id uuid -> User cascade
+  last_read_at ts?
+  @@unique([channelId, userId])
+
+model ChatMessage chat_messages tenant file=messaging
+  channel_id uuid -> ChatChannel cascade
+  user_id uuid -> User restrict
+  body text
+  parent_id uuid? -> ChatMessage setnull
+  attachments json default="[]"
+  edited_at ts?
+
+model InAppNotification in_app_notifications tenant nosoft file=messaging
+  user_id uuid -> User cascade
+  type text
+  title text
+  body text?
+  link text?
+  read_at ts?
+  @@index([userId, readAt])
+
+model PushSubscription push_subscriptions nosoft file=messaging
+  user_id uuid -> User cascade
+  endpoint text unique
+  keys json
+
+model WebhookOut webhooks_out tenant file=messaging
+  url text
+  events text[] default=[]
+  secret text
+  is_active bool default=true
+
+model WebhookDelivery webhook_deliveries tenant nosoft file=messaging
+  webhook_id uuid -> WebhookOut cascade
+  event text
+  payload json
+  status Enum:JobStatus default=queued
+  response_code int?
+  attempts int default=0
+
+model Integration integrations tenant file=messaging
+  provider text
+  config_enc text?
+  status text default="disconnected"
+  @@unique([tenantId, provider])
+
+model ImportJob import_jobs tenant nosoft file=messaging
+  type Enum:ImportType
+  source Enum:ImportSource default=generic
+  file_url text
+  mapping json default="{}"
+  status Enum:JobStatus default=queued
+  totals json default="{}"
+  errors_url text?
+
+model ExportJob export_jobs tenant nosoft file=messaging
+  type text
+  status Enum:JobStatus default=queued
+  file_url text?
+
+# ---------------------------------------------------------------- WhatsApp
+model WaAccount wa_accounts tenant file=whatsapp
+  waba_id text
+  phone_number_id text unique
+  display_number text
+  access_token_enc text?
+  quality_rating text?
+  messaging_tier text?
+  status text default="pending"
+  connected_via Enum:WaConnectedVia default=embedded_signup
+  coexistence bool default=false
+
+model WaTemplate wa_templates tenant file=whatsapp
+  wa_account_id uuid -> WaAccount cascade
+  name text
+  language text
+  category Enum:WaTemplateCategory
+  components json default="[]"
+  meta_template_id text?
+  status Enum:WaTemplateStatus default=draft
+  rejected_reason text?
+  event_key text?
+  @@unique([waAccountId, name, language])
+
+model WaFlow wa_flows tenant file=whatsapp
+  wa_account_id uuid -> WaAccount cascade
+  kind Enum:WaFlowKind
+  meta_flow_id text?
+  json json default="{}"
+  status text default="draft"
+
+model WaSession wa_sessions tenant nosoft file=whatsapp
+  conversation_id uuid -> Conversation cascade
+  client_id uuid? -> Client setnull
+  window_expires_at ts?
+  bot_state json default="{}"
+  bot_paused_until ts?
+  @@unique([tenantId, conversationId])
+
+model WaMessageCost wa_message_costs tenant nosoft file=whatsapp
+  message_id uuid? -> Message setnull
+  category Enum:WaCostCategory
+  billable bool default=true
+  cost money default=0
+  currency text default="INR"
+
+# ---------------------------------------------------------------- voice agent (core; the rest arrives with the Phase 12 port)
+model Agent agents tenant file=voice
+  name text
+  kind Enum:AgentKind default=receptionist
+  voice text?
+  language text default="en"
+  persona text?
+  greeting text?
+  prompt_template_id uuid?
+  enabled_tools text[] default=[]
+  transfer_number text?
+  after_hours_mode text?
+  vad_config json default="{}"
+  status text default="draft"
+
+model PhoneNumber phone_numbers tenant file=voice
+  provider Enum:PhoneProvider
+  e164 text unique
+  provider_sid text?
+  agent_id uuid? -> Agent setnull
+  mode Enum:NumberMode default=ai_always
+  forward_to text?
+  status text default="active"
+  monthly_cost money default=0
+
+model Call calls tenant file=voice
+  agent_id uuid? -> Agent setnull
+  phone_number_id uuid? -> PhoneNumber setnull
+  direction Enum:Direction
+  from_e164 text
+  to_e164 text
+  client_id uuid? -> Client setnull
+  appointment_id uuid? -> Appointment setnull
+  provider Enum:PhoneProvider
+  provider_call_sid text? unique
+  status Enum:CallStatus default=queued
+  end_reason text?
+  answered_by text?
+  started_at ts?
+  answered_at ts?
+  ended_at ts?
+  duration_s int?
+  cost money default=0
+  @@index([tenantId, createdAt])
+
+model OutboundCall outbound_calls tenant file=voice
+  call_id uuid? -> Call setnull
+  client_id uuid -> Client cascade
+  reason Enum:OutboundReason
+  ref_type text?
+  ref_id uuid?
+  scheduled_at ts
+  attempts int default=0
+  max_attempts int default=3
+  status Enum:OutboundStatus default=pending
+  outcome Enum:CallOutcome?
+  workflow_run_id uuid? -> WorkflowRun setnull
+  campaign_id uuid? -> Campaign setnull
+  @@index([status, scheduledAt])
+
+model CallRecording call_recordings tenant file=voice
+  call_id uuid -> Call cascade
+  url text
+  duration_s int?
+  status text default="pending"
+
+model CallTranscriptSegment call_transcript_segments tenant nosoft file=voice
+  call_id uuid -> Call cascade
+  speaker Enum:Speaker
+  text text
+  start_ms int
+  end_ms int
+  @@index([callId, startMs])
+
+model CallSummary call_summaries tenant file=voice
+  call_id uuid -> Call cascade
+  summary text
+  sentiment Enum:Sentiment?
+  outcome Enum:CallOutcome?
+  action_items json default="[]"
+  rating int?
+  @@unique([callId])
+
+model ToolExecution tool_executions tenant nosoft file=voice
+  call_id uuid? -> Call setnull
+  conversation_id uuid? -> Conversation setnull
+  tool text
+  input json
+  output json?
+  status Enum:JobStatus default=running
+  latency_ms int?
+
+model KnowledgeBase knowledge_bases tenant file=voice
+  name text
+  status text default="active"
+
+model KnowledgeDocument knowledge_documents tenant file=voice
+  knowledge_base_id uuid -> KnowledgeBase cascade
+  title text
+  source_type text
+  source_url text?
+  content text?
+  status Enum:JobStatus default=queued
+
+model KnowledgeChunk knowledge_chunks tenant nosoft file=voice
+  document_id uuid -> KnowledgeDocument cascade
+  ordinal int
+  content text
+  token_count int?
+  @@index([documentId, ordinal])
+
+model FaqEntry faq_entries tenant file=voice
+  question text
+  answer text
+  is_active bool default=true
+
+model MemoryFact memory_facts tenant file=voice
+  client_id uuid -> Client cascade
+  fact text
+  type text
+  source_call_id uuid? -> Call setnull
+
+model DndCache dnd_registry_cache nosoft file=voice
+  e164 text unique
+  is_dnd bool
+  checked_at ts
+
+model VoiceUsage voice_usage tenant nosoft file=voice
+  period text
+  minutes_in dec4 default=0
+  minutes_out dec4 default=0
+  ai_cost money default=0
+  telephony_cost money default=0
+  @@unique([tenantId, period])

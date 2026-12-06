@@ -897,5 +897,12 @@ Every copied file keeps a one-line header comment `// Portions adapted from Pron
 | 15 | Theme is plain JSX but the plan said "TS strict" everywhere | `allowJs`, convert gradually (§1) |
 | 16 | Purchased theme license may forbid a paid SaaS | Check before launch (§14) |
 | 17 | Earlier docs said the agent might need a different Nest adapter | Verified: it already uses NestJS + Fastify adapter + raw `ws`, same as ours (§1) |
+| 18 | Build decision (Phase 0) | jest, not vitest, for the NestJS packages so the agent's ~150 spec files port unchanged |
+| 19 | pgvector not installable for local Postgres 16 (Homebrew ships it for 18/19 only) | `knowledge_embeddings` moves to Phase 12; CI image has pgvector |
+| 20 | Phase 1: Prisma `Restrict` FKs fire mid-cascade, so deleting a salon could fail | All FKs are `NO ACTION` (still blocks deletes, checked at statement end); meta-test forbids RESTRICT |
+| 21 | Phase 1: the pg driver adapter sends timestamps without an offset; non-UTC servers shift every time | `createPrisma()` pins `TimeZone=UTC`; DST test guards it. Ported agent code must use `createPrisma()` |
+| 22 | Phase 1: platform tables (memberships, audit_logs, invitations, api_keys, subscriptions…) were readable across salons | All tenant_id tables get RLS; memberships also visible to their own user, audit rows with no salon visible to their own user |
+| 23 | Phase 1: group services (capacity > 1) were blocked by the staff exclusion constraint | Trigger counts group bookings against capacity under a per-staff lock (same rule as the reference app) |
+| 24 | Phase 1: client stats incremented on payment never went down on refund | Recomputed from paid sales on every status/client/total change (reference app's approach) |
 
 Progress is tracked in **`PHASE_TRACKER.xlsx`**. Tick a phase's *Done* box when its definition of done is met.

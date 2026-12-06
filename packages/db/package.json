@@ -1,0 +1,35 @@
+{
+  "name": "@salon/db",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "lint": "eslint src test --max-warnings=0",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "prisma generate && jest --runInBand",
+    "db:setup": "node scripts/setup-local.mjs",
+    "migrate:deploy": "prisma migrate deploy",
+    "migrate:status": "prisma migrate status",
+    "seed": "tsc -p tsconfig.build.json && node dist/seed.js",
+    "schema:gen": "python3 scripts/gen-schema.py && prisma format"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/client": "^7.8.0",
+    "@prisma/client-runtime-utils": "^7.10.1",
+    "pg": "^8.21.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.3",
+    "@types/pg": "^8.20.0",
+    "eslint": "^9.29.0",
+    "jest": "^30.0.3",
+    "prisma": "^7.8.0",
+    "ts-jest": "^29.4.0",
+    "typescript": "^5.8.3"
+  }
+}

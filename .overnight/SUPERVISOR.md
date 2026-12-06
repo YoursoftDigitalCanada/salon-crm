@@ -15,7 +15,7 @@ Phase N is approved only when **all** of these are true:
    the user hasn't set up yet (Meta, Exotel, Twilio, Razorpay, OpenAI, Resend, Google, R2…). In that case it is built against a
    **local fake/mock** of that provider, and the line in `PROGRESS.md` says `MOCKED: <what> (needs <account/key>)`.
 2. `pnpm verify` passes from a clean state. It runs lint + typecheck + unit + integration + **the full E2E suite of every phase so far** (regressions included).
-3. The work is committed on `main` as `phase N: <phase name>`, tagged `phase-N-done`, and pushed to `origin` (see §4).
+3. The work is committed on `main` as `phase N: <phase name>`, tagged with an **annotated** tag (`git tag -a phase-N-done -m ...`), and pushed to `origin` (see §4).
 
 If the gate passes:
 - Tick phase N in `PHASE_TRACKER.xlsx` (Phases: Done = ✔, Started/Finished dates; Tasks: ✔ every finished deliverable; leave mocked ones
