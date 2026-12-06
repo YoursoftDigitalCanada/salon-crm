@@ -1,10 +1,12 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database)**
-- Current phase: **2 — Auth & tenancy** (starting)
-- Tests: 146 unit/integration (85 of them database tests on real Postgres) + 39 E2E, all green
-- Mocked (needs your accounts/keys): —
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy)**
+- Current phase: **3 — Web foundation** (starting)
+- Tests: 302 unit/integration (88 database tests on real Postgres, 99 API tests) + 53 E2E, all green
+- Mocked (needs your accounts/keys):
+  - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
+  - **Sign in with Google**: tested against a fake Google server. Needs a Google OAuth client id/secret (redirect URI in README).
 - Needs your decision:
   - **pgvector for local Postgres 16.** Homebrew's pgvector only ships for Postgres 18/19, and building it from source into your
     Postgres 16 was blocked by the permission system (it changes files outside the project). Only the AI agent's
@@ -23,6 +25,7 @@
 
 ## Log
 - 2026-12-07: Supervisor set up (every 15 min). Phase 0 started.
+- 2026-12-07: Phase 2 (Auth & tenancy) approved; Phase 3 (Web foundation) started.
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
@@ -36,6 +39,22 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 2 — APPROVED 2026-12-07
+- Accounts: sign-up (creates the salon on a 14-day trial with the business-type preset: modules, starter services priced 0, hours, tax),
+  login, refresh, logout, "sign out other devices", email verification, forgot/reset password, TOTP two-factor (authenticator apps),
+  Sign in with Google (PKCE; links to an existing account only when Google says the email is verified).
+- Sessions: 15-minute access tokens + rotating refresh cookie (httpOnly, SameSite=Strict, scoped to /api/v1/auth); replaying an old refresh
+  cookie ends the whole session family; a 10 s grace covers two tabs refreshing at once. Passwords: argon2id. TOTP secrets: AES-256-GCM.
+- Teams: invite by email (owner/manager/receptionist/staff), accept as a new or existing account, change role/status, remove; a salon always
+  keeps an active owner; nobody edits themselves. Permission matrix from PLAN §7 with per-member grant/revoke; a global guard checks permission,
+  module and salon status (suspended → 402, read-only blocks writes). Multi-salon users switch salons; owners can open more salons (max 20).
+- Audit log for sign-ins, password/2FA changes, team changes. Brute-force limits in Redis (login per email+IP and per IP, 2FA, forgot, resend,
+  register, invites), now with a `Retry-After` header.
+- Tests: 99 API integration tests (incl. cross-salon access attempts on every team route, token tampering, rate limits, Google flow against a fake
+  provider, open-redirect attempts) + 14 new E2E against the production build. Full `pnpm verify` green.
+- Built from your agent repo's auth module (limiter, token handling) and the reference app (email layout, business presets).
+  Email templates live in `apps/api/src/modules/mail` for now; they move to a shared templates package when WhatsApp templates arrive.
 
 ## Phase 1 — APPROVED 2026-12-07
 - `packages/db` (@salon/db): 114 tables / 50 enums from `scripts/schema-spec.txt` (generator → Prisma multi-file schema), two migrations

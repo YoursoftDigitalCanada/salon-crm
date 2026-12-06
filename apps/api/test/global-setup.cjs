@@ -1,0 +1,17 @@
+// Fresh migrated + seeded database and an isolated, flushed Redis DB for the API tests.
+const { prepareTestDb } = require("@salon/db/scripts/test-db.cjs");
+const { Redis } = require("ioredis");
+
+module.exports = async function globalSetup() {
+  const urls = await prepareTestDb("salon_crm_apitest", { seed: true });
+  process.env.TEST_DATABASE_URL = urls.app;
+  process.env.TEST_ADMIN_URL = urls.admin;
+  process.env.TEST_OWNER_URL = urls.owner;
+  const base = process.env.REDIS_URL ?? "redis://localhost:6379";
+  const u = new URL(base);
+  u.pathname = "/5";
+  process.env.TEST_REDIS_URL = u.toString();
+  const r = new Redis(process.env.TEST_REDIS_URL);
+  await r.flushdb();
+  await r.quit();
+};

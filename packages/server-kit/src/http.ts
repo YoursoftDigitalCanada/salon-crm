@@ -49,6 +49,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const code = typeof r.code === "string" ? r.code : CODE_BY_STATUS[status] ?? "ERROR";
       const msg = Array.isArray(r.message) ? r.message.join("; ") : String(r.message ?? exception.message);
       body = { error: { code, message: msg, ...(r.fields ? { fields: r.fields as Record<string, string[]> } : {}) } };
+      // Limiters pass retryAfter (seconds); it becomes the standard header, not part of the body.
+      if (typeof r.retryAfter === "number" && r.retryAfter > 0) void reply.header("retry-after", String(Math.ceil(r.retryAfter)));
     } else if (isFastifyError(exception)) {
       status = exception.statusCode;
       body = { error: { code: CODE_BY_STATUS[status] ?? exception.code ?? "ERROR", message: exception.message } };
@@ -90,7 +92,7 @@ export async function configureApp(app: NestFastifyApplication, opts: { corsOrig
       return cb(null, false);
     },
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id", "Idempotency-Key"],
+    allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id", "Idempotency-Key", "X-Tenant-Id"],
     exposedHeaders: ["X-Request-Id"],
     credentials: true,
   });

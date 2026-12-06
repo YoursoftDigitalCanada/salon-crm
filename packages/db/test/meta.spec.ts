@@ -95,10 +95,11 @@ describe("schema meta-checks", () => {
   it("lookup functions are SECURITY DEFINER, owned by app_admin, with a fixed search_path", async () => {
     const r = await h.owner.query<{ proname: string; secdef: boolean; owner: string; cfg: string[] | null }>(
       `SELECT p.proname, p.prosecdef AS secdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig AS cfg
-       FROM pg_proc p WHERE p.proname LIKE 'app_tenant_by_%' ORDER BY 1`,
+       FROM pg_proc p WHERE p.proname LIKE 'app\\_tenant\\_by\\_%' ORDER BY 1`,
     );
     expect(r.rows.map((x) => x.proname)).toEqual([
       "app_tenant_by_host",
+      "app_tenant_by_invitation",
       "app_tenant_by_manage_token",
       "app_tenant_by_phone_number",
       "app_tenant_by_slug",

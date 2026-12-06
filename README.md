@@ -32,6 +32,14 @@ pnpm dev
 | API (`apps/api`) | http://localhost:4000/api/v1/health |
 | Voice service (`apps/voice`) | http://localhost:4100/api/v1/health |
 
+### Auth settings (apps/api)
+- `JWT_ACCESS_SECRET`, `REFRESH_TOKEN_PEPPER` (32+ characters each) and `ENCRYPTION_KEY` (32 bytes, base64) are required;
+  `.env.example` has dev-only values. Generate real ones with `openssl rand -base64 48` / `openssl rand -base64 32`.
+- Email: `MAIL_TRANSPORT=capture` keeps every mail in Redis; open http://localhost:4000/api/v1/dev/mail to see verification,
+  reset and invitation links (never mounted in production). `MAIL_TRANSPORT=resend` + `RESEND_API_KEY` sends for real.
+- Sign in with Google: set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` and register
+  `${API_PUBLIC_URL}/api/v1/auth/google/callback` as the redirect URI. Without them the endpoint answers 503.
+
 ## Checks
 
 `pnpm verify` runs lint, typecheck, unit + integration tests, the production build, and the full Playwright E2E suite.

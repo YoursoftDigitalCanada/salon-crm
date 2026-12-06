@@ -11,6 +11,24 @@ const env = {
   CORS_ORIGINS: "http://localhost:4173,http://localhost:4174",
 };
 
+/** Test-only secrets (never used outside E2E); mail is captured and readable at GET /api/v1/dev/mail. */
+const apiEnv = {
+  REDIS_URL: redisDb(6),
+  WEB_URL: "http://localhost:4173",
+  API_PUBLIC_URL: "http://localhost:4000",
+  JWT_ACCESS_SECRET: "e2e-access-secret-0123456789abcdef0123456789",
+  REFRESH_TOKEN_PEPPER: "e2e-refresh-pepper-0123456789abcdef01234567",
+  ENCRYPTION_KEY: Buffer.alloc(32, 11).toString("base64"),
+  MAIL_TRANSPORT: "capture",
+  COOKIE_SECURE: "false",
+};
+
+function redisDb(n: number): string {
+  const u = new URL(process.env.REDIS_URL ?? "redis://localhost:6379");
+  u.pathname = `/${n}`;
+  return u.toString();
+}
+
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
@@ -24,7 +42,14 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /.*\.mobile\.spec\.ts/ },
   ],
   webServer: [
-    { command: "node apps/api/dist/main.js", url: "http://localhost:4000/api/v1/health", env: { ...env, API_PORT: "4000" }, reuseExistingServer: false, timeout: 60_000 },
+    {
+      // Fresh salon_crm_e2e database (migrated + demo seed) and flushed Redis DB 6, then the API build.
+      command: "node e2e/support/start-api.cjs",
+      url: "http://localhost:4000/api/v1/health",
+      env: { ...env, ...apiEnv, API_PORT: "4000" },
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
     { command: "node apps/voice/dist/main.js", url: "http://localhost:4100/api/v1/health", env: { ...env, VOICE_PORT: "4100" }, reuseExistingServer: false, timeout: 60_000 },
     { command: "pnpm --filter @salon/web preview", url: "http://localhost:4173", reuseExistingServer: false, timeout: 60_000 },
     { command: "pnpm --filter @salon/booking preview", url: "http://localhost:4174", reuseExistingServer: false, timeout: 60_000 },

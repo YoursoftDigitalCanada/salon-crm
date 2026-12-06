@@ -1,12 +1,14 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { createApp } from "../src/bootstrap";
 import { readEnv } from "../src/env";
+import { testEnv } from "./support";
 
-const env = readEnv({
-  DATABASE_URL: process.env.DATABASE_URL ?? "postgresql://localhost:5432/postgres",
-  REDIS_URL: process.env.REDIS_URL ?? "redis://localhost:6379",
-  CORS_ORIGINS: "http://localhost:5173",
-});
+const env = testEnv();
+const SECRETS = {
+  JWT_ACCESS_SECRET: "x".repeat(32),
+  REFRESH_TOKEN_PEPPER: "y".repeat(32),
+  ENCRYPTION_KEY: Buffer.alloc(32).toString("base64"),
+};
 
 describe("api HTTP shell", () => {
   let app: NestFastifyApplication;
@@ -102,6 +104,28 @@ describe("api env", () => {
     expect(env.API_PORT).toBe(4000);
   });
   it("refuses to start with a broken DATABASE_URL", () => {
-    expect(() => readEnv({ DATABASE_URL: "nope", REDIS_URL: "redis://x" })).toThrow(/DATABASE_URL/);
+    expect(() => readEnv({ DATABASE_URL: "nope", REDIS_URL: "redis://x", ...SECRETS })).toThrow(/DATABASE_URL/);
+  });
+  it("refuses to start without auth secrets, naming each one", () => {
+    let msg = "";
+    try {
+      readEnv({ DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x" });
+    } catch (e) {
+      msg = String((e as Error).message);
+    }
+    expect(msg).toMatch(/JWT_ACCESS_SECRET/);
+    expect(msg).toMatch(/REFRESH_TOKEN_PEPPER/);
+    expect(msg).toMatch(/ENCRYPTION_KEY/);
+  });
+  it("rejects short secrets and a wrong-size encryption key", () => {
+    expect(() => readEnv({ DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS, JWT_ACCESS_SECRET: "short" })).toThrow(/at least 32/);
+    expect(() => readEnv({ DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS, ENCRYPTION_KEY: Buffer.alloc(16).toString("base64") })).toThrow(/32 bytes/);
+  });
+  it("requires a Resend key when mail goes through Resend", () => {
+    expect(() => readEnv({ DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS, MAIL_TRANSPORT: "resend" })).toThrow(/RESEND_API_KEY/);
+  });
+  it("secure cookies default on in production only", () => {
+    expect(readEnv({ DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS }).COOKIE_SECURE).toBe(false);
+    expect(readEnv({ NODE_ENV: "production", DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS }).COOKIE_SECURE).toBe(true);
   });
 });

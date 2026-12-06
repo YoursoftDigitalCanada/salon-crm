@@ -19,6 +19,12 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/salon_crm
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:8080,http://localhost:8081
+      WEB_URL: http://localhost:8080
+      API_PUBLIC_URL: http://localhost:8000
+      # Auth secrets come from the shell (or infra/.env); compose refuses to start without them.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET}
+      REFRESH_TOKEN_PEPPER: ${REFRESH_TOKEN_PEPPER:?set REFRESH_TOKEN_PEPPER}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY}
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/v1/ready"], interval: 15s, retries: 5 }
   voice:

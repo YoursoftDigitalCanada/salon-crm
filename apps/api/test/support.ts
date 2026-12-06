@@ -1,0 +1,159 @@
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { createPrisma, DEMO, type PrismaClient } from "@salon/db";
+import { Redis } from "ioredis";
+import pg from "pg";
+import { createApp } from "../src/bootstrap";
+import { hashPassword } from "../src/common/crypto";
+import { type Env, readEnv } from "../src/env";
+
+export const ORIGIN = "http://localhost:5173";
+export const PASSWORD = "correct horse battery";
+
+export function testEnv(overrides: Record<string, string> = {}): Env {
+  return readEnv({
+    NODE_ENV: "test",
+    DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgresql://localhost:5432/postgres",
+    REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://localhost:6379/5",
+    CORS_ORIGINS: ORIGIN,
+    WEB_URL: ORIGIN,
+    API_PUBLIC_URL: "http://api.test",
+    JWT_ACCESS_SECRET: "test-access-secret-0123456789abcdef0123456789",
+    REFRESH_TOKEN_PEPPER: "test-refresh-pepper-0123456789abcdef012345678",
+    ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+    MAIL_TRANSPORT: "capture",
+    ...overrides,
+  });
+}
+
+export interface Harness {
+  app: NestFastifyApplication;
+  env: Env;
+  prisma: PrismaClient;
+  owner: pg.Client;
+  redis: Redis;
+  close(): Promise<void>;
+}
+
+export async function openHarness(overrides: Record<string, string> = {}): Promise<Harness> {
+  const env = testEnv(overrides);
+  const app = await createApp(env, { logger: false });
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  const prisma = createPrisma({ url: env.DATABASE_URL });
+  const owner = new pg.Client({ connectionString: process.env.TEST_OWNER_URL });
+  await owner.connect();
+  const redis = new Redis(env.REDIS_URL);
+  return {
+    app,
+    env,
+    prisma,
+    owner,
+    redis,
+    async close() {
+      await app.close();
+      await Promise.all([prisma.$disconnect(), owner.end(), redis.quit()]);
+    },
+  };
+}
+
+export interface Res {
+  status: number;
+  body: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- test responses are checked field by field
+  cookies: Record<string, { value: string; raw: string }>;
+  headers: Record<string, string | string[] | undefined>;
+}
+
+let ipCounter = 1;
+/** A fresh client IP per call site, so rate limits don't bleed between tests. */
+export function freshIp(): string {
+  ipCounter++;
+  return `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
+}
+
+export async function call(
+  h: Harness,
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+  url: string,
+  opts: { token?: string; body?: unknown; cookie?: string; origin?: string | null; ip?: string; headers?: Record<string, string> } = {},
+): Promise<Res> {
+  const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+  if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+  if (opts.cookie) headers.cookie = `rt=${opts.cookie}`;
+  if (opts.origin !== null) headers.origin = opts.origin ?? ORIGIN;
+  if (opts.body !== undefined) headers["content-type"] = "application/json";
+  const r = await h.app.inject({
+    method,
+    url: `/api/v1${url}`,
+    headers,
+    payload: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    remoteAddress: opts.ip ?? "127.0.0.1",
+  });
+  const cookies: Res["cookies"] = {};
+  for (const c of r.cookies as { name: string; value: string }[]) cookies[c.name] = { value: c.value, raw: "" };
+  const set = r.headers["set-cookie"];
+  for (const raw of Array.isArray(set) ? set : set ? [set] : []) {
+    const name = raw.split("=")[0]!;
+    if (cookies[name]) cookies[name]!.raw = raw;
+  }
+  let body: unknown = null;
+  try {
+    body = r.body ? r.json() : null;
+  } catch {
+    body = r.body;
+  }
+  return { status: r.statusCode, body, cookies, headers: r.headers as Res["headers"] };
+}
+
+/** Latest captured mail to an address (optionally of a kind). */
+export async function lastMail(h: Harness, to: string, kind?: string): Promise<{ link: string; subject: string; kind: string } | null> {
+  const r = await call(h, "GET", `/dev/mail?to=${encodeURIComponent(to)}${kind ? `&kind=${kind}` : ""}`);
+  return (r.body?.data?.[0] as { link: string; subject: string; kind: string } | undefined) ?? null;
+}
+
+/** Mail is sent in the background: wait for it to land. */
+export async function waitForMail(h: Harness, to: string, kind: string, notLink?: string): Promise<{ link: string; subject: string; kind: string }> {
+  for (let i = 0; i < 50; i++) {
+    const m = await lastMail(h, to, kind);
+    if (m && m.link !== notLink) return m;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error(`no ${kind} mail to ${to}`);
+}
+
+export function tokenFromLink(link: string): string {
+  return new URL(link).searchParams.get("token")!;
+}
+
+let seq = 0;
+export function uniqueEmail(tag = "user"): string {
+  seq++;
+  return `${tag}.${Date.now().toString(36)}.${seq}@example.test`;
+}
+
+export async function register(h: Harness, over: Record<string, unknown> = {}) {
+  const email = (over.email as string) ?? uniqueEmail("owner");
+  const r = await call(h, "POST", "/auth/register", {
+    body: { name: "Test Owner", email, password: PASSWORD, businessName: `Salon ${seq}`, ...over },
+    ip: freshIp(),
+  });
+  return { ...r, email, token: r.body?.accessToken as string, cookie: r.cookies.rt?.value as string };
+}
+
+export async function login(h: Harness, email: string, password = PASSWORD, extra: Record<string, unknown> = {}) {
+  const r = await call(h, "POST", "/auth/login", { body: { email, password, ...extra }, ip: freshIp() });
+  return { ...r, token: r.body?.accessToken as string, cookie: r.cookies.rt?.value as string };
+}
+
+/** Give the seeded demo users a known password (the seed creates them without one). */
+export async function setDemoPasswords(h: Harness): Promise<void> {
+  const hash = await hashPassword(PASSWORD);
+  await h.prisma.user.updateMany({ where: { email: { in: Object.values(DEMO.users) } }, data: { passwordHash: hash } });
+}
+
+export async function loginAs(h: Harness, email: string, tenantId?: string): Promise<string> {
+  const r = await login(h, email, PASSWORD, tenantId ? { tenantId } : {});
+  if (r.status !== 200) throw new Error(`login ${email} failed: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.token;
+}
+
+export { DEMO };

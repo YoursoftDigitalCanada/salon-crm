@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import fastifyCookie from "@fastify/cookie";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { configureApp, fastifyOptions, type HealthCheck } from "@salon/server-kit";
@@ -11,6 +12,7 @@ export async function createApp(env: Env, opts: { checks?: Record<string, Health
     new FastifyAdapter(fastifyOptions),
     { abortOnError: false, rawBody: true, ...(opts.logger === false ? { logger: false } : {}) },
   );
+  await app.register(fastifyCookie);
   await configureApp(app, { corsOrigins: env.CORS_ORIGINS });
   return app;
 }

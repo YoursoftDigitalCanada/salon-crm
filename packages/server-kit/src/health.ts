@@ -1,4 +1,5 @@
 import { Controller, Get, HttpStatus, Inject, Res } from "@nestjs/common";
+import { Public } from "./validation";
 import type { FastifyReply } from "fastify";
 import { Client } from "pg";
 import Redis from "ioredis";
@@ -46,6 +47,7 @@ export async function runChecks(opts: HealthOptions): Promise<ReadyResult> {
   return { status, service: opts.service, checks };
 }
 
+@Public()
 @Controller()
 export class HealthController {
   private readonly startedAt = Date.now();

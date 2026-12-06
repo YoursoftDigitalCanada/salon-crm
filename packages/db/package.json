@@ -31,5 +31,12 @@
     "prisma": "^7.8.0",
     "ts-jest": "^29.4.0",
     "typescript": "^5.8.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./scripts/test-db.cjs": "./scripts/test-db.cjs"
   }
 }

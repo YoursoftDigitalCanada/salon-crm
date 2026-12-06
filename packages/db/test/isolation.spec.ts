@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { createPrisma } from "../src/client";
 import { PG } from "../src/errors";
-import { tenantByHost, tenantByManageToken, tenantByPhoneNumber, tenantBySlug, tenantByWaPhoneId } from "../src/lookups";
+import { myTenants, tenantByHost, tenantByInvitation, tenantByManageToken, tenantByPhoneNumber, tenantBySlug, tenantByWaPhoneId } from "../src/lookups";
 import { DEMO } from "../src/seed/demo";
 import { assertTenantId, InvalidTenantError, withTenant, withUser } from "../src/tenant";
 import { closeHarness, expectPgError, openHarness, PLATFORM_TABLES, tenantColumnTables, type Harness } from "./support";
@@ -229,6 +229,49 @@ describe("tenant lookups (no tenant context needed)", () => {
     expect(await tenantByManageToken(h.app, hash)).toBe(A);
     expect(await tenantByManageToken(h.app, hash.toUpperCase())).toBeNull();
     expect(await tenantByManageToken(h.app, "short")).toBeNull();
+  });
+});
+
+describe("my salons (app_my_tenants)", () => {
+  it("lists only the signed-in user's salons, with role, and nothing without a user", async () => {
+    const { multi, glowOwner } = h.ids.userIds;
+    const mine = await withUser(h.app, multi, (tx) => myTenants(tx));
+    expect(mine.map((t) => [t.slug, t.role])).toEqual([
+      ["glow-studio", "manager"],
+      ["urban-edge", "receptionist"],
+    ]);
+    expect((await withUser(h.app, glowOwner, (tx) => myTenants(tx))).map((t) => t.slug)).toEqual(["glow-studio"]);
+    expect(await myTenants(h.app)).toEqual([]);
+    // Inside salon A with no user set, still nothing: the function keys on the user, not the salon.
+    expect(await withTenant(h.app, A, (tx) => myTenants(tx))).toEqual([]);
+  });
+
+  it("hides soft-deleted salons", async () => {
+    await h.admin.tenant.update({ where: { id: B }, data: { deletedAt: new Date() } });
+    try {
+      expect((await withUser(h.app, h.ids.userIds.multi, (tx) => myTenants(tx))).map((t) => t.slug)).toEqual(["glow-studio"]);
+    } finally {
+      await h.admin.tenant.update({ where: { id: B }, data: { deletedAt: null } });
+    }
+  });
+});
+
+describe("invitation lookup", () => {
+  it("finds open, unexpired invitations only", async () => {
+    const hash = createHash("sha256").update("invite-token").digest("hex");
+    const inv = await withTenant(h.app, A, (tx) =>
+      tx.invitation.create({ data: { tenantId: A, email: "new.staff@demo.test", role: "staff", tokenHash: hash, expiresAt: new Date(Date.now() + 86_400_000) } }),
+    );
+    expect(await tenantByInvitation(h.app, hash)).toBe(A);
+    await expectPgError(
+      withTenant(h.app, A, (tx) => tx.invitation.create({ data: { tenantId: A, email: "NEW.staff@demo.test", role: "staff", tokenHash: "x".repeat(64), expiresAt: new Date() } })),
+      PG.uniqueViolation,
+    );
+    await withTenant(h.app, A, (tx) => tx.invitation.update({ where: { id: inv.id }, data: { expiresAt: new Date(Date.now() - 1000) } }));
+    expect(await tenantByInvitation(h.app, hash)).toBeNull();
+    await withTenant(h.app, A, (tx) => tx.invitation.update({ where: { id: inv.id }, data: { expiresAt: new Date(Date.now() + 86_400_000), acceptedAt: new Date() } }));
+    expect(await tenantByInvitation(h.app, hash)).toBeNull();
+    expect(await tenantByInvitation(h.app, "not-a-hash")).toBeNull();
   });
 });
 

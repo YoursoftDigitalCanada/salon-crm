@@ -1,6 +1,23 @@
 import { type DynamicModule, Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { JwtModule } from "@nestjs/jwt";
 import { HEALTH_OPTIONS, HealthController, postgresCheck, redisCheck, type HealthCheck } from "@salon/server-kit";
+import { AuditService } from "./common/audit.service";
+import { AuthGuard } from "./common/auth.guard";
+import { BruteForceService } from "./common/brute-force.service";
+import { MembershipCache } from "./common/membership-cache";
+import { RevokedSessions } from "./common/sessions";
 import type { Env } from "./env";
+import { InfraModule } from "./infra/infra.module";
+import { AuthController } from "./modules/auth/auth.controller";
+import { AuthService } from "./modules/auth/auth.service";
+import { GoogleAuthService } from "./modules/auth/google.service";
+import { TokensService } from "./modules/auth/tokens.service";
+import { MailModule } from "./modules/mail/mail.service";
+import { MeController } from "./modules/me/me.controller";
+import { TeamController } from "./modules/team/team.controller";
+import { TeamService } from "./modules/team/team.service";
+import { TenantSetupService } from "./modules/tenants/tenant-setup.service";
 
 export const SERVICE_NAME = "api";
 export const VERSION = process.env.npm_package_version ?? "0.1.0";
@@ -11,7 +28,8 @@ export class AppModule {
   static forRoot(env: Env, checks?: Record<string, HealthCheck>): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController],
+      imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule],
+      controllers: [HealthController, AuthController, MeController, TeamController],
       providers: [
         {
           provide: HEALTH_OPTIONS,
@@ -21,6 +39,16 @@ export class AppModule {
             checks: checks ?? { postgres: postgresCheck(env.DATABASE_URL), redis: redisCheck(env.REDIS_URL) },
           },
         },
+        { provide: APP_GUARD, useClass: AuthGuard },
+        AuditService,
+        BruteForceService,
+        MembershipCache,
+        RevokedSessions,
+        TokensService,
+        AuthService,
+        GoogleAuthService,
+        TenantSetupService,
+        TeamService,
       ],
     };
   }

@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../generated/client";
+import type { Tx } from "./tenant";
 
 /**
  * Find the tenant for requests that arrive without one (public booking page, custom domain, inbound call,
@@ -39,4 +40,26 @@ export function tenantByWaPhoneId(prisma: PrismaClient, phoneNumberId: string): 
 export function tenantByManageToken(prisma: PrismaClient, tokenHash: string): Promise<string | null> {
   if (!/^[0-9a-f]{64}$/.test(tokenHash)) return Promise.resolve(null);
   return one(prisma.$queryRaw`SELECT app_tenant_by_manage_token(${tokenHash}) AS id`);
+}
+
+/** Open, unexpired invitation by token hash (sha256 hex of the token in the invite link). */
+export function tenantByInvitation(prisma: PrismaClient, tokenHash: string): Promise<string | null> {
+  if (!/^[0-9a-f]{64}$/.test(tokenHash)) return Promise.resolve(null);
+  return one(prisma.$queryRaw`SELECT app_tenant_by_invitation(${tokenHash}) AS id`);
+}
+
+export interface MyTenant {
+  tenant_id: string;
+  name: string;
+  slug: string;
+  status: string;
+  logo_url: string | null;
+  role: "owner" | "manager" | "receptionist" | "staff";
+  member_status: "active" | "disabled";
+  joined_at: Date;
+}
+
+/** The signed-in user's salons. Call inside withUser()/withTenant(..., { userId }); returns [] without a user context. */
+export function myTenants(tx: Tx | PrismaClient): Promise<MyTenant[]> {
+  return tx.$queryRaw<MyTenant[]>`SELECT * FROM app_my_tenants()`;
 }
