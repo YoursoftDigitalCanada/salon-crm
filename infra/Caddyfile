@@ -1,0 +1,13 @@
+# Local container routing. Production (PLAN.md §3) swaps these ports for app./api./voice. hostnames with on-demand TLS.
+:8080 {
+	reverse_proxy web:80
+}
+:8081 {
+	reverse_proxy booking:80
+}
+:8000 {
+	reverse_proxy api:4000
+}
+:8100 {
+	reverse_proxy voice:4100
+}

@@ -15,7 +15,7 @@ Phase N is approved only when **all** of these are true:
    the user hasn't set up yet (Meta, Exotel, Twilio, Razorpay, OpenAI, Resend, Google, R2…). In that case it is built against a
    **local fake/mock** of that provider, and the line in `PROGRESS.md` says `MOCKED: <what> (needs <account/key>)`.
 2. `pnpm verify` passes from a clean state. It runs lint + typecheck + unit + integration + **the full E2E suite of every phase so far** (regressions included).
-3. The work is committed on `main` as `phase N: <phase name>` and tagged `phase-N-done`.
+3. The work is committed on `main` as `phase N: <phase name>`, tagged `phase-N-done`, and pushed to `origin` (see §4).
 
 If the gate passes:
 - Tick phase N in `PHASE_TRACKER.xlsx` (Phases: Done = ✔, Started/Finished dates; Tasks: ✔ every finished deliverable; leave mocked ones
@@ -41,7 +41,12 @@ Write tests **with** the code, not after. Each phase adds:
   explain why in `PROGRESS.md`.
 
 ## 4. Hard rules (no exceptions overnight)
-- Commit locally only. **No `git push`**, no remote, no PRs.
+- Commit messages are plain: **no `Co-Authored-By: Claude` trailer and no Claude/AI attribution of any kind** (user's explicit instruction). Author = the repo's configured git identity.
+- Git remote: `origin` = `https://github.com/YoursoftDigitalCanada/salon-crm.git` (the user added it and asked for the push on 2026-12-07).
+  **Push `main` + the `phase-N-done` tag only after a phase is APPROVED**, with a plain `git push origin main --follow-tags`.
+  Never `--force`, never other branches, no PRs. Before pushing, check `git diff origin/main --stat` and `git grep -nI -E "(sk-|rzp_live|EAA[A-Za-z0-9]{20}|BEGIN (RSA|EC|OPENSSH) PRIVATE KEY)"`
+  so no `.env` or secret ever leaves the machine; if anything matches, don't push, log it as `STUCK:`.
+  If a push is rejected (remote moved), don't merge or rebase blindly: log `STUCK: push rejected` and keep working locally.
 - **Do not create accounts**, sign up, accept terms, or enter any real credentials/API keys anywhere. Use fakes and `.env.example` placeholders.
 - Do not touch anything outside `/Users/abhishek/Downloads/Saloon` except: Homebrew/npm/pnpm installs the build needs
   (e.g. `brew install pgvector`, `pnpm install`, `npx playwright install chromium`), the scratchpad, and the local Postgres/Redis.

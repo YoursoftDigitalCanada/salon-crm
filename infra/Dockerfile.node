@@ -1,0 +1,16 @@
+# Builds one Node service of the monorepo: docker build -f infra/Dockerfile.node --build-arg APP=api .
+FROM node:22-alpine AS base
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS build
+ARG APP
+COPY . .
+RUN pnpm install --frozen-lockfile && pnpm turbo build --filter=@salon/${APP}... && pnpm deploy --filter=@salon/${APP} --prod /out
+
+FROM node:22-alpine AS run
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /out .
+USER node
+CMD ["node", "dist/main.js"]

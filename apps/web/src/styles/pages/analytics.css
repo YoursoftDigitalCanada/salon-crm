@@ -1,0 +1,457 @@
+/* ============================================================
+   Analytics
+   ============================================================ */
+.analytics {
+  display: grid;
+  gap: 22px;
+}
+.analytics .page-head {
+  margin-bottom: 4px;
+}
+
+.an-row {
+  display: grid;
+  gap: 22px;
+  align-items: stretch;
+}
+.an-row.r1 {
+  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+}
+.an-row.r2 {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+.an-row.r3 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+}
+
+/* ---------------- KPI tiles ---------------- */
+.an-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.an-kpi {
+  display: grid;
+  gap: 4px;
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  overflow: hidden;
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease),
+    background-color 0.5s var(--ease);
+}
+.an-kpi:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+}
+.an-kpi-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.an-kpi-top .delta {
+  margin-left: auto;
+}
+.an-kpi-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--kc) 14%, var(--card));
+  color: var(--kc);
+}
+.an-kpi-val {
+  margin-top: 10px;
+  font-size: clamp(22px, 1.9vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.an-kpi-spark {
+  margin: 4px -4px 0;
+}
+.an-kpi-spark .spark-end {
+  --pc: var(--kc);
+}
+.an-kpi small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---------------- revenue ---------------- */
+.an-rev-sum {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: -4px 0 20px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--soft);
+}
+.an-rev-sum small,
+.fc-sum small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.an-rev-sum strong,
+.fc-sum strong {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.an-rev-sum strong.good {
+  color: var(--green);
+}
+
+/* ---------------- funnel ---------------- */
+.an-funnel {
+  display: flex;
+  flex-direction: column;
+}
+.an-funnel .funnel {
+  flex: 1;
+  align-content: center;
+}
+.an-funnel .funnel li {
+  grid-template-columns: 96px 1fr 48px;
+  gap: 10px;
+}
+.an-funnel .funnel-label {
+  font-size: 12px;
+}
+.an-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.an-note svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* ---------------- forecast ---------------- */
+.fc-sum {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.fc-sum > div {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.fc-sum strong.acc {
+  color: var(--accent);
+}
+.fc-legend {
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* ---------------- pro lock ---------------- */
+.lock {
+  position: relative;
+}
+.lock-body {
+  transition:
+    filter 0.9s var(--ease),
+    opacity 0.9s var(--ease),
+    transform 0.9s var(--ease);
+}
+.lock.on .lock-body {
+  filter: blur(7px) saturate(0.6);
+  opacity: 0.5;
+  transform: scale(0.985);
+  pointer-events: none;
+  user-select: none;
+}
+.lock-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+  opacity: 0;
+  transform: scale(0.94);
+  pointer-events: none;
+  transition:
+    opacity 0.45s var(--ease),
+    transform 0.6s var(--spring);
+}
+.lock.on .lock-veil {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.lock-ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: var(--shadow-lift);
+}
+.lock.on .lock-ic {
+  animation: lockBob 2.6s ease-in-out infinite;
+}
+@keyframes lockBob {
+  50% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+}
+.lock-veil strong {
+  font-size: 16px;
+  font-weight: 750;
+}
+.lock-veil p {
+  max-width: 280px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+
+/* ---------------- industry donut ---------------- */
+.ind-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  min-height: 230px;
+}
+.ind-center {
+  display: grid;
+  justify-items: center;
+  animation: popIn 0.35s var(--spring) both;
+}
+.ind-center small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ind-center strong {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+}
+.ind-center em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ind-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.ind-legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: default;
+  transition:
+    background-color 0.2s,
+    opacity 0.2s;
+  animation: slideLeft 0.5s var(--ease) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0ms) + 500ms * var(--stagger, 1) + var(--i) * 60ms * var(--stagger, 1));
+}
+.main.settled .ind-legend li {
+  animation-delay: calc(var(--i) * 30ms);
+}
+.ind-legend li b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.ind-legend li.on {
+  background: var(--soft);
+}
+.ind-legend li.dim {
+  opacity: 0.45;
+}
+
+/* ---------------- heatmap ---------------- */
+.an-heat .heat {
+  gap: 6px;
+}
+.heat-scale {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 14px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.heat-scale i {
+  width: 16px;
+  height: 12px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) calc(8% + var(--v) * 92%), var(--soft));
+}
+.heat-scale span {
+  margin: 0 4px;
+}
+
+/* ---------------- leaderboard ---------------- */
+.lb-table {
+  min-width: 640px;
+}
+.lb-table .num {
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.lb-rank {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--muted);
+  background: var(--soft);
+}
+.lb-rank.top1 {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.lb-rank.top2 {
+  background: var(--soft-2);
+  color: var(--ink-2);
+}
+.lb-rank.top3 {
+  background: color-mix(in srgb, var(--orange, #f0743a) 14%, var(--card));
+  color: #d97a3a;
+}
+.lb-att {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 170px;
+}
+.lb-att .progress {
+  flex: 1;
+}
+.lb-att b {
+  width: 38px;
+  font-size: 12.5px;
+  text-align: right;
+}
+.lb-ring {
+  width: 52px;
+}
+.lb-ring .ring {
+  margin-left: auto;
+}
+
+/* ---------------- responsive ---------------- */
+@media (max-width: 1017px) {
+  .an-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .an-row.r1,
+  .an-row.r2,
+  .an-row.r3 {
+    grid-template-columns: 1fr;
+  }
+  .an-funnel .funnel li {
+    grid-template-columns: 120px 1fr 56px;
+  }
+}
+
+@media (max-width: 640px) {
+  .an-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .an-kpi {
+    padding: 16px;
+    border-radius: 20px;
+  }
+  .an-kpi-top {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    font-size: 12px;
+  }
+  .an-kpi-top .delta {
+    margin-left: 0;
+  }
+  .an-kpi-val {
+    font-size: 19px;
+  }
+  .an-rev-sum {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analytics .card-head {
+    flex-wrap: wrap;
+  }
+  .fc-sum {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .ind-body {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .ind-legend {
+    width: 100%;
+  }
+  .an-funnel .funnel li {
+    grid-template-columns: 82px 1fr 44px;
+    gap: 8px;
+  }
+  .lb-table {
+    min-width: 0;
+  }
+  .lb-table .lb-hide,
+  .lb-table .lb-ring {
+    display: none;
+  }
+  .lb-att {
+    min-width: 110px;
+  }
+  .analytics .page-actions {
+    width: 100%;
+  }
+  .an-heat .heat-col {
+    font-size: 8.5px;
+  }
+}
+
+/* grid children must be allowed to shrink below their content width */
+.analytics > *,
+.analytics .an-row > *,
+.analytics .ac-layout > *,
+.analytics .ac-side > *,
+.analytics .an-kpis > * {
+  min-width: 0;
+}

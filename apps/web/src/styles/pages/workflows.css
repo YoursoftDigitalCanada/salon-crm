@@ -1,0 +1,609 @@
+/* ============================================================
+   Workflows
+   ============================================================ */
+.wf-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+.wf-page .page-head {
+  margin-bottom: 4px;
+}
+
+/* ---------------- KPI row ---------------- */
+.wf-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.wk {
+  display: grid;
+  gap: 4px;
+  padding: 22px 24px;
+  border-radius: 24px;
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease),
+    background-color 0.5s var(--ease);
+}
+.wk:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lift);
+}
+.wk-ic {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.wk-ic.green {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.wk-ic.amber {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.wk small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.wk strong {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  font-variant-numeric: tabular-nums;
+}
+.wk strong em {
+  font-style: normal;
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.wk-ring {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wk-ring > div {
+  display: grid;
+  gap: 4px;
+}
+
+/* ---------------- flow (trigger → steps) ---------------- */
+.flow {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 12px 10px 6px;
+  margin: -8px -10px -4px;
+}
+.flow::-webkit-scrollbar {
+  display: none;
+}
+.flow-seg {
+  display: flex;
+  align-items: flex-start;
+  flex-shrink: 0;
+  animation: slideRight 0.5s var(--ease) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0ms) + 380ms * var(--stagger, 1) + var(--i) * 90ms * var(--stagger, 1));
+}
+.main.settled .flow-seg {
+  animation-delay: calc(var(--i) * 60ms);
+}
+.flow-node {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 92px;
+  text-align: center;
+}
+.flow-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  transition:
+    background-color 0.3s,
+    color 0.3s,
+    box-shadow 0.3s,
+    transform 0.4s var(--spring);
+}
+.flow-node.trigger .flow-ic {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: var(--shadow-accent);
+}
+.flow-node small {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.flow-node.active .flow-ic {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  transform: scale(1.12);
+  --pc: var(--accent);
+  animation: pulse 1s ease-out infinite;
+}
+.flow-node.done .flow-ic {
+  background: var(--green);
+  color: #fff;
+  box-shadow: none;
+  animation: popIn 0.35s var(--spring);
+}
+.flow-node.done small {
+  color: var(--ink-2);
+}
+.flow-node {
+  position: relative;
+  z-index: 1;
+}
+/* the connector spans icon edge → icon edge, tucked under the node labels */
+.flow-link {
+  position: relative;
+  width: 76px;
+  height: 2px;
+  margin: 21px -24px 0;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(90deg, var(--accent-line) 0 6px, transparent 6px 11px);
+  background-size: 22px 2px;
+  animation: ants 0.9s linear infinite;
+}
+.flow-link b {
+  position: absolute;
+  inset: 0;
+  background: var(--green);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s var(--ease);
+}
+.flow-link.lit b {
+  transform: scaleX(1);
+}
+@keyframes ants {
+  to {
+    background-position: 22px 0;
+  }
+}
+.flow.compact .flow-node {
+  width: 70px;
+}
+.flow.compact .flow-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+.flow.compact .flow-link {
+  width: 50px;
+  margin: 16px -18px 0;
+}
+.flow.compact .flow-node small {
+  font-size: 10px;
+}
+.flow.bare .flow-node {
+  width: auto;
+}
+.flow.bare .flow-link {
+  width: 24px;
+  margin: 16px 0 0;
+}
+
+/* ---------------- templates ---------------- */
+.wf-templates .card-head {
+  margin-bottom: 16px;
+}
+.tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.tpl {
+  --tc: var(--accent);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 16px;
+  border-radius: 20px;
+  text-align: left;
+  background: color-mix(in srgb, var(--tc) 7%, var(--card));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tc) 14%, transparent);
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease);
+  animation: rise 0.6s var(--ease) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0ms) + 300ms * var(--stagger, 1) + var(--i) * 80ms * var(--stagger, 1));
+}
+.main.settled .tpl {
+  animation-delay: calc(var(--i) * 40ms);
+}
+.tpl.green {
+  --tc: var(--green);
+}
+.tpl.amber {
+  --tc: var(--amber);
+}
+.tpl.pink {
+  --tc: var(--pink);
+}
+.tpl:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tc),
+    var(--shadow-lift);
+}
+.tpl .flow {
+  margin: -2px -4px 6px;
+}
+.tpl .flow-node.trigger .flow-ic {
+  background: var(--tc);
+  box-shadow: none;
+}
+.tpl strong {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.tpl small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.tpl-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tc);
+}
+.tpl-go svg {
+  transition: transform 0.3s var(--spring);
+}
+.tpl:hover .tpl-go svg {
+  transform: translateX(4px);
+}
+
+/* ---------------- workflow cards ---------------- */
+.wf-toolbar {
+  margin-bottom: 0;
+}
+.wf-toolbar .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.wf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow: hidden;
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease),
+    background-color 0.5s var(--ease);
+}
+.wf:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+}
+.wf-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.wf-ic {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+}
+.wf-title {
+  flex: 1;
+  min-width: 0;
+}
+.wf-title h4 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wf-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.wf-foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-top: 16px;
+  border-top: 1.5px dashed var(--line-2);
+}
+.wf-stat,
+.wf-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.wf-stat b,
+.wf-rate b {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.wf-foot .btn {
+  margin-left: auto;
+}
+.wf-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--green));
+  transform-origin: left;
+  transition: transform 0.5s var(--ease);
+}
+.wf.running {
+  box-shadow:
+    0 0 0 2px var(--accent-line),
+    var(--shadow-lift);
+}
+
+/* paused: grey out, stop the marching connectors */
+.wf.off .wf-ic {
+  background: var(--soft);
+  color: var(--muted);
+}
+.wf.off .flow-link {
+  animation-play-state: paused;
+  opacity: 0.45;
+}
+.wf.off .flow-node.trigger .flow-ic {
+  background: var(--soft-3);
+  box-shadow: none;
+  color: var(--ink-2);
+}
+.wf.off .wf-title h4 {
+  color: var(--ink-2);
+}
+.wf.off.running .flow-link {
+  opacity: 1;
+}
+
+/* ---------------- builder ---------------- */
+.wb-triggers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.wb-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--soft);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: left;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.3s var(--spring);
+  animation: popIn 0.4s var(--spring) both;
+  animation-delay: calc((120ms + var(--i) * 35ms) * var(--stagger, 1));
+}
+.wb-trigger span {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--card);
+  color: var(--muted);
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.wb-trigger:hover {
+  background: var(--soft-2);
+}
+.wb-trigger:active {
+  transform: scale(0.97);
+}
+.wb-trigger.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.wb-trigger.on span {
+  background: var(--accent);
+  color: #fff;
+}
+.wb-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.wb-steps:empty {
+  display: none;
+}
+.wb-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 6px 0 10px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+  animation: slideRight 0.35s var(--ease) both;
+}
+.wb-steps li em {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--accent);
+  color: #fff;
+}
+.wb-steps li svg {
+  color: var(--muted);
+}
+.wb-steps li span {
+  flex: 1;
+}
+.wb-steps li button {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.wb-steps li button:hover {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.wb-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.wb-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s,
+    transform 0.25s var(--spring);
+}
+.wb-add button:not(:disabled):hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.wb-add button:not(:disabled):active {
+  transform: scale(0.94);
+}
+.wb-add button:disabled {
+  opacity: 0.4;
+}
+.wb-preview {
+  padding: 14px 16px 10px;
+  border-radius: 18px;
+  background: var(--soft);
+  border: 1.5px dashed var(--line-2);
+}
+.wb-preview .eyebrow {
+  color: var(--muted);
+}
+.wb-preview .flow-seg {
+  animation: none;
+}
+.wb-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--amber);
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 1082px) {
+  .tpl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 980px) {
+  .wf-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wf-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .wf-kpis,
+  .tpl-grid {
+    grid-template-columns: 1fr;
+  }
+  .wf-toolbar .search-input {
+    width: 100%;
+  }
+  .wf-foot {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .wf-foot .btn {
+    margin-left: 0;
+    width: 100%;
+  }
+  .wb-triggers {
+    grid-template-columns: 1fr 1fr;
+  }
+  .wf-templates .card-head {
+    flex-wrap: wrap;
+  }
+}

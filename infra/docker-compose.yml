@@ -1,0 +1,42 @@
+# Full stack in containers. Local dev on this Mac uses native Postgres/Redis instead (Docker isn't installed);
+# this file is kept correct for servers and for anyone who has Docker. Run from the repo root:
+#   docker compose -f infra/docker-compose.yml up --build
+name: salon-crm
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_DB: salon_crm, POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20 }
+  api:
+    build: { context: .., dockerfile: infra/Dockerfile.node, args: { APP: api } }
+    environment: &appenv
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/salon_crm
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: http://localhost:8080,http://localhost:8081
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/v1/ready"], interval: 15s, retries: 5 }
+  voice:
+    build: { context: .., dockerfile: infra/Dockerfile.node, args: { APP: voice } }
+    environment: *appenv
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4100/api/v1/ready"], interval: 15s, retries: 5 }
+  worker:
+    build: { context: .., dockerfile: infra/Dockerfile.node, args: { APP: worker } }
+    environment: *appenv
+    depends_on: { redis: { condition: service_healthy } }
+  web:
+    build: { context: .., dockerfile: infra/Dockerfile.static, args: { APP: web } }
+  booking:
+    build: { context: .., dockerfile: infra/Dockerfile.static, args: { APP: booking } }
+  caddy:
+    image: caddy:2-alpine
+    ports: ["8080:8080", "8081:8081", "8000:8000", "8100:8100"]
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro]
+    depends_on: [api, voice, web, booking]
+volumes: { pgdata: {}, redisdata: {} }
