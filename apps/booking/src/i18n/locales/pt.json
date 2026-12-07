@@ -1,0 +1,146 @@
+{
+  "meta": {
+    "title": "Agende em {{salon}}"
+  },
+  "common": {
+    "back": "Voltar",
+    "continue": "Continuar",
+    "language": "Idioma",
+    "loading": "Carregando…",
+    "optional": "opcional"
+  },
+  "noSalon": {
+    "title": "Agende um horário",
+    "body": "Abra o link de agendamento do seu salão, por exemplo /b/seu-salao."
+  },
+  "salon": {
+    "missingTitle": "Não encontramos este salão",
+    "missingBody": "O link pode estar digitado errado, ou o salão não aceita mais agendamentos online.",
+    "notTaking": "Este salão não está aceitando agendamentos online agora. Ligue para agendar."
+  },
+  "errors": {
+    "title": "Algo deu errado",
+    "network": "Não conseguimos falar com o salão. Verifique sua conexão e tente de novo.",
+    "server": "Algo deu errado do nosso lado. Tente de novo em instantes.",
+    "tooMany": "Tentativas demais. Aguarde {{minutes}} min e tente de novo."
+  },
+  "steps": {
+    "services": "Serviços",
+    "staff": "Profissional",
+    "time": "Data e hora",
+    "details": "Seus dados",
+    "waitlist": "Lista de espera"
+  },
+  "services": {
+    "heading": "O que você gostaria?",
+    "branch": "Unidade",
+    "empty": "Este salão ainda não tem serviços para agendar online.",
+    "other": "Outros",
+    "minutes": "{{count}} min",
+    "free": "Grátis",
+    "from": "a partir de",
+    "chosen_one": "{{count}} serviço",
+    "chosen_other": "{{count}} serviços",
+    "noOneDoesAll": "Ninguém faz todos esses serviços juntos. Escolha menos serviços."
+  },
+  "staff": {
+    "heading": "Com quem você gostaria?",
+    "anyone": "Qualquer um",
+    "anyoneSub": "Quem estiver livre"
+  },
+  "time": {
+    "heading": "Escolha um horário",
+    "date": "Data",
+    "earlier": "Dias anteriores",
+    "later": "Próximos dias",
+    "loading": "Procurando horários livres…",
+    "taken": "Alguém acabou de reservar esse horário. Escolha outro, por favor.",
+    "none": {
+      "full": "Sem horários livres neste dia. Tente outro dia.",
+      "closed": "O salão está fechado neste dia.",
+      "past": "Este dia já passou.",
+      "too_far": "O salão não aceita agendamentos com tanta antecedência.",
+      "no_staff": "Ninguém que faz isso trabalha neste dia."
+    }
+  },
+  "details": {
+    "heading": "Seus dados",
+    "firstName": "Nome",
+    "lastName": "Sobrenome",
+    "phone": "Telefone",
+    "email": "E-mail",
+    "notes": "Algo que devemos saber?",
+    "optIn": "Quero receber ofertas e novidades",
+    "sendCode": "Me envie um código",
+    "code": "Código",
+    "codeSent": "Enviamos um código por SMS.",
+    "resend": "Enviar novo código",
+    "confirm": "Confirmar agendamento",
+    "booking": "Agendando…"
+  },
+  "done": {
+    "heading": "Agendamento confirmado!",
+    "pendingHeading": "Agendamento recebido",
+    "body": "Até breve! Você pode mudar ou cancelar pelo link que enviamos.",
+    "pendingBody": "O salão vai confirmar seu agendamento em breve. Você pode mudar ou cancelar pela sua página de agendamento.",
+    "ref": "Agendamento",
+    "manage": "Gerenciar agendamento",
+    "google": "Adicionar ao Google Agenda",
+    "ics": "Adicionar ao Apple / Outlook (.ics)",
+    "another": "Agendar outro horário"
+  },
+  "waitlist": {
+    "hint": "Nenhum horário serve?",
+    "open": "Entre na lista de espera",
+    "heading": "Entre na lista de espera",
+    "body": "Avisaremos quando abrir um horário para {{service}}. Quem disser sim primeiro fica com ele.",
+    "days": "Dias",
+    "daysFrom_one": "{{count}} dia a partir de {{date}}",
+    "daysFrom_other": "{{count}} dias a partir de {{date}}",
+    "when": "Período do dia",
+    "pref": {
+      "any": "Qualquer horário",
+      "morning": "Manhã",
+      "afternoon": "Tarde",
+      "evening": "Noite"
+    },
+    "join": "Entrar na lista de espera",
+    "doneHeading": "Você está na lista de espera",
+    "doneBody": "Enviaremos uma mensagem quando abrir um horário."
+  },
+  "manage": {
+    "metaTitle": "Seu agendamento em {{salon}}",
+    "missingTitle": "Não encontramos este agendamento",
+    "missingBody": "O link pode estar incompleto. Abra de novo pela mensagem de confirmação.",
+    "heading": "Seu agendamento",
+    "hello": "Olá {{name}}, este é o seu agendamento",
+    "what": "O quê",
+    "when": "Quando",
+    "who": "Com",
+    "price": "Preço",
+    "phone": "Telefone do salão",
+    "status": {
+      "pending": "Aguardando confirmação do salão",
+      "confirmed": "Confirmado",
+      "checked_in": "Check-in feito",
+      "in_progress": "Em andamento",
+      "completed": "Concluído",
+      "cancelled": "Cancelado",
+      "no_show": "Não compareceu"
+    },
+    "move": "Mudar horário",
+    "cancel": "Cancelar agendamento",
+    "until": "Você pode cancelar online até {{when}}.",
+    "tooLateBoth": "Já é tarde para mudar ou cancelar online. Ligue para o salão, por favor.",
+    "tooLateMove": "Já é tarde para mudar o horário online. Ligue para o salão, por favor.",
+    "tooLateCancel": "Já é tarde para cancelar online. Ligue para o salão, por favor.",
+    "cancelSure": "Cancelar este agendamento?",
+    "reason": "Motivo",
+    "cancelConfirm": "Sim, cancelar",
+    "keep": "Manter meu agendamento",
+    "pickNew": "Escolha um novo horário:",
+    "cancelledNote": "Seu agendamento foi cancelado.",
+    "movedNote": "Seu agendamento tem um novo horário.",
+    "bookAgain": "Agendar de novo"
+  }
+}

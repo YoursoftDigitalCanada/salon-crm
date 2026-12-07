@@ -1,0 +1,146 @@
+{
+  "meta": {
+    "title": "Reserva en {{salon}}"
+  },
+  "common": {
+    "back": "Atrás",
+    "continue": "Continuar",
+    "language": "Idioma",
+    "loading": "Cargando…",
+    "optional": "opcional"
+  },
+  "noSalon": {
+    "title": "Reserva una cita",
+    "body": "Abre el enlace de reservas de tu salón, por ejemplo /b/tu-salon."
+  },
+  "salon": {
+    "missingTitle": "No encontramos este salón",
+    "missingBody": "Puede que el enlace esté mal escrito o que el salón ya no acepte reservas en línea.",
+    "notTaking": "Este salón no acepta reservas en línea ahora mismo. Llámalo para reservar."
+  },
+  "errors": {
+    "title": "Algo salió mal",
+    "network": "No pudimos contactar con el salón. Revisa tu conexión e inténtalo de nuevo.",
+    "server": "Algo falló por nuestra parte. Inténtalo de nuevo en un momento.",
+    "tooMany": "Demasiados intentos. Espera {{minutes}} min e inténtalo de nuevo."
+  },
+  "steps": {
+    "services": "Servicios",
+    "staff": "Estilista",
+    "time": "Fecha y hora",
+    "details": "Tus datos",
+    "waitlist": "Lista de espera"
+  },
+  "services": {
+    "heading": "¿Qué te gustaría?",
+    "branch": "Sucursal",
+    "empty": "Este salón aún no tiene servicios para reservar en línea.",
+    "other": "Otros",
+    "minutes": "{{count}} min",
+    "free": "Gratis",
+    "from": "desde",
+    "chosen_one": "{{count}} servicio",
+    "chosen_other": "{{count}} servicios",
+    "noOneDoesAll": "Nadie hace todos estos servicios juntos. Elige menos servicios."
+  },
+  "staff": {
+    "heading": "¿Con quién te gustaría?",
+    "anyone": "Cualquiera",
+    "anyoneSub": "Quien esté libre"
+  },
+  "time": {
+    "heading": "Elige una hora",
+    "date": "Fecha",
+    "earlier": "Días anteriores",
+    "later": "Días siguientes",
+    "loading": "Buscando horas libres…",
+    "taken": "Alguien acaba de reservar esa hora. Elige otra, por favor.",
+    "none": {
+      "full": "No hay horas libres este día. Prueba otro día.",
+      "closed": "El salón está cerrado este día.",
+      "past": "Este día ya pasó.",
+      "too_far": "El salón no acepta reservas con tanta antelación.",
+      "no_staff": "Nadie que haga esto trabaja este día."
+    }
+  },
+  "details": {
+    "heading": "Tus datos",
+    "firstName": "Nombre",
+    "lastName": "Apellido",
+    "phone": "Teléfono",
+    "email": "Correo electrónico",
+    "notes": "¿Algo que debamos saber?",
+    "optIn": "Envíame ofertas y novedades",
+    "sendCode": "Envíame un código",
+    "code": "Código",
+    "codeSent": "Te enviamos un código por SMS.",
+    "resend": "Enviar un código nuevo",
+    "confirm": "Confirmar reserva",
+    "booking": "Reservando…"
+  },
+  "done": {
+    "heading": "¡Reserva confirmada!",
+    "pendingHeading": "Reserva recibida",
+    "body": "¡Hasta pronto! Puedes cambiar o cancelar tu reserva desde el enlace que te enviamos.",
+    "pendingBody": "El salón confirmará tu reserva en breve. Puedes cambiarla o cancelarla desde tu página de reserva.",
+    "ref": "Reserva",
+    "manage": "Gestionar reserva",
+    "google": "Añadir a Google Calendar",
+    "ics": "Añadir a Apple / Outlook (.ics)",
+    "another": "Reservar otra cita"
+  },
+  "waitlist": {
+    "hint": "¿Ninguna hora te va bien?",
+    "open": "Únete a la lista de espera",
+    "heading": "Únete a la lista de espera",
+    "body": "Te avisaremos cuando se libere una hora para {{service}}. Quien diga que sí primero se la queda.",
+    "days": "Días",
+    "daysFrom_one": "{{count}} día desde el {{date}}",
+    "daysFrom_other": "{{count}} días desde el {{date}}",
+    "when": "Momento del día",
+    "pref": {
+      "any": "Cualquier hora",
+      "morning": "Mañana",
+      "afternoon": "Tarde",
+      "evening": "Noche"
+    },
+    "join": "Unirme a la lista de espera",
+    "doneHeading": "Estás en la lista de espera",
+    "doneBody": "Te escribiremos cuando se libere una hora."
+  },
+  "manage": {
+    "metaTitle": "Tu reserva en {{salon}}",
+    "missingTitle": "No encontramos esta reserva",
+    "missingBody": "Puede que el enlace esté incompleto. Ábrelo de nuevo desde tu mensaje de confirmación.",
+    "heading": "Tu reserva",
+    "hello": "Hola {{name}}, esta es tu reserva",
+    "what": "Qué",
+    "when": "Cuándo",
+    "who": "Con",
+    "price": "Precio",
+    "phone": "Teléfono del salón",
+    "status": {
+      "pending": "Pendiente de confirmar por el salón",
+      "confirmed": "Confirmada",
+      "checked_in": "Registrada",
+      "in_progress": "En curso",
+      "completed": "Completada",
+      "cancelled": "Cancelada",
+      "no_show": "No asistió"
+    },
+    "move": "Cambiar hora",
+    "cancel": "Cancelar reserva",
+    "until": "Puedes cancelar en línea hasta el {{when}}.",
+    "tooLateBoth": "Ya es tarde para cambiar o cancelar en línea. Llama al salón, por favor.",
+    "tooLateMove": "Ya es tarde para cambiar la hora en línea. Llama al salón, por favor.",
+    "tooLateCancel": "Ya es tarde para cancelar en línea. Llama al salón, por favor.",
+    "cancelSure": "¿Cancelar esta reserva?",
+    "reason": "Motivo",
+    "cancelConfirm": "Sí, cancelar",
+    "keep": "Mantener mi reserva",
+    "pickNew": "Elige una nueva hora:",
+    "cancelledNote": "Tu reserva está cancelada.",
+    "movedNote": "Tu reserva tiene una nueva hora.",
+    "bookAgain": "Reservar de nuevo"
+  }
+}

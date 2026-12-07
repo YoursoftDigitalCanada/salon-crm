@@ -1,0 +1,42 @@
+import { createBrowserRouter, RouterProvider, useParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { salonFrom } from './lib/where'
+import { BookPage } from './pages/Book'
+import { ManagePage } from './pages/Manage'
+import { Frame } from './pages/Frame'
+
+/** No salon in the address: say how booking links look. */
+function NoSalon() {
+  const { t } = useTranslation()
+  return (
+    <Frame>
+      <div className="bk-card bk-center" data-testid="no-salon">
+        <h1 className="bk-h1">{t('noSalon.title')}</h1>
+        <p className="muted">{t('noSalon.body')}</p>
+      </div>
+    </Frame>
+  )
+}
+
+function SlugPage() {
+  const { slug } = useParams()
+  const s = salonFrom(`/b/${slug ?? ''}`, '')
+  return s ? <BookPage slug={s} /> : <NoSalon />
+}
+
+/** `/` is the salon's page on its own domain or subdomain; on our hosts it explains booking links. */
+function Home() {
+  const s = salonFrom('/', window.location.host)
+  return s ? <BookPage slug={s} /> : <NoSalon />
+}
+
+const router = createBrowserRouter([
+  { path: '/', element: <Home /> },
+  { path: '/b/:slug', element: <SlugPage /> },
+  { path: '/manage/:ref', element: <ManagePage /> },
+  { path: '*', element: <NoSalon /> },
+])
+
+export function App() {
+  return <RouterProvider router={router} />
+}

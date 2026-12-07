@@ -2,20 +2,37 @@
   "name": "@salon/booking",
   "version": "0.1.0",
   "private": true,
+  "description": "Public booking site: the salon's page, booking, waitlist and the client's manage link (PLAN.md \u00a72D)",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5174",
     "build": "vite build",
     "preview": "vite preview --port 4174 --strictPort",
-    "lint": "eslint . --max-warnings=0"
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
-  "dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1" },
+  "dependencies": {
+    "@salon/domain": "workspace:*",
+    "i18next": "^27.2.11",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3",
+    "react-router": "^7.18.7"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@salon/shared": "workspace:*",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.13.0",
-    "vite": "^8.3.6"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.2"
   }
 }

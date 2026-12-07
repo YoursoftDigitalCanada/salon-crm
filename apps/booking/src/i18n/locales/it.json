@@ -1,0 +1,146 @@
+{
+  "meta": {
+    "title": "Prenota da {{salon}}"
+  },
+  "common": {
+    "back": "Indietro",
+    "continue": "Continua",
+    "language": "Lingua",
+    "loading": "Caricamento…",
+    "optional": "facoltativo"
+  },
+  "noSalon": {
+    "title": "Prenota un appuntamento",
+    "body": "Apri il link di prenotazione del tuo salone, per esempio /b/il-tuo-salone."
+  },
+  "salon": {
+    "missingTitle": "Non troviamo questo salone",
+    "missingBody": "Il link potrebbe essere sbagliato, oppure il salone non accetta più prenotazioni online.",
+    "notTaking": "Questo salone al momento non accetta prenotazioni online. Chiamalo per prenotare."
+  },
+  "errors": {
+    "title": "Qualcosa è andato storto",
+    "network": "Non riusciamo a raggiungere il salone. Controlla la connessione e riprova.",
+    "server": "Qualcosa è andato storto da parte nostra. Riprova tra poco.",
+    "tooMany": "Troppi tentativi. Attendi {{minutes}} min e riprova."
+  },
+  "steps": {
+    "services": "Servizi",
+    "staff": "Stilista",
+    "time": "Data e ora",
+    "details": "I tuoi dati",
+    "waitlist": "Lista d'attesa"
+  },
+  "services": {
+    "heading": "Cosa desideri?",
+    "branch": "Sede",
+    "empty": "Questo salone non ha ancora servizi prenotabili online.",
+    "other": "Altro",
+    "minutes": "{{count}} min",
+    "free": "Gratis",
+    "from": "da",
+    "chosen_one": "{{count}} servizio",
+    "chosen_other": "{{count}} servizi",
+    "noOneDoesAll": "Nessuno fa tutti questi servizi insieme. Scegline meno."
+  },
+  "staff": {
+    "heading": "Con chi desideri?",
+    "anyone": "Chiunque",
+    "anyoneSub": "Chi è libero"
+  },
+  "time": {
+    "heading": "Scegli un orario",
+    "date": "Data",
+    "earlier": "Giorni precedenti",
+    "later": "Giorni successivi",
+    "loading": "Cerco orari liberi…",
+    "taken": "Qualcuno ha appena prenotato quell'orario. Scegline un altro.",
+    "none": {
+      "full": "Nessun orario libero in questo giorno. Prova un altro giorno.",
+      "closed": "Il salone è chiuso in questo giorno.",
+      "past": "Questo giorno è passato.",
+      "too_far": "Il salone non accetta prenotazioni così in anticipo.",
+      "no_staff": "Nessuno che fa questo servizio lavora in questo giorno."
+    }
+  },
+  "details": {
+    "heading": "I tuoi dati",
+    "firstName": "Nome",
+    "lastName": "Cognome",
+    "phone": "Telefono",
+    "email": "Email",
+    "notes": "Qualcosa che dovremmo sapere?",
+    "optIn": "Inviami offerte e novità",
+    "sendCode": "Inviami un codice",
+    "code": "Codice",
+    "codeSent": "Ti abbiamo inviato un codice via SMS.",
+    "resend": "Invia un nuovo codice",
+    "confirm": "Conferma prenotazione",
+    "booking": "Prenotazione in corso…"
+  },
+  "done": {
+    "heading": "Prenotazione confermata!",
+    "pendingHeading": "Prenotazione ricevuta",
+    "body": "A presto! Puoi modificare o annullare la prenotazione dal link che ti abbiamo inviato.",
+    "pendingBody": "Il salone confermerà a breve la tua prenotazione. Puoi modificarla o annullarla dalla tua pagina di prenotazione.",
+    "ref": "Prenotazione",
+    "manage": "Gestisci prenotazione",
+    "google": "Aggiungi a Google Calendar",
+    "ics": "Aggiungi ad Apple / Outlook (.ics)",
+    "another": "Prenota un altro appuntamento"
+  },
+  "waitlist": {
+    "hint": "Nessun orario va bene?",
+    "open": "Entra in lista d'attesa",
+    "heading": "Entra in lista d'attesa",
+    "body": "Ti avviseremo quando si libera un orario per {{service}}. Chi dice sì per primo lo ottiene.",
+    "days": "Giorni",
+    "daysFrom_one": "{{count}} giorno dal {{date}}",
+    "daysFrom_other": "{{count}} giorni dal {{date}}",
+    "when": "Momento della giornata",
+    "pref": {
+      "any": "Qualsiasi orario",
+      "morning": "Mattina",
+      "afternoon": "Pomeriggio",
+      "evening": "Sera"
+    },
+    "join": "Entra in lista d'attesa",
+    "doneHeading": "Sei in lista d'attesa",
+    "doneBody": "Ti scriveremo quando si libera un orario."
+  },
+  "manage": {
+    "metaTitle": "La tua prenotazione da {{salon}}",
+    "missingTitle": "Non troviamo questa prenotazione",
+    "missingBody": "Il link potrebbe essere incompleto. Riaprilo dal messaggio di conferma.",
+    "heading": "La tua prenotazione",
+    "hello": "Ciao {{name}}, ecco la tua prenotazione",
+    "what": "Cosa",
+    "when": "Quando",
+    "who": "Con",
+    "price": "Prezzo",
+    "phone": "Telefono del salone",
+    "status": {
+      "pending": "In attesa di conferma del salone",
+      "confirmed": "Confermata",
+      "checked_in": "Arrivato",
+      "in_progress": "In corso",
+      "completed": "Completata",
+      "cancelled": "Annullata",
+      "no_show": "Non presentato"
+    },
+    "move": "Cambia orario",
+    "cancel": "Annulla prenotazione",
+    "until": "Puoi annullare online fino al {{when}}.",
+    "tooLateBoth": "È troppo tardi per modificare o annullare online. Chiama il salone.",
+    "tooLateMove": "È troppo tardi per cambiare orario online. Chiama il salone.",
+    "tooLateCancel": "È troppo tardi per annullare online. Chiama il salone.",
+    "cancelSure": "Annullare questa prenotazione?",
+    "reason": "Motivo",
+    "cancelConfirm": "Sì, annulla",
+    "keep": "Mantieni la prenotazione",
+    "pickNew": "Scegli un nuovo orario:",
+    "cancelledNote": "La tua prenotazione è annullata.",
+    "movedNote": "La tua prenotazione ha un nuovo orario.",
+    "bookAgain": "Prenota di nuovo"
+  }
+}

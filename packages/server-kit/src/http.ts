@@ -84,20 +84,33 @@ export const fastifyOptions = {
   trustProxy: true,
 };
 
+/** The public booking API's paths (versioned or not). */
+export const PUBLIC_PATH = /^\/api\/(v1\/)?public(\/|\?|$)/;
+
 /** Shared HTTP setup for api + voice: helmet, CORS allow-list, /api/v1 prefix, error shape, request ids. */
 export async function configureApp(app: NestFastifyApplication, opts: { corsOrigins: string[] }) {
   await app.register(fastifyHelmet);
-  app.enableCors({
-    origin: (origin, cb) => {
-      // Non-browser callers (curl, webhooks) send no Origin: allowed. Browsers only from the allow-list.
-      if (!origin || opts.corsOrigins.includes(origin)) return cb(null, true);
-      return cb(null, false);
-    },
+  const common = {
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id", "Idempotency-Key", "X-Tenant-Id"],
     exposedHeaders: ["X-Request-Id", "Content-Disposition", "Retry-After"],
-    credentials: true,
-  });
+  };
+  app.enableCors({
+    // The public booking API (PLAN.md §7 "Public") is called from salons' own domains and from the embed widget on
+    // any site: any origin, but never with cookies. Everything else: the allow-list, with cookies.
+    delegator: (req: { url?: string }, cb: (err: Error | null, o: Record<string, unknown>) => void) => {
+      if (PUBLIC_PATH.test(req.url ?? "")) return cb(null, { ...common, origin: "*", credentials: false });
+      return cb(null, {
+        ...common,
+        credentials: true,
+        origin: (origin: string | undefined, done: (err: Error | null, ok: boolean) => void) => {
+          // Non-browser callers (curl, webhooks) send no Origin: allowed. Browsers only from the allow-list.
+          if (!origin || opts.corsOrigins.includes(origin)) return done(null, true);
+          return done(null, false);
+        },
+      });
+    },
+  } as never);
   app.setGlobalPrefix("api");
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
   app.useGlobalFilters(new AllExceptionsFilter());

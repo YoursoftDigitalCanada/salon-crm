@@ -1,0 +1,146 @@
+{
+  "meta": {
+    "title": "Book at {{salon}}"
+  },
+  "common": {
+    "back": "Back",
+    "continue": "Continue",
+    "language": "Language",
+    "loading": "Loading…",
+    "optional": "optional"
+  },
+  "noSalon": {
+    "title": "Book an appointment",
+    "body": "Open your salon's booking link, for example /b/your-salon."
+  },
+  "salon": {
+    "missingTitle": "We couldn't find this salon",
+    "missingBody": "The booking link may be mistyped, or the salon no longer takes online bookings.",
+    "notTaking": "This salon isn't taking online bookings right now. Please call them to book."
+  },
+  "errors": {
+    "title": "Something went wrong",
+    "network": "We couldn't reach the salon. Check your connection and try again.",
+    "server": "Something went wrong on our side. Please try again in a moment.",
+    "tooMany": "Too many tries. Please wait {{minutes}} min and try again."
+  },
+  "steps": {
+    "services": "Services",
+    "staff": "Stylist",
+    "time": "Date & time",
+    "details": "Your details",
+    "waitlist": "Waitlist"
+  },
+  "services": {
+    "heading": "What would you like?",
+    "branch": "Branch",
+    "empty": "This salon has no services to book online yet.",
+    "other": "Other",
+    "minutes": "{{count}} min",
+    "free": "Free",
+    "from": "from",
+    "chosen_one": "{{count}} service",
+    "chosen_other": "{{count}} services",
+    "noOneDoesAll": "No one does all of these together. Pick fewer services."
+  },
+  "staff": {
+    "heading": "Who would you like?",
+    "anyone": "Anyone",
+    "anyoneSub": "Whoever is free"
+  },
+  "time": {
+    "heading": "Pick a time",
+    "date": "Date",
+    "earlier": "Earlier days",
+    "later": "Later days",
+    "loading": "Finding free times…",
+    "taken": "That time was just booked by someone else. Please pick another time.",
+    "none": {
+      "full": "No free times this day. Try another day.",
+      "closed": "The salon is closed this day.",
+      "past": "This day has gone by.",
+      "too_far": "That's further ahead than the salon takes bookings.",
+      "no_staff": "No one who does this works this day."
+    }
+  },
+  "details": {
+    "heading": "Your details",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "phone": "Phone",
+    "email": "Email",
+    "notes": "Anything we should know?",
+    "optIn": "Send me offers and news",
+    "sendCode": "Text me a code",
+    "code": "Code",
+    "codeSent": "We texted a code to your phone.",
+    "resend": "Send a new code",
+    "confirm": "Confirm booking",
+    "booking": "Booking…"
+  },
+  "done": {
+    "heading": "Booking confirmed!",
+    "pendingHeading": "Booking received",
+    "body": "See you soon! You can change or cancel your booking from the link we sent you.",
+    "pendingBody": "The salon will confirm your booking shortly. You can change or cancel it from your booking page.",
+    "ref": "Booking",
+    "manage": "Manage booking",
+    "google": "Add to Google Calendar",
+    "ics": "Add to Apple / Outlook (.ics)",
+    "another": "Book another appointment"
+  },
+  "waitlist": {
+    "hint": "No time that suits?",
+    "open": "Join the waitlist",
+    "heading": "Join the waitlist",
+    "body": "We'll let you know when a time for {{service}} frees up. First to say yes gets it.",
+    "days": "Days",
+    "daysFrom_one": "{{count}} day from {{date}}",
+    "daysFrom_other": "{{count}} days from {{date}}",
+    "when": "Time of day",
+    "pref": {
+      "any": "Any time",
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening"
+    },
+    "join": "Join the waitlist",
+    "doneHeading": "You're on the waitlist",
+    "doneBody": "We'll message you when a time frees up."
+  },
+  "manage": {
+    "metaTitle": "Your booking at {{salon}}",
+    "missingTitle": "We couldn't find this booking",
+    "missingBody": "The link may be incomplete. Open it again from your confirmation message.",
+    "heading": "Your booking",
+    "hello": "Hi {{name}}, here's your booking",
+    "what": "What",
+    "when": "When",
+    "who": "With",
+    "price": "Price",
+    "phone": "Salon phone",
+    "status": {
+      "pending": "Waiting for the salon to confirm",
+      "confirmed": "Confirmed",
+      "checked_in": "Checked in",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "no_show": "Missed"
+    },
+    "move": "Change time",
+    "cancel": "Cancel booking",
+    "until": "You can cancel online until {{when}}.",
+    "tooLateBoth": "It's too late to change or cancel online. Please call the salon.",
+    "tooLateMove": "It's too late to change the time online. Please call the salon.",
+    "tooLateCancel": "It's too late to cancel online. Please call the salon.",
+    "cancelSure": "Cancel this booking?",
+    "reason": "Reason",
+    "cancelConfirm": "Yes, cancel",
+    "keep": "Keep my booking",
+    "pickNew": "Pick a new time:",
+    "cancelledNote": "Your booking is cancelled.",
+    "movedNote": "Your booking has a new time.",
+    "bookAgain": "Book again"
+  }
+}

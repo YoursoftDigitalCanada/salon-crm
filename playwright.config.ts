@@ -15,6 +15,8 @@ const env = {
 const apiEnv = {
   REDIS_URL: redisDb(6),
   WEB_URL: "http://localhost:4173",
+  // The manage links in booking answers and emails point at the booking site's preview.
+  BOOKING_URL: "http://localhost:4174",
   API_PUBLIC_URL: "http://localhost:4000",
   JWT_ACCESS_SECRET: "e2e-access-secret-0123456789abcdef0123456789",
   REFRESH_TOKEN_PEPPER: "e2e-refresh-pepper-0123456789abcdef01234567",
