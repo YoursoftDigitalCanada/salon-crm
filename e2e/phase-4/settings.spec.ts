@@ -526,3 +526,212 @@ test.describe("Settings → Services", () => {
     await staff.close();
   });
 });
+
+test.describe("Settings → Staff", () => {
+  const openStaff = async (page: Page) => {
+    await page.goto(`${WEB}/settings/staff`);
+    await expect(page.getByRole("heading", { name: "Staff", exact: true })).toBeVisible();
+  };
+  const authOf = (token: string) => ({ authorization: `Bearer ${token}`, origin: WEB });
+  const addStaff = async (page: Page, token: string, data: Record<string, unknown>) => {
+    const r = await page.request.post(`${API}/staff`, { headers: authOf(token), data });
+    expect(r.status()).toBe(201);
+    return (await r.json()) as { id: string };
+  };
+
+  test("add a person: errors on the fields, then they appear with title and branch; edits survive reopen and reload", async ({ page }) => {
+    await registerOwner(page);
+    await openStaff(page);
+    await expect(page.getByText("No staff yet. Add the people clients can book.")).toBeVisible();
+    await page.getByRole("button", { name: "Add staff" }).click();
+    const form = page.getByRole("form", { name: "Add staff" });
+    await form.getByLabel("Phone (optional)").fill("98765");
+    await form.getByLabel("Service commission %").fill("150");
+    await form.getByRole("button", { name: "Add staff" }).click();
+    await expect(form.getByText("Required")).toBeVisible();
+    await expect(form.getByText("Use international format, e.g. +919876543210")).toBeVisible();
+    await expect(form.getByText("At most 100 %")).toBeVisible();
+
+    await form.getByLabel("Name").fill("Priya Sharma");
+    await form.getByLabel("Job title (optional)").fill("Senior stylist");
+    await form.getByLabel("Phone (optional)").fill("+919812345678");
+    await form.getByLabel("Service commission %").fill("12.5");
+    await form.getByLabel("Works at").selectOption({ label: "E2E Salon" });
+    await form.getByRole("button", { name: "Add staff" }).click();
+    await expect(form).toHaveCount(0);
+    const row = page.getByTestId("staff-row").filter({ hasText: "Priya Sharma" });
+    await expect(row.getByText("Senior stylist · E2E Salon")).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit Priya Sharma" }).click();
+    const edit = page.getByRole("form", { name: "Edit Priya Sharma" });
+    await expect(edit.getByLabel("Service commission %")).toHaveValue("12.5");
+    await edit.getByLabel("Clients can book them").uncheck();
+    await edit.getByRole("button", { name: "Save changes" }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(row.getByText("Not bookable")).toBeVisible();
+    await page.getByRole("button", { name: "Edit Priya Sharma" }).click();
+    await expect(edit.getByLabel("Clients can book them")).not.toBeChecked();
+    await edit.getByRole("button", { name: "Cancel" }).click();
+
+    await page.reload();
+    await expect(row.getByText("Not bookable")).toBeVisible();
+    await expect(row.getByText("Senior stylist · E2E Salon")).toBeVisible();
+  });
+
+  test("weekly shifts: overlaps and a break outside the shift are caught; a split shift saves and survives a reload", async ({ page }) => {
+    const owner = await registerOwner(page);
+    await addStaff(page, owner.token, { name: "Ravi" });
+    await openStaff(page);
+    await page.getByRole("button", { name: "Working hours for Ravi" }).click();
+    const form = page.getByRole("form", { name: "Working hours for Ravi" });
+    await expect(form.getByText("No shifts yet")).toBeVisible();
+    await form.getByRole("button", { name: "Add shift" }).click();
+    await form.getByRole("button", { name: "Add shift" }).click();
+    // The second row starts on the next day; put both on Monday, overlapping.
+    await form.getByLabel("Shift 2 day").selectOption({ label: "Monday" });
+    await form.getByLabel("Shift 1 starts").fill("10:00");
+    await form.getByLabel("Shift 1 ends").fill("14:00");
+    await form.getByLabel("Shift 2 starts").fill("13:00");
+    await form.getByLabel("Shift 2 ends").fill("20:00");
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form.getByText("Overlaps another shift that day")).toBeVisible();
+
+    await form.getByLabel("Shift 2 starts").fill("16:00");
+    await form.getByLabel("Shift 2 break from").fill("21:00");
+    await form.getByLabel("Shift 2 break until").fill("21:30");
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form.getByText("The break must sit inside the shift")).toBeVisible();
+    await expect(form.getByText("Overlaps another shift that day")).toHaveCount(0);
+
+    await form.getByLabel("Shift 2 break from").fill("18:00");
+    await form.getByLabel("Shift 2 break until").fill("18:30");
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form).toHaveCount(0);
+
+    await page.reload();
+    await page.getByRole("button", { name: "Working hours for Ravi" }).click();
+    await expect(form.getByTestId("shift-row")).toHaveCount(2);
+    await expect(form.getByLabel("Shift 2 day")).toHaveValue("1");
+    await expect(form.getByLabel("Shift 2 starts")).toHaveValue("16:00");
+    await expect(form.getByLabel("Shift 2 break from")).toHaveValue("18:00");
+    // Removing a row and saving drops it.
+    await form.getByRole("button", { name: "Remove shift 1" }).click();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form).toHaveCount(0);
+    await page.getByRole("button", { name: "Working hours for Ravi" }).click();
+    await expect(form.getByTestId("shift-row")).toHaveCount(1);
+    await expect(form.getByLabel("Shift 1 starts")).toHaveValue("16:00");
+  });
+
+  test("services they do: own price and length, a too-short length is refused, and what was saved shows on reopen", async ({ page }) => {
+    const owner = await registerOwner(page);
+    for (const s of [{ name: "Haircut", durationMin: 30, price: "400" }, { name: "Hair colour", durationMin: 90, price: "2500" }])
+      expect((await page.request.post(`${API}/services`, { headers: authOf(owner.token), data: s })).status()).toBe(201);
+    await addStaff(page, owner.token, { name: "Meera" });
+    await openStaff(page);
+    await page.getByRole("button", { name: "Services Meera does" }).click();
+    const form = page.getByRole("form", { name: "Services Meera does" });
+    await form.getByRole("checkbox", { name: /Haircut/ }).check();
+    await form.getByLabel("Their price for Haircut").fill("650");
+    await form.getByLabel("Their minutes for Haircut").fill("3");
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form.getByText("At least 5 minutes")).toBeVisible();
+    await form.getByLabel("Their minutes for Haircut").fill("45");
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Services Meera does" }).click();
+    await expect(form.getByRole("checkbox", { name: /Haircut/ })).toBeChecked();
+    await expect(form.getByRole("checkbox", { name: /Hair colour/ })).not.toBeChecked();
+    await expect(form.getByLabel("Their price for Haircut")).toHaveValue("650");
+    await expect(form.getByLabel("Their minutes for Haircut")).toHaveValue("45");
+    // Tick all adds the rest with the menu's price and length; clearing them all saves an empty list.
+    await form.getByRole("button", { name: "Tick all" }).click();
+    await expect(form.getByRole("checkbox", { name: /Hair colour/ })).toBeChecked();
+    await expect(form.getByLabel("Their price for Haircut")).toHaveValue("650");
+    await form.getByRole("button", { name: "Clear" }).click();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form).toHaveCount(0);
+    await page.getByRole("button", { name: "Services Meera does" }).click();
+    await expect(form.getByRole("checkbox", { name: /Haircut/ })).not.toBeChecked();
+  });
+
+  test("time off: an end before the start is refused; added time off is listed in salon time and can be removed", async ({ page }) => {
+    const owner = await registerOwner(page);
+    await addStaff(page, owner.token, { name: "Arjun" });
+    await openStaff(page);
+    await page.getByRole("button", { name: "Time off for Arjun" }).click();
+    const dialog = page.getByRole("dialog", { name: "Time off for Arjun" });
+    await expect(dialog.getByText("No time off coming up.")).toBeVisible();
+    const form = dialog.getByRole("form", { name: "Add time off" });
+    await form.getByRole("button", { name: "Add time off" }).click();
+    await expect(form.getByText("Pick a date and time")).toHaveCount(2);
+
+    await form.getByLabel("Starts").fill("2030-01-10T09:00");
+    await form.getByLabel("Ends").fill("2030-01-09T18:00");
+    await form.getByRole("button", { name: "Add time off" }).click();
+    await expect(form.getByText("Ends before it starts")).toBeVisible();
+
+    await form.getByLabel("Ends").fill("2030-01-12T18:00");
+    await form.getByLabel("Reason (optional)").fill("Family wedding");
+    await form.getByRole("button", { name: "Add time off" }).click();
+    const row = dialog.getByTestId("time-off-row");
+    // Typed in salon time, listed in salon time: the same wall clock comes back whatever the zone.
+    await expect(row).toContainText("Jan 10, 2030, 9:00");
+    await expect(row).toContainText("Jan 12, 2030, 6:00");
+    await expect(row).toContainText("Family wedding");
+    await expect(form.getByLabel("Starts")).toHaveValue("");
+
+    await dialog.getByRole("button", { name: /Remove time off/ }).click();
+    await dialog.getByRole("button", { name: "Keep" }).click();
+    await expect(row).toHaveCount(1);
+    await dialog.getByRole("button", { name: /Remove time off/ }).click();
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(dialog.getByText("No time off coming up.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Time off for Arjun" }).click();
+    await expect(dialog.getByText("No time off coming up.")).toBeVisible();
+  });
+
+  test("a login links to one profile only; removing the profile frees it", async ({ page }) => {
+    const owner = await registerOwner(page);
+    await addStaff(page, owner.token, { name: "Owner chair" });
+    await addStaff(page, owner.token, { name: "Second chair" });
+    await openStaff(page);
+    const owners = { label: `Owner E2E · ${owner.email}` };
+    await page.getByRole("button", { name: "Edit Owner chair" }).click();
+    const first = page.getByRole("form", { name: "Edit Owner chair" });
+    await first.getByLabel("Their login").selectOption(owners);
+    await first.getByRole("button", { name: "Save changes" }).click();
+    await expect(first).toHaveCount(0);
+    await expect(page.getByTestId("staff-row").filter({ hasText: "Owner chair" }).getByText("Can sign in")).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit Second chair" }).click();
+    const second = page.getByRole("form", { name: "Edit Second chair" });
+    await second.getByLabel("Their login").selectOption(owners);
+    await second.getByRole("button", { name: "Save changes" }).click();
+    await expect(second.getByText("Already linked to another staff profile")).toBeVisible();
+    await second.getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByRole("button", { name: "Remove Owner chair" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove staff" }).click();
+    await expect(page.getByTestId("staff-row").filter({ hasText: "Owner chair" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit Second chair" }).click();
+    await second.getByLabel("Their login").selectOption(owners);
+    await second.getByRole("button", { name: "Save changes" }).click();
+    await expect(second).toHaveCount(0);
+    await expect(page.getByTestId("staff-row").filter({ hasText: "Second chair" }).getByText("Can sign in")).toBeVisible();
+  });
+
+  test("staff see the team but can't change it", async ({ page, browser }) => {
+    const owner = await registerOwner(page);
+    await addStaff(page, owner.token, { name: "Kavya", title: "Nail artist" });
+    const staff = await joinAsStaff(page, browser, owner.token);
+    await staff.goto(`${WEB}/settings/staff`);
+    await expect(staff.getByText("Only owners and managers can change these settings.")).toBeVisible();
+    await expect(staff.getByTestId("staff-row").filter({ hasText: "Kavya" })).toContainText("Nail artist");
+    for (const name of ["Add staff", "Edit Kavya", "Working hours for Kavya", "Services Kavya does", "Time off for Kavya", "Remove Kavya"])
+      await expect(staff.getByRole("button", { name })).toHaveCount(0);
+    await staff.close();
+  });
+});

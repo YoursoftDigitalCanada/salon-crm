@@ -9,6 +9,7 @@ import BranchesPanel from './settings/BranchesPanel'
 import BookingPanel from './settings/BookingPanel'
 import TaxPanel from './settings/TaxPanel'
 import ServicesPanel from './settings/ServicesPanel'
+import StaffPanel from './settings/StaffPanel'
 import '../styles/pages/settings.css'
 
 const TABS = [
@@ -17,6 +18,7 @@ const TABS = [
   { id: 'business', label: 'Business', icon: 'building', hint: 'Details, logo and brand colour', panel: BusinessPanel },
   { id: 'branches', label: 'Branches & hours', icon: 'pin', hint: 'Locations, opening hours and closures', panel: BranchesPanel },
   { id: 'services', label: 'Services', icon: 'tag', hint: 'Menu, categories and resources', panel: ServicesPanel },
+  { id: 'staff', label: 'Staff', icon: 'users', hint: 'People, shifts, services and time off', panel: StaffPanel },
   { id: 'booking', label: 'Booking policy', icon: 'calendar', hint: 'Slots, notice, cancellations and deposits', panel: BookingPanel },
   { id: 'tax', label: 'Tax', icon: 'percent', hint: 'GST, VAT and other rates', panel: TaxPanel },
   { id: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Email, push and in-app', panel: NotificationsPanel },

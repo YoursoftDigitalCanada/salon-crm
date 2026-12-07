@@ -6,7 +6,7 @@ import { useAuth } from '../../app/auth'
 import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth/kit'
 import { Card, CardHead, Chip, Icon, Modal } from '../../components/typed'
 import { api } from '../../lib/api'
-import { PanelPending } from './common'
+import { Confirm, PanelPending, Pick } from './common'
 import '../../styles/pages/settings-salon.css'
 
 interface Service {
@@ -413,49 +413,6 @@ function fieldsOf(issues: { path: (string | number)[]; message: string }[]): Rec
   const out = zodFields(issues)
   for (const i of issues) if (i.path[0] === 'depositOverride' && i.path.length > 1) out[i.path.join('.')] ??= i.message
   return out
-}
-
-function Pick({ label, value, onChange, error, children }: { label: string; value: string; onChange: (v: string) => void; error?: string; children: React.ReactNode }) {
-  const id = `pk-${label.replace(/\W+/g, '-').toLowerCase()}`
-  return (
-    <div className="field">
-      <label className="field-label" htmlFor={id}>
-        {label}
-      </label>
-      <select id={id} className={error ? 'input invalid' : 'input'} value={value} onChange={(e) => onChange(e.target.value)}>
-        {children}
-      </select>
-      {error ? <small className="field-error">{error}</small> : null}
-    </div>
-  )
-}
-
-function Confirm({ title, body, action, run, onClose }: { title: string; body: string; action: string; run: () => Promise<unknown>; onClose: () => void }) {
-  const { t } = useTranslation()
-  const errorText = useErrorText()
-  const invalidate = useInvalidate()
-  const m = useMutation({ mutationFn: run, onSuccess: () => (invalidate(), onClose()) })
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={title}
-      sub={body}
-      icon="trash"
-      footer={
-        <>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            {t('settings.cancel')}
-          </button>
-          <button type="button" className="btn danger" disabled={m.isPending} onClick={() => m.mutate()}>
-            {action}
-          </button>
-        </>
-      }
-    >
-      {m.error ? <Alert tone="error">{errorText(m.error)}</Alert> : null}
-    </Modal>
-  )
 }
 
 /* ---------------- categories ---------------- */
