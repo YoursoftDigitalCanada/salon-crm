@@ -30,6 +30,7 @@ import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
 import { AvailabilityService, staffScope } from "./availability.service";
+import { GcalSyncService } from "./gcal-sync.service";
 import { WaitlistOffersService } from "./waitlist-offers.service";
 import { ClassesService } from "./classes.service";
 import { slotTaken } from "./errors";
@@ -159,6 +160,7 @@ export class AppointmentsService {
     private readonly realtime: RealtimeService,
     private readonly classes: ClassesService,
     private readonly waitlist: WaitlistOffersService,
+    private readonly gcal: GcalSyncService,
   ) {}
 
   async create(a: TenantAuth, d: AppointmentCreate) {
@@ -991,5 +993,7 @@ export class AppointmentsService {
     this.realtime.toTenant(tenantId, "appointments.changed", { id, branchId: c.branchId });
     // Time may have come free (a cancellation, a no-show, a move): the waitlist gets a look.
     await this.waitlist.kick(tenantId);
+    // The stylists' Google Calendars follow (PLAN.md §9 gcal.sync).
+    await this.gcal.appointment(tenantId, id);
   }
 }

@@ -1,6 +1,6 @@
 export { createPrisma, type DbOptions } from "./client";
 export { withTenant, withUser, TenantDb, assertTenantId, InvalidTenantError, type Tx, type TenantTxOptions } from "./tenant";
-export { tenantBySlug, tenantByHost, tenantByPhoneNumber, tenantByWaPhoneId, tenantByManageToken, tenantByInvitation, tenantByIcsToken, myTenants, type MyTenant } from "./lookups";
+export { tenantBySlug, tenantByHost, tenantByPhoneNumber, tenantByWaPhoneId, tenantByManageToken, tenantByInvitation, tenantByIcsToken, tenantByGcalChannel, myTenants, type MyTenant } from "./lookups";
 export { Prisma, PrismaClient } from "../generated/client";
 export type * from "../generated/client";
 export { pgErrorCode, PG } from "./errors";

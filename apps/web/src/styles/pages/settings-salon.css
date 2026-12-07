@@ -187,3 +187,26 @@ textarea.input {
 .st-row.off > div {
   opacity: 0.6;
 }
+
+/* Calendars dialog: Google Calendar sync, then the ICS feed */
+.st-section-title {
+  margin: 4px 0 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.st-gcal {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.st-gcal-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.st-gcal-result .alert {
+  flex: 1;
+}

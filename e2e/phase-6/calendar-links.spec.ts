@@ -50,8 +50,8 @@ test.describe("Calendar links", () => {
     const s = await setup(page);
     await book(page, s, s.staff.asha, "11:00");
     await page.goto(`${WEB}/settings/staff`);
-    await page.getByRole("button", { name: "Calendar feed for Asha" }).click();
-    const dialog = page.getByRole("dialog", { name: "Calendar feed for Asha" });
+    await page.getByRole("button", { name: "Calendars for Asha" }).click();
+    const dialog = page.getByRole("dialog", { name: "Calendars for Asha" });
     await expect(dialog.getByText("The feed is off.")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Turn off" })).toHaveCount(0);
 
@@ -69,7 +69,7 @@ test.describe("Calendar links", () => {
 
     // closed and opened again: the link isn't shown any more, only that the feed is on
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Calendar feed for Asha" }).click();
+    await page.getByRole("button", { name: "Calendars for Asha" }).click();
     await expect(dialog.getByText(/The feed is on/)).toBeVisible();
     await expect(dialog.getByLabel("Feed link")).toHaveCount(0);
 
@@ -87,5 +87,34 @@ test.describe("Calendar links", () => {
     await expect(dialog.getByText("The feed is off.")).toBeVisible();
     await expect(dialog.getByLabel("Feed link")).toHaveCount(0);
     expect((await page.request.get(second)).status()).toBe(404);
+  });
+  test("Google Calendar: not set up on this server, so connecting is off; the outcome of Google's consent page is shown", async ({
+    page,
+  }) => {
+    const s = await setup(page);
+    await page.goto(`${WEB}/settings/staff`);
+    await page.getByRole("button", { name: "Calendars for Asha" }).click();
+    const google = page
+      .getByRole("dialog", { name: "Calendars for Asha" })
+      .getByRole("region", { name: "Google Calendar" });
+    await expect(
+      google.getByText("Google Calendar isn't set up on this server yet."),
+    ).toBeVisible();
+    await expect(google.getByRole("button", { name: "Connect Google Calendar" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+
+    // what Google's redirect back lands on
+    await page.goto(`${WEB}/settings/staff?gcal=connected&staff=${s.staff.asha}`);
+    await expect(
+      page.getByText("Google Calendar connected for Asha. Bookings will show there in a minute."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await expect(page.getByText(/Google Calendar connected/)).toHaveCount(0);
+    await expect(page).toHaveURL(`${WEB}/settings/staff`);
+    await page.goto(`${WEB}/settings/staff?gcal=denied&staff=${s.staff.asha}`);
+    await expect(page.getByRole("alert")).toContainText("access to the calendar wasn't allowed");
+    await page.goto(`${WEB}/settings/staff?gcal=made-up`);
+    await expect(page.getByTestId("staff-row")).toHaveCount(2);
+    await expect(page.getByRole("alert")).toHaveCount(0);
   });
 });

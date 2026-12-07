@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router'
 import { staffCreateSchema, staffServicesSchema, staffShiftsSchema, staffUpdateSchema, timeOffCreateSchema } from '@salon/shared'
 import { useAuth } from '../../app/auth'
 import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth/kit'
@@ -74,6 +75,7 @@ const K = {
   one: (id: string) => ['settings', 'staff', id] as const,
   timeOff: (id: string) => ['settings', 'staff', id, 'time-off'] as const,
   feed: (id: string) => ['settings', 'staff', id, 'ics'] as const,
+  gcal: (id: string) => ['settings', 'staff', id, 'gcal'] as const,
   branches: ['settings', 'branches'] as const,
   services: ['settings', 'services'] as const,
   members: ['settings', 'members'] as const,
@@ -99,6 +101,9 @@ export default function StaffPanel() {
   const canEdit = can('settings.manage')
   // Linking a profile to a login lists the team, which only people who manage the team can read.
   const canLink = canEdit && can('team.manage')
+  // Google sends the browser back here after connecting a stylist's calendar (?gcal=connected|denied|expired|failed&staff=…).
+  const [params, setParams] = useSearchParams()
+  const gcalOutcome = params.get('gcal')
   const staff = useQuery({ queryKey: K.staff, queryFn: list<Staff>('/staff') })
   const branches = useQuery({ queryKey: K.branches, queryFn: list<Branch>('/branches') })
   const services = useQuery({ queryKey: K.services, queryFn: list<Service>('/services') })
@@ -110,6 +115,14 @@ export default function StaffPanel() {
   return (
     <>
       {!canEdit ? <Alert>{t('settings.readOnly')}</Alert> : null}
+      {gcalOutcome && ['connected', 'denied', 'expired', 'failed'].includes(gcalOutcome) ? (
+        <div className="st-gcal-result">
+          <Alert tone={gcalOutcome === 'connected' ? 'success' : 'error'}>{t(`settings.staff.gcal.result.${gcalOutcome}`, { name: staff.data!.find((x) => x.id === params.get('staff'))?.name ?? '' })}</Alert>
+          <button type="button" className="btn ghost sm" onClick={() => setParams({}, { replace: true })} aria-label={t('settings.staff.gcal.dismiss')}>
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      ) : null}
       <StaffCard {...ctx} />
     </>
   )
@@ -136,7 +149,7 @@ function StaffCard(ctx: Ctx) {
       { kind: 'shifts', icon: 'clock', label: t('settings.staff.shiftsFor', { name: s.name }) },
       { kind: 'services', icon: 'tag', label: t('settings.staff.servicesFor', { name: s.name }) },
       { kind: 'timeOff', icon: 'calendar', label: t('settings.staff.timeOffFor', { name: s.name }) },
-      { kind: 'feed', icon: 'link', label: t('settings.staff.feed.for', { name: s.name }) },
+      { kind: 'feed', icon: 'link', label: t('settings.staff.calendars.for', { name: s.name }) },
       { kind: 'remove', icon: 'trash', label: t('settings.staff.removeOne', { name: s.name }) },
     ] as const
   return (
@@ -791,7 +804,10 @@ function FeedDialog({ person, onClose }: { person: Staff; onClose: () => void })
   }
   const failure = make.error ?? off.error ?? q.error
   return (
-    <Modal open onClose={onClose} title={t('settings.staff.feed.for', { name: person.name })} sub={t('settings.staff.feed.sub')} icon="link" width={560}>
+    <Modal open onClose={onClose} title={t('settings.staff.calendars.for', { name: person.name })} sub={t('settings.staff.calendars.sub')} icon="calendar" width={600}>
+      <GcalSection person={person} />
+      <h3 className="st-section-title">{t('settings.staff.feed.title')}</h3>
+      <p className="field-hint">{t('settings.staff.feed.sub')}</p>
       {failure ? <Alert tone="error">{errorText(failure)}</Alert> : null}
       {!q.data ? (
         q.error ? null : (
@@ -830,5 +846,88 @@ function FeedDialog({ person, onClose }: { person: Staff; onClose: () => void })
         </div>
       )}
     </Modal>
+  )
+}
+
+interface GcalStatus {
+  configured: boolean
+  connected: boolean
+  calendarId: string | null
+  syncedAt: string | null
+  live: boolean
+  error: string | null
+}
+
+/**
+ * Google Calendar two-way sync for one stylist: bookings are copied to their Google Calendar and their own events there
+ * block those times here. Connecting sends the browser to Google's consent page and back to this panel.
+ */
+function GcalSection({ person }: { person: Staff }) {
+  const { t, i18n } = useTranslation()
+  const errorText = useErrorText()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: K.gcal(person.id), queryFn: () => api<GcalStatus>(`/staff/${person.id}/gcal`) })
+  const [leaving, setLeaving] = useState(false)
+  const connect = useMutation({
+    mutationFn: () => api<{ url: string }>(`/staff/${person.id}/gcal/connect`, { method: 'POST' }),
+    onSuccess: ({ url }) => window.location.assign(url),
+  })
+  const disconnect = useMutation({
+    mutationFn: () => api(`/staff/${person.id}/gcal`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setLeaving(false)
+      void qc.invalidateQueries({ queryKey: K.gcal(person.id) })
+    },
+  })
+  const when = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' })
+  const g = q.data
+  const failure = q.error ?? connect.error ?? disconnect.error
+  return (
+    <section className="st-gcal" aria-label={t('settings.staff.gcal.title')}>
+      <h3 className="st-section-title">{t('settings.staff.gcal.title')}</h3>
+      {failure ? <Alert tone="error">{errorText(failure)}</Alert> : null}
+      {!g ? (
+        q.error ? null : (
+          <p className="field-hint">{t('common.loading')}</p>
+        )
+      ) : (
+        <>
+          <p className="field-hint">
+            {!g.configured
+              ? t('settings.staff.gcal.notSetUp')
+              : g.connected
+                ? g.syncedAt
+                  ? t('settings.staff.gcal.connectedAt', { when: when.format(new Date(g.syncedAt)) })
+                  : t('settings.staff.gcal.connecting')
+                : t('settings.staff.gcal.off')}
+          </p>
+          {g.connected && !g.live ? <p className="field-hint">{t('settings.staff.gcal.polling')}</p> : null}
+          {g.error ? <Alert tone="error">{g.error}</Alert> : null}
+          <div className="st-actions">
+            {g.connected ? (
+              leaving ? (
+                <>
+                  <button type="button" className="btn ghost" onClick={() => setLeaving(false)}>
+                    {t('settings.staff.keep')}
+                  </button>
+                  <button type="button" className="btn danger" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
+                    {t('settings.staff.gcal.confirmDisconnect')}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn ghost" onClick={() => setLeaving(true)}>
+                  {t('settings.staff.gcal.disconnect')}
+                </button>
+              )
+            ) : (
+              <button type="button" className="btn accent" disabled={!g.configured || connect.isPending} onClick={() => connect.mutate()}>
+                <Icon name="calendar" size={14} /> {t('settings.staff.gcal.connect')}
+              </button>
+            )}
+          </div>
+          {leaving ? <p className="field-hint">{t('settings.staff.gcal.disconnectWarn')}</p> : null}
+        </>
+      )}
+    </section>
   )
 }

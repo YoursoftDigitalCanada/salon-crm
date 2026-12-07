@@ -309,7 +309,20 @@ model Staff staff tenant file=staff
   sort int default=0
   gcal_refresh_token_enc text?
   gcal_calendar_id text?
+  gcal_channel_id text?
+  gcal_resource_id text?
+  gcal_channel_token_hash text?
+  gcal_channel_expires_at ts?
+  gcal_synced_at ts?
+  gcal_error text?
   ics_token_hash text?
+
+model StaffBusyBlock staff_busy_blocks tenant nosoft file=staff
+  staff_id uuid -> Staff cascade
+  starts_at ts
+  ends_at ts
+  source text default="gcal"
+  @@index([tenantId, staffId, startsAt])
 
 model StaffShift staff_shifts tenant nosoft file=staff
   staff_id uuid -> Staff cascade
@@ -512,6 +525,7 @@ model AppointmentItem appointment_items tenant file=appointments
   duration_min int
   status Enum:AppointmentStatus default=confirmed
   blocks_staff bool default=true
+  gcal_event_id text?
   @@index([tenantId, staffId, startsAt])
 
 model ClassSession class_sessions tenant file=appointments
@@ -520,6 +534,7 @@ model ClassSession class_sessions tenant file=appointments
   starts_at ts
   ends_at ts
   capacity int
+  gcal_event_id text?
 
 model ClassAttendee class_attendees tenant file=appointments
   session_id uuid -> ClassSession cascade

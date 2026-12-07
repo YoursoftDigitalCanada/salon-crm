@@ -1,10 +1,11 @@
 import { baseEnvSchema, loadEnv, portSchema } from "@salon/server-kit";
 import { z } from "zod";
 
-const secret = (name: string) => z.string({ required_error: `${name} is required` }).min(32, `${name} must be at least 32 characters`);
-const bool = z
-  .enum(["true", "false", "1", "0"])
-  .transform((v) => v === "true" || v === "1");
+const secret = (name: string) =>
+  z
+    .string({ required_error: `${name} is required` })
+    .min(32, `${name} must be at least 32 characters`);
+const bool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
 
 export const envSchema = baseEnvSchema.extend({
   API_PORT: portSchema(4000),
@@ -19,7 +20,10 @@ export const envSchema = baseEnvSchema.extend({
   /** 32 bytes, base64. Encrypts TOTP secrets (and later provider tokens). */
   ENCRYPTION_KEY: z
     .string({ required_error: "ENCRYPTION_KEY is required" })
-    .refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
+    .refine(
+      (v) => Buffer.from(v, "base64").length === 32,
+      "ENCRYPTION_KEY must be 32 bytes, base64-encoded",
+    ),
   COOKIE_SECURE: bool.optional(),
   /** capture = keep mails in Redis for dev/E2E (GET /dev/mail); resend = send through Resend. */
   MAIL_TRANSPORT: z.enum(["capture", "resend"]).default("capture"),
@@ -30,8 +34,14 @@ export const envSchema = baseEnvSchema.extend({
   GOOGLE_AUTH_URL: z.string().url().default("https://accounts.google.com/o/oauth2/v2/auth"),
   GOOGLE_TOKEN_URL: z.string().url().default("https://oauth2.googleapis.com/token"),
   GOOGLE_USERINFO_URL: z.string().url().default("https://openidconnect.googleapis.com/v1/userinfo"),
+  /** Google Calendar API v3 and token revocation (stylists' calendar sync); from env so tests use a local fake. */
+  GOOGLE_CALENDAR_API_URL: z.string().url().default("https://www.googleapis.com/calendar/v3"),
+  GOOGLE_REVOKE_URL: z.string().url().default("https://oauth2.googleapis.com/revoke"),
   /** Redis key prefix for BullMQ queues; every process that shares the queues must share the database and storage. */
-  QUEUE_PREFIX: z.string().regex(/^[a-z0-9:_-]{1,40}$/i, "QUEUE_PREFIX: letters, digits, : _ -").default("salon"),
+  QUEUE_PREFIX: z
+    .string()
+    .regex(/^[a-z0-9:_-]{1,40}$/i, "QUEUE_PREFIX: letters, digits, : _ -")
+    .default("salon"),
   /**
    * Uploaded files (logos now; photos and documents later). local = a folder on this machine, served at /api/v1/files
    * (dev, tests, and until an R2 bucket exists); r2 = Cloudflare R2 through its S3 API.
@@ -56,7 +66,16 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     throw new Error("RESEND_API_KEY is required when MAIL_TRANSPORT=resend");
   }
   if (env.STORAGE_DRIVER === "r2") {
-    const missing = (["R2_ENDPOINT", "R2_BUCKET", "R2_PRIVATE_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "STORAGE_PUBLIC_URL"] as const).filter((k) => !env[k]);
+    const missing = (
+      [
+        "R2_ENDPOINT",
+        "R2_BUCKET",
+        "R2_PRIVATE_BUCKET",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "STORAGE_PUBLIC_URL",
+      ] as const
+    ).filter((k) => !env[k]);
     if (missing.length) throw new Error(`${missing.join(", ")} required when STORAGE_DRIVER=r2`);
   }
   return { ...env, COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === "production" };

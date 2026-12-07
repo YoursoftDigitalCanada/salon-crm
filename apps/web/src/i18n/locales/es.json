@@ -495,8 +495,7 @@
       "done": "Listo",
       "pickTime": "Elige fecha y hora",
       "feed": {
-        "for": "Calendario suscrito de {{name}}",
-        "sub": "Un enlace privado al que se puede suscribir un calendario del móvil, Google, Apple u Outlook. Muestra las citas y clases de esta persona, solo lectura.",
+        "sub": "Un enlace privado al que se puede suscribir un calendario del móvil, Google, Apple u Outlook, solo lectura. No hace falta cuenta de Google.",
         "on": "El enlace está activo. Se mostró al crearlo; si se perdió, crea uno nuevo (el anterior dejará de funcionar).",
         "off": "El enlace está desactivado.",
         "link": "Enlace del calendario",
@@ -507,7 +506,31 @@
         "renew": "Nuevo enlace",
         "turnOff": "Desactivar",
         "confirmOff": "Sí, desactivar",
-        "offWarn": "Los calendarios suscritos a este enlace dejarán de actualizarse."
+        "offWarn": "Los calendarios suscritos a este enlace dejarán de actualizarse.",
+        "title": "Calendario suscrito (ICS)"
+      },
+      "calendars": {
+        "for": "Calendarios de {{name}}",
+        "sub": "Lleva las citas de esta persona al calendario que ya usa."
+      },
+      "gcal": {
+        "title": "Google Calendar",
+        "notSetUp": "Google Calendar aún no está configurado en este servidor.",
+        "off": "No conectado. Al conectarlo, las citas se copian al Google Calendar de esta persona y sus propios eventos allí bloquean esas horas aquí.",
+        "connecting": "Conectado. La primera sincronización está en marcha…",
+        "connectedAt": "Conectado. Última sincronización: {{when}}.",
+        "polling": "Google no puede enviar avisos a este servidor, así que el calendario se lee cada 30 minutos.",
+        "connect": "Conectar Google Calendar",
+        "disconnect": "Desconectar",
+        "confirmDisconnect": "Sí, desconectar",
+        "disconnectWarn": "Las citas nuevas dejan de ir a Google y sus eventos de Google dejan de bloquear horas aquí. Los eventos ya copiados se quedan en Google.",
+        "dismiss": "Cerrar",
+        "result": {
+          "connected": "Google Calendar conectado para {{name}}. Las citas aparecerán allí en un minuto.",
+          "denied": "Google Calendar no se conectó: no se permitió el acceso al calendario.",
+          "expired": "La conexión tardó demasiado. Inténtalo de nuevo.",
+          "failed": "No se pudo conectar Google Calendar. Inténtalo de nuevo."
+        }
       }
     },
     "consent": {

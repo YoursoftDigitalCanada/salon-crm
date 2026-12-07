@@ -79,6 +79,7 @@ model AppointmentItem {
   durationMin   Int                       @map("duration_min")
   status        AppointmentStatus         @default(confirmed)
   blocksStaff   Boolean                   @default(true) @map("blocks_staff")
+  gcalEventId   String?                   @map("gcal_event_id")
   createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt     DateTime?                 @map("deleted_at") @db.Timestamptz(3)
@@ -99,6 +100,7 @@ model ClassSession {
   startsAt       DateTime        @map("starts_at") @db.Timestamptz(3)
   endsAt         DateTime        @map("ends_at") @db.Timestamptz(3)
   capacity       Int
+  gcalEventId    String?         @map("gcal_event_id")
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt      DateTime?       @map("deleted_at") @db.Timestamptz(3)

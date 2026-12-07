@@ -186,6 +186,11 @@ export class AvailabilityService {
           FROM class_sessions c JOIN services s ON s.id = c.service_id
          WHERE c.tenant_id = ${tenantId}::uuid AND c.deleted_at IS NULL
            AND c.staff_id = ANY(${staffIds}::uuid[]) AND c.starts_at < ${to} AND c.ends_at > ${from}`;
+    // The stylists' own Google Calendar events (PLAN.md §8 step 3 "Google Calendar busy blocks (cached)").
+    const external = await tx.staffBusyBlock.findMany({
+      where: { tenantId, staffId: { in: staffIds }, startsAt: { lt: to }, endsAt: { gt: from } },
+      select: { staffId: true, startsAt: true, endsAt: true },
+    });
     const resources = await tx.resource.findMany({
       where: { tenantId, deletedAt: null, OR: [{ branchId: null }, { branchId: branch.id }] },
       select: { id: true },
@@ -263,6 +268,9 @@ export class AvailabilityService {
             .filter((b) => b.staff_id === id)
             .map((b): Busy => ({ ...interval(b), group: !b.blocks_staff })),
           ...classes.filter((c) => c.staff_id === id).map((c): Busy => interval(c)),
+          ...external
+            .filter((b) => b.staffId === id)
+            .map((b): Busy => ({ start: b.startsAt.getTime(), end: b.endsAt.getTime() })),
         ],
         services: services[i]!,
       })),

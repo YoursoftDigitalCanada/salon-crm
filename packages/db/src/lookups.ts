@@ -48,6 +48,12 @@ export function tenantByIcsToken(prisma: PrismaClient, tokenHash: string): Promi
   return one(prisma.$queryRaw`SELECT app_tenant_by_ics_token(${tokenHash}) AS id`);
 }
 
+/** The salon of a stylist's Google Calendar watch channel, by the channel id we gave Google (a UUID). */
+export function tenantByGcalChannel(prisma: PrismaClient, channelId: string): Promise<string | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(channelId)) return Promise.resolve(null);
+  return one(prisma.$queryRaw`SELECT app_tenant_by_gcal_channel(${channelId}) AS id`);
+}
+
 /** Open, unexpired invitation by token hash (sha256 hex of the token in the invite link). */
 export function tenantByInvitation(prisma: PrismaClient, tokenHash: string): Promise<string | null> {
   if (!/^[0-9a-f]{64}$/.test(tokenHash)) return Promise.resolve(null);

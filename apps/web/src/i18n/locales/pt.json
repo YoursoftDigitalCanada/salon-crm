@@ -495,8 +495,7 @@
       "done": "Concluir",
       "pickTime": "Escolha data e hora",
       "feed": {
-        "for": "Agenda assinada de {{name}}",
-        "sub": "Um link privado que a agenda do celular, Google, Apple ou Outlook pode assinar. Mostra os horários e aulas desta pessoa, somente leitura.",
+        "sub": "Um link privado que a agenda do celular, Google, Apple ou Outlook pode assinar, somente leitura. Não precisa de conta Google.",
         "on": "O link está ativo. Ele foi mostrado ao ser criado; se perdeu, crie um novo (o antigo para de funcionar).",
         "off": "O link está desativado.",
         "link": "Link da agenda",
@@ -507,7 +506,31 @@
         "renew": "Novo link",
         "turnOff": "Desativar",
         "confirmOff": "Sim, desativar",
-        "offWarn": "As agendas que assinam este link vão parar de receber atualizações."
+        "offWarn": "As agendas que assinam este link vão parar de receber atualizações.",
+        "title": "Agenda assinada (ICS)"
+      },
+      "calendars": {
+        "for": "Agendas de {{name}}",
+        "sub": "Leve os horários desta pessoa para a agenda que ela já usa."
+      },
+      "gcal": {
+        "title": "Google Agenda",
+        "notSetUp": "O Google Agenda ainda não está configurado neste servidor.",
+        "off": "Não conectado. Ao conectar, os horários são copiados para o Google Agenda desta pessoa e os eventos dela lá bloqueiam esses horários aqui.",
+        "connecting": "Conectado. A primeira sincronização está em andamento…",
+        "connectedAt": "Conectado. Última sincronização: {{when}}.",
+        "polling": "O Google não consegue enviar avisos a este servidor, então a agenda é lida a cada 30 minutos.",
+        "connect": "Conectar Google Agenda",
+        "disconnect": "Desconectar",
+        "confirmDisconnect": "Sim, desconectar",
+        "disconnectWarn": "Novos horários deixam de ir para o Google e os eventos do Google deixam de bloquear horários aqui. Os eventos já copiados ficam no Google.",
+        "dismiss": "Fechar",
+        "result": {
+          "connected": "Google Agenda conectado para {{name}}. Os horários aparecem lá em um minuto.",
+          "denied": "O Google Agenda não foi conectado: o acesso à agenda não foi permitido.",
+          "expired": "A conexão demorou demais. Tente de novo.",
+          "failed": "Não foi possível conectar o Google Agenda. Tente de novo."
+        }
       }
     },
     "consent": {

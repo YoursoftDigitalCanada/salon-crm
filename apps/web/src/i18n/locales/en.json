@@ -495,8 +495,7 @@
       "done": "Done",
       "pickTime": "Pick a date and time",
       "feed": {
-        "for": "Calendar feed for {{name}}",
-        "sub": "A private link a phone, Google, Apple or Outlook calendar can subscribe to. It shows this person's appointments and classes, read-only.",
+        "sub": "A private link a phone, Google, Apple or Outlook calendar can subscribe to, read-only. No Google account needed.",
         "on": "The feed is on. The link was shown when it was made; make a new one if it's lost (the old one stops working).",
         "off": "The feed is off.",
         "link": "Feed link",
@@ -507,7 +506,31 @@
         "renew": "New link",
         "turnOff": "Turn off",
         "confirmOff": "Yes, turn it off",
-        "offWarn": "Calendars subscribed to this link will stop getting updates."
+        "offWarn": "Calendars subscribed to this link will stop getting updates.",
+        "title": "Calendar feed (ICS)"
+      },
+      "calendars": {
+        "for": "Calendars for {{name}}",
+        "sub": "Keep this person's bookings in the calendar they already use."
+      },
+      "gcal": {
+        "title": "Google Calendar",
+        "notSetUp": "Google Calendar isn't set up on this server yet.",
+        "off": "Not connected. Once connected, bookings are copied to this person's Google Calendar, and their own events there block those times here.",
+        "connecting": "Connected. The first sync is running…",
+        "connectedAt": "Connected. Last synced {{when}}.",
+        "polling": "Google can't send live updates to this server, so the calendar is read every 30 minutes.",
+        "connect": "Connect Google Calendar",
+        "disconnect": "Disconnect",
+        "confirmDisconnect": "Yes, disconnect",
+        "disconnectWarn": "New bookings stop going to Google, and their Google events stop blocking times here. Events already copied stay in Google.",
+        "dismiss": "Dismiss",
+        "result": {
+          "connected": "Google Calendar connected for {{name}}. Bookings will show there in a minute.",
+          "denied": "Google Calendar wasn't connected: access to the calendar wasn't allowed.",
+          "expired": "The connection took too long. Try again.",
+          "failed": "Google Calendar couldn't be connected. Try again."
+        }
       }
     },
     "consent": {

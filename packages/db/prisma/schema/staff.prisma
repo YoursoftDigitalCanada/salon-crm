@@ -21,10 +21,17 @@ model Staff {
   sort                  Int               @default(0)
   gcalRefreshTokenEnc   String?           @map("gcal_refresh_token_enc")
   gcalCalendarId        String?           @map("gcal_calendar_id")
+  gcalChannelId         String?           @map("gcal_channel_id")
+  gcalResourceId        String?           @map("gcal_resource_id")
+  gcalChannelTokenHash  String?           @map("gcal_channel_token_hash")
+  gcalChannelExpiresAt  DateTime?         @map("gcal_channel_expires_at") @db.Timestamptz(3)
+  gcalSyncedAt          DateTime?         @map("gcal_synced_at") @db.Timestamptz(3)
+  gcalError             String?           @map("gcal_error")
   icsTokenHash          String?           @map("ics_token_hash")
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt             DateTime?         @map("deleted_at") @db.Timestamptz(3)
+  staffBusyBlocks       StaffBusyBlock[]  @relation("StaffBusyBlock_staffId")
   staffShifts           StaffShift[]      @relation("StaffShift_staffId")
   staffTimeOffs         StaffTimeOff[]    @relation("StaffTimeOff_staffId")
   staffServices         StaffService[]    @relation("StaffService_staffId")
@@ -41,6 +48,23 @@ model Staff {
   @@unique([tenantId, id])
   @@index([tenantId])
   @@map("staff")
+}
+
+model StaffBusyBlock {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  staffId   String   @map("staff_id") @db.Uuid
+  staff     Staff    @relation("StaffBusyBlock_staffId", fields: [staffId], references: [id], onDelete: Cascade)
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(3)
+  source    String   @default("gcal")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, staffId, startsAt])
+  @@map("staff_busy_blocks")
 }
 
 model StaffShift {

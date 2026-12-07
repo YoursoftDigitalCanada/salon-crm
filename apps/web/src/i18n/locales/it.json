@@ -495,8 +495,7 @@
       "done": "Fatto",
       "pickTime": "Scegli data e ora",
       "feed": {
-        "for": "Calendario in abbonamento di {{name}}",
-        "sub": "Un link privato a cui può abbonarsi il calendario del telefono, Google, Apple o Outlook. Mostra appuntamenti e lezioni di questa persona, in sola lettura.",
+        "sub": "Un link privato a cui può abbonarsi il calendario del telefono, Google, Apple o Outlook, in sola lettura. Non serve un account Google.",
         "on": "Il link è attivo. È stato mostrato quando è stato creato; se è perso, creane uno nuovo (il vecchio smette di funzionare).",
         "off": "Il link è disattivato.",
         "link": "Link del calendario",
@@ -507,7 +506,31 @@
         "renew": "Nuovo link",
         "turnOff": "Disattiva",
         "confirmOff": "Sì, disattiva",
-        "offWarn": "I calendari abbonati a questo link smetteranno di aggiornarsi."
+        "offWarn": "I calendari abbonati a questo link smetteranno di aggiornarsi.",
+        "title": "Calendario in abbonamento (ICS)"
+      },
+      "calendars": {
+        "for": "Calendari di {{name}}",
+        "sub": "Porta gli appuntamenti di questa persona nel calendario che usa già."
+      },
+      "gcal": {
+        "title": "Google Calendar",
+        "notSetUp": "Google Calendar non è ancora configurato su questo server.",
+        "off": "Non collegato. Una volta collegato, gli appuntamenti vengono copiati nel Google Calendar di questa persona e i suoi eventi lì bloccano quegli orari qui.",
+        "connecting": "Collegato. La prima sincronizzazione è in corso…",
+        "connectedAt": "Collegato. Ultima sincronizzazione: {{when}}.",
+        "polling": "Google non può inviare avvisi a questo server, quindi il calendario viene letto ogni 30 minuti.",
+        "connect": "Collega Google Calendar",
+        "disconnect": "Scollega",
+        "confirmDisconnect": "Sì, scollega",
+        "disconnectWarn": "I nuovi appuntamenti non vanno più su Google e i suoi eventi Google non bloccano più gli orari qui. Gli eventi già copiati restano su Google.",
+        "dismiss": "Chiudi",
+        "result": {
+          "connected": "Google Calendar collegato per {{name}}. Gli appuntamenti compariranno lì tra un minuto.",
+          "denied": "Google Calendar non è stato collegato: l'accesso al calendario non è stato consentito.",
+          "expired": "Il collegamento ha richiesto troppo tempo. Riprova.",
+          "failed": "Impossibile collegare Google Calendar. Riprova."
+        }
       }
     },
     "consent": {
