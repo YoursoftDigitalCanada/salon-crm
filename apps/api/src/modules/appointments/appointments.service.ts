@@ -29,6 +29,7 @@ import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
+import { ReviewsService } from "../reviews/reviews.service";
 import { AvailabilityService, type BookingMode, staffScope } from "./availability.service";
 import { GcalSyncService } from "./gcal-sync.service";
 import { WaitlistOffersService } from "./waitlist-offers.service";
@@ -167,6 +168,7 @@ export class AppointmentsService {
     private readonly classes: ClassesService,
     private readonly waitlist: WaitlistOffersService,
     private readonly gcal: GcalSyncService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   /**
@@ -695,6 +697,8 @@ export class AppointmentsService {
       a.userId ? { userId: a.userId } : {},
     );
     if (changed) await this.changed(a.tenantId, changed, id);
+    // A finished visit: ask the client for a review later (PLAN.md §11 "completed + 2h").
+    if (changed && action === "complete") await this.reviews.visitCompleted(a.tenantId, id);
     return out;
   }
 

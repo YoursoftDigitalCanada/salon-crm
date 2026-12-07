@@ -50,6 +50,9 @@ const BOOKING_DEFAULTS = {
   requireOtp: false,
   waitlistEnabled: true,
   termsText: null as string | null,
+  googleReviewUrl: null as string | null,
+  reviewRequests: true,
+  reviewRequestDelayH: 2,
 };
 
 /**
@@ -273,7 +276,7 @@ export class SetupService {
 
   saveBookingSettings(a: TenantAuth, d: BookingSettingsInput) {
     return this.change(a, "booking", "booking_settings.update", async (tx) => {
-      const data = { ...d, depositValue: new Prisma.Decimal(d.depositMode === "none" || d.depositMode === "full" ? "0" : d.depositValue), termsText: d.termsText ?? null };
+      const data = { ...d, depositValue: new Prisma.Decimal(d.depositMode === "none" || d.depositMode === "full" ? "0" : d.depositValue), termsText: d.termsText ?? null, googleReviewUrl: d.googleReviewUrl };
       const s = await tx.bookingSettings.upsert({ where: { tenantId: a.tenantId }, create: { tenantId: a.tenantId, ...data }, update: data });
       const { id: _id, tenantId: _t, createdAt: _c, updatedAt: _u, depositValue, ...rest } = s;
       return { out: { ...rest, depositValue: depositValue.toFixed(2) }, entityId: s.id };

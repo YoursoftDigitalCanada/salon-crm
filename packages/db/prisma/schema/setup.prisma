@@ -74,22 +74,25 @@ model Closure {
 }
 
 model BookingSettings {
-  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId          String      @map("tenant_id") @db.Uuid
-  slotIntervalMin   Int         @default(15) @map("slot_interval_min")
-  minNoticeMin      Int         @default(60) @map("min_notice_min")
-  maxAdvanceDays    Int         @default(60) @map("max_advance_days")
-  allowAnyStaff     Boolean     @default(true) @map("allow_any_staff")
-  autoConfirm       Boolean     @default(true) @map("auto_confirm")
-  cancelWindowH     Int         @default(4) @map("cancel_window_h")
-  rescheduleWindowH Int         @default(4) @map("reschedule_window_h")
-  depositMode       DepositMode @default(none) @map("deposit_mode")
-  depositValue      Decimal     @default(0) @map("deposit_value") @db.Decimal(12, 2)
-  requireOtp        Boolean     @default(false) @map("require_otp")
-  waitlistEnabled   Boolean     @default(true) @map("waitlist_enabled")
-  termsText         String?     @map("terms_text")
-  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId            String      @map("tenant_id") @db.Uuid
+  slotIntervalMin     Int         @default(15) @map("slot_interval_min")
+  minNoticeMin        Int         @default(60) @map("min_notice_min")
+  maxAdvanceDays      Int         @default(60) @map("max_advance_days")
+  allowAnyStaff       Boolean     @default(true) @map("allow_any_staff")
+  autoConfirm         Boolean     @default(true) @map("auto_confirm")
+  cancelWindowH       Int         @default(4) @map("cancel_window_h")
+  rescheduleWindowH   Int         @default(4) @map("reschedule_window_h")
+  depositMode         DepositMode @default(none) @map("deposit_mode")
+  depositValue        Decimal     @default(0) @map("deposit_value") @db.Decimal(12, 2)
+  requireOtp          Boolean     @default(false) @map("require_otp")
+  waitlistEnabled     Boolean     @default(true) @map("waitlist_enabled")
+  termsText           String?     @map("terms_text")
+  googleReviewUrl     String?     @map("google_review_url")
+  reviewRequests      Boolean     @default(true) @map("review_requests")
+  reviewRequestDelayH Int         @default(2) @map("review_request_delay_h")
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
   @@unique([tenantId])

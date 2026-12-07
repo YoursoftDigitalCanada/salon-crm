@@ -213,6 +213,7 @@ model Review {
   comment       String?
   isPublic      Boolean      @default(false) @map("is_public")
   repliedText   String?      @map("replied_text")
+  repliedAt     DateTime?    @map("replied_at") @db.Timestamptz(3)
   source        String       @default("web")
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)

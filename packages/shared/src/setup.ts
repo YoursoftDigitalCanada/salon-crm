@@ -83,6 +83,19 @@ export const bookingSettingsSchema = z
     requireOtp: z.boolean(),
     waitlistEnabled: z.boolean(),
     termsText: optionalText(5000),
+    /**
+     * Reviews (PLAN.md §D, §11): the salon's Google review page, offered to happy clients (4–5 stars); whether to ask
+     * clients for a review after a visit, and how many hours after it. Optional, so older forms keep working.
+     */
+    googleReviewUrl: z
+      .union([
+        z.string().trim().max(500, "At most 500 characters").url("Enter a web address").refine((v) => v.startsWith("https://"), "Must start with https://"),
+        z.literal("").transform(() => null),
+      ])
+      .nullable()
+      .optional(),
+    reviewRequests: z.boolean().optional(),
+    reviewRequestDelayH: z.number().int().min(0, "0 or more").max(168, "At most 168 hours (7 days)").optional(),
   })
   .superRefine((v, ctx) => {
     if (v.depositMode === "percent" && (Number(v.depositValue) <= 0 || Number(v.depositValue) > 100))

@@ -35,6 +35,8 @@ import { CalendarFeedService } from "./modules/appointments/calendar-feed.servic
 import { GcalController } from "./modules/appointments/gcal.controller";
 import { PublicController } from "./modules/public/public.controller";
 import { PublicService } from "./modules/public/public.service";
+import { ReviewsController } from "./modules/reviews/reviews.controller";
+import { ReviewsService } from "./modules/reviews/reviews.service";
 import { VerificationService } from "./modules/public/verification.service";
 import { GcalSyncService } from "./modules/appointments/gcal-sync.service";
 import { WalkInsService } from "./modules/appointments/walk-ins.service";
@@ -100,6 +102,7 @@ export class AppModule {
         CalendarFeedController,
         GcalController,
         PublicController,
+        ReviewsController,
       ],
       providers: [
         {
@@ -147,6 +150,7 @@ export class AppModule {
         GcalSyncService,
         PublicService,
         VerificationService,
+        ReviewsService,
       ],
     };
   }

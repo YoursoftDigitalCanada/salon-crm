@@ -161,6 +161,15 @@ export const mails = {
       extra: { label: "Add to Google Calendar", href: b.calendarUrl },
       note: "See you soon! Use the button to cancel or change your booking online. Keep this email: the link is your access.",
     }),
+  /** The post-visit review request (PLAN.md §D, §11 "completed + 2h"): one button to the stars. */
+  reviewRequest: (salon: string, to: string, b: { firstName: string; services: string; date: string; link: string }) =>
+    build("review_request", to, salon, b.link, {
+      subject: `How was your visit to ${salon}?`,
+      title: "How was your visit?",
+      intro: `Hi ${b.firstName}, thank you for coming in on ${b.date} for ${b.services}. Would you tell us how it went? It takes a few seconds.`,
+      button: "Rate your visit",
+      note: "Your answer goes to the salon. You can choose whether it's shown on their page.",
+    }),
 };
 
 /** Pronto's `formatEmailDate`: "Tuesday, 8 December" style, in the salon's zone. */

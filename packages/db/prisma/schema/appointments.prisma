@@ -16,42 +16,43 @@ model Recurrence {
 }
 
 model Appointment {
-  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId         String            @map("tenant_id") @db.Uuid
-  branchId         String            @map("branch_id") @db.Uuid
-  branch           Branch            @relation("Appointment_branchId", fields: [branchId], references: [id], onDelete: NoAction)
-  clientId         String?           @map("client_id") @db.Uuid
-  client           Client?           @relation("Appointment_clientId", fields: [clientId], references: [id], onDelete: SetNull)
-  refCode          String            @map("ref_code")
-  status           AppointmentStatus @default(confirmed)
-  source           BookingSource     @default(staff)
-  startsAt         DateTime          @map("starts_at") @db.Timestamptz(3)
-  endsAt           DateTime          @map("ends_at") @db.Timestamptz(3)
-  notes            String?
-  internalNotes    String?           @map("internal_notes")
-  cancelReason     String?           @map("cancel_reason")
-  cancelledBy      String?           @map("cancelled_by") @db.Uuid
-  recurrenceId     String?           @map("recurrence_id") @db.Uuid
-  recurrence       Recurrence?       @relation("Appointment_recurrenceId", fields: [recurrenceId], references: [id], onDelete: SetNull)
-  saleId           String?           @map("sale_id") @db.Uuid
-  depositAmount    Decimal           @default(0) @map("deposit_amount") @db.Decimal(12, 2)
-  depositStatus    String?           @map("deposit_status")
-  manageTokenHash  String?           @map("manage_token_hash")
-  createdBy        String?           @map("created_by") @db.Uuid
-  createdByRel     User?             @relation("Appointment_createdBy", fields: [createdBy], references: [id], onDelete: SetNull)
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt        DateTime?         @map("deleted_at") @db.Timestamptz(3)
-  clientFiles      ClientFile[]      @relation("ClientFile_appointmentId")
-  reviews          Review[]          @relation("Review_appointmentId")
-  appointmentItems AppointmentItem[] @relation("AppointmentItem_appointmentId")
-  classAttendees   ClassAttendee[]   @relation("ClassAttendee_appointmentId")
-  waitlists        Waitlist[]        @relation("Waitlist_appointmentId")
-  walkIns          WalkIn[]          @relation("WalkIn_appointmentId")
-  sales            Sale[]            @relation("Sale_appointmentId")
-  notificationLogs NotificationLog[] @relation("NotificationLog_appointmentId")
-  tasks            Task[]            @relation("Task_appointmentId")
-  calls            Call[]            @relation("Call_appointmentId")
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String            @map("tenant_id") @db.Uuid
+  branchId          String            @map("branch_id") @db.Uuid
+  branch            Branch            @relation("Appointment_branchId", fields: [branchId], references: [id], onDelete: NoAction)
+  clientId          String?           @map("client_id") @db.Uuid
+  client            Client?           @relation("Appointment_clientId", fields: [clientId], references: [id], onDelete: SetNull)
+  refCode           String            @map("ref_code")
+  status            AppointmentStatus @default(confirmed)
+  source            BookingSource     @default(staff)
+  startsAt          DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt            DateTime          @map("ends_at") @db.Timestamptz(3)
+  notes             String?
+  internalNotes     String?           @map("internal_notes")
+  cancelReason      String?           @map("cancel_reason")
+  cancelledBy       String?           @map("cancelled_by") @db.Uuid
+  recurrenceId      String?           @map("recurrence_id") @db.Uuid
+  recurrence        Recurrence?       @relation("Appointment_recurrenceId", fields: [recurrenceId], references: [id], onDelete: SetNull)
+  saleId            String?           @map("sale_id") @db.Uuid
+  depositAmount     Decimal           @default(0) @map("deposit_amount") @db.Decimal(12, 2)
+  depositStatus     String?           @map("deposit_status")
+  manageTokenHash   String?           @map("manage_token_hash")
+  reviewRequestedAt DateTime?         @map("review_requested_at") @db.Timestamptz(3)
+  createdBy         String?           @map("created_by") @db.Uuid
+  createdByRel      User?             @relation("Appointment_createdBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime?         @map("deleted_at") @db.Timestamptz(3)
+  clientFiles       ClientFile[]      @relation("ClientFile_appointmentId")
+  reviews           Review[]          @relation("Review_appointmentId")
+  appointmentItems  AppointmentItem[] @relation("AppointmentItem_appointmentId")
+  classAttendees    ClassAttendee[]   @relation("ClassAttendee_appointmentId")
+  waitlists         Waitlist[]        @relation("Waitlist_appointmentId")
+  walkIns           WalkIn[]          @relation("WalkIn_appointmentId")
+  sales             Sale[]            @relation("Sale_appointmentId")
+  notificationLogs  NotificationLog[] @relation("NotificationLog_appointmentId")
+  tasks             Task[]            @relation("Task_appointmentId")
+  calls             Call[]            @relation("Call_appointmentId")
 
   @@unique([tenantId, id])
   @@unique([tenantId, refCode])

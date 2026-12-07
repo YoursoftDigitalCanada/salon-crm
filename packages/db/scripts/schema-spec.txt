@@ -251,6 +251,9 @@ model BookingSettings booking_settings tenant nosoft file=setup
   require_otp bool default=false
   waitlist_enabled bool default=true
   terms_text text?
+  google_review_url text?
+  review_requests bool default=true
+  review_request_delay_h int default=2
   @@unique([tenantId])
 
 model TaxRate tax_rates tenant file=setup
@@ -465,6 +468,7 @@ model Review reviews tenant file=crm
   comment text?
   is_public bool default=false
   replied_text text?
+  replied_at ts?
   source text default="web"
 
 model LeadStage lead_stages tenant file=crm
@@ -508,6 +512,7 @@ model Appointment appointments tenant file=appointments
   deposit_amount money default=0
   deposit_status text?
   manage_token_hash text?
+  review_requested_at ts?
   created_by uuid? -> User setnull
   @@unique([tenantId, refCode])
   @@index([tenantId, branchId, startsAt])

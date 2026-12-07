@@ -22,11 +22,17 @@ import {
   publicManageSchema,
   type PublicOtp,
   publicOtpSchema,
+  type PublicReview,
+  type PublicReviewList,
+  publicReviewListSchema,
+  publicReviewQuerySchema,
+  publicReviewSchema,
   type PublicWaitlist,
   publicWaitlistSchema,
 } from "@salon/shared";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { IdempotencyService } from "../../common/idempotency.service";
+import { ReviewsService } from "../reviews/reviews.service";
 import { PublicService } from "./public.service";
 
 /** PLAN.md §7 "Public": no sign-in; the salon comes from the slug (or a verified custom domain). */
@@ -36,6 +42,7 @@ export class PublicController {
   constructor(
     private readonly pub: PublicService,
     private readonly idem: IdempotencyService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   /** The client's manage link (from their confirmation): see the booking and what may still change. */
@@ -129,5 +136,39 @@ export class PublicController {
       .header("cache-control", "private, no-store")
       .header("x-content-type-options", "nosniff")
       .send(r.ics);
+  }
+
+  /** The salon's published reviews, for its page. */
+  @Get(":slug/reviews")
+  async publishedReviews(
+    @Param("slug") slug: string,
+    @Query(new ZodPipe(publicReviewListSchema)) q: PublicReviewList,
+  ) {
+    const { id: tenantId } = await this.pub.tenantOf(slug);
+    return this.reviews.published(tenantId, q);
+  }
+
+  /** The visit a review link is for, and whether it can be reviewed. */
+  @Get(":slug/review/:ref")
+  async reviewPage(
+    @Param("slug") slug: string,
+    @Param("ref") ref: string,
+    @Query(new ZodPipe(publicReviewQuerySchema)) q: { token: string },
+    @Req() req: FastifyRequest,
+  ) {
+    const { id: tenantId } = await this.pub.tenantOf(slug);
+    return this.reviews.page(tenantId, ref, q.token, req.ip);
+  }
+
+  /** Rate a visit (from the review link or the manage link). */
+  @Post(":slug/reviews")
+  @HttpCode(201)
+  async review(
+    @Param("slug") slug: string,
+    @Body(new ZodPipe(publicReviewSchema)) body: PublicReview,
+    @Req() req: FastifyRequest,
+  ) {
+    const { id: tenantId } = await this.pub.tenantOf(slug);
+    return this.reviews.submit(tenantId, body, req.ip);
   }
 }
