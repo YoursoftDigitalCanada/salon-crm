@@ -48,6 +48,8 @@ export interface Session {
 export class ApiError extends Error {
   /** Seconds to wait, when the API rate-limited the request. */
   retryAfter?: number
+  /** Extra facts the app can act on, e.g. { clientId } with PHONE_TAKEN or { matched } with COUNT_CHANGED. */
+  details: Record<string, unknown> = {}
 
   constructor(
     readonly status: number,
@@ -131,7 +133,7 @@ async function send(path: string, init: RequestInit & { auth: boolean }): Promis
 }
 
 async function errorOf(res: Response): Promise<ApiError> {
-  let body: { error?: { code?: string; message?: string; fields?: Record<string, string[]>; requestId?: string } } = {}
+  let body: { error?: { code?: string; message?: string; fields?: Record<string, string[]>; details?: Record<string, unknown>; requestId?: string } } = {}
   try {
     body = await res.json()
   } catch {
@@ -141,6 +143,7 @@ async function errorOf(res: Response): Promise<ApiError> {
   const retry = res.headers.get('retry-after')
   const err = new ApiError(res.status, e.code ?? `HTTP_${res.status}`, e.message ?? 'Something went wrong', e.fields ?? {}, e.requestId)
   if (retry) err.retryAfter = Number(retry)
+  if (e.details && typeof e.details === 'object') err.details = e.details
   return err
 }
 

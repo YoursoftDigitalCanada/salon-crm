@@ -1,0 +1,396 @@
+/* Clients (PLAN.md §10: the theme's Contacts page, on real salon data). Builds on styles/pages/contacts.css. */
+.cl-kpi {
+  position: relative;
+}
+.cl-kpi-btn {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.cl-kpi-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cl-kpi.on {
+  box-shadow: inset 0 0 0 2px var(--kc);
+}
+.cl-views {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cl-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cl-page {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 6px;
+}
+.bulkbar .link-btn {
+  margin-left: 10px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.cl-form {
+  display: grid;
+  gap: 14px;
+}
+.cl-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.cl-taken {
+  justify-self: start;
+  margin-top: -6px;
+}
+@media (max-width: 560px) {
+  .cl-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Profile */
+.cl-profile {
+  display: grid;
+  gap: 16px;
+}
+.cl-back {
+  justify-self: start;
+}
+.cl-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 20px;
+}
+.cl-head-who {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.cl-head-who h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.cl-head-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+.cl-head-contact a,
+.cl-head-contact span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+}
+.cl-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cl-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--tc, var(--accent)) 14%, transparent);
+  color: var(--tc, var(--accent));
+}
+.cl-tag button {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.cl-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.cl-stat {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+}
+.cl-stat small {
+  color: var(--muted);
+}
+.cl-stat strong {
+  font-size: 18px;
+}
+.cl-about {
+  padding: 14px 16px;
+}
+.cl-about p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.cl-tabs {
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.cl-tab-body {
+  padding: 18px;
+}
+
+/* Timeline */
+.cl-events {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.cl-event {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.15));
+}
+.cl-event small {
+  color: var(--muted);
+}
+.cl-event p {
+  margin: 2px 0 0;
+}
+.cl-event-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+/* Notes */
+.cl-notes,
+.cl-files,
+.cl-consent,
+.cl-dupes {
+  display: grid;
+  gap: 16px;
+}
+.cl-note-form {
+  display: grid;
+  gap: 10px;
+}
+.cl-note-actions,
+.cl-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.cl-note-list,
+.cl-sig-list,
+.cl-dupes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.cl-note {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.15));
+}
+.cl-note.pinned {
+  border-color: var(--accent);
+}
+.cl-note.k-allergy {
+  border-left: 3px solid var(--red, #e5484d);
+}
+.cl-note.k-medical {
+  border-left: 3px solid var(--amber);
+}
+.cl-note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cl-note p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+}
+
+/* Files */
+.cl-file-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+.cl-file {
+  display: grid;
+  gap: 6px;
+}
+.cl-file-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+  color: var(--muted);
+}
+.cl-file-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cl-file-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cl-file-meta span {
+  display: grid;
+  font-size: 13px;
+}
+.cl-file-meta small {
+  color: var(--muted);
+}
+
+/* Consent */
+.cl-consent > .btn {
+  justify-self: start;
+}
+.cl-sign {
+  display: grid;
+  gap: 12px;
+}
+.cl-form-text {
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.cl-pad {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+.cl-pad canvas {
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border: 1px dashed var(--muted);
+  border-radius: 10px;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+.cl-sig {
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.15));
+  border-radius: 12px;
+}
+.cl-sig-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cl-sig-head small {
+  flex: 1;
+}
+.cl-sig-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+.cl-sig-img {
+  max-width: 320px;
+  background: #fff;
+  border-radius: 8px;
+}
+
+/* Duplicates */
+.cl-dupe {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.15));
+  border-radius: 12px;
+}
+.cl-dupe-who {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.cl-dupe-who small {
+  color: var(--muted);
+}
+.cl-dupe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Edit form */
+.cl-optins {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cl-optins legend,
+.cl-optins .field-hint {
+  grid-column: 1 / -1;
+}
+.cl-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+@media (max-width: 720px) {
+  .cl-head {
+    flex-wrap: wrap;
+  }
+  .cl-dupe {
+    flex-wrap: wrap;
+  }
+}

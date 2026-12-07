@@ -7,7 +7,7 @@ import Dashboard from './Dashboard'
    away — no Suspense fallback, no loader flash — so switching tabs is instant. */
 const loaders = {
   deals: () => import('./Deals'),
-  contacts: () => import('./Contacts'),
+  contacts: () => import('./clients'),
   analytics: () => import('./Analytics'),
   activity: () => import('./Activity'),
   calendar: () => import('./Calendar'),

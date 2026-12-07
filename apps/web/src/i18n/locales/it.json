@@ -495,5 +495,264 @@
       "done": "Fatto",
       "pickTime": "Scegli data e ora"
     }
+  },
+  "clients": {
+    "title": "Clienti",
+    "sub": "Chi ha prenotato, acquistato o è stato aggiunto, con tutta la storia in un unico posto.",
+    "kpi": {
+      "all": "Tutti i clienti",
+      "allNote": "in archivio",
+      "new": "Nuovi",
+      "newNote": "aggiunti negli ultimi 30 giorni",
+      "regulars": "Abituali",
+      "regularsNote": "5 visite o più",
+      "lapsed": "Persi",
+      "lapsedNote": "non visti da 60 giorni"
+    },
+    "view": {
+      "all": "Tutti",
+      "new": "Nuovi",
+      "regulars": "Abituali",
+      "lapsed": "Persi",
+      "birthdays": "Compleanni del mese"
+    },
+    "views": "Viste rapide",
+    "search": "Cerca nome, telefono o email",
+    "allTags": "Tutte le etichette",
+    "tagFilter": "Filtra per etichetta",
+    "sort": {
+      "label": "Ordina",
+      "name": "Nome A–Z",
+      "newest": "Più recenti",
+      "lastVisit": "Ultima visita",
+      "spend": "Spesa più alta",
+      "visits": "Più visite"
+    },
+    "segments": {
+      "label": "Segmento",
+      "all": "Tutti i clienti",
+      "save": "Salva segmento",
+      "saveButton": "Salva come segmento",
+      "saveTitle": "Salva questi filtri come segmento",
+      "saveSub": "Un segmento si aggiorna da solo quando i clienti entrano ed escono. Usalo per campagne e report.",
+      "name": "Nome del segmento"
+    },
+    "bulk": {
+      "label": "Azioni multiple",
+      "clear": "Annulla selezione",
+      "selected_one": "{{count}} selezionato",
+      "selected_other": "{{count}} selezionati",
+      "pickAll_one": "Seleziona l'unico cliente corrispondente",
+      "pickAll_other": "Seleziona tutti i {{count}} clienti corrispondenti",
+      "pickPage": "Seleziona questa pagina",
+      "pickOne": "Seleziona {{name}}",
+      "tag": "Aggiungi etichetta",
+      "untag": "Rimuovi etichetta",
+      "optOut": "Disiscrivi da",
+      "delete": "Elimina",
+      "deleteOne": "Elimina cliente",
+      "deleteTitle_one": "Eliminare {{count}} cliente?",
+      "deleteTitle_other": "Eliminare {{count}} clienti?",
+      "deleteBody": "Spariscono da elenchi, prenotazioni e campagne. Appuntamenti e vendite passati restano.",
+      "changed": "L'elenco è cambiato",
+      "changedBody_one": "Ora corrisponde {{count}} cliente. Controlla la selezione e riprova.",
+      "changedBody_other": "Ora corrispondono {{count}} clienti. Controlla la selezione e riprova.",
+      "done": {
+        "tag_one": "Etichetta aggiunta a {{count}} cliente",
+        "tag_other": "Etichetta aggiunta a {{count}} clienti",
+        "untag_one": "Etichetta rimossa da {{count}} cliente",
+        "untag_other": "Etichetta rimossa da {{count}} clienti",
+        "optOut_one": "{{count}} cliente disiscritto",
+        "optOut_other": "{{count}} clienti disiscritti",
+        "delete_one": "{{count}} cliente eliminato",
+        "delete_other": "{{count}} clienti eliminati"
+      }
+    },
+    "col": {
+      "name": "Cliente",
+      "tags": "Etichette",
+      "visits": "Visite",
+      "lastVisit": "Ultima visita",
+      "spent": "Speso",
+      "actions": "Azioni"
+    },
+    "showing": "{{from}}–{{to}} di {{total}}",
+    "pageOf": "Pagina {{page}} di {{pages}}",
+    "prev": "Precedente",
+    "next": "Successiva",
+    "never": "Mai",
+    "noContact": "Nessun telefono o email",
+    "open": "Apri scheda",
+    "actionsFor": "Azioni per {{name}}",
+    "empty": "Ancora nessun cliente",
+    "emptyBody": "Aggiungi il primo cliente o importali dal vecchio gestionale.",
+    "emptyFiltered": "Nessun cliente corrisponde",
+    "emptyFilteredBody": "Prova un'altra ricerca o togli i filtri.",
+    "clearFilters": "Togli filtri",
+    "add": {
+      "button": "Aggiungi cliente",
+      "title": "Nuovo cliente",
+      "save": "Aggiungi cliente",
+      "done": "Cliente aggiunto",
+      "openExisting": "Apri il cliente esistente"
+    },
+    "edit": {
+      "title": "Modifica {{name}}"
+    },
+    "fields": {
+      "firstName": "Nome",
+      "lastName": "Cognome",
+      "phone": "Telefono",
+      "phoneHint": "Con prefisso internazionale, es. +39 312 345 6789",
+      "email": "Email",
+      "gender": "Genere",
+      "birthday": "Compleanno",
+      "address": "Indirizzo",
+      "source": "Provenienza",
+      "sourceHint": "Come ti ha trovato, es. Instagram o passaggio",
+      "notes": "Note sul cliente",
+      "optIns": "Messaggi accettati",
+      "optInsHint": "Invia solo ciò a cui il cliente ha detto sì."
+    },
+    "gender": {
+      "female": "Donna",
+      "male": "Uomo",
+      "other": "Altro",
+      "unspecified": "Non indicato"
+    },
+    "channel": {
+      "marketing": "Marketing",
+      "whatsapp": "WhatsApp",
+      "sms": "SMS",
+      "email": "Email"
+    },
+    "profile": {
+      "back": "Tutti i clienti",
+      "edit": "Modifica",
+      "delete": "Elimina cliente",
+      "deleteTitle": "Eliminare {{name}}?",
+      "deleteBody": "Sparisce da elenchi, prenotazioni e campagne. Appuntamenti e vendite passati restano.",
+      "deleted": "{{name}} eliminato",
+      "since": "Cliente dal {{when}}",
+      "tags": "Etichette",
+      "addTag": "Aggiungi etichetta",
+      "removeTag": "Rimuovi etichetta {{tag}}",
+      "noTags": "Nessuna etichetta",
+      "marketingOn": "Marketing attivo",
+      "marketingOff": "Niente marketing",
+      "sections": "Sezioni della scheda",
+      "stat": {
+        "visits": "Visite",
+        "spent": "Totale speso",
+        "lastVisit": "Ultima visita",
+        "noShows": "Mancate presenze",
+        "loyalty": "Punti fedeltà",
+        "wallet": "Credito"
+      },
+      "tab": {
+        "timeline": "Cronologia",
+        "notes": "Note",
+        "files": "Foto e file",
+        "consent": "Consenso",
+        "duplicates": "Duplicati"
+      }
+    },
+    "timeline": {
+      "all": "Tutto",
+      "filter": "Mostra",
+      "empty": "Ancora niente qui",
+      "more": "Mostra precedenti",
+      "created": "Cliente aggiunto",
+      "createdFrom": "Cliente aggiunto da {{source}}",
+      "serviceWith": "{{service}} con {{staff}}",
+      "call": "Chiamata {{direction}} · {{status}}",
+      "consent": "Ha firmato {{form}}",
+      "type": {
+        "created": "Aggiunto",
+        "note": "Nota",
+        "file": "File",
+        "appointment": "Appuntamento",
+        "sale": "Vendita",
+        "review": "Recensione",
+        "call": "Chiamata",
+        "consent": "Consenso",
+        "message": "Messaggio"
+      },
+      "status": {
+        "pending": "In attesa",
+        "confirmed": "Confermato",
+        "checked_in": "Arrivato",
+        "in_progress": "In corso",
+        "completed": "Completato",
+        "cancelled": "Annullato",
+        "no_show": "Non presentato"
+      }
+    },
+    "notes": {
+      "new": "Nuova nota",
+      "kindLabel": "Tipo",
+      "add": "Aggiungi nota",
+      "empty": "Ancora nessuna nota",
+      "pinned": "Fissata",
+      "pin": "Fissa in alto",
+      "unpin": "Sblocca",
+      "delete": "Elimina nota",
+      "actions": "Azioni nota",
+      "someone": "Un ex membro del team",
+      "kind": {
+        "note": "Nota",
+        "formula": "Formula colore",
+        "allergy": "Allergia",
+        "medical": "Medica"
+      }
+    },
+    "files": {
+      "kindLabel": "Che cos'è",
+      "upload": "Carica",
+      "uploading": "Caricamento…",
+      "hint": "JPEG, PNG, WebP o PDF, fino a 10 MB.",
+      "empty": "Ancora nessuna foto o file",
+      "open": "Apri {{kind}}",
+      "actions": "Azioni file",
+      "delete": "Elimina file",
+      "deleteTitle": "Eliminare questo file?",
+      "deleteBody": "Non si può recuperare.",
+      "kind": {
+        "photo_before": "Foto prima",
+        "photo_after": "Foto dopo",
+        "consent": "Modulo di consenso",
+        "doc": "Documento"
+      }
+    },
+    "consent": {
+      "sign": "Firma un consenso",
+      "signTitle": "Modulo di consenso",
+      "form": "Modulo",
+      "save": "Salva firma",
+      "clear": "Cancella",
+      "padLabel": "Riquadro firma: firma con il dito o il mouse",
+      "noForms": "Nessun modulo di consenso",
+      "noFormsBody": "Creane uno in Impostazioni → Moduli di consenso.",
+      "empty": "Ancora nessun modulo firmato",
+      "signedAt": "Firmato il {{when}}",
+      "signatureOf": "Firma su {{form}}"
+    },
+    "dupes": {
+      "none": "Nessun probabile duplicato",
+      "noneBody": "Nessun altro cliente ha questo telefono o email, né un nome molto simile.",
+      "visits_one": "{{count}} visita",
+      "visits_other": "{{count}} visite",
+      "mergeHere": "Unisci in questo cliente",
+      "mergeThere": "Unisci in {{name}}",
+      "merge": "Unisci",
+      "merged": "Clienti uniti",
+      "confirmTitle": "Unire {{drop}} in {{keep}}?",
+      "confirmBody": "Appuntamenti, vendite, note, file ed etichette di {{drop}} passano a {{keep}}, e {{drop}} viene rimosso. Non si può annullare.",
+      "reason": {
+        "same_email": "Stessa email",
+        "same_phone": "Stesso telefono",
+        "similar_name": "Nome simile"
+      }
+    }
   }
 }

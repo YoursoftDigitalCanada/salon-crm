@@ -38,6 +38,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // Setup changes (branches, services, staff…): their panels refetch.
     s.on('settings.changed', () => void qc.invalidateQueries({ queryKey: ['settings'] }))
     s.on('team.changed', () => void qc.invalidateQueries({ queryKey: ['team'] }))
+    // Clients, imports and exports: lists, counts, profiles and job progress refetch.
+    for (const ev of ['clients.changed', 'imports.changed', 'exports.changed']) s.on(ev, () => void qc.invalidateQueries({ queryKey: ['clients'] }))
     s.on('membership.changed', refresh)
     s.on('session.ended', () => adoptSession(null, 'expired'))
     s.on('connect_error', (err: Error & { data?: { code?: string } }) => {

@@ -495,5 +495,264 @@
       "done": "Concluir",
       "pickTime": "Escolha data e hora"
     }
+  },
+  "clients": {
+    "title": "Clientes",
+    "sub": "Todos que agendaram, compraram ou foram adicionados, com o histórico num só lugar.",
+    "kpi": {
+      "all": "Todos os clientes",
+      "allNote": "na sua carteira",
+      "new": "Novos",
+      "newNote": "adicionados nos últimos 30 dias",
+      "regulars": "Frequentes",
+      "regularsNote": "5 visitas ou mais",
+      "lapsed": "Inativos",
+      "lapsedNote": "sem vir há 60 dias"
+    },
+    "view": {
+      "all": "Todos",
+      "new": "Novos",
+      "regulars": "Frequentes",
+      "lapsed": "Inativos",
+      "birthdays": "Aniversários este mês"
+    },
+    "views": "Vistas rápidas",
+    "search": "Pesquisar nome, telefone ou email",
+    "allTags": "Todas as etiquetas",
+    "tagFilter": "Filtrar por etiqueta",
+    "sort": {
+      "label": "Ordenar",
+      "name": "Nome A–Z",
+      "newest": "Mais recentes",
+      "lastVisit": "Última visita",
+      "spend": "Maior gasto",
+      "visits": "Mais visitas"
+    },
+    "segments": {
+      "label": "Segmento",
+      "all": "Todos os clientes",
+      "save": "Salvar segmento",
+      "saveButton": "Salvar como segmento",
+      "saveTitle": "Salvar estes filtros como segmento",
+      "saveSub": "Um segmento se atualiza sozinho conforme clientes entram e saem. Use em campanhas e relatórios.",
+      "name": "Nome do segmento"
+    },
+    "bulk": {
+      "label": "Ações em lote",
+      "clear": "Limpar seleção",
+      "selected_one": "{{count}} selecionado",
+      "selected_other": "{{count}} selecionados",
+      "pickAll_one": "Selecionar o {{count}} cliente correspondente",
+      "pickAll_other": "Selecionar todos os {{count}} clientes correspondentes",
+      "pickPage": "Selecionar esta página",
+      "pickOne": "Selecionar {{name}}",
+      "tag": "Adicionar etiqueta",
+      "untag": "Remover etiqueta",
+      "optOut": "Descadastrar de",
+      "delete": "Excluir",
+      "deleteOne": "Excluir cliente",
+      "deleteTitle_one": "Excluir {{count}} cliente?",
+      "deleteTitle_other": "Excluir {{count}} clientes?",
+      "deleteBody": "Eles somem de listas, agendamentos e campanhas. Atendimentos e vendas anteriores são mantidos.",
+      "changed": "A lista mudou",
+      "changedBody_one": "Agora {{count}} cliente corresponde. Confira a seleção e tente de novo.",
+      "changedBody_other": "Agora {{count}} clientes correspondem. Confira a seleção e tente de novo.",
+      "done": {
+        "tag_one": "Etiqueta adicionada a {{count}} cliente",
+        "tag_other": "Etiqueta adicionada a {{count}} clientes",
+        "untag_one": "Etiqueta removida de {{count}} cliente",
+        "untag_other": "Etiqueta removida de {{count}} clientes",
+        "optOut_one": "{{count}} cliente descadastrado",
+        "optOut_other": "{{count}} clientes descadastrados",
+        "delete_one": "{{count}} cliente excluído",
+        "delete_other": "{{count}} clientes excluídos"
+      }
+    },
+    "col": {
+      "name": "Cliente",
+      "tags": "Etiquetas",
+      "visits": "Visitas",
+      "lastVisit": "Última visita",
+      "spent": "Gasto",
+      "actions": "Ações"
+    },
+    "showing": "{{from}}–{{to}} de {{total}}",
+    "pageOf": "Página {{page}} de {{pages}}",
+    "prev": "Anterior",
+    "next": "Próxima",
+    "never": "Nunca",
+    "noContact": "Sem telefone ou email",
+    "open": "Abrir perfil",
+    "actionsFor": "Ações para {{name}}",
+    "empty": "Ainda não há clientes",
+    "emptyBody": "Adicione seu primeiro cliente ou importe do sistema antigo.",
+    "emptyFiltered": "Nenhum cliente encontrado",
+    "emptyFilteredBody": "Tente outra pesquisa ou limpe os filtros.",
+    "clearFilters": "Limpar filtros",
+    "add": {
+      "button": "Adicionar cliente",
+      "title": "Novo cliente",
+      "save": "Adicionar cliente",
+      "done": "Cliente adicionado",
+      "openExisting": "Abrir o cliente existente"
+    },
+    "edit": {
+      "title": "Editar {{name}}"
+    },
+    "fields": {
+      "firstName": "Nome",
+      "lastName": "Sobrenome",
+      "phone": "Telefone",
+      "phoneHint": "Com código do país, ex.: +55 11 91234 5678",
+      "email": "Email",
+      "gender": "Gênero",
+      "birthday": "Aniversário",
+      "address": "Endereço",
+      "source": "Origem",
+      "sourceHint": "Como conheceu você, ex.: Instagram ou passou na porta",
+      "notes": "Sobre este cliente",
+      "optIns": "Mensagens que aceitou",
+      "optInsHint": "Envie só o que o cliente aceitou."
+    },
+    "gender": {
+      "female": "Feminino",
+      "male": "Masculino",
+      "other": "Outro",
+      "unspecified": "Não informado"
+    },
+    "channel": {
+      "marketing": "Marketing",
+      "whatsapp": "WhatsApp",
+      "sms": "SMS",
+      "email": "Email"
+    },
+    "profile": {
+      "back": "Todos os clientes",
+      "edit": "Editar",
+      "delete": "Excluir cliente",
+      "deleteTitle": "Excluir {{name}}?",
+      "deleteBody": "Some de listas, agendamentos e campanhas. Atendimentos e vendas anteriores são mantidos.",
+      "deleted": "{{name}} excluído",
+      "since": "Cliente desde {{when}}",
+      "tags": "Etiquetas",
+      "addTag": "Adicionar etiqueta",
+      "removeTag": "Remover etiqueta {{tag}}",
+      "noTags": "Sem etiquetas",
+      "marketingOn": "Marketing ativo",
+      "marketingOff": "Sem marketing",
+      "sections": "Seções do perfil",
+      "stat": {
+        "visits": "Visitas",
+        "spent": "Total gasto",
+        "lastVisit": "Última visita",
+        "noShows": "Faltas",
+        "loyalty": "Pontos de fidelidade",
+        "wallet": "Carteira"
+      },
+      "tab": {
+        "timeline": "Histórico",
+        "notes": "Notas",
+        "files": "Fotos e arquivos",
+        "consent": "Consentimento",
+        "duplicates": "Duplicados"
+      }
+    },
+    "timeline": {
+      "all": "Tudo",
+      "filter": "Mostrar",
+      "empty": "Nada aqui ainda",
+      "more": "Ver anteriores",
+      "created": "Cliente adicionado",
+      "createdFrom": "Cliente adicionado via {{source}}",
+      "serviceWith": "{{service}} com {{staff}}",
+      "call": "Chamada {{direction}} · {{status}}",
+      "consent": "Assinou {{form}}",
+      "type": {
+        "created": "Cadastro",
+        "note": "Nota",
+        "file": "Arquivo",
+        "appointment": "Agendamento",
+        "sale": "Venda",
+        "review": "Avaliação",
+        "call": "Chamada",
+        "consent": "Consentimento",
+        "message": "Mensagem"
+      },
+      "status": {
+        "pending": "Pendente",
+        "confirmed": "Confirmado",
+        "checked_in": "Chegou",
+        "in_progress": "Em andamento",
+        "completed": "Concluído",
+        "cancelled": "Cancelado",
+        "no_show": "Faltou"
+      }
+    },
+    "notes": {
+      "new": "Nova nota",
+      "kindLabel": "Tipo",
+      "add": "Adicionar nota",
+      "empty": "Ainda não há notas",
+      "pinned": "Fixada",
+      "pin": "Fixar no topo",
+      "unpin": "Desafixar",
+      "delete": "Excluir nota",
+      "actions": "Ações da nota",
+      "someone": "Um ex-membro da equipe",
+      "kind": {
+        "note": "Nota",
+        "formula": "Fórmula de cor",
+        "allergy": "Alergia",
+        "medical": "Médica"
+      }
+    },
+    "files": {
+      "kindLabel": "O que é",
+      "upload": "Enviar",
+      "uploading": "Enviando…",
+      "hint": "JPEG, PNG, WebP ou PDF, até 10 MB.",
+      "empty": "Ainda não há fotos ou arquivos",
+      "open": "Abrir {{kind}}",
+      "actions": "Ações do arquivo",
+      "delete": "Excluir arquivo",
+      "deleteTitle": "Excluir este arquivo?",
+      "deleteBody": "Não é possível recuperá-lo.",
+      "kind": {
+        "photo_before": "Foto do antes",
+        "photo_after": "Foto do depois",
+        "consent": "Termo de consentimento",
+        "doc": "Documento"
+      }
+    },
+    "consent": {
+      "sign": "Assinar um termo",
+      "signTitle": "Termo de consentimento",
+      "form": "Termo",
+      "save": "Salvar assinatura",
+      "clear": "Limpar",
+      "padLabel": "Área de assinatura: assine com o dedo ou o mouse",
+      "noForms": "Nenhum termo de consentimento",
+      "noFormsBody": "Crie um em Configurações → Termos de consentimento.",
+      "empty": "Nenhum termo assinado ainda",
+      "signedAt": "Assinado em {{when}}",
+      "signatureOf": "Assinatura em {{form}}"
+    },
+    "dupes": {
+      "none": "Nenhum possível duplicado",
+      "noneBody": "Nenhum outro cliente tem este telefone ou email, nem um nome muito parecido.",
+      "visits_one": "{{count}} visita",
+      "visits_other": "{{count}} visitas",
+      "mergeHere": "Mesclar neste cliente",
+      "mergeThere": "Mesclar em {{name}}",
+      "merge": "Mesclar",
+      "merged": "Clientes mesclados",
+      "confirmTitle": "Mesclar {{drop}} em {{keep}}?",
+      "confirmBody": "Agendamentos, vendas, notas, arquivos e etiquetas de {{drop}} passam para {{keep}}, e {{drop}} é removido. Não dá para desfazer.",
+      "reason": {
+        "same_email": "Mesmo email",
+        "same_phone": "Mesmo telefone",
+        "similar_name": "Nome parecido"
+      }
+    }
   }
 }

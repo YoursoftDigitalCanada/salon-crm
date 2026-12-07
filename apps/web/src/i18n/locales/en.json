@@ -495,5 +495,264 @@
       "done": "Done",
       "pickTime": "Pick a date and time"
     }
+  },
+  "clients": {
+    "title": "Clients",
+    "sub": "Everyone who has booked, bought or been added — with their history in one place.",
+    "kpi": {
+      "all": "All clients",
+      "allNote": "on your books",
+      "new": "New",
+      "newNote": "added in the last 30 days",
+      "regulars": "Regulars",
+      "regularsNote": "5 visits or more",
+      "lapsed": "Lapsed",
+      "lapsedNote": "not seen in 60 days"
+    },
+    "view": {
+      "all": "All",
+      "new": "New",
+      "regulars": "Regulars",
+      "lapsed": "Lapsed",
+      "birthdays": "Birthdays this month"
+    },
+    "views": "Quick views",
+    "search": "Search name, phone or email",
+    "allTags": "All tags",
+    "tagFilter": "Filter by tag",
+    "sort": {
+      "label": "Sort",
+      "name": "Name A–Z",
+      "newest": "Newest first",
+      "lastVisit": "Last visit",
+      "spend": "Highest spend",
+      "visits": "Most visits"
+    },
+    "segments": {
+      "label": "Segment",
+      "all": "All clients",
+      "save": "Save segment",
+      "saveButton": "Save as segment",
+      "saveTitle": "Save these filters as a segment",
+      "saveSub": "A segment updates itself as clients come and go. Use it for campaigns and reports.",
+      "name": "Segment name"
+    },
+    "bulk": {
+      "label": "Bulk actions",
+      "clear": "Clear selection",
+      "selected_one": "{{count}} selected",
+      "selected_other": "{{count}} selected",
+      "pickAll_one": "Select the {{count}} matching client",
+      "pickAll_other": "Select all {{count}} matching clients",
+      "pickPage": "Select this page",
+      "pickOne": "Select {{name}}",
+      "tag": "Add tag",
+      "untag": "Remove tag",
+      "optOut": "Opt out of",
+      "delete": "Delete",
+      "deleteOne": "Delete client",
+      "deleteTitle_one": "Delete {{count}} client?",
+      "deleteTitle_other": "Delete {{count}} clients?",
+      "deleteBody": "They disappear from lists, bookings and campaigns. Their past appointments and sales are kept.",
+      "changed": "The list changed",
+      "changedBody_one": "{{count}} client matches now. Check the selection and try again.",
+      "changedBody_other": "{{count}} clients match now. Check the selection and try again.",
+      "done": {
+        "tag_one": "Tag added to {{count}} client",
+        "tag_other": "Tag added to {{count}} clients",
+        "untag_one": "Tag removed from {{count}} client",
+        "untag_other": "Tag removed from {{count}} clients",
+        "optOut_one": "{{count}} client opted out",
+        "optOut_other": "{{count}} clients opted out",
+        "delete_one": "{{count}} client deleted",
+        "delete_other": "{{count}} clients deleted"
+      }
+    },
+    "col": {
+      "name": "Client",
+      "tags": "Tags",
+      "visits": "Visits",
+      "lastVisit": "Last visit",
+      "spent": "Spent",
+      "actions": "Actions"
+    },
+    "showing": "{{from}}–{{to}} of {{total}}",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "prev": "Previous",
+    "next": "Next",
+    "never": "Never",
+    "noContact": "No phone or email",
+    "open": "Open profile",
+    "actionsFor": "Actions for {{name}}",
+    "empty": "No clients yet",
+    "emptyBody": "Add your first client, or import them from your old system.",
+    "emptyFiltered": "No clients match",
+    "emptyFilteredBody": "Try another search or clear the filters.",
+    "clearFilters": "Clear filters",
+    "add": {
+      "button": "Add client",
+      "title": "New client",
+      "save": "Add client",
+      "done": "Client added",
+      "openExisting": "Open the existing client"
+    },
+    "edit": {
+      "title": "Edit {{name}}"
+    },
+    "fields": {
+      "firstName": "First name",
+      "lastName": "Last name",
+      "phone": "Phone",
+      "phoneHint": "With country code, e.g. +91 98765 43210",
+      "email": "Email",
+      "gender": "Gender",
+      "birthday": "Birthday",
+      "address": "Address",
+      "source": "Source",
+      "sourceHint": "How they found you, e.g. Instagram or walk-in",
+      "notes": "About this client",
+      "optIns": "Messages they agreed to",
+      "optInsHint": "Only send what the client said yes to."
+    },
+    "gender": {
+      "female": "Female",
+      "male": "Male",
+      "other": "Other",
+      "unspecified": "Not said"
+    },
+    "channel": {
+      "marketing": "Marketing",
+      "whatsapp": "WhatsApp",
+      "sms": "SMS",
+      "email": "Email"
+    },
+    "profile": {
+      "back": "All clients",
+      "edit": "Edit",
+      "delete": "Delete client",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteBody": "They disappear from lists, bookings and campaigns. Their past appointments and sales are kept.",
+      "deleted": "{{name}} deleted",
+      "since": "Client since {{when}}",
+      "tags": "Tags",
+      "addTag": "Add tag",
+      "removeTag": "Remove tag {{tag}}",
+      "noTags": "No tags",
+      "marketingOn": "Marketing on",
+      "marketingOff": "No marketing",
+      "sections": "Profile sections",
+      "stat": {
+        "visits": "Visits",
+        "spent": "Total spent",
+        "lastVisit": "Last visit",
+        "noShows": "No-shows",
+        "loyalty": "Loyalty points",
+        "wallet": "Wallet"
+      },
+      "tab": {
+        "timeline": "Timeline",
+        "notes": "Notes",
+        "files": "Photos & files",
+        "consent": "Consent",
+        "duplicates": "Duplicates"
+      }
+    },
+    "timeline": {
+      "all": "Everything",
+      "filter": "Show",
+      "empty": "Nothing here yet",
+      "more": "Show older",
+      "created": "Client added",
+      "createdFrom": "Client added from {{source}}",
+      "serviceWith": "{{service}} with {{staff}}",
+      "call": "{{direction}} call · {{status}}",
+      "consent": "Signed {{form}}",
+      "type": {
+        "created": "Added",
+        "note": "Note",
+        "file": "File",
+        "appointment": "Appointment",
+        "sale": "Sale",
+        "review": "Review",
+        "call": "Call",
+        "consent": "Consent",
+        "message": "Message"
+      },
+      "status": {
+        "pending": "Pending",
+        "confirmed": "Confirmed",
+        "checked_in": "Checked in",
+        "in_progress": "In progress",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "no_show": "No-show"
+      }
+    },
+    "notes": {
+      "new": "New note",
+      "kindLabel": "Type",
+      "add": "Add note",
+      "empty": "No notes yet",
+      "pinned": "Pinned",
+      "pin": "Pin to top",
+      "unpin": "Unpin",
+      "delete": "Delete note",
+      "actions": "Note actions",
+      "someone": "A former team member",
+      "kind": {
+        "note": "Note",
+        "formula": "Colour formula",
+        "allergy": "Allergy",
+        "medical": "Medical"
+      }
+    },
+    "files": {
+      "kindLabel": "What is it",
+      "upload": "Upload",
+      "uploading": "Uploading…",
+      "hint": "JPEG, PNG, WebP or PDF, up to 10 MB.",
+      "empty": "No photos or files yet",
+      "open": "Open {{kind}}",
+      "actions": "File actions",
+      "delete": "Delete file",
+      "deleteTitle": "Delete this file?",
+      "deleteBody": "It can't be recovered.",
+      "kind": {
+        "photo_before": "Before photo",
+        "photo_after": "After photo",
+        "consent": "Consent form",
+        "doc": "Document"
+      }
+    },
+    "consent": {
+      "sign": "Sign a consent form",
+      "signTitle": "Consent form",
+      "form": "Form",
+      "save": "Save signature",
+      "clear": "Clear",
+      "padLabel": "Signature box: sign with a finger or mouse",
+      "noForms": "No consent forms",
+      "noFormsBody": "Create one in Settings → Consent forms.",
+      "empty": "No signed forms yet",
+      "signedAt": "Signed {{when}}",
+      "signatureOf": "Signature on {{form}}"
+    },
+    "dupes": {
+      "none": "No likely duplicates",
+      "noneBody": "No other client shares this phone or email, or has a very similar name.",
+      "visits_one": "{{count}} visit",
+      "visits_other": "{{count}} visits",
+      "mergeHere": "Merge into this client",
+      "mergeThere": "Merge into {{name}}",
+      "merge": "Merge",
+      "merged": "Clients merged",
+      "confirmTitle": "Merge {{drop}} into {{keep}}?",
+      "confirmBody": "Appointments, sales, notes, files and tags of {{drop}} move to {{keep}}, and {{drop}} is removed. This can't be undone.",
+      "reason": {
+        "same_email": "Same email",
+        "same_phone": "Same phone",
+        "similar_name": "Similar name"
+      }
+    }
   }
 }
