@@ -182,3 +182,8 @@ textarea.input {
 .st-actions.st-start {
   justify-content: flex-start;
 }
+
+/* Consent forms: a turned-off form is shown dimmed. */
+.st-row.off > div {
+  opacity: 0.6;
+}

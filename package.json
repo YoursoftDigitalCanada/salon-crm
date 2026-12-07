@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.26.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "turbo dev --parallel",
     "build": "turbo build",
@@ -21,6 +23,7 @@
     "@types/node": "^24.0.3",
     "eslint": "^9.29.0",
     "eslint-config-prettier": "^10.1.5",
+    "exceljs": "^4.4.0",
     "globals": "^16.2.0",
     "prettier": "^3.5.3",
     "turbo": "^2.5.4",

@@ -95,7 +95,7 @@ export async function configureApp(app: NestFastifyApplication, opts: { corsOrig
     },
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id", "Idempotency-Key", "X-Tenant-Id"],
-    exposedHeaders: ["X-Request-Id"],
+    exposedHeaders: ["X-Request-Id", "Content-Disposition", "Retry-After"],
     credentials: true,
   });
   app.setGlobalPrefix("api");

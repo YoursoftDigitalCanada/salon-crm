@@ -238,8 +238,8 @@ export interface RequestOptions {
   headers?: Record<string, string>
 }
 
-/** JSON request to /api/v1. Throws ApiError for API answers ≥ 400 and NetworkError when the API can't be reached. */
-export async function api<T = unknown>(path: string, opts: RequestOptions = {}): Promise<T> {
+/** One request to /api/v1, retried once after a token refresh. Throws ApiError for answers ≥ 400. */
+async function request(path: string, opts: RequestOptions): Promise<Response> {
   const auth = opts.auth ?? true
   const init = {
     method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
@@ -258,9 +258,33 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     res = await send(path, init)
   }
   if (!res.ok) throw await errorOf(res)
+  return res
+}
+
+/** JSON request to /api/v1. Throws ApiError for API answers ≥ 400 and NetworkError when the API can't be reached. */
+export async function api<T = unknown>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const res = await request(path, opts)
   if (res.status === 204) return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
+}
+
+/**
+ * Save a file the API sends (an export, an import report). It needs the access token, so a plain link won't do:
+ * fetch it, then hand the browser the bytes under the name the API gave.
+ */
+export async function download(path: string, fallbackName: string): Promise<void> {
+  const res = await request(path, {})
+  const blob = await res.blob()
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 /** Test hook: forget everything without telling listeners. */

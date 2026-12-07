@@ -9,6 +9,7 @@ import { api, ApiError } from '../../lib/api'
 import { cx } from '../../lib/format'
 import { Confirm } from '../settings/common'
 import { AddClient } from './ClientForm'
+import { ExportClients } from './ExportClients'
 import { type Client, clientKeys, hueOf, useNav, type ListQuery, type Page, queryString, useClientCount, useSegments, useTags, type View, VIEWS, viewFilter } from './data'
 import '../../styles/pages/contacts.css'
 import './clients.css'
@@ -154,6 +155,7 @@ export default function ClientsPage() {
   const [allMatching, setAllMatching] = useState(false)
   const [adding, setAdding] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   // Typing settles for a moment before the list is asked again.
@@ -285,6 +287,19 @@ export default function ClientsPage() {
   return (
     <div className="contacts clients">
       <PageHead title={t('clients.title')} sub={t('clients.sub')}>
+        <button type="button" className="btn ghost" onClick={() => go('contacts', 'duplicates')}>
+          <Icon name="layers" size={16} /> {t('clients.dupes.title')}
+        </button>
+        {canEdit ? (
+          <button type="button" className="btn" onClick={() => go('contacts', 'import')}>
+            <Icon name="upload" size={16} /> {t('clients.import.button')}
+          </button>
+        ) : null}
+        {can('clients.export') ? (
+          <button type="button" className="btn" onClick={() => setExporting(true)}>
+            <Icon name="download" size={16} /> {t('clients.export.button')}
+          </button>
+        ) : null}
         {canEdit ? (
           <button type="button" className="btn accent" onClick={() => setAdding(true)}>
             <Icon name="userPlus" size={17} /> {t('clients.add.button')}
@@ -507,6 +522,7 @@ export default function ClientsPage() {
         ) : null}
       </Card>
 
+      {exporting ? <ExportClients filter={filter} segmentId={segmentId || undefined} ids={allMatching ? null : sel.size ? [...sel] : null} matching={total} onClose={() => setExporting(false)} /> : null}
       {adding ? (
         <AddClient
           onClose={() => setAdding(false)}

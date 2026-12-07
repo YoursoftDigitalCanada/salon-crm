@@ -394,3 +394,165 @@
     flex-wrap: wrap;
   }
 }
+
+/* Import */
+.cl-import,
+.cl-dupes-page {
+  display: grid;
+  gap: 16px;
+}
+.cl-import-card {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+.cl-import-pick {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: 560px;
+}
+.cl-import-pick p {
+  margin: 0;
+}
+.cl-map th[scope='row'] {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cl-map td {
+  vertical-align: top;
+}
+.cl-map td:first-of-type {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cl-map select {
+  min-width: 220px;
+}
+.cl-map tr.skip th,
+.cl-map tr.skip td:first-of-type {
+  opacity: 0.55;
+}
+.cl-import-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  align-items: flex-start;
+}
+.cl-radio {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cl-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.cl-import-run {
+  display: grid;
+  gap: 12px;
+}
+.cl-import-run p {
+  margin: 0;
+}
+.cl-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  overflow: hidden;
+}
+.cl-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.cl-import-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.cl-import-totals div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
+}
+.cl-import-totals dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cl-import-totals dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 650;
+}
+.cl-import-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.cl-import-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cl-import-list .grow {
+  display: grid;
+  min-width: 0;
+}
+
+/* Duplicates review */
+.cl-pairs {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.cl-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.15));
+  border-radius: 12px;
+}
+.cl-pair-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cl-pair-who span {
+  display: grid;
+  min-width: 0;
+}
+.cl-pair-who .link-btn,
+.cl-import .link-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+.cl-pair-who .link-btn:hover {
+  color: var(--accent);
+}
+@media (max-width: 860px) {
+  .cl-pair {
+    grid-template-columns: 1fr;
+  }
+}

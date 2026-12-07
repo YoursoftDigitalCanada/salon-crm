@@ -8,6 +8,7 @@ import BusinessPanel from './settings/BusinessPanel'
 import BranchesPanel from './settings/BranchesPanel'
 import BookingPanel from './settings/BookingPanel'
 import TaxPanel from './settings/TaxPanel'
+import ConsentPanel from './settings/ConsentPanel'
 import ServicesPanel from './settings/ServicesPanel'
 import StaffPanel from './settings/StaffPanel'
 import '../styles/pages/settings.css'
@@ -21,6 +22,7 @@ const TABS = [
   { id: 'staff', label: 'Staff', icon: 'users', hint: 'People, shifts, services and time off', panel: StaffPanel },
   { id: 'booking', label: 'Booking policy', icon: 'calendar', hint: 'Slots, notice, cancellations and deposits', panel: BookingPanel },
   { id: 'tax', label: 'Tax', icon: 'percent', hint: 'GST, VAT and other rates', panel: TaxPanel },
+  { id: 'consent', label: 'Consent forms', icon: 'file', hint: 'What clients sign before a treatment', panel: ConsentPanel },
   { id: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Email, push and in-app', panel: NotificationsPanel },
   { id: 'team', label: 'Team', icon: 'users', hint: 'Members, roles and seats', panel: TeamPanel },
   { id: 'billing', label: 'Billing', icon: 'receipt', hint: 'Plan, usage and invoices', panel: BillingPanel },

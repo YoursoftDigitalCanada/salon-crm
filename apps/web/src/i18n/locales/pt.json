@@ -494,6 +494,31 @@
       "addTimeOff": "Adicionar folga",
       "done": "Concluir",
       "pickTime": "Escolha data e hora"
+    },
+    "consent": {
+      "title": "Termos de consentimento",
+      "sub": "O que os clientes leem e assinam antes de um procedimento. Os termos assinados ficam no perfil do cliente.",
+      "none": "Nenhum termo de consentimento ainda.",
+      "signed_one": "Assinado uma vez · texto bloqueado",
+      "signed_other": "Assinado {{count}} vezes · texto bloqueado",
+      "unsigned": "Ainda não assinado",
+      "on": "Ativo",
+      "off": "Inativo",
+      "copy": "Copiar para mudar o texto",
+      "copyName": "{{name}} (nova versão)",
+      "editOne": "Editar {{name}}",
+      "removeOne": "Remover {{name}}",
+      "add": "Adicionar termo",
+      "addSub": "Escreva como texto simples. Uma linha em branco inicia um novo parágrafo.",
+      "name": "Nome do termo",
+      "body": "Texto que o cliente aceita",
+      "bodyHint": "Texto simples; uma linha em branco inicia um novo parágrafo.",
+      "lockedHint": "Clientes já assinaram este texto, então ele não pode mudar. Copie o termo para escrever uma nova versão.",
+      "active": "Pode ser assinado",
+      "activeHint": "Termos desativados continuam nos perfis que os assinaram.",
+      "removeTitle": "Remover {{name}}?",
+      "removeBody": "Não poderá mais ser assinado. Os perfis que o assinaram mantêm a cópia assinada.",
+      "remove": "Remover termo"
     }
   },
   "clients": {
@@ -752,7 +777,127 @@
         "same_email": "Mesmo email",
         "same_phone": "Mesmo telefone",
         "similar_name": "Nome parecido"
-      }
+      },
+      "title": "Duplicados",
+      "sub": "Clientes que parecem ser a mesma pessoa: mesmo email, mesmo telefone ou nome muito parecido.",
+      "noneAll": "Nenhum par de clientes tem o mesmo telefone ou email, nem nomes muito parecidos.",
+      "count_one": "{{count}} possível duplicado para revisar.",
+      "count_other": "{{count}} possíveis duplicados para revisar.",
+      "keep": "Manter {{name}}",
+      "keepLabel": "Manter {{keep}} e mesclar {{drop}} nele"
+    },
+    "import": {
+      "button": "Importar",
+      "title": "Importar clientes",
+      "sub": "Traga sua lista de clientes de outro sistema. Nada é salvo até você conferir as colunas e começar.",
+      "step1": "1. Escolha o arquivo",
+      "step1Sub": "Um arquivo CSV ou Excel (.xlsx) com um cliente por linha e os nomes das colunas na primeira linha.",
+      "sourceLabel": "Vindo de",
+      "source": {
+        "fresha": "Fresha",
+        "vagaro": "Vagaro",
+        "booksy": "Booksy",
+        "mindbody": "Mindbody",
+        "square": "Square",
+        "generic": "Outro sistema (CSV ou Excel)"
+      },
+      "how": "Exporte sua lista de clientes do {{name}} como CSV ou Excel e escolha esse arquivo aqui.",
+      "howGeneric": "Salve sua lista de clientes como CSV ou Excel e escolha esse arquivo aqui.",
+      "choose": "Escolher arquivo",
+      "reading": "Lendo o arquivo…",
+      "limits": "Até 10 MB e 50.000 linhas. O antigo formato .xls do Excel não é aceito: salve antes como .xlsx ou CSV.",
+      "step2": "2. Confira o que cada coluna contém",
+      "found_one": "{{count}} linha em {{file}}",
+      "found_other": "{{count}} linhas em {{file}}",
+      "col": {
+        "column": "Coluna do seu arquivo",
+        "sample": "Primeiros valores",
+        "field": "Importar como"
+      },
+      "unnamed": "Coluna {{n}}",
+      "fieldFor": "Importar a coluna {{column}} como",
+      "ignore": "Não importar",
+      "field": {
+        "firstName": "Nome",
+        "lastName": "Sobrenome",
+        "fullName": "Nome completo",
+        "phone": "Telefone",
+        "email": "Email",
+        "gender": "Gênero",
+        "birthday": "Aniversário",
+        "address": "Endereço (pode usar várias colunas)",
+        "notes": "Notas (pode usar várias colunas)",
+        "tags": "Etiquetas (pode usar várias colunas)",
+        "source": "Origem",
+        "optInMarketing": "Aceitou marketing"
+      },
+      "dateOrder": "Os aniversários estão escritos",
+      "dates": {
+        "dmy": "Dia primeiro (31/12/1990)",
+        "mdy": "Mês primeiro (12/31/1990)",
+        "ymd": "Ano primeiro (1990-12-31)"
+      },
+      "existing": "Quando o telefone de uma linha já pertence a um cliente",
+      "onExisting": {
+        "skip": "Deixar esse cliente como está",
+        "fill": "Preencher só o que falta nesse cliente"
+      },
+      "needName": "Escolha a coluna com o nome ou o nome completo.",
+      "clash": "Duas colunas estão no mesmo campo. Só endereço, notas e etiquetas podem usar várias colunas.",
+      "otherFile": "Escolher outro arquivo",
+      "start_one": "Importar {{count}} linha",
+      "start_other": "Importar {{count}} linhas",
+      "queued": "Aguardando para começar…",
+      "running": "Importadas {{done}} de {{rows}} linhas…",
+      "progress": "Progresso da importação",
+      "failed": "A importação falhou. Nada mais será adicionado; tente de novo.",
+      "done_one": "Pronto: {{count}} cliente novo adicionado.",
+      "done_other": "Pronto: {{count}} clientes novos adicionados.",
+      "totals": {
+        "created": "Clientes novos",
+        "updated": "Clientes existentes completados",
+        "duplicates": "Ignoradas: telefone já usado",
+        "failed": "Linhas não importadas",
+        "warnings": "Importadas com aviso"
+      },
+      "reviewDupes_one": "Revisar {{count}} possível duplicado",
+      "reviewDupes_other": "Revisar {{count}} possíveis duplicados",
+      "report": "Baixar relatório",
+      "another": "Importar outro arquivo",
+      "toClients": "Ir para clientes",
+      "history": "Importações anteriores",
+      "noHistory": "Nenhuma importação ainda.",
+      "summary": "{{created}} adicionados · {{failed}} não importados",
+      "status": {
+        "queued": "Aguardando",
+        "running": "Em andamento",
+        "completed": "Concluída",
+        "failed": "Falhou"
+      },
+      "noAccess": "Você não tem permissão para importar clientes."
+    },
+    "export": {
+      "button": "Exportar",
+      "title": "Exportar clientes",
+      "who": "Quem",
+      "format": "Formato",
+      "selected_one": "O {{count}} cliente selecionado",
+      "selected_other": "Os {{count}} clientes selecionados",
+      "matching_one": "O {{count}} cliente que atende aos filtros",
+      "matching_other": "Os {{count}} clientes que atendem aos filtros",
+      "all": "Todos os clientes",
+      "formats": {
+        "xlsx": "Excel (.xlsx)",
+        "csv": "CSV",
+        "json": "JSON"
+      },
+      "note": "O arquivo contém dados de contato. Cada exportação e download fica registrado no log de auditoria.",
+      "start": "Exportar",
+      "working": "Preparando o arquivo…",
+      "ready_one": "{{count}} cliente pronto para baixar.",
+      "ready_other": "{{count}} clientes prontos para baixar.",
+      "download": "Baixar",
+      "failed": "A exportação falhou. Tente de novo."
     }
   }
 }

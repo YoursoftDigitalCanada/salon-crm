@@ -494,6 +494,31 @@
       "addTimeOff": "Add time off",
       "done": "Done",
       "pickTime": "Pick a date and time"
+    },
+    "consent": {
+      "title": "Consent forms",
+      "sub": "What clients read and sign before a treatment. Signed forms are kept on the client's profile.",
+      "none": "No consent forms yet.",
+      "signed_one": "Signed once · text locked",
+      "signed_other": "Signed {{count}} times · text locked",
+      "unsigned": "Not signed yet",
+      "on": "On",
+      "off": "Off",
+      "copy": "Copy to change text",
+      "copyName": "{{name}} (new version)",
+      "editOne": "Edit {{name}}",
+      "removeOne": "Remove {{name}}",
+      "add": "Add consent form",
+      "addSub": "Write it as plain text. A blank line starts a new paragraph.",
+      "name": "Form name",
+      "body": "Text the client agrees to",
+      "bodyHint": "Plain text; a blank line starts a new paragraph.",
+      "lockedHint": "Clients have signed this text, so it can't change. Copy the form to write a new version.",
+      "active": "Can be signed",
+      "activeHint": "Turned-off forms stay on the profiles that signed them.",
+      "removeTitle": "Remove {{name}}?",
+      "removeBody": "It can't be signed any more. Profiles that signed it keep the signed copy.",
+      "remove": "Remove form"
     }
   },
   "clients": {
@@ -752,7 +777,127 @@
         "same_email": "Same email",
         "same_phone": "Same phone",
         "similar_name": "Similar name"
-      }
+      },
+      "title": "Duplicates",
+      "sub": "Clients who look like the same person: the same email, the same phone, or a very similar name.",
+      "noneAll": "No two clients share a phone or email, or have very similar names.",
+      "count_one": "{{count}} possible duplicate to review.",
+      "count_other": "{{count}} possible duplicates to review.",
+      "keep": "Keep {{name}}",
+      "keepLabel": "Keep {{keep}} and merge {{drop}} into it"
+    },
+    "import": {
+      "button": "Import",
+      "title": "Import clients",
+      "sub": "Bring your client list over from another system. Nothing is saved until you check the columns and start.",
+      "step1": "1. Choose the file",
+      "step1Sub": "A CSV or Excel (.xlsx) file with one client per row and column names in the first row.",
+      "sourceLabel": "Coming from",
+      "source": {
+        "fresha": "Fresha",
+        "vagaro": "Vagaro",
+        "booksy": "Booksy",
+        "mindbody": "Mindbody",
+        "square": "Square",
+        "generic": "Another system (CSV or Excel)"
+      },
+      "how": "Export your client list from {{name}} as CSV or Excel, then choose that file here.",
+      "howGeneric": "Save your client list as CSV or Excel, then choose that file here.",
+      "choose": "Choose file",
+      "reading": "Reading the file…",
+      "limits": "Up to 10 MB and 50,000 rows. Excel's old .xls format isn't supported: save it as .xlsx or CSV first.",
+      "step2": "2. Check what each column holds",
+      "found_one": "{{count}} row in {{file}}",
+      "found_other": "{{count}} rows in {{file}}",
+      "col": {
+        "column": "Column in your file",
+        "sample": "First values",
+        "field": "Import as"
+      },
+      "unnamed": "Column {{n}}",
+      "fieldFor": "Import column {{column}} as",
+      "ignore": "Don't import",
+      "field": {
+        "firstName": "First name",
+        "lastName": "Last name",
+        "fullName": "Full name",
+        "phone": "Phone",
+        "email": "Email",
+        "gender": "Gender",
+        "birthday": "Birthday",
+        "address": "Address (can use several columns)",
+        "notes": "Notes (can use several columns)",
+        "tags": "Tags (can use several columns)",
+        "source": "Source",
+        "optInMarketing": "Agreed to marketing"
+      },
+      "dateOrder": "Birthdays are written",
+      "dates": {
+        "dmy": "Day first (31/12/1990)",
+        "mdy": "Month first (12/31/1990)",
+        "ymd": "Year first (1990-12-31)"
+      },
+      "existing": "When a row's phone already belongs to a client",
+      "onExisting": {
+        "skip": "Leave that client as it is",
+        "fill": "Fill in only what that client is missing"
+      },
+      "needName": "Pick the column that holds the first name or the full name.",
+      "clash": "Two columns are set to the same field. Only address, notes and tags can use several columns.",
+      "otherFile": "Choose another file",
+      "start_one": "Import {{count}} row",
+      "start_other": "Import {{count}} rows",
+      "queued": "Waiting to start…",
+      "running": "Imported {{done}} of {{rows}} rows…",
+      "progress": "Import progress",
+      "failed": "The import failed. Nothing more will be added; try again.",
+      "done_one": "Done: {{count}} new client added.",
+      "done_other": "Done: {{count}} new clients added.",
+      "totals": {
+        "created": "New clients",
+        "updated": "Existing clients filled in",
+        "duplicates": "Skipped: phone already used",
+        "failed": "Rows not imported",
+        "warnings": "Imported with a warning"
+      },
+      "reviewDupes_one": "Review {{count}} possible duplicate",
+      "reviewDupes_other": "Review {{count}} possible duplicates",
+      "report": "Download report",
+      "another": "Import another file",
+      "toClients": "Go to clients",
+      "history": "Past imports",
+      "noHistory": "No imports yet.",
+      "summary": "{{created}} added · {{failed}} not imported",
+      "status": {
+        "queued": "Waiting",
+        "running": "Running",
+        "completed": "Done",
+        "failed": "Failed"
+      },
+      "noAccess": "You don't have permission to import clients."
+    },
+    "export": {
+      "button": "Export",
+      "title": "Export clients",
+      "who": "Who",
+      "format": "Format",
+      "selected_one": "The {{count}} selected client",
+      "selected_other": "The {{count}} selected clients",
+      "matching_one": "The {{count}} client matching the filters",
+      "matching_other": "The {{count}} clients matching the filters",
+      "all": "All clients",
+      "formats": {
+        "xlsx": "Excel (.xlsx)",
+        "csv": "CSV",
+        "json": "JSON"
+      },
+      "note": "The file holds contact details. Every export and download is recorded in the audit log.",
+      "start": "Export",
+      "working": "Preparing the file…",
+      "ready_one": "{{count}} client is ready to download.",
+      "ready_other": "{{count}} clients are ready to download.",
+      "download": "Download",
+      "failed": "The export failed. Try again."
     }
   }
 }

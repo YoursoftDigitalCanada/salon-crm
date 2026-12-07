@@ -63,6 +63,12 @@ describe("api HTTP shell", () => {
     expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
+  it("lets the web app read the request id, download names and retry delays across origins", async () => {
+    const r = await app.inject({ method: "GET", url: "/api/v1/health", headers: { origin: "http://localhost:5173" } });
+    const exposed = String(r.headers["access-control-expose-headers"]).toLowerCase().split(/\s*,\s*/);
+    expect(exposed).toEqual(expect.arrayContaining(["x-request-id", "content-disposition", "retry-after"]));
+  });
+
   it("rejects oversized bodies with the standard error shape", async () => {
     const res = await app.inject({ method: "POST", url: "/api/v1/health", headers: { "content-type": "application/json" }, payload: JSON.stringify({ x: "a".repeat(2 * 1024 * 1024) }) });
     expect([404, 413]).toContain(res.statusCode);
