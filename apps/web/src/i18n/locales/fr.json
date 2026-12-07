@@ -2925,6 +2925,25 @@
       "deleteTitle": "Supprimer « {{title}} » ?",
       "deleteBody": "Elle disparaît pour toute l’équipe. Les réponses déjà envoyées ne changent pas.",
       "remove": "Supprimer"
+    },
+    "wa": {
+      "attachment": "Pièce jointe",
+      "notShown": "pas encore affiché ici",
+      "closed": "WhatsApp n’accepte une réponse libre que dans les 24 heures suivant le dernier message du client. Il recevra vos messages WhatsApp approuvés (rappels, reçus) comme avant ; pour échanger, attendez qu’il écrive ou appelez-le.",
+      "until": "WhatsApp : vous pouvez répondre jusqu’au {{when}}",
+      "kind": {
+        "image": "Photo",
+        "sticker": "Autocollant",
+        "video": "Vidéo",
+        "voice": "Message vocal",
+        "audio": "Audio",
+        "document": "Fichier",
+        "location": "Position",
+        "contacts": "Contact",
+        "interactive": "Bouton",
+        "button": "Bouton",
+        "other": "Message"
+      }
     }
   }
 }

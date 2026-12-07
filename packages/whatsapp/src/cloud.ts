@@ -29,6 +29,12 @@ export const WHATSAPP_RETRYABLE_CODES = new Set([4, 80007, 130429, 131000, 13101
 
 /** Our E.164 ("+16505551234") to the Cloud API's `to` (country code and number, digits). */
 export const waRecipient = (e164: string) => e164.replace(/^\+/, "");
+/**
+ * Who a message goes to: a phone number in `to`, or, for a client known only by Meta's business-scoped user id (a user
+ * with a username may hide their number), that id in `recipient` (Meta's "Business-scoped user IDs" page, read
+ * 2026-12-08: BSUIDs go in their own field; when both are given the phone number wins).
+ */
+export const waAddress = (address: string): { to: string } | { recipient: string } => (/^\+?\d{6,15}$/.test(address) ? { to: waRecipient(address) } : { recipient: address });
 
 /** A template's language as the Cloud API wants it ("en_US"), from ours ("en-US", "fr-CA", "hi"). */
 export const waLanguage = (locale: string) => locale.replace("-", "_");
@@ -72,7 +78,7 @@ async function send(fetchImpl: Fetch, acct: WhatsAppAccount, to: string, message
   const { status, json } = await call(fetchImpl, "WhatsApp", `${base}/${GRAPH_VERSION}/${encodeURIComponent(acct.phoneNumberId)}/messages`, {
     method: "POST",
     headers: { authorization: `Bearer ${acct.accessToken}`, "content-type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: waRecipient(to), ...message }),
+    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", ...waAddress(to), ...message }),
   });
   const id = ((json ?? {}) as { messages?: Array<{ id?: unknown }> }).messages?.[0]?.id;
   if (status < 400 && typeof id === "string" && id) return { providerId: id, status: "queued" };

@@ -154,7 +154,9 @@ export function fakeChannels(redis: Redis): Fetch {
       if (edge === "messages" && id === s.phoneNumberId) {
         const body = json();
         await keep({ provider: "whatsapp", method: "messages", account: id, body });
-        return answer(200, { messaging_product: "whatsapp", contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: `wamid.${randomUUID().replace(/-/g, "")}` }] });
+        // To a number (`to`) or to Meta's user id (`recipient`); a message names one of them.
+        if (!body.to && !body.recipient) return err(400, 100, "Invalid parameter: to or recipient is required");
+        return answer(200, { messaging_product: "whatsapp", contacts: [body.to ? { input: body.to, wa_id: body.to } : { input: body.recipient }], messages: [{ id: `wamid.${randomUUID().replace(/-/g, "")}` }] });
       }
       return err(400, 100, "Unsupported request");
     }

@@ -10,14 +10,21 @@
 // (its retries and failure reasons), by the same channel and to the same address. A reply answers the client, so it
 // is not marketing and needs no consent.
 //
+// WhatsApp (Phase 11, review log #59): what a client writes to the salon's WhatsApp number lands here too, the
+// conversation's address being their number, or Meta's business-scoped user id when they hide it behind a username.
+// Photos, voice notes, files and stickers show what they are (and any caption); they are kept with Meta's media id.
+// Meta takes a free reply only within 24 hours of the client's last message: the conversation says until when, and a
+// reply after that is refused here (outside it, the salon's approved templates are the only way to reach them).
+//
 // STOP and START (CASL s.11): a client's whole message "STOP" (or Twilio's other opt-out words, or "ARRÊT") unsubscribes
 // that client from marketing on every channel, like the unsubscribe link; "START" opts them in again, for texts when it
-// came by text, else for marketing. On Telegram and Viber the bot says so; on a Twilio number, Twilio answers STOP and
+// came by text, else for marketing (and WhatsApp, when it came by WhatsApp). On Telegram, Viber and WhatsApp the bot says so; on a Twilio number, Twilio answers STOP and
 // START itself, so we don't answer twice. Recorded with the source "keyword" and the client's own words.
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { messageLocale } from "@salon/domain";
 import { type Channel, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import {
+  WA_REPLY_WINDOW_MS,
   type ConversationStart,
   type ConversationStatus,
   type ConversationUpdate,
@@ -38,6 +45,7 @@ import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { ChannelsService } from "../channels/channels.service";
+import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { NotifyService, replyDedupeKey } from "./notify.service";
 
 /** Whether a member's role and overrides give them the Inbox. */
@@ -53,9 +61,13 @@ export interface Incoming {
   externalId: string;
   /** The name the provider gives (Telegram, Viber); none for a text. */
   name: string | null;
-  text: string;
+  /** What they wrote; none for a photo or voice note without a caption. */
+  text: string | null;
   /** The provider's id for the message, so a retry is kept once. */
   providerId: string;
+  /** Not a text (WhatsApp): a photo, voice note, file, place…, with what is known of it. `text` is then its caption. */
+  type?: "text" | "image" | "audio" | "document" | "location" | "interactive";
+  attachments?: Prisma.InputJsonValue[];
 }
 
 
@@ -86,6 +98,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     private readonly channels: ChannelsService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly wa: WhatsAppService,
   ) {}
 
   async onModuleInit() {
@@ -109,7 +122,9 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
 
   /** The client with this address on this channel (the oldest, if two share it). */
   private findClient(tx: Tx, tenantId: string, channel: InboxChannel, externalId: string) {
-    const by = channel === "sms" ? { phoneE164: externalId } : channel === "telegram" ? { telegramChatId: externalId } : { viberUserId: externalId };
+    // A WhatsApp address is the client's number, unless they hide it (Meta's user id): then nobody is found by it.
+    if (channel === "whatsapp" && !externalId.startsWith("+")) return Promise.resolve(null);
+    const by = channel === "sms" || channel === "whatsapp" ? { phoneE164: externalId } : channel === "telegram" ? { telegramChatId: externalId } : { viberUserId: externalId };
     return tx.client.findFirst({ where: { tenantId, deletedAt: null, ...by }, orderBy: { createdAt: "asc" }, select: { id: true } });
   }
 
@@ -127,22 +142,25 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
 
   /** A message from a client. Returns the conversation id, or null when it was a repeat. */
   async receive(tenantId: string, channel: InboxChannel, m: Incoming, now = new Date()): Promise<string | null> {
-    const text = m.text.slice(0, 4096);
+    const text = m.text ? m.text.slice(0, 4096) : null;
+    const type = m.type ?? "text";
+    const attachments = JSON.stringify(m.attachments ?? []);
     const out = await withTenant(this.prisma, tenantId, async (tx) => {
       const client = await this.findClient(tx, tenantId, channel, m.externalId);
       const id = await this.conversationFor(tx, tenantId, channel, m.externalId, m.name, client?.id ?? null);
       const inserted = await tx.$queryRaw<{ id: string }[]>`
-        INSERT INTO messages (tenant_id, conversation_id, direction, type, body, status, provider_message_id, created_at, updated_at)
-        VALUES (${tenantId}::uuid, ${id}::uuid, 'inbound', 'text', ${text}, 'received', ${m.providerId || null}, ${now}, ${now})
+        INSERT INTO messages (tenant_id, conversation_id, direction, type, body, attachments, status, provider_message_id, created_at, updated_at)
+        VALUES (${tenantId}::uuid, ${id}::uuid, 'inbound', ${type}::"MessageType", ${text}, ${attachments}::jsonb, 'received', ${m.providerId || null}, ${now}, ${now})
         ON CONFLICT (conversation_id, direction, provider_message_id) WHERE provider_message_id IS NOT NULL AND provider_message_id <> '' DO NOTHING
         RETURNING id`;
       if (!inserted.length) return null;
       await tx.$executeRaw`
         UPDATE conversations SET last_message_at = ${now}, unread_count = unread_count + 1, status = 'open', snoozed_until = NULL, updated_at = now()
          WHERE id = ${id}::uuid`;
-      const kw = keywordOf(text);
+      // A typed word, or a tapped button with that word (a template's "Unsubscribe" quick reply).
+      const kw = text && (type === "text" || type === "interactive") ? keywordOf(text) : null;
       const conv = await tx.conversation.findUniqueOrThrow({ where: { id }, select: { clientId: true } });
-      const changed = kw && conv.clientId ? await this.keyword(tx, tenantId, conv.clientId, channel, kw, text) : false;
+      const changed = kw && conv.clientId ? await this.keyword(tx, tenantId, conv.clientId, channel, kw, text ?? "") : false;
       return { id, kw: changed ? kw : null };
     });
     if (!out) return null;
@@ -163,7 +181,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       });
       await this.audit.write(tx, { tenantId, userId: null, action: "client.unsubscribe", entity: "client", entityId: clientId, diff: { source: "keyword", channel } });
     } else {
-      await tx.client.update({ where: { id: clientId }, data: channel === "sms" ? { optInSms: true } : { optInMarketing: true } });
+      await tx.client.update({ where: { id: clientId }, data: channel === "sms" ? { optInSms: true } : channel === "whatsapp" ? { optInMarketing: true, optInWhatsapp: true } : { optInMarketing: true } });
       await this.audit.write(tx, { tenantId, userId: null, action: "client.opt_in", entity: "client", entityId: clientId, diff: { source: "keyword", channel } });
     }
     this.realtime.toTenant(tenantId, "clients.changed", { id: clientId });
@@ -212,19 +230,41 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** POST /inbox/:id/messages */
-  async reply(a: TenantAuth, id: string, body: string) {
-    await this.tx(a, async (tx) => {
+  async reply(a: TenantAuth, id: string, body: string, now = Date.now()) {
+    const channel = await this.tx(a, async (tx) => {
       const c = await tx.conversation.findFirst({ where: { tenantId: a.tenantId, id, deletedAt: null }, select: { channel: true } });
       if (!c) throw notFound();
       if (c.channel === "telegram" || c.channel === "viber")
         if (!(await this.channels.account(tx, a.tenantId, c.channel))) throw invalid("body", `${c.channel === "telegram" ? "Telegram" : "Viber"} isn't connected (Settings → Channels)`);
+      if (c.channel === "whatsapp") {
+        const until = (await this.replyUntil(tx, a.tenantId, [id])).get(id);
+        if (!until || until.getTime() <= now)
+          throw new ConflictException({
+            code: "WHATSAPP_WINDOW_CLOSED",
+            message: "WhatsApp takes a free reply only within 24 hours of the client's last message",
+            fields: { body: ["WhatsApp takes a free reply only within 24 hours of the client's last message"] },
+          });
+      }
+      return c.channel;
     });
+    if (channel === "whatsapp" && !(await this.wa.account(a.tenantId))) throw invalid("body", "WhatsApp isn't connected (Settings → Channels)");
     return { id: await this.send(a.tenantId, id, body, a.userId), status: "queued" as const };
   }
 
   /* ---------------- reading ---------------- */
 
-  private view(c: ConvRow, last: { body: string | null; direction: string; createdAt: Date } | undefined) {
+  /** WhatsApp conversations: until when a free reply can go (24 hours after the client's last message). */
+  private async replyUntil(tx: Tx, tenantId: string, ids: string[]) {
+    if (!ids.length) return new Map<string, Date>();
+    const rows = await tx.$queryRaw<{ conversation_id: string; at: Date }[]>`
+      SELECT m.conversation_id, max(m.created_at) AS at
+        FROM messages m JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.tenant_id = ${tenantId}::uuid AND m.conversation_id = ANY (${ids}::uuid[]) AND m.direction = 'inbound' AND c.channel = 'whatsapp'
+       GROUP BY m.conversation_id`;
+    return new Map(rows.map((r) => [r.conversation_id, new Date(r.at.getTime() + WA_REPLY_WINDOW_MS)]));
+  }
+
+  private view(c: ConvRow, last: { body: string | null; direction: string; createdAt: Date } | undefined, until?: Date) {
     return {
       id: c.id,
       channel: c.channel as InboxChannel,
@@ -238,6 +278,8 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       unread: c.unreadCount,
       lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
       last: last ? { body: last.body, direction: last.direction, at: last.createdAt.toISOString() } : null,
+      /** WhatsApp only: the end of the 24 hours for a free reply (null: the client hasn't written). */
+      replyUntil: c.channel === "whatsapp" ? (until?.toISOString() ?? null) : null,
     };
   }
 
@@ -284,11 +326,12 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       const rows = await tx.conversation.findMany({ where, include, orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }], take: q.limit + 1 });
       const page = rows.slice(0, q.limit);
       const last = await this.lastOf(tx, a.tenantId, page.map((r) => r.id));
+      const until = await this.replyUntil(tx, a.tenantId, page.filter((r) => r.channel === "whatsapp").map((r) => r.id));
       const counts = await tx.conversation.groupBy({ by: ["status"], where: { tenantId: a.tenantId, deletedAt: null, lastMessageAt: { not: null } }, _count: true });
       const unread = await tx.conversation.count({ where: { tenantId: a.tenantId, deletedAt: null, status: "open", unreadCount: { gt: 0 } } });
       const tail = page[page.length - 1];
       return {
-        data: page.map((r) => this.view(r, last.get(r.id))),
+        data: page.map((r) => this.view(r, last.get(r.id), until.get(r.id))),
         next: rows.length > q.limit && tail ? `${tail.lastMessageAt!.toISOString()}_${tail.id}` : null,
         counts: { ...Object.fromEntries(counts.map((c) => [c.status, c._count])), unread },
       };
@@ -305,7 +348,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         this.realtime.toTenant(a.tenantId, "inbox.read", { conversationId: id });
       }
       const last = await this.lastOf(tx, a.tenantId, [id]);
-      return this.view({ ...c, unreadCount: 0 }, last.get(id));
+      return this.view({ ...c, unreadCount: 0 }, last.get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id));
     });
   }
 
@@ -330,6 +373,8 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         data: page.map((m) => ({
           id: m.id,
           direction: m.direction,
+          type: m.type,
+          attachments: m.attachments,
           body: m.body,
           status: m.status,
           error: m.error,
@@ -373,7 +418,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       await tx.conversation.update({ where: { id }, data });
       await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action, entity: "conversation", entityId: id, ip: a.ip, diff: d as Prisma.InputJsonValue });
       const row = await tx.conversation.findUniqueOrThrow({ where: { id }, include });
-      return this.view(row, (await this.lastOf(tx, a.tenantId, [id])).get(id));
+      return this.view(row, (await this.lastOf(tx, a.tenantId, [id])).get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id));
     });
     this.realtime.toTenant(a.tenantId, "inbox.changed", { conversationId: id });
     return out;
@@ -381,7 +426,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Links a conversation to a client. A Telegram chat or Viber user becomes the client's own (so booking messages go
-   * there too), unless another client has it. A text conversation is only linked: the client's number stays theirs.
+   * there too), unless another client has it. A text or WhatsApp conversation is only linked: the client's number stays theirs.
    */
   private async link(tx: Tx, a: TenantAuth, c: { channel: string; externalId: string | null }, clientId: string) {
     const client = await tx.client.findFirst({ where: { tenantId: a.tenantId, id: clientId, deletedAt: null }, select: { id: true, firstName: true } });

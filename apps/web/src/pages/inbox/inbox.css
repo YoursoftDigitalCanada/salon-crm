@@ -129,3 +129,18 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* WhatsApp (review log #59): what a photo, voice note or file is, and until when a free reply can go. */
+.ib-attach {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-style: italic;
+}
+.ib-window {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}

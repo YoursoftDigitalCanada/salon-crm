@@ -6,7 +6,8 @@
 //   Confirm is noted in the audit log; Cancel and Reschedule follow the booking page's rules (PublicService.byMessage).
 //   The answer goes back as free text: the client has just written, so the 24 hours are open. A tap Meta sends twice is
 //   acted on and answered once (the answer's dedupe key is Meta's message id).
-// Other messages reach the Inbox with its WhatsApp step.
+// - anything else the client sends (words, a photo, a voice note, a file, a place, another button) goes to the Inbox
+//   (review log #59), where the team answers within Meta's 24 hours; a reaction (an emoji on a message) doesn't.
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { type PrismaClient, withTenant } from "@salon/db";
 import { messageLocale, parseWaButton, renderTemplate, WA_REPLIES, type WaReplies } from "@salon/domain";
@@ -16,9 +17,21 @@ import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
 import { visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
+import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
 
 const ORDER = { queued: 0, sent: 1, delivered: 2, read: 3 } as const;
+/** Meta's message types, as the Inbox keeps them (the rest are kept as text, with Meta's name in the attachment). */
+const INBOX_TYPE: Record<string, "image" | "audio" | "document" | "location" | "interactive"> = {
+  image: "image",
+  sticker: "image",
+  video: "document",
+  audio: "audio",
+  document: "document",
+  location: "location",
+  interactive: "interactive",
+  button: "interactive",
+};
 /** The event a button's answer is logged under. */
 export const WA_BUTTON_REPLY = "whatsapp_reply";
 
@@ -32,6 +45,7 @@ export class WaInboundService {
     private readonly pub: PublicService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly inbox: InboxService,
   ) {}
 
   /** Each item for its salon. Never throws: Meta must get its 200, or it sends everything again. */
@@ -40,27 +54,40 @@ export class WaInboundService {
       try {
         if (item.kind === "status") await this.status(tenantId, item);
         else if (parseWaButton(item.buttonId)) await this.button(tenantId, item);
+        else if (item.type !== "reaction") await this.toInbox(tenantId, item);
       } catch (err) {
         this.log.warn(`WhatsApp ${item.kind} ${item.id} not handled: ${String(err)}`);
       }
     }
   }
 
-  private async status(tenantId: string, s: WaStatus) {
-    const id = await withTenant(this.prisma, tenantId, async (tx) => {
-      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true } });
-      if (!m) return null;
-      if (s.status === "failed") {
-        await tx.notificationLog.update({ where: { id: m.id }, data: { status: "failed", error: `${s.error?.title ?? "Failed"} (WhatsApp ${s.error?.code ?? "?"})`.slice(0, 500) } });
-        return m.id;
-      }
-      const from = ORDER[m.status as keyof typeof ORDER];
-      if (from === undefined || ORDER[s.status] <= from) return null;
-      await tx.notificationLog.update({ where: { id: m.id }, data: { status: s.status } });
-      return m.id;
-    });
-    if (id) this.realtime.toTenant(tenantId, "notifications.log", { id, status: s.status });
+  /** A message for the team, in the Inbox. Meta's types beyond ours keep their own name in the attachment. */
+  private async toInbox(tenantId: string, m: WaIncoming) {
+    const address = m.from ?? m.userId;
+    if (!address) return;
+    const type = INBOX_TYPE[m.type] ?? "text";
+    const kind = m.type === "audio" && m.media?.voice ? "voice" : m.type;
+    const attachments = type === "text" && m.type === "text" ? [] : [{ kind, ...(m.media ? { mediaId: m.media.id, mimeType: m.media.mimeType, filename: m.media.filename } : {}) }];
+    await this.inbox.receive(tenantId, "whatsapp", { externalId: address, name: m.name, text: m.text, providerId: m.id, type, attachments }, m.at);
   }
+
+  private async status(tenantId: string, s: WaStatus) {
+    const out = await withTenant(this.prisma, tenantId, async (tx) => {
+      const failed = `${s.error?.title ?? "Failed"} (WhatsApp ${s.error?.code ?? "?"})`.slice(0, 500);
+      /** Forward only: Meta may send "delivered" after "read"; failed always counts. */
+      const moves = (now: string) => s.status === "failed" || (ORDER[now as keyof typeof ORDER] !== undefined && ORDER[s.status] > ORDER[now as keyof typeof ORDER]);
+      const data = s.status === "failed" ? { status: "failed" as const, error: failed } : { status: s.status };
+      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true } });
+      if (m && moves(m.status)) await tx.notificationLog.update({ where: { id: m.id }, data });
+      // An Inbox reply shows the same ticks.
+      const r = await tx.message.findFirst({ where: { tenantId, direction: "outbound", providerMessageId: s.id, conversation: { channel: "whatsapp" } }, select: { id: true, status: true, conversationId: true } });
+      if (r && moves(r.status)) await tx.message.update({ where: { id: r.id }, data });
+      return { log: m && moves(m.status) ? m.id : null, conversationId: r && moves(r.status) ? r.conversationId : null };
+    });
+    if (out.log) this.realtime.toTenant(tenantId, "notifications.log", { id: out.log, status: s.status });
+    if (out.conversationId) this.realtime.toTenant(tenantId, "inbox.message", { conversationId: out.conversationId });
+  }
+
 
   private async button(tenantId: string, m: WaIncoming) {
     const tap = parseWaButton(m.buttonId)!;

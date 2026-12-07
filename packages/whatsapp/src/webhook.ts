@@ -44,7 +44,20 @@ export interface WaIncoming {
   buttonId: string | null;
   /** The message they replied to, if any. */
   contextId: string | null;
+  /** A photo, video, voice note, file or sticker: Meta's media id (downloaded with the Media API) and what it is. */
+  media: WaMedia | null;
 }
+
+export interface WaMedia {
+  id: string;
+  mimeType: string | null;
+  /** A document's file name. */
+  filename: string | null;
+  /** An audio message recorded in WhatsApp (a voice note). */
+  voice: boolean;
+}
+
+const MEDIA_TYPES = ["image", "video", "audio", "document", "sticker"] as const;
 
 export interface WaStatus {
   kind: "status";
@@ -123,7 +136,21 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
         const type = str(m.type) ?? "unknown";
         let text: string | null = null;
         let buttonId: string | null = null;
-        if (type === "text") text = str(obj(m.text).body);
+        let media: WaMedia | null = null;
+        if ((MEDIA_TYPES as readonly string[]).includes(type)) {
+          // Meta's image / video / audio / document / sticker webhooks: { id, mime_type, caption?, filename?, voice? }.
+          const a = obj(m[type]);
+          text = str(a.caption);
+          const mediaId = str(a.id);
+          if (mediaId) media = { id: mediaId, mimeType: str(a.mime_type), filename: str(a.filename), voice: a.voice === true };
+        } else if (type === "location") {
+          // { latitude, longitude, name?, address?, url? }: the place as words, else its coordinates.
+          const l = obj(m.location);
+          const words = [str(l.name), str(l.address)].filter(Boolean).join(", ");
+          const lat = typeof l.latitude === "number" ? l.latitude : null;
+          const lng = typeof l.longitude === "number" ? l.longitude : null;
+          text = words || (lat !== null && lng !== null ? `${lat}, ${lng}` : null);
+        } else if (type === "text") text = str(obj(m.text).body);
         else if (type === "interactive") {
           const i = obj(m.interactive);
           const reply = obj(i.button_reply ?? i.list_reply);
@@ -146,6 +173,7 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
           text,
           buttonId,
           contextId: str(obj(m.context).id),
+          media,
         });
       }
       for (const raw of arr(value.statuses)) {

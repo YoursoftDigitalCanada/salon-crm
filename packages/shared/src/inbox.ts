@@ -2,11 +2,18 @@ import { z } from "zod";
 
 /**
  * The Inbox (PLAN.md §2J "unified two-way client conversations … with assign/close/snooze, quick replies", review log
- * #49): what clients send to the salon's number or bots, and the team's replies. WhatsApp joins in Phase 11; email
- * replies reach the salon's own mailbox.
+ * #49): what clients send to the salon's number or bots, and the team's replies. WhatsApp joined in Phase 11 (review
+ * log #59); email replies reach the salon's own mailbox.
  */
-export const INBOX_CHANNELS = ["sms", "telegram", "viber"] as const;
+export const INBOX_CHANNELS = ["sms", "whatsapp", "telegram", "viber"] as const;
 export type InboxChannel = (typeof INBOX_CHANNELS)[number];
+/**
+ * Where the team can start a conversation from a client's profile. Not WhatsApp: outside the 24 hours after a client
+ * last wrote, WhatsApp takes only approved templates, so a WhatsApp conversation starts when the client writes.
+ */
+export const INBOX_START_CHANNELS = ["sms", "telegram", "viber"] as const;
+/** WhatsApp's customer service window: free replies only within 24 hours of the client's last message (Meta's rule). */
+export const WA_REPLY_WINDOW_MS = 24 * 3_600_000;
 export const CONVERSATION_STATUSES = ["open", "snoozed", "closed"] as const;
 export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number];
 
@@ -73,7 +80,7 @@ export type ConversationUpdate = z.infer<typeof conversationUpdateSchema>;
 /** POST /inbox: the conversation with a client on a channel, started from their profile (found if it exists). */
 export const conversationStartSchema = z.object({
   clientId: z.string().uuid(),
-  channel: z.enum(INBOX_CHANNELS),
+  channel: z.enum(INBOX_START_CHANNELS),
 });
 export type ConversationStart = z.infer<typeof conversationStartSchema>;
 

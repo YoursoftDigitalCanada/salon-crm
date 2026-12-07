@@ -2925,6 +2925,25 @@
       "deleteTitle": "Delete “{{title}}”?",
       "deleteBody": "It disappears for the whole team. Replies already sent stay as they are.",
       "remove": "Delete"
+    },
+    "wa": {
+      "attachment": "Attachment",
+      "notShown": "not shown here yet",
+      "closed": "WhatsApp takes a free reply only within 24 hours of the client’s last message. They’ll get your approved WhatsApp messages (reminders, receipts) as before; to talk, wait for them to write or call them.",
+      "until": "WhatsApp: you can reply until {{when}}",
+      "kind": {
+        "image": "Photo",
+        "sticker": "Sticker",
+        "video": "Video",
+        "voice": "Voice note",
+        "audio": "Audio",
+        "document": "File",
+        "location": "Location",
+        "contacts": "Contact",
+        "interactive": "Button",
+        "button": "Button",
+        "other": "Message"
+      }
     }
   }
 }

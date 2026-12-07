@@ -88,6 +88,33 @@ describe("WhatsApp Cloud API sends", () => {
 });
 
 describe("WhatsApp webhooks", () => {
+  it("sends to a client known only by Meta's user id in `recipient`, as Meta's BSUID page shows", async () => {
+    const { f, at } = fake(200, ok);
+    await waSendText(f, acct, { to: "US.13491208655302741918", body: "Hi" });
+    expect(sent(at(0))).toEqual({ messaging_product: "whatsapp", recipient_type: "individual", recipient: "US.13491208655302741918", type: "text", text: { body: "Hi", preview_url: false } });
+    await waSendText(f, acct, { to: "+16505551234", body: "Hi" });
+    expect(sent(at(1))).toMatchObject({ to: "16505551234" });
+    expect(sent(at(1))).not.toHaveProperty("recipient");
+  });
+
+  it("reads photos, files, voice notes and places as Meta's webhook reference shows", () => {
+    const wrap = (m: object) => ({
+      object: "whatsapp_business_account",
+      entry: [{ id: "1", changes: [{ field: "messages", value: { metadata: { phone_number_id: "106540352242922" }, contacts: [{ profile: { name: "Sheena" }, wa_id: "16505551234" }], messages: [{ from: "16505551234", id: "wamid.x", timestamp: "1", ...m }] } }] }],
+    });
+    const one = (m: object) => waParseWebhook(wrap(m))[0];
+    expect(one({ type: "image", image: { caption: "Taj Mahal", mime_type: "image/jpeg", sha256: "x", id: "1003383421387256", url: "https://lookaside.fbsbx.com/x" } })).toMatchObject({
+      type: "image",
+      text: "Taj Mahal",
+      media: { id: "1003383421387256", mimeType: "image/jpeg", filename: null, voice: false },
+    });
+    expect(one({ type: "document", document: { caption: "my receipt", filename: "receipt.pdf", mime_type: "application/pdf", id: "7" } })).toMatchObject({ text: "my receipt", media: { id: "7", filename: "receipt.pdf" } });
+    expect(one({ type: "audio", audio: { mime_type: "audio/ogg; codecs=opus", id: "1908647269898587", voice: true } })).toMatchObject({ text: null, media: { id: "1908647269898587", voice: true } });
+    expect(one({ type: "location", location: { address: "101 Forest Ave, Palo Alto, CA 94301", latitude: 37.44, longitude: -122.16, name: "Philz Coffee" } })).toMatchObject({ text: "Philz Coffee, 101 Forest Ave, Palo Alto, CA 94301", media: null });
+    expect(one({ type: "location", location: { latitude: 37.44, longitude: -122.16 } })).toMatchObject({ text: "37.44, -122.16" });
+    expect(one({ type: "reaction", reaction: { message_id: "wamid.ours", emoji: "👍" } })).toMatchObject({ type: "reaction", text: null, media: null });
+  });
+
   it("answers Meta's handshake only with our verify token", () => {
     const q = { "hub.mode": "subscribe", "hub.challenge": "1158201444", "hub.verify_token": "our-token" };
     expect(waVerifyChallenge(q, "our-token")).toBe("1158201444");
@@ -130,10 +157,10 @@ describe("WhatsApp webhooks", () => {
       }),
     );
     expect(items).toEqual([
-      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.t", at: new Date(1749416383000), type: "text", text: "Does it come in another color?", buttonId: null, contextId: null },
-      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.b", at: new Date(1749416383000), type: "interactive", text: "Cancel", buttonId: "cancel:a1", contextId: "wamid.ours" },
-      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.q", at: new Date(1749416383000), type: "button", text: "Unsubscribe", buttonId: "Unsubscribe", contextId: null },
-      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.i", at: new Date(1749416383000), type: "image", text: null, buttonId: null, contextId: null },
+      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.t", at: new Date(1749416383000), type: "text", text: "Does it come in another color?", buttonId: null, contextId: null, media: null },
+      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.b", at: new Date(1749416383000), type: "interactive", text: "Cancel", buttonId: "cancel:a1", contextId: "wamid.ours", media: null },
+      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.q", at: new Date(1749416383000), type: "button", text: "Unsubscribe", buttonId: "Unsubscribe", contextId: null, media: null },
+      { kind: "message", phoneNumberId: "106540352242922", from: "+16505551234", userId: "US.134", name: "Sheena Nelson", id: "wamid.i", at: new Date(1749416383000), type: "image", text: null, buttonId: null, contextId: null, media: { id: "1", mimeType: null, filename: null, voice: false } },
     ]);
 
     // A user with a username may hide their number: the BSUID still identifies them.

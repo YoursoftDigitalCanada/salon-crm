@@ -1,17 +1,17 @@
 // The Inbox (PLAN.md §2J "unified two-way client conversations … with assign/close/snooze, quick replies", review log
-// #49-50): texts and Telegram / Viber messages from clients, newest first, by status, channel and who has them; a
+// #49-50, #59): texts, WhatsApp, Telegram and Viber messages from clients, newest first, by status, channel and who has them; a
 // conversation is read and answered here, given to someone, snoozed, closed, and linked to a client.
 // Built on the theme's Inbox page (folders, list, reading pane, compose with quick replies).
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type ConversationStatus, INBOX_CHANNELS, INBOX_REPLY_MAX, type InboxChannel, QUICK_REPLY_LIMITS, quickReplySaveSchema, SNOOZE_MAX_DAYS } from '@salon/shared'
+import { type ConversationStatus, INBOX_CHANNELS, INBOX_REPLY_MAX, INBOX_START_CHANNELS, type InboxChannel, QUICK_REPLY_LIMITS, quickReplySaveSchema, SNOOZE_MAX_DAYS } from '@salon/shared'
 import { useAuth } from '../../app/auth'
 import { Alert, apiFields, useErrorText } from '../../auth/kit'
 import { Avatar, Card, Chip, Empty, Icon, Menu, type MenuEntry, Modal, PageHead, SearchInput, Segmented, Select } from '../../components/typed'
 import { api } from '../../lib/api'
 import { cx } from '../../lib/format'
-import { useMedia } from '../../lib/hooks'
+import { useMedia, useNow } from '../../lib/hooks'
 import { type Client, hueOf, type Page, useNav } from '../clients/data'
 import { Confirm } from '../settings/common'
 import '../../styles/pages/inbox.css'
@@ -32,6 +32,8 @@ export interface Conversation {
   unread: number
   lastMessageAt: string | null
   last: { body: string | null; direction: string; at: string } | null
+  /** WhatsApp: the end of Meta's 24 hours for a free reply (null: the client hasn't written). */
+  replyUntil: string | null
 }
 interface ListPage {
   data: Conversation[]
@@ -41,6 +43,9 @@ interface ListPage {
 interface Message {
   id: string
   direction: 'inbound' | 'outbound'
+  type: string
+  /** WhatsApp photos, voice notes, files, places: what they are (Meta's media isn't downloaded yet). */
+  attachments: { kind: string; filename?: string | null }[]
   body: string | null
   status: string
   error: string | null
@@ -65,7 +70,9 @@ const FOLDERS: { id: Folder; icon: string }[] = [
   { id: 'closed', icon: 'checkCircle' },
   { id: 'all', icon: 'list' },
 ]
-const CHANNEL_ICON: Record<InboxChannel, string> = { sms: 'chat', telegram: 'send', viber: 'phone' }
+const CHANNEL_ICON: Record<InboxChannel, string> = { sms: 'chat', whatsapp: 'comment', telegram: 'send', viber: 'phone' }
+/** The kinds of WhatsApp message the Inbox names (others read "Message"). */
+const WA_KINDS = ['image', 'sticker', 'video', 'voice', 'audio', 'document', 'location', 'contacts', 'interactive', 'button'] as const
 const HOUR = 3_600_000
 
 /** "2026-12-08T14:30" (a datetime-local input's value) for a moment, in this browser's time. */
@@ -263,7 +270,7 @@ function ListItem({ c, on, onOpen }: { c: Conversation; on: boolean; onOpen: () 
   const { t } = useTranslation()
   const stamp = useStamp()
   const name = c.name ?? t('inbox.unknown')
-  const prev = c.last ? `${c.last.direction === 'outbound' ? t('inbox.you') : ''}${c.last.body ?? ''}` : t('inbox.noMessages')
+  const prev = c.last ? `${c.last.direction === 'outbound' ? t('inbox.you') : ''}${c.last.body ?? t('inbox.wa.attachment')}` : t('inbox.noMessages')
   return (
     <div
       role="button"
@@ -363,10 +370,13 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
     },
     onError: (err) => setError(Object.values(apiFields(err))[0] ?? errorText(err)),
   })
+  // WhatsApp takes a free reply only in the 24 hours after the client's last message (Meta's rule).
+  const now = useNow(30_000)
+  const waClosed = conv.data?.channel === 'whatsapp' && (!conv.data.replyUntil || Date.parse(conv.data.replyUntil) <= now)
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     const body = draft.trim()
-    if (!body || send.isPending) return
+    if (!body || send.isPending || waClosed) return
     if (body.length > INBOX_REPLY_MAX) return setError(t('inbox.tooLong', { max: INBOX_REPLY_MAX }))
     send.mutate(body)
   }
@@ -413,7 +423,7 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
             <strong data-testid="ib-name">{name}</strong>
             <small>
               <Icon name={CHANNEL_ICON[c.channel]} size={12} /> {t(`messaging.channels.${c.channel}`)}
-              {c.address && c.channel === 'sms' ? ` · ${c.address}` : ''}
+              {c.address && (c.channel === 'sms' || (c.channel === 'whatsapp' && c.address.startsWith('+'))) ? ` · ${c.address}` : ''}
               {c.client ? (
                 <>
                   {' · '}
@@ -500,7 +510,15 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
                 <time title={stamp.full(m.at)}>{stamp.short(m.at)}</time>
               </div>
               <div className="ib-text">
-                <p>{m.body}</p>
+                {m.attachments?.map((a, j) => (
+                  <p key={j} className="ib-attach" data-testid="ib-attach">
+                    <Icon name={a.kind === 'location' ? 'pin' : a.kind === 'voice' || a.kind === 'audio' ? 'mic' : a.kind === 'image' || a.kind === 'sticker' ? 'image' : 'file'} size={14} />{' '}
+                    {t(`inbox.wa.kind.${(WA_KINDS as readonly string[]).includes(a.kind) ? a.kind : 'other'}`)}
+                    {a.filename ? ` · ${a.filename}` : ''}
+                    {a.kind !== 'location' ? <small> · {t('inbox.wa.notShown')}</small> : null}
+                  </p>
+                ))}
+                {m.body ? <p>{m.body}</p> : null}
               </div>
             </article>
           )
@@ -526,6 +544,17 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
           </div>
         ) : null}
         {error ? <Alert tone="error">{error}</Alert> : null}
+        {c.channel === 'whatsapp' ? (
+          waClosed ? (
+            <div data-testid="wa-window">
+              <Alert tone="info">{t('inbox.wa.closed')}</Alert>
+            </div>
+          ) : (
+            <small className="ib-window" data-testid="wa-window">
+              <Icon name="clock" size={12} /> {t('inbox.wa.until', { when: stamp.full(c.replyUntil!) })}
+            </small>
+          )
+        ) : null}
         <div className="ib-box">
           <textarea
             ref={box}
@@ -539,6 +568,7 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
               }
             }}
             placeholder={t('inbox.replyPlaceholder', { name: first })}
+            disabled={waClosed}
             aria-label={t('inbox.replyTo', { name })}
           />
           <div className="ib-box-foot">
@@ -547,7 +577,7 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
                 {draft.length} / {INBOX_REPLY_MAX} · {t('inbox.sendHint')}
               </small>
             </span>
-            <button type="submit" className="btn accent sm" disabled={!draft.trim() || send.isPending}>
+            <button type="submit" className="btn accent sm" disabled={!draft.trim() || send.isPending || waClosed}>
               <Icon name="send" size={15} /> {t('inbox.send')}
             </button>
           </div>
@@ -583,7 +613,7 @@ function LinkDialog({ c, onClose, onLink }: { c: Conversation; onClose: () => vo
     })
   }
   return (
-    <Modal open onClose={onClose} title={t('inbox.linkTitle')} sub={t(c.channel === 'sms' ? 'inbox.linkSubSms' : 'inbox.linkSub', { channel: t(`messaging.channels.${c.channel}`) })} icon="link" width={480}>
+    <Modal open onClose={onClose} title={t('inbox.linkTitle')} sub={t(c.channel === 'sms' || c.channel === 'whatsapp' ? 'inbox.linkSubSms' : 'inbox.linkSub', { channel: t(`messaging.channels.${c.channel}`) })} icon="link" width={480}>
       <div className="form">
         {error ? <Alert tone="error">{error}</Alert> : null}
         <SearchInput value={search} onChange={setSearch} placeholder={t('inbox.findClient')} autoFocus />
@@ -658,7 +688,7 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
   const [client, setClient] = useState<Client | null>(null)
-  const [channel, setChannel] = useState<InboxChannel>('sms')
+  const [channel, setChannel] = useState<(typeof INBOX_START_CHANNELS)[number]>('sms')
   const clients = useQuery({
     queryKey: ['clients', 'pick', search],
     queryFn: () => api<Page<Client>>(`/clients?q=${encodeURIComponent(search)}&limit=6`).then((r) => r.data),
@@ -723,7 +753,7 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
         )}
         <div className="field">
           <span className="field-label">{t('inbox.channel')}</span>
-          <Segmented label={t('inbox.channel')} value={channel} onChange={(v: InboxChannel) => setChannel(v)} items={INBOX_CHANNELS.map((v) => ({ value: v, label: t(`messaging.channels.${v}`) }))} />
+          <Segmented label={t('inbox.channel')} value={channel} onChange={(v: (typeof INBOX_START_CHANNELS)[number]) => setChannel(v)} items={INBOX_START_CHANNELS.map((v) => ({ value: v, label: t(`messaging.channels.${v}`) }))} />
         </div>
       </div>
     </Modal>
