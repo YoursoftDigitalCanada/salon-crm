@@ -4,6 +4,8 @@ import { optionalText, priceSchema } from "./onboarding";
 /** POS sales (PLAN.md §2G "POS & checkout", §5.7). Money is sent as text with up to 2 decimals ("49.99"). */
 
 const uuid = (what: string) => z.string().uuid(`Not a valid ${what}`);
+/** A required amount of money: "Required" when it's missing, not the union's "Invalid input". */
+const amount = z.custom<string | number>((v) => v !== undefined && v !== null && v !== "", "Required").pipe(priceSchema);
 
 /** 12.5 → 12.5 % off; a fixed discount is an amount of money. */
 export const discountSchema = z.discriminatedUnion("type", [
@@ -14,7 +16,7 @@ export const discountSchema = z.discriminatedUnion("type", [
       .transform((v) => String(v).trim())
       .refine((v) => /^\d{1,3}(?:\.\d{1,2})?$/.test(v) && Number(v) <= 100, "Between 0 and 100 %, up to 2 decimals"),
   }),
-  z.object({ type: z.literal("fixed"), amount: priceSchema }),
+  z.object({ type: z.literal("fixed"), amount }),
 ]);
 export type DiscountInput = z.infer<typeof discountSchema>;
 
@@ -39,7 +41,7 @@ export const TILL_METHODS = ["cash", "card", "upi", "bank", "online"] as const;
 export const salePaymentSchema = z.object({
   method: z.enum(TILL_METHODS),
   /** For cash, what the client handed over: more than due gives change. */
-  amount: priceSchema.refine((v) => Number(v) > 0, "More than 0"),
+  amount: amount.refine((v) => Number(v) > 0, "More than 0"),
   reference: optionalText(100),
 });
 export type SalePaymentInput = z.infer<typeof salePaymentSchema>;
@@ -121,3 +123,34 @@ export type SaleRefundInput = z.infer<typeof saleRefundSchema>;
 /** POST /sales/:id/void: cancel a sale rung up by mistake. */
 export const saleVoidSchema = z.object({ reason: z.string().trim().min(1, "Required").max(200, "At most 200 characters") });
 export type SaleVoidInput = z.infer<typeof saleVoidSchema>;
+
+/** POST /register-sessions: open the cash drawer of a branch (the main one unless given) with the float counted in it. */
+export const registerOpenSchema = z.object({
+  branchId: uuid("branch").optional(),
+  openingCash: amount,
+});
+export type RegisterOpenInput = z.infer<typeof registerOpenSchema>;
+
+/** POST /register-sessions/:id/cash: cash put in (change from the bank) or taken out (to the bank, petty cash). */
+export const cashMovementSchema = z.object({
+  type: z.enum(["cash_in", "cash_out"]),
+  amount: amount.refine((v) => Number(v) > 0, "More than 0"),
+  reason: z.string().trim().min(1, "Required").max(200, "At most 200 characters"),
+});
+export type CashMovementInput = z.infer<typeof cashMovementSchema>;
+
+/** POST /register-sessions/:id/close: the cash counted in the drawer at the end of the day. */
+export const registerCloseSchema = z.object({
+  closingCash: amount,
+  note: optionalText(500),
+});
+export type RegisterCloseInput = z.infer<typeof registerCloseSchema>;
+
+/** GET /register-sessions */
+export const registerListSchema = z.object({
+  branchId: uuid("branch").optional(),
+  status: z.enum(["open", "closed"]).optional(),
+  before: uuid("register session").optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type RegisterListQuery = z.infer<typeof registerListSchema>;

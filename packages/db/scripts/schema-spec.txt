@@ -613,6 +613,8 @@ model RegisterSession register_sessions tenant nosoft file=pos
   expected_cash money?
   opened_at ts
   closed_at ts?
+  close_note text?
+  report json?
 
 model Sale sales tenant file=pos
   branch_id uuid -> Branch restrict
@@ -685,6 +687,7 @@ model CashMovement cash_movements tenant nosoft file=pos
   type Enum:CashMovementType
   amount money
   reason text?
+  created_by uuid? -> User setnull
 
 model Package packages tenant file=pos
   name text

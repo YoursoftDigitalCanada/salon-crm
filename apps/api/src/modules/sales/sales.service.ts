@@ -13,6 +13,7 @@ import { PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "../appointments/appointments.service";
 import { PaymentsService } from "../payments/payments.service";
 import { partsOf } from "../setup/setup.service";
+import { RegisterService } from "./register.service";
 
 const notFound = (what: string, field?: string) =>
   new NotFoundException({ code: "NOT_FOUND", message: `${what} not found`, ...(field ? { fields: { [field]: [`${what} not found`] } } : {}) });
@@ -57,6 +58,7 @@ export function presentSale(s: SaleRow) {
     branchId: s.branchId,
     client: s.client ? { id: s.client.id, name, phone: s.client.phoneE164 } : null,
     appointmentId: s.appointmentId,
+    registerSessionId: s.registerSessionId,
     subtotal: money(s.subtotal),
     discountTotal: money(s.discountTotal),
     taxTotal: money(s.taxTotal),
@@ -277,6 +279,8 @@ export class SalesService {
           data: {
             tenantId: a.tenantId,
             branchId: branch.id,
+            // Rung up on the branch's open register, if any (its Z-report counts the sale).
+            registerSessionId: (await RegisterService.openFor(tx, a.tenantId, branch.id))?.id ?? null,
             clientId,
             appointmentId: d.appointmentId ?? null,
             status,

@@ -39,6 +39,8 @@ model RegisterSession {
   expectedCash  Decimal?       @map("expected_cash") @db.Decimal(12, 2)
   openedAt      DateTime       @map("opened_at") @db.Timestamptz(3)
   closedAt      DateTime?      @map("closed_at") @db.Timestamptz(3)
+  closeNote     String?        @map("close_note")
+  report        Json?
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   sales         Sale[]         @relation("Sale_registerSessionId")
@@ -184,6 +186,8 @@ model CashMovement {
   type              CashMovementType
   amount            Decimal          @db.Decimal(12, 2)
   reason            String?
+  createdBy         String?          @map("created_by") @db.Uuid
+  createdByRel      User?            @relation("CashMovement_createdBy", fields: [createdBy], references: [id], onDelete: SetNull)
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
