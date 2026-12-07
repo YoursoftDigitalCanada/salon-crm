@@ -1,7 +1,6 @@
-import Workflows from '../Workflows'
 import { MessageLogPage } from './MessageLog'
-import { AutomationTabs } from './Tabs'
 import { TemplatesPage } from './Templates'
+import { WorkflowsPage } from './WorkflowsPage'
 
 /**
  * Automations (PLAN.md §2I, Phase 10): /workflows is the automations themselves; /workflows/templates the texts each
@@ -11,10 +10,5 @@ import { TemplatesPage } from './Templates'
 export default function Automations({ param }: { param?: string }) {
   if (param === 'log') return <MessageLogPage />
   if (param === 'templates') return <TemplatesPage />
-  return (
-    <>
-      <AutomationTabs current="automations" />
-      <Workflows />
-    </>
-  )
+  return <WorkflowsPage />
 }

@@ -112,3 +112,49 @@
   margin: 4px 0 0;
   white-space: pre-wrap;
 }
+
+/* Workflows (review log #46): the "no visit for N days" line under the triggers, editable step rows, and the run log. */
+.wb-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.wb-inline .input {
+  width: 90px;
+}
+.wf-builder .wb-steps li {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 44px;
+  padding-block: 6px;
+}
+.wf-builder .wb-steps li span {
+  flex: 0 0 auto;
+}
+.wf-builder .wb-steps li .input.sm {
+  width: auto;
+  min-width: 90px;
+}
+.wf-builder .wb-steps li input.input.sm {
+  width: 90px;
+}
+.wf-builder .wb-steps li .input.grow {
+  flex: 1 1 200px;
+}
+.wf-builder .wb-steps li > button {
+  margin-left: auto;
+}
+.wf-builder .wb-steps li .field-error {
+  position: static;
+  flex-basis: 100%;
+  padding-left: 32px;
+}
+.wf-run-log {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}

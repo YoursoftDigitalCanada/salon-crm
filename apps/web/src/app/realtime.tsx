@@ -59,6 +59,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('notifications.changed', () => void qc.invalidateQueries({ queryKey: ['notifications'] }))
     // The message log: a message sent, failed or tried again.
     s.on('notifications.log', () => void qc.invalidateQueries({ queryKey: ['messaging'] }))
+    // Workflows changed or one ran: the list, its counts and the open run log refetch.
+    for (const ev of ['workflows.changed', 'workflows.run']) s.on(ev, () => void qc.invalidateQueries({ queryKey: ['workflows'] }))
     // The waitlist: an offer made, taken, passed on or run out.
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
     s.on('walk_ins.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'walk-ins'] }))

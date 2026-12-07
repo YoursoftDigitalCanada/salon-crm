@@ -15,6 +15,7 @@ import {
   SearchInput as SearchInputJsx,
   Segmented as SegmentedJsx,
   Select as SelectJsx,
+  Toggle as ToggleJsx,
 } from './ui'
 import { BrandMark as BrandMarkJsx } from '../layout/Sidebar'
 
@@ -41,3 +42,4 @@ export const Menu = MenuJsx as unknown as ComponentType<{ items: MenuEntry[]; ic
 export const PageHead = PageHeadJsx as unknown as ComponentType<{ title: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; children?: ReactNode }>
 export const Avatar = AvatarJsx as unknown as ComponentType<{ name?: string; hue?: number; size?: number; className?: string; style?: CSSProperties }>
 export const CountUp = CountUpJsx as unknown as ComponentType<{ value: number; format?: (n: number) => string; delay?: number; className?: string }>
+export const Toggle = ToggleJsx as unknown as ComponentType<{ on: boolean; onChange: (on: boolean) => void; label: string; size?: 'sm' | 'md' }>
