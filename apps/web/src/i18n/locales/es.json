@@ -781,7 +781,20 @@
         "notSetUp": "WhatsApp aún no está configurado en este servidor (falta la app de Meta de la plataforma).",
         "cancelled": "La ventana de Meta se cerró antes de terminar. No se conectó nada.",
         "sdkFailed": "La ventana de Meta no se pudo cargar. Revisa tu conexión o tu bloqueador de anuncios e inténtalo de nuevo.",
-        "disconnectBody": "Dejan de salir mensajes de WhatsApp de este salón. El número sigue siendo tuyo en WhatsApp Manager y puedes volver a conectarlo."
+        "disconnectBody": "Dejan de salir mensajes de WhatsApp de este salón. El número sigue siendo tuyo en WhatsApp Manager y puedes volver a conectarlo.",
+        "flow": {
+          "title": "Reservas por WhatsApp",
+          "none": "Sin configurar: los clientes que tocan Reservar reciben el enlace de tu página de reservas.",
+          "draft": "Esperando a Meta: Reservar envía el enlace de tu página de reservas hasta que se publique el formulario.",
+          "published": "Los clientes que escriben «Hola» reciben tu menú, y Reservar abre un formulario con tus horarios en vivo.",
+          "setUp": "Configurar",
+          "redo": "Configurar de nuevo",
+          "chip": {
+            "none": "Desactivada",
+            "draft": "Borrador",
+            "published": "Activa"
+          }
+        }
       }
     }
   },
@@ -1273,7 +1286,9 @@
         "booking_page": "Página de reservas",
         "import": "Importación",
         "unsubscribe_link": "Enlace de baja",
-        "system": "Automático"
+        "system": "Automático",
+        "keyword": "Palabra clave (START)",
+        "whatsapp_flow": "Reserva por WhatsApp"
       }
     }
   },

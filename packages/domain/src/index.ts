@@ -8,3 +8,4 @@ export * from "./sale";
 export * from "./inventory-io";
 export * from "./message-templates";
 export * from "./wa-templates";
+export * from "./wa-bot";

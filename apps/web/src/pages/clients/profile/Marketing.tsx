@@ -12,7 +12,7 @@ interface Change {
   id: string
   channel: 'marketing' | 'email' | 'sms' | 'whatsapp'
   granted: boolean
-  source: 'staff' | 'booking_page' | 'import' | 'unsubscribe_link' | 'system'
+  source: 'staff' | 'booking_page' | 'import' | 'unsubscribe_link' | 'system' | 'keyword' | 'whatsapp_flow'
   wording: string | null
   by: string | null
   at: string

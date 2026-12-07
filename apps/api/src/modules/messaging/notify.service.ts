@@ -14,8 +14,8 @@ import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
-import { CAMPAIGN_EVENT, isMarketingEvent, type WaPayload } from "@salon/domain";
-import { type TemplateComponent, waSendTemplate, waSendText } from "@salon/whatsapp";
+import { CAMPAIGN_EVENT, isMarketingEvent, type WaInteractivePayload, type WaPayload } from "@salon/domain";
+import { type TemplateComponent, waSendInteractive, waSendTemplate, waSendText } from "@salon/whatsapp";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { campaignOfKey, openPixelFor } from "./campaign-links";
 import { ChannelsService } from "../channels/channels.service";
@@ -47,7 +47,7 @@ export interface Notice {
   clientId?: string | null;
   appointmentId?: string | null;
   /** WhatsApp: the approved template to send (review log #56); none for a free-form reply. */
-  payload?: WaPayload | null;
+  payload?: WaPayload | WaInteractivePayload | null;
 }
 type Job = { tenantId: string; id: string };
 type Outcome = { status: MessageStatus; error: string | null; providerId: string | null };
@@ -170,7 +170,10 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         const acct = await this.wa.account(tenantId);
         if (!acct) throw new SendFailure("WhatsApp isn't connected (Settings → Channels)", false);
         const to = { phoneNumberId: acct.phoneNumberId, accessToken: acct.accessToken };
-        const p = m.payload as WaPayload | null;
+        const raw = m.payload as (Partial<WaPayload> & Partial<WaInteractivePayload>) | null;
+        // A list or a Flow (the menu, booking): free-form, so inside the 24 hours only (review log #60).
+        if (raw?.interactive) return waSendInteractive(f, to, { to: m.recipient, interactive: raw.interactive }).catch(failed);
+        const p = raw as WaPayload | null;
         if (!p?.template) return waSendText(f, to, { to: m.recipient, body: m.link ? `${m.body}\n${m.link}` : m.body, previewUrl: Boolean(m.link) }).catch(failed);
         const components: TemplateComponent[] = [];
         // The e-bill's PDF (review log #58): Meta downloads it from the link.

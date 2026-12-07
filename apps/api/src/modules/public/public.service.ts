@@ -437,6 +437,53 @@ export class PublicService {
   }
 
   /**
+   * The booking Flow on WhatsApp (PLAN.md review log #60). The number is the client's own WhatsApp number (Meta says
+   * who wrote), so there is no Turnstile or text-message code. As on the booking page, an existing client's name is
+   * never changed; a new client is added under the name typed in the Flow (or their WhatsApp name). Ticking the Flow's
+   * opt-in turns on WhatsApp updates, recorded as `whatsapp_flow` with the words shown. The same online rules and
+   * deposit as the booking page; a deposit's checkout link comes back for the answer message.
+   */
+  async bookFromWhatsApp(
+    tenantId: string,
+    d: { phone: string; name: string; serviceIds: string[]; staffId: string; startsAt: string; optInWhatsapp: boolean; optInWording: string },
+  ) {
+    const t0 = await withTenant(this.prisma, tenantId, (tx) =>
+      tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true, enabledModules: true, slug: true } }),
+    );
+    if (!t0 || !OPEN.includes(t0.status) || t0.status === "read_only" || !t0.enabledModules.includes("bookings"))
+      throw new ForbiddenException({ code: "BOOKINGS_CLOSED", message: "This salon isn't taking online bookings right now" });
+    await this.bf.consume("wa-book", d.phone, { max: 20, windowS: 600 });
+    const { t, settings } = await this.salon(tenantId);
+    await withTenant(this.prisma, tenantId, (tx) => this.checkChoice(tx, tenantId, d));
+    const [firstName, ...rest] = d.name.trim().split(/\s+/);
+    const clientId = await this.clientFor(tenantId, d.phone, { firstName: firstName || "WhatsApp", lastName: rest.join(" ") || undefined, email: undefined, optInMarketing: false }, "");
+    if (d.optInWhatsapp)
+      await withTenant(this.prisma, tenantId, async (tx) => {
+        await tx.$queryRaw`SELECT set_config('app.consent_source', 'whatsapp_flow', true), set_config('app.consent_wording', ${d.optInWording.slice(0, 200)}, true)`;
+        await tx.client.updateMany({ where: { tenantId, id: clientId, optInWhatsapp: false }, data: { optInWhatsapp: true } });
+      });
+    const needsDeposit = await this.payments.wouldNeedDeposit(tenantId, d.serviceIds);
+    const token = randomToken(32);
+    const appt = await this.appointments.create(
+      { ...publicCaller(tenantId, ""), perms: [] } as TenantAuth,
+      { clientId, serviceIds: d.serviceIds, staffId: d.staffId, startsAt: d.startsAt, source: "whatsapp" },
+      { mode: "online", status: needsDeposit || (settings && !settings.autoConfirm) ? "pending" : "confirmed", manageTokenHash: sha256Hex(token) },
+    );
+    const manageBase = this.env.BOOKING_URL.replace(/\/$/, "");
+    const deposit = needsDeposit
+      ? await this.payments.startDeposit(tenantId, appt.id, {
+          reference: appt.refCode,
+          salonName: t.name,
+          currency: t.currency,
+          services: appt.items.map((i) => i.serviceName).join(", "),
+          customer: { name: d.name, email: null, phone: d.phone },
+          manageBase,
+        })
+      : null;
+    return { ref: appt.refCode, startsAt: appt.startsAt, manageUrl: `${manageBase}/manage/${appt.refCode}?token=${token}`, deposit };
+  }
+
+  /**
    * The booking behind a manage link: the token's hash finds the salon (a SECURITY DEFINER lookup, §4), then the
    * appointment, and the ref in the link must match it. Anything wrong is the same 404. Capped per address, so links
    * can't be guessed in bulk.

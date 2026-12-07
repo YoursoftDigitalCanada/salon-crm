@@ -10,6 +10,8 @@ import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } f
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { FAKE_WA } from "../channels/fake";
+import { WaFlowError } from "@salon/whatsapp";
+import { WaFlowService } from "./wa-flow.service";
 import { WaInboundService } from "./wa-inbound.service";
 import { WaTemplatesService } from "./wa-templates.service";
 import { WhatsAppService } from "./whatsapp.service";
@@ -36,6 +38,51 @@ export class WhatsAppController {
   @Delete("account")
   disconnect(@Auth() a: AuthContext) {
     return this.wa.disconnect(a as TenantAuth);
+  }
+}
+
+/** Settings → Channels → WhatsApp → booking in WhatsApp (review log #60). Whoever manages settings. */
+@RequirePerm("settings.manage")
+@Controller("whatsapp/flows")
+export class WaFlowsController {
+  constructor(private readonly flows: WaFlowService) {}
+
+  @Get("booking")
+  view(@Auth() a: AuthContext) {
+    return this.flows.view(a as TenantAuth);
+  }
+
+  @Post("booking")
+  @HttpCode(200)
+  setup(@Auth() a: AuthContext) {
+    return this.flows.setup(a as TenantAuth);
+  }
+}
+
+/**
+ * The booking Flow's endpoint, called by the WhatsApp app through Meta: signed with the app secret, encrypted with the
+ * salon's key. The answer is the sealed text; errors are Meta's bare HTTP codes (421 key, 427 token, 432 signature).
+ */
+@Public()
+@Controller("hooks/whatsapp/flow")
+export class WaFlowHookController {
+  constructor(private readonly flows: WaFlowService) {}
+
+  @Post(":tenant")
+  async endpoint(
+    @Param("tenant") tenant: string,
+    @Body() body: unknown,
+    @Req() req: FastifyRequest & { rawBody?: Buffer },
+    @Res() reply: FastifyReply,
+    @Headers("x-hub-signature-256") signature?: string,
+  ) {
+    try {
+      const sealed = await this.flows.endpoint(tenant, req.rawBody, signature, body);
+      return reply.status(200).header("content-type", "text/plain; charset=utf-8").send(sealed);
+    } catch (err) {
+      if (err instanceof WaFlowError) return reply.status(err.status).send();
+      throw err;
+    }
   }
 }
 
@@ -120,6 +167,13 @@ const devReviewSchema = z
     reason: z.string().max(200).optional(),
   })
   .refine((d) => d.templateId || (d.name && d.language), { message: "Give templateId, or name and language" });
+const devFlowSchema = z.object({
+  phoneNumberId: z.string().regex(/^\d{5,32}$/),
+  action: z.enum(["ping", "INIT", "BACK", "data_exchange"]),
+  screen: z.string().max(40).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
+  flowToken: z.string().max(200).optional(),
+});
 const devSignupSchema = z.object({ displayNumber: z.string().max(40).optional(), verifiedName: z.string().max(80).optional() }).default({});
 
 /** The stand-in for Meta's popup. Answers only with CHANNELS_MODE=fake outside production. */
@@ -131,6 +185,7 @@ export class DevWhatsAppController {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly wa: WhatsAppService,
     private readonly templates: WaTemplatesService,
+    private readonly flows: WaFlowService,
   ) {}
 
   /**
@@ -156,6 +211,20 @@ export class DevWhatsAppController {
     let updated = 0;
     for (const e of templates) updated += await this.templates.onStatus(e);
     return { updated };
+  }
+
+  /**
+   * Plays the WhatsApp app with a Flow message the salon sent: seals each request with the public key the salon uploaded
+   * (kept by the stand-in), signs it as Meta does, calls the real endpoint and opens its answer.
+   */
+  @Post("flow")
+  @HttpCode(200)
+  async flow(@Body(new ZodPipe(devFlowSchema)) d: z.infer<typeof devFlowSchema>) {
+    if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
+    const key = await this.redis.get(`${FAKE_WA}flowkey:${d.phoneNumberId}`);
+    const acct = await this.wa.tenantOfNumber(d.phoneNumberId);
+    if (!key || !acct) throw new NotFoundException();
+    return this.flows.devCall(acct, { version: "3.0", action: d.action, screen: d.screen, data: d.data, flow_token: d.flowToken }, key);
   }
 
   @Post("signup")

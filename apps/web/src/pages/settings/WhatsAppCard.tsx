@@ -1,13 +1,50 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { WaAccountView, WaSignupInput } from '@salon/shared'
+import type { WaAccountView, WaFlowView, WaSignupInput } from '@salon/shared'
 import { Alert, useErrorText } from '../../auth/kit'
 import { Card, CardHead, Chip, Icon } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm } from './common'
 
 const KEY = ['settings', 'whatsapp'] as const
+const FLOW_KEY = ['settings', 'whatsapp', 'booking-flow'] as const
+
+/**
+ * Booking in WhatsApp (review log #60): clients who write "Hi" get the menu; Book opens this Flow, which books live
+ * times. Until it's published, Book answers with the booking page's link.
+ */
+function BookingFlowRow() {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: FLOW_KEY, queryFn: () => api<WaFlowView>('/whatsapp/flows/booking') })
+  const setup = useMutation({
+    mutationFn: () => api<WaFlowView>('/whatsapp/flows/booking', { method: 'POST' }),
+    onSuccess: (v) => qc.setQueryData(FLOW_KEY, v),
+  })
+  const v = q.data
+  const tone = v?.status === 'published' ? 'green' : v?.status === 'draft' ? 'amber' : 'muted'
+  return (
+    <li className="st-row" data-testid="whatsapp-booking-flow">
+      <span className="st-row-ic">
+        <Icon name="calendar" size={18} />
+      </span>
+      <div>
+        <strong>{t('settings.channels.whatsapp.flow.title')}</strong>
+        <small>{t(`settings.channels.whatsapp.flow.${v?.status ?? 'none'}`)}</small>
+        {v?.errors.length ? <small className="field-hint">{v.errors.join(' · ')}</small> : null}
+        {q.error || setup.error ? <Alert tone="error">{errorText(q.error ?? setup.error)}</Alert> : null}
+      </div>
+      {v ? <Chip tone={tone}>{t(`settings.channels.whatsapp.flow.chip.${v.status}`)}</Chip> : null}
+      <div className="st-actions">
+        <button type="button" className="btn ghost sm" disabled={!v || setup.isPending} onClick={() => setup.mutate()}>
+          {t(v?.status === 'none' ? 'settings.channels.whatsapp.flow.setUp' : 'settings.channels.whatsapp.flow.redo')}
+        </button>
+      </div>
+    </li>
+  )
+}
 
 /** Meta's JavaScript SDK, as the Embedded Signup docs load it (PLAN.md review log #54). */
 interface FB {
@@ -133,6 +170,7 @@ export default function WhatsAppCard() {
               </button>
             </div>
           </li>
+          <BookingFlowRow />
         </ul>
       ) : null}
       {v && !v.available ? <Alert>{t('settings.channels.whatsapp.notSetUp')}</Alert> : null}

@@ -156,7 +156,7 @@ describe("WhatsApp in the Inbox", () => {
     const s = await waSalon();
     const other = await waSalon();
     const mobile = phone();
-    await write(s, { phone: mobile }, text("Hello"));
+    await write(s, { phone: mobile }, text("Hello, are you open on Sunday?"));
     expect(await list(other)).toEqual([]);
     const [c] = await list(s);
     expect((await call(h, "DELETE", "/whatsapp/account", { token: s.token })).status).toBeLessThan(300);

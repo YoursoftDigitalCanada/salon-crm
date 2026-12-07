@@ -142,6 +142,39 @@ export function fakeChannels(redis: Redis): Fetch {
         await keep({ provider: "whatsapp", method: "delete_template", account: id, body: { hsm_id: tid, name: u.searchParams.get("name") } });
         return answer(200, { success: true });
       }
+      // Flows (review log #60): the number's public key, then Flows kept per account. Publishing needs a verified business
+      // at Meta; the stand-in publishes at once.
+      if (edge === "whatsapp_business_encryption" && id === s.phoneNumberId && init?.method === "POST") {
+        const key = new URLSearchParams(init.body ?? "").get("business_public_key") ?? "";
+        if (!/^-----BEGIN PUBLIC KEY-----/.test(key.trim())) return err(400, 100, "Invalid parameter: business_public_key");
+        await redis.set(`${FAKE_WA}flowkey:${id}`, key);
+        await keep({ provider: "whatsapp", method: "whatsapp_business_encryption", account: id, body: {} });
+        return answer(200, { success: true });
+      }
+      const flows = `${FAKE_WA}flows`;
+      if (edge === "flows" && id === s.wabaId && init?.method === "POST") {
+        const body = json();
+        let def: { version?: unknown; screens?: unknown };
+        try {
+          def = JSON.parse(String(body.flow_json ?? "")) as typeof def;
+        } catch {
+          return err(400, 100, "Invalid parameter: flow_json");
+        }
+        const errors = typeof def.version !== "string" || !Array.isArray(def.screens) || !def.screens.length ? [{ error: "INVALID_PROPERTY", message: "version and screens are required" }] : [];
+        const fid = `${randomInt(100_000, 999_999)}${randomInt(100_000_000, 999_999_999)}`;
+        await redis.hset(flows, fid, JSON.stringify({ id: fid, wabaId: id, name: body.name, endpoint: body.endpoint_uri, json: def, status: body.publish && !errors.length ? "PUBLISHED" : "DRAFT" }));
+        await keep({ provider: "whatsapp", method: "flows", account: id, body: { name: body.name, categories: body.categories, endpoint_uri: body.endpoint_uri, publish: body.publish } });
+        return answer(200, { id: fid, success: true, validation_errors: errors });
+      }
+      const flow = await redis.hget(flows, id);
+      if (flow && (JSON.parse(flow) as { wabaId: string }).wabaId === s.wabaId) {
+        const f = JSON.parse(flow) as Record<string, unknown>;
+        if (edge === "publish" && init?.method === "POST") {
+          await redis.hset(flows, id, JSON.stringify({ ...f, status: "PUBLISHED" }));
+          return answer(200, { success: true });
+        }
+        if (!edge && (init?.method ?? "GET") === "GET") return answer(200, { id, status: f.status, validation_errors: [] });
+      }
       if (!edge && init?.method === "POST") {
         const raw = await redis.hget(box, id);
         if (!raw) return err(400, 100, "Unsupported post request");

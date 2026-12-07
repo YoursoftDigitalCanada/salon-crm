@@ -89,6 +89,11 @@ export interface WaPayload {
   document?: { link: string; filename: string };
 }
 
+/** A free-form interactive message (a list, a Flow), sent as is: only inside the 24 hours (review log #60). */
+export interface WaInteractivePayload {
+  interactive: Record<string, unknown>;
+}
+
 /** Our answers to a reminder's buttons, sent as free text (the client has just written, so the 24 hours are open). */
 export interface WaReplies {
   confirmed: string;

@@ -6,6 +6,8 @@
 //   Confirm is noted in the audit log; Cancel and Reschedule follow the booking page's rules (PublicService.byMessage).
 //   The answer goes back as free text: the client has just written, so the 24 hours are open. A tap Meta sends twice is
 //   acted on and answered once (the answer's dedupe key is Meta's message id).
+// - "Hi" and the menu it opens, and the booking Flow's own completion message: the assistant (WaFlowService, review
+//   log #60); "Talk to us" goes to the Inbox as well, for the team.
 // - anything else the client sends (words, a photo, a voice note, a file, a place, another button) goes to the Inbox
 //   (review log #59), where the team answers within Meta's 24 hours; a reaction (an emoji on a message) doesn't.
 import { Inject, Injectable, Logger } from "@nestjs/common";
@@ -19,6 +21,7 @@ import { visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
 import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
+import { WaFlowService } from "./wa-flow.service";
 
 const ORDER = { queued: 0, sent: 1, delivered: 2, read: 3 } as const;
 /** Meta's message types, as the Inbox keeps them (the rest are kept as text, with Meta's name in the attachment). */
@@ -46,6 +49,7 @@ export class WaInboundService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
     private readonly inbox: InboxService,
+    private readonly bot: WaFlowService,
   ) {}
 
   /** Each item for its salon. Never throws: Meta must get its 200, or it sends everything again. */
@@ -54,7 +58,7 @@ export class WaInboundService {
       try {
         if (item.kind === "status") await this.status(tenantId, item);
         else if (parseWaButton(item.buttonId)) await this.button(tenantId, item);
-        else if (item.type !== "reaction") await this.toInbox(tenantId, item);
+        else if (item.type !== "reaction" && !(await this.bot.onMessage(tenantId, item))) await this.toInbox(tenantId, item);
       } catch (err) {
         this.log.warn(`WhatsApp ${item.kind} ${item.id} not handled: ${String(err)}`);
       }

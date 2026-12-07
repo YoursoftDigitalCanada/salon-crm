@@ -781,7 +781,20 @@
         "notSetUp": "WhatsApp isn't set up on this server yet (the platform's Meta app is missing).",
         "cancelled": "Meta's window was closed before the end. Nothing was connected.",
         "sdkFailed": "Meta's window couldn't load. Check your connection or ad blocker, then try again.",
-        "disconnectBody": "Messages stop going out by WhatsApp from this salon. The number stays yours in WhatsApp Manager, and you can connect it again."
+        "disconnectBody": "Messages stop going out by WhatsApp from this salon. The number stays yours in WhatsApp Manager, and you can connect it again.",
+        "flow": {
+          "title": "Booking in WhatsApp",
+          "none": "Not set up: clients who tap Book get your booking page link.",
+          "draft": "Waiting for Meta: Book sends your booking page link until the form is published.",
+          "published": "Clients who write \"Hi\" get your menu, and Book opens a booking form with your live times.",
+          "setUp": "Set up",
+          "redo": "Set up again",
+          "chip": {
+            "none": "Off",
+            "draft": "Draft",
+            "published": "On"
+          }
+        }
       }
     }
   },
@@ -1273,7 +1286,9 @@
         "booking_page": "Booking page",
         "import": "Import",
         "unsubscribe_link": "Unsubscribe link",
-        "system": "Automatic"
+        "system": "Automatic",
+        "keyword": "Keyword (START)",
+        "whatsapp_flow": "WhatsApp booking"
       }
     }
   },

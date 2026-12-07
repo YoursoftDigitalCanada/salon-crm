@@ -781,7 +781,20 @@
         "notSetUp": "WhatsApp non è ancora configurato su questo server (manca l'app Meta della piattaforma).",
         "cancelled": "La finestra di Meta è stata chiusa prima della fine. Non è stato collegato nulla.",
         "sdkFailed": "Impossibile caricare la finestra di Meta. Controlla la connessione o il blocco annunci e riprova.",
-        "disconnectBody": "I messaggi WhatsApp di questo salone smettono di partire. Il numero resta tuo in WhatsApp Manager e puoi ricollegarlo."
+        "disconnectBody": "I messaggi WhatsApp di questo salone smettono di partire. Il numero resta tuo in WhatsApp Manager e puoi ricollegarlo.",
+        "flow": {
+          "title": "Prenotazioni su WhatsApp",
+          "none": "Non configurato: i clienti che toccano Prenota ricevono il link della tua pagina di prenotazione.",
+          "draft": "In attesa di Meta: Prenota invia il link della pagina di prenotazione finché il modulo non è pubblicato.",
+          "published": "I clienti che scrivono \"Ciao\" ricevono il tuo menu, e Prenota apre un modulo con i tuoi orari in tempo reale.",
+          "setUp": "Configura",
+          "redo": "Configura di nuovo",
+          "chip": {
+            "none": "Disattivato",
+            "draft": "Bozza",
+            "published": "Attivo"
+          }
+        }
       }
     }
   },
@@ -1273,7 +1286,9 @@
         "booking_page": "Pagina di prenotazione",
         "import": "Importazione",
         "unsubscribe_link": "Link di disiscrizione",
-        "system": "Automatico"
+        "system": "Automatico",
+        "keyword": "Parola chiave (START)",
+        "whatsapp_flow": "Prenotazione WhatsApp"
       }
     }
   },

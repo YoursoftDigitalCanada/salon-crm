@@ -46,6 +46,8 @@ export interface WaIncoming {
   contextId: string | null;
   /** A photo, video, voice note, file or sticker: Meta's media id (downloaded with the Media API) and what it is. */
   media: WaMedia | null;
+  /** A completed Flow (interactive `nfm_reply`): its `response_json`, the endpoint's final params (flow_token first). */
+  flowReply?: Record<string, unknown>;
 }
 
 export interface WaMedia {
@@ -137,12 +139,21 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
         let text: string | null = null;
         let buttonId: string | null = null;
         let media: WaMedia | null = null;
+        let flowReply: Record<string, unknown> | undefined;
         if ((MEDIA_TYPES as readonly string[]).includes(type)) {
           // Meta's image / video / audio / document / sticker webhooks: { id, mime_type, caption?, filename?, voice? }.
           const a = obj(m[type]);
           text = str(a.caption);
           const mediaId = str(a.id);
           if (mediaId) media = { id: mediaId, mimeType: str(a.mime_type), filename: str(a.filename), voice: a.voice === true };
+        } else if (type === "interactive" && obj(m.interactive).type === "nfm_reply") {
+          // Meta's "Flow response message webhook": interactive.nfm_reply { name: "flow", body: "Sent", response_json }.
+          try {
+            const parsed = JSON.parse(str(obj(obj(m.interactive).nfm_reply).response_json) ?? "null") as unknown;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) flowReply = parsed as Record<string, unknown>;
+          } catch {
+            flowReply = undefined;
+          }
         } else if (type === "location") {
           // { latitude, longitude, name?, address?, url? }: the place as words, else its coordinates.
           const l = obj(m.location);
@@ -174,6 +185,7 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
           buttonId,
           contextId: str(obj(m.context).id),
           media,
+          ...(flowReply ? { flowReply } : {}),
         });
       }
       for (const raw of arr(value.statuses)) {

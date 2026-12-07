@@ -193,6 +193,11 @@ export class WhatsAppService {
     return { id: row.id, wabaId: row.wabaId, phoneNumberId: row.phoneNumberId, displayNumber: row.displayNumber, accessToken: s.token };
   }
 
+  /** The salon whose number this is (the stand-in's Flow player). */
+  tenantOfNumber(phoneNumberId: string) {
+    return tenantByWaPhoneId(this.prisma, phoneNumberId);
+  }
+
   /* ---------------- Meta's webhook: one URL for every salon ---------------- */
 
   /** GET /hooks/whatsapp: Meta's handshake when the app's webhook is set. */

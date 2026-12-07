@@ -118,3 +118,60 @@ export function waSendButtons(fetchImpl: Fetch, acct: WhatsAppAccount, msg: { to
   if (msg.footer) interactive.footer = { text: msg.footer };
   return send(fetchImpl, acct, msg.to, { type: "interactive", interactive }, base);
 }
+
+/** A list message (Meta's "Interactive list messages" page): up to 10 rows in all, inside the 24 h window. */
+export interface ListRow {
+  id: string;
+  title: string;
+  description?: string;
+}
+export function waListMessage(msg: { body: string; button: string; sections: Array<{ title: string; rows: ListRow[] }>; header?: string; footer?: string }) {
+  const rows = msg.sections.flatMap((s) => s.rows);
+  if (!rows.length || rows.length > 10) throw new Error("WhatsApp list: one to ten rows in all");
+  if (msg.sections.length > 10) throw new Error("WhatsApp list: at most ten sections");
+  if (!msg.button || msg.button.length > 20) throw new Error(`WhatsApp list button must be 1-20 characters: "${msg.button}"`);
+  for (const s of msg.sections) if (!s.title || s.title.length > 24) throw new Error(`WhatsApp list section title must be 1-24 characters: "${s.title}"`);
+  for (const r of rows) {
+    if (!r.title || r.title.length > 24) throw new Error(`WhatsApp list row title must be 1-24 characters: "${r.title}"`);
+    if (!r.id || r.id.length > 200) throw new Error("WhatsApp list row id must be 1-200 characters");
+    if (r.description && r.description.length > 72) throw new Error(`WhatsApp list row description: at most 72 characters`);
+  }
+  if (msg.header && msg.header.length > 60) throw new Error("WhatsApp list header: at most 60 characters");
+  if (msg.footer && msg.footer.length > 60) throw new Error("WhatsApp list footer: at most 60 characters");
+  return {
+    type: "list",
+    ...(msg.header ? { header: { type: "text", text: msg.header } } : {}),
+    body: { text: msg.body },
+    ...(msg.footer ? { footer: { text: msg.footer } } : {}),
+    action: { button: msg.button, sections: msg.sections.map((s) => ({ title: s.title, rows: s.rows.map((r) => ({ id: r.id, title: r.title, ...(r.description ? { description: r.description } : {}) })) })) },
+  };
+}
+
+/**
+ * A Flow message (Meta's "Send a Flow message", user-initiated conversations): a published Flow by id, opened with a
+ * call to action; `flow_action` data_exchange makes the Flow ask our endpoint for its first screen.
+ */
+export function waFlowMessage(msg: { body: string; cta: string; flowId: string; flowToken: string; mode?: "draft" | "published"; header?: string; footer?: string }) {
+  return {
+    type: "flow",
+    ...(msg.header ? { header: { type: "text", text: msg.header } } : {}),
+    body: { text: msg.body },
+    ...(msg.footer ? { footer: { text: msg.footer } } : {}),
+    action: {
+      name: "flow",
+      parameters: {
+        flow_message_version: "3",
+        flow_id: msg.flowId,
+        flow_token: msg.flowToken,
+        flow_cta: msg.cta,
+        flow_action: "data_exchange",
+        ...(msg.mode === "draft" ? { mode: "draft" } : {}),
+      },
+    },
+  };
+}
+
+/** Sends an interactive message (a list, a Flow, reply buttons) built above. */
+export function waSendInteractive(fetchImpl: Fetch, acct: WhatsAppAccount, msg: { to: string; interactive: Record<string, unknown> }, base = GRAPH_BASE) {
+  return send(fetchImpl, acct, msg.to, { type: "interactive", interactive: msg.interactive }, base);
+}

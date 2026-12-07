@@ -44,3 +44,13 @@ export type WaTemplateSave = z.infer<typeof waTemplateSaveSchema>;
 /** Where a template stands: not sent to Meta yet (draft), in Meta's review, approved, rejected, or paused by Meta. */
 export const WA_TEMPLATE_STATUSES = ["draft", "pending", "approved", "rejected", "paused"] as const;
 export type WaTemplateStatus = (typeof WA_TEMPLATE_STATUSES)[number];
+
+/** GET/POST /whatsapp/flows/booking: the salon's booking Flow (review log #60). */
+export interface WaFlowView {
+  /** none: not set up; draft: created but not published (Meta's checks, or business verification); published: in use. */
+  status: "none" | "draft" | "published";
+  flowId: string | null;
+  /** What Meta found wrong, when it stayed a draft. */
+  errors: string[];
+  updatedAt: string | null;
+}

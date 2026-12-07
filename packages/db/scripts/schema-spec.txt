@@ -936,6 +936,7 @@ model NotificationLog notification_log tenant nosoft file=messaging
   subject text?
   body text default=""
   link text?
+  payload json?
   sent_at ts?
   next_attempt_at ts?
   @@unique([tenantId, dedupeKey])
@@ -1077,6 +1078,7 @@ model WaAccount wa_accounts tenant file=whatsapp
   status text default="pending"
   connected_via Enum:WaConnectedVia default=embedded_signup
   coexistence bool default=false
+  flow_key_enc text?
 
 model WaTemplate wa_templates tenant file=whatsapp
   wa_account_id uuid -> WaAccount cascade

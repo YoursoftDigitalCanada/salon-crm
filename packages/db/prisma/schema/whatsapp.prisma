@@ -12,6 +12,7 @@ model WaAccount {
   status         String         @default("pending")
   connectedVia   WaConnectedVia @default(embedded_signup) @map("connected_via")
   coexistence    Boolean        @default(false)
+  flowKeyEnc     String?        @map("flow_key_enc")
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(3)

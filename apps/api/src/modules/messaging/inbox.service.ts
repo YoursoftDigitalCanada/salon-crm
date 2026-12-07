@@ -339,17 +339,17 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** GET /inbox/:id: the conversation (opening it reads it). */
-  get(a: TenantAuth, id: string) {
-    return this.tx(a, async (tx) => {
+  async get(a: TenantAuth, id: string) {
+    const { view, wasUnread } = await this.tx(a, async (tx) => {
       const c = await tx.conversation.findFirst({ where: { tenantId: a.tenantId, id, deletedAt: null }, include });
       if (!c) throw notFound();
-      if (c.unreadCount) {
-        await tx.conversation.update({ where: { id }, data: { unreadCount: 0 } });
-        this.realtime.toTenant(a.tenantId, "inbox.read", { conversationId: id });
-      }
+      if (c.unreadCount) await tx.conversation.update({ where: { id }, data: { unreadCount: 0 } });
       const last = await this.lastOf(tx, a.tenantId, [id]);
-      return this.view({ ...c, unreadCount: 0 }, last.get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id));
+      return { view: this.view({ ...c, unreadCount: 0 }, last.get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id)), wasUnread: c.unreadCount > 0 };
     });
+    // Announced once committed: a page that refetches the list on this event must not read it still unread.
+    if (wasUnread) this.realtime.toTenant(a.tenantId, "inbox.read", { conversationId: id });
+    return view;
   }
 
   /** GET /inbox/:id/messages: newest last, 50 at a time going back. */
