@@ -886,7 +886,8 @@
         "files": "Photos et fichiers",
         "consent": "Consentement",
         "duplicates": "Doublons",
-        "loyalty": "Fidélité"
+        "loyalty": "Fidélité",
+        "wallet": "Portefeuille"
       }
     },
     "timeline": {
@@ -1145,6 +1146,24 @@
         "refund": "Remboursement",
         "void": "Annulation",
         "adjust": "Ajustés"
+      }
+    },
+    "wallet": {
+      "sub": "Crédit utilisable en caisse",
+      "adjust": "Ajuster le crédit",
+      "amount": "Montant à ajouter ou retirer",
+      "amountHint": "ex. 25, ou -10 pour retirer",
+      "note": "Motif",
+      "save": "Enregistrer",
+      "history": "Historique du portefeuille",
+      "empty": "Pas encore de crédit",
+      "emptyBody": "Ajoutez du crédit en caisse (Ajouter du crédit) une fois le client choisi.",
+      "reason": {
+        "top_up": "Recharge",
+        "top_up_back": "Recharge remboursée",
+        "spend": "Dépensé",
+        "spend_back": "Rendu",
+        "adjust": "Ajusté"
       }
     }
   },
@@ -1570,7 +1589,8 @@
       "upi": "UPI",
       "bank": "Virement",
       "online": "Payé en ligne",
-      "loyalty": "Points"
+      "loyalty": "Points",
+      "wallet": "Crédit portefeuille"
     },
     "booking": "Encaissement du rendez-vous {{ref}} · {{name}}",
     "notThisBooking": "Pas ce rendez-vous",
@@ -1803,7 +1823,12 @@
       "deleteBody": "Le code cesse de fonctionner tout de suite. Les ventes passées continuent de l'afficher."
     },
     "points_one": "{{count}} point (valeur {{worth}})",
-    "points_other": "{{count}} points (valeur {{worth}})"
+    "points_other": "{{count}} points (valeur {{worth}})",
+    "addCredit": "Ajouter du crédit",
+    "walletLine": "Recharge du portefeuille",
+    "creditAmount": "Montant du crédit",
+    "creditHint": "Ajouté au portefeuille du client une fois payé · sans taxe",
+    "credit": "{{amount}} dans son portefeuille"
   },
   "commissions": {
     "title": "Commissions",

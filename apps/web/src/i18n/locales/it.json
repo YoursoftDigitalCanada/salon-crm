@@ -886,7 +886,8 @@
         "files": "Foto e file",
         "consent": "Consenso",
         "duplicates": "Duplicati",
-        "loyalty": "Fedeltà"
+        "loyalty": "Fedeltà",
+        "wallet": "Portafoglio"
       }
     },
     "timeline": {
@@ -1145,6 +1146,24 @@
         "refund": "Rimborso",
         "void": "Annullo",
         "adjust": "Modificati"
+      }
+    },
+    "wallet": {
+      "sub": "Credito che il cliente può usare alla cassa",
+      "adjust": "Modifica credito",
+      "amount": "Importo da aggiungere o togliere",
+      "amountHint": "es. 25, o -10 per togliere",
+      "note": "Motivo",
+      "save": "Salva",
+      "history": "Storico portafoglio",
+      "empty": "Ancora nessun credito",
+      "emptyBody": "Aggiungi credito alla cassa (Aggiungi credito) dopo aver scelto il cliente.",
+      "reason": {
+        "top_up": "Ricarica",
+        "top_up_back": "Ricarica rimborsata",
+        "spend": "Speso",
+        "spend_back": "Restituito",
+        "adjust": "Modificato"
       }
     }
   },
@@ -1570,7 +1589,8 @@
       "upi": "UPI",
       "bank": "Bonifico",
       "online": "Pagato online",
-      "loyalty": "Punti"
+      "loyalty": "Punti",
+      "wallet": "Credito portafoglio"
     },
     "booking": "Incasso dell'appuntamento {{ref}} · {{name}}",
     "notThisBooking": "Non questo appuntamento",
@@ -1803,7 +1823,12 @@
       "deleteBody": "Il codice smette subito di funzionare. Le vendite passate continuano a mostrarlo."
     },
     "points_one": "{{count}} punto (vale {{worth}})",
-    "points_other": "{{count}} punti (valgono {{worth}})"
+    "points_other": "{{count}} punti (valgono {{worth}})",
+    "addCredit": "Aggiungi credito",
+    "walletLine": "Ricarica portafoglio",
+    "creditAmount": "Importo del credito",
+    "creditHint": "Va nel portafoglio del cliente una volta pagato · senza tasse",
+    "credit": "{{amount}} nel portafoglio"
   },
   "commissions": {
     "title": "Commissioni",

@@ -67,7 +67,8 @@ export async function settleLoyalty(tx: Tx, tenantId: string, saleId: string, re
   const sale = await tx.sale.findFirst({
     where: { tenantId, id: saleId },
     include: {
-      saleItems: { where: { deletedAt: null }, select: { id: true, qty: true, total: true, tax: true } },
+      // Wallet top-ups are credit for later: points come when the credit is spent.
+      saleItems: { where: { deletedAt: null, itemType: { not: "wallet" } }, select: { id: true, qty: true, total: true, tax: true } },
       payments: { where: { deletedAt: null }, include: { refunds: { where: { deletedAt: null }, select: { saleItemId: true, qty: true, amount: true } } } },
     },
   });

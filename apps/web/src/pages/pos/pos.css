@@ -197,6 +197,14 @@
   flex: 1;
   justify-content: center;
 }
+.pos-add-credit {
+  justify-self: start;
+  margin: -4px 0 8px;
+}
+.pos-credit {
+  width: 110px;
+  text-align: right;
+}
 .pos-points {
   display: flex;
   align-items: center;

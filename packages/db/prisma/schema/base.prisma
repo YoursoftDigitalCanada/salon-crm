@@ -106,6 +106,7 @@ enum SaleItemType {
   package
   gift_card
   membership
+  wallet
 }
 
 enum PaymentMethod {

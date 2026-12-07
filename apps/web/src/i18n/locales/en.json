@@ -886,7 +886,8 @@
         "files": "Photos & files",
         "consent": "Consent",
         "duplicates": "Duplicates",
-        "loyalty": "Loyalty"
+        "loyalty": "Loyalty",
+        "wallet": "Wallet"
       }
     },
     "timeline": {
@@ -1144,6 +1145,24 @@
         "redeem_back": "Given back",
         "refund": "Refund",
         "void": "Void",
+        "adjust": "Adjusted"
+      }
+    },
+    "wallet": {
+      "sub": "Credit the client can spend at the till",
+      "adjust": "Adjust credit",
+      "amount": "Amount to add or take off",
+      "amountHint": "e.g. 25, or -10 to take off",
+      "note": "Why",
+      "save": "Save",
+      "history": "Wallet history",
+      "empty": "No wallet credit yet",
+      "emptyBody": "Add credit at the till (Add wallet credit) once the client is chosen.",
+      "reason": {
+        "top_up": "Top-up",
+        "top_up_back": "Top-up refunded",
+        "spend": "Spent",
+        "spend_back": "Given back",
         "adjust": "Adjusted"
       }
     }
@@ -1570,7 +1589,8 @@
       "upi": "UPI",
       "bank": "Bank transfer",
       "online": "Paid online",
-      "loyalty": "Points"
+      "loyalty": "Points",
+      "wallet": "Wallet credit"
     },
     "booking": "Checking out booking {{ref}} · {{name}}",
     "notThisBooking": "Not this booking",
@@ -1803,7 +1823,12 @@
       "deleteBody": "The code stops working at once. Past sales keep showing it."
     },
     "points_one": "{{count}} point (worth {{worth}})",
-    "points_other": "{{count}} points (worth {{worth}})"
+    "points_other": "{{count}} points (worth {{worth}})",
+    "addCredit": "Add wallet credit",
+    "walletLine": "Wallet top-up",
+    "creditAmount": "Credit amount",
+    "creditHint": "Goes on the client's wallet when paid · no tax",
+    "credit": "{{amount}} in their wallet"
   },
   "commissions": {
     "title": "Commissions",

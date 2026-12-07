@@ -27,6 +27,7 @@ export function ChargeModal({
   due,
   total,
   clientId,
+  topsUp = false,
   submit,
   money,
   onClose,
@@ -36,6 +37,8 @@ export function ChargeModal({
   /** The whole sale (points pay at most a share of it); the client whose points can pay. */
   total?: string
   clientId?: string | null
+  /** The sale puts credit on the client's wallet (so the wallet can't pay for it). */
+  topsUp?: boolean
   submit: (payments: PaymentDraft[], key: string) => Promise<Sale>
   money: (v: string | number) => string
   onClose: () => void
@@ -55,7 +58,14 @@ export function ChargeModal({
     enabled: Boolean(clientId && loyalty.data?.enabled && can('clients.view')),
   })
   const usable = loyalty.data?.enabled && points.data && points.data.balance >= loyalty.data.minRedeem && points.data.balance > 0
-  const methods: TillMethod[] = [...TILL_METHODS.filter((m) => m !== 'upi' || india), ...(usable ? (['loyalty'] as const) : [])]
+  // The client's wallet credit.
+  const wallet = useQuery({
+    queryKey: ['clients', clientId, 'wallet'],
+    queryFn: () => api<{ balance: string }>(`/clients/${clientId}/wallet`),
+    enabled: Boolean(clientId && can('clients.view')),
+  })
+  const credit = !topsUp && wallet.data && Number(wallet.data.balance) > 0 ? wallet.data.balance : null
+  const methods: TillMethod[] = [...TILL_METHODS.filter((m) => m !== 'upi' || india), ...(usable ? (['loyalty'] as const) : []), ...(credit ? (['wallet'] as const) : [])]
   const [payments, setPayments] = useState<PaymentDraft[]>([{ method: 'cash', amount: due }])
   // One key per checkout: a double tap or a retry after a dropped connection rings up one sale.
   const [key] = useState(() => crypto.randomUUID())
@@ -77,7 +87,9 @@ export function ChargeModal({
     const cap = Math.min(Math.round(Number(left) * 100), Math.round(Number(points.data.worth) * 100), Math.floor((Math.round(Number(total ?? due) * 100) * loyalty.data.maxRedeemPct) / 100))
     return (Math.floor(cap / step) * step / 100).toFixed(2)
   }
-  const addMethod = (method: TillMethod) => setPayments((l) => [...l, { method, amount: method === 'loyalty' ? pointsAmount(sum.left) : sum.left }])
+  const walletAmount = (left: string) => (credit ? (Math.min(Math.round(Number(left) * 100), Math.round(Number(credit) * 100)) / 100).toFixed(2) : left)
+  const addMethod = (method: TillMethod) =>
+    setPayments((l) => [...l, { method, amount: method === 'loyalty' ? pointsAmount(sum.left) : method === 'wallet' ? walletAmount(sum.left) : sum.left }])
   const conflict = sell.error instanceof ApiError && (sell.error.code === 'ALREADY_CHECKED_OUT' || sell.error.code === 'INVALID_STATUS')
 
   return (
@@ -102,6 +114,11 @@ export function ChargeModal({
       {usable && points.data ? (
         <p className="pos-points" data-testid="client-points">
           <Icon name="star" size={14} /> {t('pos.points', { count: points.data.balance, worth: money(points.data.worth) })}
+        </p>
+      ) : null}
+      {credit ? (
+        <p className="pos-points" data-testid="client-credit">
+          <Icon name="dollar" size={14} /> {t('pos.credit', { amount: money(credit) })}
         </p>
       ) : null}
       <ul className="pos-pays" aria-label={t('pos.payments')}>

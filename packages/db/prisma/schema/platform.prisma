@@ -137,6 +137,7 @@ model User {
   refunds             Refund[]            @relation("Refund_createdBy")
   cashMovements       CashMovement[]      @relation("CashMovement_createdBy")
   loyaltyEntries      LoyaltyEntry[]      @relation("LoyaltyEntry_createdBy")
+  walletEntries       WalletEntry[]       @relation("WalletEntry_createdBy")
   stockMovements      StockMovement[]     @relation("StockMovement_createdBy")
   stocktakes          Stocktake[]         @relation("Stocktake_startedBy")
   conversations       Conversation[]      @relation("Conversation_assigneeUserId")

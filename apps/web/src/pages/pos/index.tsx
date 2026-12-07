@@ -8,6 +8,7 @@ import { cx } from '../../lib/format'
 import { type Appointment, useServices, useStaff } from '../calendar/data'
 import { type Client, type Page, useNav } from '../clients/data'
 import {
+  addCredit,
   addLine,
   type Cart,
   cartBody,
@@ -218,6 +219,11 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
 
         <Card className="pos-cart" aria-label={t('pos.cart')}>
           <ClientPick client={client} onPick={setClient} />
+          {client ? (
+            <button type="button" className="btn sm ghost pos-add-credit" onClick={() => setCart((c) => addCredit(c, t('pos.walletLine')))}>
+              <Icon name="plus" size={14} /> {t('pos.addCredit')}
+            </button>
+          ) : null}
           {cart.lines.length ? (
             <ul className="pos-lines" aria-label={t('pos.lines')}>
               {cart.lines.map((l, i) => (
@@ -295,6 +301,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
           due={q.due}
           total={q.total}
           clientId={body.clientId}
+          topsUp={cart.lines.some((l) => l.type === 'wallet')}
           submit={(payments, key) => api<Sale>('/sales', { body: { ...body, payments }, headers: { 'Idempotency-Key': key } })}
           money={money}
           onClose={() => setCharging(false)}
@@ -364,6 +371,29 @@ function LineRow({
 }) {
   const { t } = useTranslation()
   const [discounting, setDiscounting] = useState(Boolean(line.discount))
+  if (line.type === 'wallet')
+    return (
+      <li className="pos-line" data-testid="pos-line" aria-label={line.name}>
+        <div className="pos-line-main">
+          <div className="grow">
+            <strong>{line.name}</strong>
+            <small className="muted">{t('pos.creditHint')}</small>
+          </div>
+          <input
+            className={cx('input sm pos-credit', line.amount && !isMoney(line.amount) && 'invalid')}
+            inputMode="decimal"
+            placeholder="0.00"
+            aria-label={t('pos.creditAmount')}
+            value={line.amount ?? ''}
+            onChange={(e) => onChange({ amount: e.target.value })}
+          />
+          <strong className="pos-line-total">{quoted ? money(quoted.total) : '…'}</strong>
+          <button type="button" className="btn sm ghost" aria-label={t('pos.remove', { name: line.name })} onClick={onRemove}>
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      </li>
+    )
   return (
     <li className="pos-line" data-testid="pos-line" aria-label={line.name}>
       <div className="pos-line-main">

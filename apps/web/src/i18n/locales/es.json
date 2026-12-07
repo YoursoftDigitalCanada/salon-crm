@@ -886,7 +886,8 @@
         "files": "Fotos y archivos",
         "consent": "Consentimiento",
         "duplicates": "Duplicados",
-        "loyalty": "Fidelidad"
+        "loyalty": "Fidelidad",
+        "wallet": "Monedero"
       }
     },
     "timeline": {
@@ -1145,6 +1146,24 @@
         "refund": "Reembolso",
         "void": "Anulación",
         "adjust": "Ajustados"
+      }
+    },
+    "wallet": {
+      "sub": "Saldo que el cliente puede usar en caja",
+      "adjust": "Ajustar saldo",
+      "amount": "Importe a sumar o quitar",
+      "amountHint": "p. ej. 25, o -10 para quitar",
+      "note": "Motivo",
+      "save": "Guardar",
+      "history": "Historial del monedero",
+      "empty": "Aún no hay saldo",
+      "emptyBody": "Añade saldo en caja (Añadir saldo) tras elegir al cliente.",
+      "reason": {
+        "top_up": "Recarga",
+        "top_up_back": "Recarga reembolsada",
+        "spend": "Gastado",
+        "spend_back": "Devuelto",
+        "adjust": "Ajustado"
       }
     }
   },
@@ -1570,7 +1589,8 @@
       "upi": "UPI",
       "bank": "Transferencia",
       "online": "Pagado en línea",
-      "loyalty": "Puntos"
+      "loyalty": "Puntos",
+      "wallet": "Saldo del monedero"
     },
     "booking": "Cobrando la cita {{ref}} · {{name}}",
     "notThisBooking": "No es esta cita",
@@ -1803,7 +1823,12 @@
       "deleteBody": "El código deja de funcionar al instante. Las ventas anteriores lo siguen mostrando."
     },
     "points_one": "{{count}} punto (vale {{worth}})",
-    "points_other": "{{count}} puntos (valen {{worth}})"
+    "points_other": "{{count}} puntos (valen {{worth}})",
+    "addCredit": "Añadir saldo",
+    "walletLine": "Recarga del monedero",
+    "creditAmount": "Importe del saldo",
+    "creditHint": "Va al monedero del cliente al pagarse · sin impuestos",
+    "credit": "{{amount}} en su monedero"
   },
   "commissions": {
     "title": "Comisiones",

@@ -886,7 +886,8 @@
         "files": "Fotos e arquivos",
         "consent": "Consentimento",
         "duplicates": "Duplicados",
-        "loyalty": "Fidelidade"
+        "loyalty": "Fidelidade",
+        "wallet": "Carteira"
       }
     },
     "timeline": {
@@ -1145,6 +1146,24 @@
         "refund": "Reembolso",
         "void": "Anulação",
         "adjust": "Ajustados"
+      }
+    },
+    "wallet": {
+      "sub": "Crédito que o cliente pode usar no caixa",
+      "adjust": "Ajustar crédito",
+      "amount": "Valor a somar ou tirar",
+      "amountHint": "ex. 25, ou -10 para tirar",
+      "note": "Motivo",
+      "save": "Salvar",
+      "history": "Histórico da carteira",
+      "empty": "Ainda sem crédito",
+      "emptyBody": "Adicione crédito no caixa (Adicionar crédito) depois de escolher o cliente.",
+      "reason": {
+        "top_up": "Recarga",
+        "top_up_back": "Recarga reembolsada",
+        "spend": "Gasto",
+        "spend_back": "Devolvido",
+        "adjust": "Ajustado"
       }
     }
   },
@@ -1570,7 +1589,8 @@
       "upi": "UPI",
       "bank": "Transferência",
       "online": "Pago online",
-      "loyalty": "Pontos"
+      "loyalty": "Pontos",
+      "wallet": "Crédito da carteira"
     },
     "booking": "Cobrando a marcação {{ref}} · {{name}}",
     "notThisBooking": "Não é esta marcação",
@@ -1803,7 +1823,12 @@
       "deleteBody": "O código para de valer na hora. As vendas anteriores continuam mostrando-o."
     },
     "points_one": "{{count}} ponto (vale {{worth}})",
-    "points_other": "{{count}} pontos (valem {{worth}})"
+    "points_other": "{{count}} pontos (valem {{worth}})",
+    "addCredit": "Adicionar crédito",
+    "walletLine": "Recarga da carteira",
+    "creditAmount": "Valor do crédito",
+    "creditHint": "Vai para a carteira do cliente quando pago · sem imposto",
+    "credit": "{{amount}} na carteira"
   },
   "commissions": {
     "title": "Comissões",

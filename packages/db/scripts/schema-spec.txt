@@ -20,7 +20,7 @@ enum LeadStageKind open won lost
 enum AppointmentStatus pending confirmed checked_in in_progress completed cancelled no_show
 enum BookingSource online walk_in phone staff widget whatsapp voice
 enum SaleStatus open paid partially_paid refunded void
-enum SaleItemType service product package gift_card membership
+enum SaleItemType service product package gift_card membership wallet
 enum PaymentMethod cash card upi bank gift_card wallet online loyalty
 enum PaymentStatus pending succeeded failed refunded
 enum CouponType percent fixed
@@ -744,6 +744,10 @@ model WalletEntry wallet_ledger tenant nosoft file=pos
   reason text
   ref_type text?
   ref_id uuid?
+  note text?
+  created_by uuid? -> User setnull
+  @@index([tenantId, clientId, createdAt])
+  @@index([tenantId, refId])
 
 model Commission commissions tenant nosoft file=pos
   staff_id uuid -> Staff restrict

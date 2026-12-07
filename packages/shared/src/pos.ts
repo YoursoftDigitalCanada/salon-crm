@@ -23,7 +23,7 @@ export type DiscountInput = z.infer<typeof discountSchema>;
 
 export const SALE_ITEM_TYPES = ["service", "product"] as const;
 
-export const saleItemSchema = z.object({
+const catalogItemSchema = z.object({
   type: z.enum(SALE_ITEM_TYPES),
   /** The service or product sold. */
   refId: uuid("item"),
@@ -34,10 +34,24 @@ export const saleItemSchema = z.object({
   staffId: uuid("staff member").nullable().optional(),
   discount: discountSchema.nullable().optional(),
 });
-export type SaleItemInput = z.infer<typeof saleItemSchema>;
 
-/** Ways to pay at the till; gift cards and wallet come with those features. `loyalty`: the client's points, by their worth. */
-export const TILL_METHODS = ["cash", "card", "upi", "bank", "online", "loyalty"] as const;
+/** The most credit one top-up can add to a client's wallet. */
+export const WALLET_TOP_UP_MAX = 10_000;
+/** Credit put on the client's wallet, paid for now and spent later (no tax, no discount). */
+const walletItemSchema = z.object({
+  type: z.literal("wallet"),
+  amount: amount.refine((v) => Number(v) > 0, "More than 0").refine((v) => Number(v) <= WALLET_TOP_UP_MAX, `At most ${WALLET_TOP_UP_MAX}`),
+});
+
+export const saleItemSchema = z.discriminatedUnion("type", [catalogItemSchema, walletItemSchema]);
+export type SaleItemInput = z.infer<typeof saleItemSchema>;
+export type CatalogItemInput = z.infer<typeof catalogItemSchema>;
+
+/**
+ * Ways to pay at the till; gift cards come with that feature. `loyalty`: the client's points, by their worth;
+ * `wallet`: credit the client holds at the salon.
+ */
+export const TILL_METHODS = ["cash", "card", "upi", "bank", "online", "loyalty", "wallet"] as const;
 
 export const salePaymentSchema = z.object({
   method: z.enum(TILL_METHODS),
@@ -366,3 +380,17 @@ export const loyaltyAdjustSchema = z.object({
   note: z.string().trim().min(1, "Required").max(200, "At most 200 characters"),
 });
 export type LoyaltyAdjustInput = z.infer<typeof loyaltyAdjustSchema>;
+
+/* ---------------- client wallet (PLAN.md §2G "client wallet/credit") ---------------- */
+
+/** POST /clients/:id/wallet: credit given (goodwill, money paid outside the till) or taken off by hand, with why. */
+export const walletAdjustSchema = z.object({
+  amount: z
+    .custom<string | number>((v) => v !== undefined && v !== null && v !== "", "Required")
+    .transform((v) => String(v).trim())
+    .refine((v) => /^-?\d{1,8}(?:\.\d{1,2})?$/.test(v), "An amount, up to 2 decimals (- to take off)")
+    .refine((v) => Number(v) !== 0, "Not 0")
+    .refine((v) => Math.abs(Number(v)) <= WALLET_TOP_UP_MAX, `At most ${WALLET_TOP_UP_MAX}`),
+  note: z.string().trim().min(1, "Required").max(200, "At most 200 characters"),
+});
+export type WalletAdjustInput = z.infer<typeof walletAdjustSchema>;

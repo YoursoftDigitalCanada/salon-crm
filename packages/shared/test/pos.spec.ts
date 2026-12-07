@@ -1,4 +1,4 @@
-import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
+import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, walletAdjustSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
 
 const errs = (r: { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
@@ -8,7 +8,7 @@ describe("sales", () => {
   it("money is text or a number with up to 2 decimals; a missing amount says Required", () => {
     const ok = saleCreateSchema.parse({ items: [ITEM], payments: [{ method: "cash", amount: 12.5 }], cartDiscount: { type: "fixed", amount: "3" } });
     expect(ok.payments[0]!.amount).toBe("12.5");
-    expect(ok.items[0]!.qty).toBe(1);
+    expect(ok.items[0]).toMatchObject({ type: "service", qty: 1 });
     expect(errs(saleCreateSchema.safeParse({ items: [ITEM], payments: [{ method: "cash" }] }))).toEqual({ "payments.0.amount": "Required" });
     expect(errs(saleCreateSchema.safeParse({ items: [ITEM], payments: [{ method: "cash", amount: "0" }] }))).toEqual({ "payments.0.amount": "More than 0" });
     expect(errs(saleCreateSchema.safeParse({ items: [ITEM], cartDiscount: { type: "fixed" } }))).toEqual({ "cartDiscount.amount": "Required" });
@@ -106,5 +106,23 @@ describe("loyalty", () => {
 
   it("points are a way to pay at the till", () => {
     expect(saleCreateSchema.parse({ items: [ITEM], payments: [{ method: "loyalty", amount: "5" }] }).payments[0]!.method).toBe("loyalty");
+  });
+});
+
+describe("wallet", () => {
+  it("a top-up line is an amount above 0, up to 10000; it takes no stylist, discount or quantity", () => {
+    expect(saleCreateSchema.parse({ items: [{ type: "wallet", amount: 50 }] }).items[0]).toEqual({ type: "wallet", amount: "50" });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ type: "wallet" }] }))).toEqual({ "items.0.amount": "Required" });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ type: "wallet", amount: "0" }] }))).toEqual({ "items.0.amount": "More than 0" });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ type: "wallet", amount: "10000.01" }] }))).toEqual({ "items.0.amount": "At most 10000" });
+    expect(saleCreateSchema.parse({ items: [{ type: "wallet", amount: "5", staffId: "x", qty: 3 }] }).items[0]).toEqual({ type: "wallet", amount: "5" });
+    expect(saleCreateSchema.parse({ items: [ITEM], payments: [{ method: "wallet", amount: "5" }] }).payments[0]!.method).toBe("wallet");
+  });
+
+  it("an adjustment is a signed amount with up to 2 decimals, not 0, with a note", () => {
+    expect(walletAdjustSchema.parse({ amount: -12.5, note: " Typo " })).toEqual({ amount: "-12.5", note: "Typo" });
+    expect(errs(walletAdjustSchema.safeParse({ amount: "1.234", note: "x" }))).toEqual({ amount: "An amount, up to 2 decimals (- to take off)" });
+    expect(errs(walletAdjustSchema.safeParse({ amount: "-0", note: "" }))).toEqual({ amount: "Not 0", note: "Required" });
+    expect(errs(walletAdjustSchema.safeParse({ note: "x" }))).toEqual({ amount: "Required" });
   });
 });
