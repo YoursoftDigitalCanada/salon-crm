@@ -65,7 +65,7 @@ model Plan plans nosoft file=platform
   name text
   price_monthly money
   price_yearly money
-  currency text default="INR"
+  currency text default="CAD"
   limits json default="{}"
   features json default="{}"
   provider_plan_ids json default="{}"
@@ -79,9 +79,9 @@ model Tenant tenants file=platform
   status Enum:TenantStatus default=trial
   plan_id uuid? -> Plan setnull
   trial_ends_at ts?
-  country text default="IN"
-  currency text default="INR"
-  timezone text default="Asia/Kolkata"
+  country text default="CA"
+  currency text default="CAD"
+  timezone text default="America/Toronto"
   locale text default="en"
   logo_url text?
   brand_color text?
@@ -109,7 +109,7 @@ model PlatformInvoice platform_invoices nosoft file=platform
   number text unique
   amount money
   tax money default=0
-  currency text default="INR"
+  currency text default="CAD"
   status Enum:InvoiceStatus default=open
   provider_invoice_id text?
   pdf_url text?
@@ -218,7 +218,7 @@ model Branch branches tenant file=setup
   lat float?
   lng float?
   phone text?
-  timezone text default="Asia/Kolkata"
+  timezone text default="America/Toronto"
   is_default bool default=false
   is_active bool default=true
 

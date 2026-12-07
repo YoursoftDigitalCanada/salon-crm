@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Patch, Post } from "@nestjs/common";
 import { myTenants, type PrismaClient, withUser } from "@salon/db";
 import { ZodPipe } from "@salon/server-kit";
-import { businessTypeSchema, countrySchema, currencySchema, localeSchema, slugSchema, switchTenantSchema, timeZoneSchema, updateMeSchema } from "@salon/shared";
+import { businessTypeSchema, countrySchema, currencySchema, DEFAULT_TIME_ZONE, localeSchema, slugSchema, switchTenantSchema, timeZoneSchema, updateMeSchema } from "@salon/shared";
 import { z } from "zod";
 import { AuditService } from "../../common/audit.service";
 import { Auth, type AuthContext, UserOnly } from "../../common/auth-context";
@@ -15,9 +15,9 @@ const createTenantSchema = z.object({
   businessName: z.string().trim().min(1).max(120),
   businessType: businessTypeSchema.default("salon"),
   slug: slugSchema.optional(),
-  country: countrySchema.default("IN"),
+  country: countrySchema.optional(),
   currency: currencySchema.optional(),
-  timezone: timeZoneSchema.default("Asia/Kolkata"),
+  timezone: timeZoneSchema.default(DEFAULT_TIME_ZONE),
   locale: localeSchema.default("en"),
 });
 

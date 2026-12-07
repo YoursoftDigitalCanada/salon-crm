@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import { PG, pgErrorCode, type PrismaClient, tenantBySlug, type Tx, withTenant } from "@salon/db";
-import { type BUSINESS_TYPES, defaultCurrency, defaultTax, PRESETS } from "@salon/shared";
+import { type BUSINESS_TYPES, countryForZone, defaultCurrency, defaultTax, PRESETS } from "@salon/shared";
 import { PRISMA } from "../../infra/infra.module";
 
 export interface NewTenant {
@@ -9,7 +9,8 @@ export interface NewTenant {
   businessName: string;
   businessType: (typeof BUSINESS_TYPES)[number];
   slug?: string;
-  country: string;
+  /** Left out: read from the time zone (India → IN, else CA). */
+  country?: string;
   currency?: string;
   timezone: string;
   locale: string;
@@ -79,6 +80,7 @@ export class TenantSetupService {
 
   private async seed(tx: Tx, id: string, slug: string, input: NewTenant, extra?: (tx: Tx, tenantId: string) => Promise<void>): Promise<void> {
     const preset = PRESETS[input.businessType];
+    const country = input.country ?? countryForZone(input.timezone);
     await tx.tenant.create({
       data: {
         id,
@@ -87,8 +89,8 @@ export class TenantSetupService {
         businessType: input.businessType,
         status: "trial",
         trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
-        country: input.country,
-        currency: input.currency ?? defaultCurrency(input.country),
+        country,
+        currency: input.currency ?? defaultCurrency(country),
         timezone: input.timezone,
         locale: input.locale,
         enabledModules: preset.modules,
@@ -110,7 +112,7 @@ export class TenantSetupService {
     });
     await tx.bookingSettings.create({ data: { tenantId: id } });
     await tx.tenantSettings.create({ data: { tenantId: id, legalName: input.businessName } });
-    const tax = defaultTax(input.country);
+    const tax = defaultTax(country);
     const taxRate = tax ? await tx.taxRate.create({ data: { tenantId: id, name: tax.name, rate: tax.rate, isInclusive: tax.inclusive, isDefault: true } }) : null;
     const cats = new Map<string, string>();
     for (const [i, s] of preset.services.entries()) {

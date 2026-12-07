@@ -9,7 +9,7 @@ model Branch {
   lat              Float?
   lng              Float?
   phone            String?
-  timezone         String            @default("Asia/Kolkata")
+  timezone         String            @default("America/Toronto")
   isDefault        Boolean           @default(false) @map("is_default")
   isActive         Boolean           @default(true) @map("is_active")
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)

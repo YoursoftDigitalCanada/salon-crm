@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_TIME_ZONE } from "./market";
 
 /** Request schemas shared by the API (validation) and the web app (forms). */
 
@@ -53,9 +54,10 @@ export const registerSchema = z.object({
   businessName: trimmed(120),
   businessType: businessTypeSchema.default("salon"),
   slug: slugSchema.optional(),
-  country: countrySchema.default("IN"),
+  /** Left out: read from the time zone (an Indian zone → IN, anything else → CA: Canada is the launch market, PLAN.md §0). */
+  country: countrySchema.optional(),
   currency: currencySchema.optional(),
-  timezone: timeZoneSchema.default("Asia/Kolkata"),
+  timezone: timeZoneSchema.default(DEFAULT_TIME_ZONE),
   phone: e164Schema.optional(),
   locale: localeSchema.default("en"),
 });

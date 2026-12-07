@@ -149,7 +149,7 @@ export function uniqueEmail(tag = "user"): string {
 export async function register(h: Harness, over: Record<string, unknown> = {}) {
   const email = (over.email as string) ?? uniqueEmail("owner");
   const r = await call(h, "POST", "/auth/register", {
-    body: { name: "Test Owner", email, password: PASSWORD, businessName: `Salon ${seq}`, ...over },
+    body: { name: "Test Owner", email, password: PASSWORD, businessName: `Salon ${seq}`, timezone: "Asia/Kolkata", ...over },
     ip: freshIp(),
   });
   return { ...r, email, token: r.body?.accessToken as string, cookie: r.cookies.rt?.value as string };

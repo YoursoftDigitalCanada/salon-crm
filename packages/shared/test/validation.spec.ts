@@ -42,7 +42,10 @@ describe("validation schemas", () => {
 
   it("fills register defaults and reports every bad field", () => {
     const ok = registerSchema.parse({ name: "Meera", email: "m@x.com", password: "longenough", businessName: "Glow" });
-    expect(ok).toMatchObject({ businessType: "salon", country: "IN", timezone: "Asia/Kolkata", locale: "en" });
+    // Canada first (PLAN.md §0): no country unless picked (it is read from the time zone), Toronto time by default.
+    expect(ok).toMatchObject({ businessType: "salon", timezone: "America/Toronto", locale: "en" });
+    expect(ok.country).toBeUndefined();
+    expect(registerSchema.parse({ name: "M", email: "m@x.com", password: "longenough", businessName: "G", country: "in" }).country).toBe("IN");
     const bad = registerSchema.safeParse({ name: "", email: "nope", password: "short", businessName: "", timezone: "Nowhere/City" });
     expect(bad.success).toBe(false);
     if (!bad.success) {
