@@ -22,6 +22,7 @@ model Branch {
   staffs           Staff[]           @relation("Staff_branchId")
   resources        Resource[]        @relation("Resource_branchId")
   appointments     Appointment[]     @relation("Appointment_branchId")
+  waitlists        Waitlist[]        @relation("Waitlist_branchId")
   walkIns          WalkIn[]          @relation("WalkIn_branchId")
   registerSessions RegisterSession[] @relation("RegisterSession_branchId")
   sales            Sale[]            @relation("Sale_branchId")

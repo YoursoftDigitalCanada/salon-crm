@@ -15,6 +15,7 @@ import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
 import { slotTaken } from "./errors";
 import { AvailabilityService } from "./availability.service";
+import { WaitlistOffersService } from "./waitlist-offers.service";
 
 const MIN = 60_000;
 const ACTIVE = ["pending", "confirmed", "checked_in", "in_progress", "completed"];
@@ -104,6 +105,7 @@ export class ClassesService {
     private readonly availability: AvailabilityService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly waitlist: WaitlistOffersService,
   ) {}
 
   async list(a: TenantAuth, q: ClassQuery) {
@@ -542,5 +544,6 @@ export class ClassesService {
     const branches = after ? await after() : [];
     for (const branchId of branches)
       this.realtime.toTenant(tenantId, "appointments.changed", { id, branchId, kind: "class" });
+    await this.waitlist.kick(tenantId);
   }
 }

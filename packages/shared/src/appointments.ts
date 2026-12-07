@@ -212,3 +212,77 @@ export type ClassQuery = z.infer<typeof classQuerySchema>;
 
 export const classAttendeeSchema = z.object({ clientId: uuid("client") });
 export type ClassAttendeeCreate = z.infer<typeof classAttendeeSchema>;
+
+/**
+ * The waitlist (PLAN.md §5 waitlist, §7 CRUD /waitlist): a client who wants a service on some days, at a time of day,
+ * with one stylist or anyone. When time frees up the first client waiting (oldest first) who fits is offered it.
+ */
+export const WAITLIST_TIMES = ["any", "morning", "afternoon", "evening"] as const;
+export const WAITLIST_STATUSES = ["waiting", "offered", "booked", "expired", "cancelled"] as const;
+export const WAITLIST_MAX_DAYS = 31;
+/** How long an offer is held before it goes to the next client. */
+export const WAITLIST_OFFER_HOURS = 2;
+
+const waitlistDays = <T extends { dateFrom?: string; dateTo?: string }>(
+  v: T,
+  ctx: z.RefinementCtx,
+) => {
+  if (!v.dateFrom || !v.dateTo) return;
+  const span = (Date.parse(v.dateTo) - Date.parse(v.dateFrom)) / 86_400_000;
+  if (span < 0)
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["dateTo"],
+      message: "Must be on or after the first day",
+    });
+  else if (span >= WAITLIST_MAX_DAYS)
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["dateTo"],
+      message: `At most ${WAITLIST_MAX_DAYS} days`,
+    });
+};
+
+export const waitlistCreateSchema = z
+  .object({
+    clientId: uuid("client"),
+    serviceId: uuid("service"),
+    /** One stylist, or null / "any" for whoever is free. */
+    staffId: z
+      .union([z.literal("any"), uuid("staff member")])
+      .nullable()
+      .optional(),
+    branchId: uuid("branch").optional(),
+    dateFrom: dateSchema,
+    dateTo: dateSchema,
+    timePref: z.enum(WAITLIST_TIMES).default("any"),
+    notes: optionalText(500),
+  })
+  .superRefine(waitlistDays);
+export type WaitlistCreate = z.infer<typeof waitlistCreateSchema>;
+
+export const waitlistUpdateSchema = z
+  .object({
+    staffId: z
+      .union([z.literal("any"), uuid("staff member")])
+      .nullable()
+      .optional(),
+    dateFrom: dateSchema.optional(),
+    dateTo: dateSchema.optional(),
+    timePref: z.enum(WAITLIST_TIMES).optional(),
+    notes: optionalText(500),
+  })
+  .superRefine(waitlistDays);
+export type WaitlistUpdate = z.infer<typeof waitlistUpdateSchema>;
+
+export const waitlistQuerySchema = z.object({
+  /** "waiting,offered" or repeated; the default is the open ones. */
+  status: z
+    .union([z.string(), z.array(z.string())])
+    .transform((v) => (Array.isArray(v) ? v : v.split(",")).map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.enum(WAITLIST_STATUSES)).min(1))
+    .optional(),
+  branchId: uuid("branch").optional(),
+  clientId: uuid("client").optional(),
+});
+export type WaitlistQuery = z.infer<typeof waitlistQuerySchema>;

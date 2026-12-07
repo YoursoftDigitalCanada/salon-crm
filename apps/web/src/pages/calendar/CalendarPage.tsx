@@ -25,6 +25,7 @@ import {
   useBranches,
   useCalendar,
   useStaff,
+  useWaitlist,
   type View,
   viewDates,
   VIEWS,
@@ -32,6 +33,7 @@ import {
 } from './data'
 import { type Draft, NewAppointment } from './NewAppointment'
 import { NewClass } from './NewClass'
+import { Waitlist } from './Waitlist'
 import { type Column, type MoveRequest, TimeGrid } from './TimeGrid'
 import '../../styles/pages/calendar.css'
 import './calendar.css'
@@ -67,6 +69,9 @@ export default function CalendarPage({ initial }: { initial?: string }) {
   const [openClass, setOpenClass] = useState<ClassSession | null>(null)
   const [newClass, setNewClass] = useState(false)
   const manage = can('appointments.all')
+  const [waitOpen, setWaitOpen] = useState(false)
+  const waitlist = useWaitlist(manage)
+  const offers = (waitlist.data ?? []).filter((e) => e.status === 'offered').length
   const [ask, setAsk] = useState<{ m: MoveRequest; why: string } | null>(null)
   const qc = useQueryClient()
   const { toast } = useNav()
@@ -134,6 +139,12 @@ export default function CalendarPage({ initial }: { initial?: string }) {
         <button type="button" className="btn outline" onClick={() => setSel(todayIso)}>
           <Icon name="target" size={17} /> {t('calendar.today')}
         </button>
+        {manage ? (
+          <button type="button" className="btn outline" onClick={() => setWaitOpen(true)} aria-label={offers ? t('calendar.waitlist.buttonOffers', { count: offers }) : undefined}>
+            <Icon name="clock" size={17} /> {t('calendar.waitlist.button')}
+            {waitlist.data?.length ? <span className={`cal-badge${offers ? ' hot' : ''}`}>{offers || waitlist.data.length}</span> : null}
+          </button>
+        ) : null}
         {manage ? (
           <button type="button" className="btn outline" onClick={() => setNewClass(true)}>
             <Icon name="users" size={17} /> {t('calendar.classes.new')}
@@ -224,6 +235,18 @@ export default function CalendarPage({ initial }: { initial?: string }) {
       </Card>
 
       {ask ? <MoveAnyway why={ask.why} onClose={() => setAsk(null)} run={() => move(ask.m, true)} /> : null}
+      {waitOpen ? (
+        <Waitlist
+          tz={tz}
+          today={todayIso}
+          staff={team}
+          onClose={() => setWaitOpen(false)}
+          onBooked={(a) => {
+            setWaitOpen(false)
+            setSel(dateOf(a.startsAt, tz))
+          }}
+        />
+      ) : null}
       {openClass ? <ClassModal key={openClass.id} cls={openClass} tz={tz} canManage={manage} onClose={() => setOpenClass(null)} /> : null}
       {newClass ? (
         <NewClass

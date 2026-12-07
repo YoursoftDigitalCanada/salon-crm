@@ -1110,6 +1110,45 @@
       "cancelBody_one": "Hay {{count}} cliente: su cita también se cancela.",
       "cancelBody_other": "Hay {{count}} clientes: sus citas también se cancelan.",
       "cancelled": "Clase cancelada"
+    },
+    "waitlist": {
+      "button": "Lista de espera",
+      "buttonOffers_one": "Lista de espera, {{count}} oferta pendiente de respuesta",
+      "buttonOffers_other": "Lista de espera, {{count}} ofertas pendientes de respuesta",
+      "title": "Lista de espera",
+      "sub": "Cuando se libera una hora, se ofrece al cliente que lleva más tiempo esperando y se le guarda 2 horas.",
+      "add": "Añadir a la lista de espera",
+      "addButton": "Añadir a la lista de espera",
+      "service": "Servicio",
+      "pickService": "Elige un servicio",
+      "from": "Desde",
+      "to": "Hasta",
+      "timeOfDay": "Momento del día",
+      "times": {
+        "any": "Cualquier hora",
+        "morning": "Mañanas",
+        "afternoon": "Tardes",
+        "evening": "Noches"
+      },
+      "notes": "Nota",
+      "noClients": "No se encontró ningún cliente.",
+      "offer": "Ofrecida {{day}}, {{time}} con {{name}} · guardada hasta las {{time2}}",
+      "book": "Reservar",
+      "decline": "El cliente dijo que no",
+      "remove": "Quitar a {{name}} de la lista de espera",
+      "booked": "Reservada desde la lista de espera",
+      "gone": "Esa hora ya no está libre. El cliente vuelve a la lista de espera.",
+      "failed": "No se pudo reservar",
+      "declined": "Oferta pasada al siguiente",
+      "removed": "Quitado de la lista de espera",
+      "added": "Añadido a la lista de espera",
+      "offeredHead_one": "{{count}} oferta pendiente de respuesta",
+      "offeredHead_other": "{{count}} ofertas pendientes de respuesta",
+      "offeredList": "Ofertas",
+      "waitingHead_one": "{{count}} cliente esperando",
+      "waitingHead_other": "{{count}} clientes esperando",
+      "waitingList": "Esperando",
+      "empty": "Nadie está esperando."
     }
   }
 }

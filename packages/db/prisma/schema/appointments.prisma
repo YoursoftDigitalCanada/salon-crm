@@ -46,6 +46,7 @@ model Appointment {
   reviews          Review[]          @relation("Review_appointmentId")
   appointmentItems AppointmentItem[] @relation("AppointmentItem_appointmentId")
   classAttendees   ClassAttendee[]   @relation("ClassAttendee_appointmentId")
+  waitlists        Waitlist[]        @relation("Waitlist_appointmentId")
   sales            Sale[]            @relation("Sale_appointmentId")
   notificationLogs NotificationLog[] @relation("NotificationLog_appointmentId")
   tasks            Task[]            @relation("Task_appointmentId")
@@ -128,22 +129,32 @@ model ClassAttendee {
 }
 
 model Waitlist {
-  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId  String         @map("tenant_id") @db.Uuid
-  clientId  String         @map("client_id") @db.Uuid
-  client    Client         @relation("Waitlist_clientId", fields: [clientId], references: [id], onDelete: Cascade)
-  serviceId String         @map("service_id") @db.Uuid
-  service   Service        @relation("Waitlist_serviceId", fields: [serviceId], references: [id], onDelete: Cascade)
-  staffId   String?        @map("staff_id") @db.Uuid
-  staff     Staff?         @relation("Waitlist_staffId", fields: [staffId], references: [id], onDelete: SetNull)
-  dateFrom  DateTime       @map("date_from") @db.Date
-  dateTo    DateTime       @map("date_to") @db.Date
-  timePref  String?        @map("time_pref")
-  status    WaitlistStatus @default(waiting)
-  offeredAt DateTime?      @map("offered_at") @db.Timestamptz(3)
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String         @map("tenant_id") @db.Uuid
+  clientId       String         @map("client_id") @db.Uuid
+  client         Client         @relation("Waitlist_clientId", fields: [clientId], references: [id], onDelete: Cascade)
+  serviceId      String         @map("service_id") @db.Uuid
+  service        Service        @relation("Waitlist_serviceId", fields: [serviceId], references: [id], onDelete: Cascade)
+  staffId        String?        @map("staff_id") @db.Uuid
+  staff          Staff?         @relation("Waitlist_staffId", fields: [staffId], references: [id], onDelete: SetNull)
+  dateFrom       DateTime       @map("date_from") @db.Date
+  dateTo         DateTime       @map("date_to") @db.Date
+  timePref       String?        @map("time_pref")
+  status         WaitlistStatus @default(waiting)
+  offeredAt      DateTime?      @map("offered_at") @db.Timestamptz(3)
+  branchId       String?        @map("branch_id") @db.Uuid
+  branch         Branch?        @relation("Waitlist_branchId", fields: [branchId], references: [id], onDelete: SetNull)
+  offerStartsAt  DateTime?      @map("offer_starts_at") @db.Timestamptz(3)
+  offerStaffId   String?        @map("offer_staff_id") @db.Uuid
+  offerStaff     Staff?         @relation("Waitlist_offerStaffId", fields: [offerStaffId], references: [id], onDelete: SetNull)
+  offerExpiresAt DateTime?      @map("offer_expires_at") @db.Timestamptz(3)
+  appointmentId  String?        @map("appointment_id") @db.Uuid
+  appointment    Appointment?   @relation("Waitlist_appointmentId", fields: [appointmentId], references: [id], onDelete: SetNull)
+  notes          String?
+  passed         Json           @default("[]")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
   @@index([tenantId])

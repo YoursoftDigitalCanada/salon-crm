@@ -116,6 +116,7 @@ export const calendarKeys = {
   range: (branchId: string | undefined, from: string, to: string, cancelled: boolean) => ['calendar', 'range', branchId ?? 'main', from, to, cancelled] as const,
   one: (id: string) => ['calendar', 'one', id] as const,
   classOne: (id: string) => ['calendar', 'class', id] as const,
+  waitlist: ['calendar', 'waitlist'] as const,
   slots: (q: string) => ['calendar', 'slots', q] as const,
   staff: ['calendar', 'staff'] as const,
   services: ['calendar', 'services'] as const,
@@ -304,3 +305,29 @@ export function blockColor(a: Appointment, by: ColorBy, staffId?: string): strin
   const item = (staffId && a.items.find((i) => i.staffId === staffId)) || a.items[0]
   return (by === 'staff' ? item?.staffColor : item?.color) || FALLBACK
 }
+
+/** The waitlist (GET /waitlist): who wants a time that isn't free, and what they've been offered. */
+export const WAITLIST_TIMES = ['any', 'morning', 'afternoon', 'evening'] as const
+export interface WaitlistEntry {
+  id: string
+  clientId: string
+  clientName: string
+  clientPhone: string | null
+  serviceId: string
+  serviceName: string
+  durationMin: number
+  staffId: string | null
+  staffName: string | null
+  branchId: string | null
+  dateFrom: string
+  dateTo: string
+  timePref: (typeof WAITLIST_TIMES)[number]
+  status: 'waiting' | 'offered' | 'booked' | 'expired' | 'cancelled'
+  notes: string | null
+  offer: { startsAt: string; endsAt: string; staffId: string | null; staffName: string | null; expiresAt: string; offeredAt: string | null } | null
+  appointment: { id: string; refCode: string | null; startsAt: string | null; status: string | null } | null
+  createdAt: string
+}
+
+/** The waitlist, oldest first. Shared by the panel and the toolbar button's count. */
+export const useWaitlist = (enabled: boolean) => useQuery({ queryKey: calendarKeys.waitlist, queryFn: () => api<WaitlistEntry[]>('/waitlist'), enabled })

@@ -1110,6 +1110,45 @@
       "cancelBody_one": "Há {{count}} cliente: o agendamento dele também é cancelado.",
       "cancelBody_other": "Há {{count}} clientes: os agendamentos deles também são cancelados.",
       "cancelled": "Aula cancelada"
+    },
+    "waitlist": {
+      "button": "Lista de espera",
+      "buttonOffers_one": "Lista de espera, {{count}} oferta aguardando resposta",
+      "buttonOffers_other": "Lista de espera, {{count}} ofertas aguardando resposta",
+      "title": "Lista de espera",
+      "sub": "Quando um horário fica livre, ele é oferecido ao cliente que espera há mais tempo e fica reservado por 2 horas.",
+      "add": "Adicionar à lista de espera",
+      "addButton": "Adicionar à lista de espera",
+      "service": "Serviço",
+      "pickService": "Escolha um serviço",
+      "from": "De",
+      "to": "Até",
+      "timeOfDay": "Período do dia",
+      "times": {
+        "any": "Qualquer horário",
+        "morning": "Manhãs",
+        "afternoon": "Tardes",
+        "evening": "Noites"
+      },
+      "notes": "Observação",
+      "noClients": "Nenhum cliente encontrado.",
+      "offer": "Oferecido {{day}}, {{time}} com {{name}} · reservado até {{time2}}",
+      "book": "Marcar",
+      "decline": "O cliente recusou",
+      "remove": "Tirar {{name}} da lista de espera",
+      "booked": "Marcado pela lista de espera",
+      "gone": "Esse horário não está mais livre. O cliente voltou para a lista de espera.",
+      "failed": "Não foi possível marcar",
+      "declined": "Oferta passada adiante",
+      "removed": "Tirado da lista de espera",
+      "added": "Adicionado à lista de espera",
+      "offeredHead_one": "{{count}} oferta aguardando resposta",
+      "offeredHead_other": "{{count}} ofertas aguardando resposta",
+      "offeredList": "Ofertas",
+      "waitingHead_one": "{{count}} cliente esperando",
+      "waitingHead_other": "{{count}} clientes esperando",
+      "waitingList": "Esperando",
+      "empty": "Ninguém está esperando."
     }
   }
 }

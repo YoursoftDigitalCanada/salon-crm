@@ -42,6 +42,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     for (const ev of ['clients.changed', 'imports.changed', 'exports.changed']) s.on(ev, () => void qc.invalidateQueries({ queryKey: ['clients'] }))
     // Appointments booked or moved along anywhere: the calendar, open details and free times refetch.
     s.on('appointments.changed', () => void qc.invalidateQueries({ queryKey: ['calendar'] }))
+    // The waitlist: an offer made, taken, passed on or run out.
+    s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
     s.on('membership.changed', refresh)
     s.on('session.ended', () => adoptSession(null, 'expired'))
     s.on('connect_error', (err: Error & { data?: { code?: string } }) => {

@@ -1110,6 +1110,45 @@
       "cancelBody_one": "C'è {{count}} cliente: anche il suo appuntamento viene annullato.",
       "cancelBody_other": "Ci sono {{count}} clienti: anche i loro appuntamenti vengono annullati.",
       "cancelled": "Lezione annullata"
+    },
+    "waitlist": {
+      "button": "Lista d'attesa",
+      "buttonOffers_one": "Lista d'attesa, {{count}} offerta in attesa di risposta",
+      "buttonOffers_other": "Lista d'attesa, {{count}} offerte in attesa di risposta",
+      "title": "Lista d'attesa",
+      "sub": "Quando si libera un orario, viene offerto al cliente che aspetta da più tempo e gli viene tenuto per 2 ore.",
+      "add": "Aggiungi alla lista d'attesa",
+      "addButton": "Aggiungi alla lista d'attesa",
+      "service": "Servizio",
+      "pickService": "Scegli un servizio",
+      "from": "Dal",
+      "to": "Al",
+      "timeOfDay": "Momento della giornata",
+      "times": {
+        "any": "Qualsiasi ora",
+        "morning": "Mattina",
+        "afternoon": "Pomeriggio",
+        "evening": "Sera"
+      },
+      "notes": "Nota",
+      "noClients": "Nessun cliente trovato.",
+      "offer": "Offerto {{day}}, {{time}} con {{name}} · tenuto fino alle {{time2}}",
+      "book": "Prenota",
+      "decline": "Il cliente ha detto no",
+      "remove": "Togli {{name}} dalla lista d'attesa",
+      "booked": "Prenotato dalla lista d'attesa",
+      "gone": "Quell'orario non è più libero. Il cliente torna in lista d'attesa.",
+      "failed": "Impossibile prenotare",
+      "declined": "Offerta passata al prossimo",
+      "removed": "Tolto dalla lista d'attesa",
+      "added": "Aggiunto alla lista d'attesa",
+      "offeredHead_one": "{{count}} offerta in attesa di risposta",
+      "offeredHead_other": "{{count}} offerte in attesa di risposta",
+      "offeredList": "Offerte",
+      "waitingHead_one": "{{count}} cliente in attesa",
+      "waitingHead_other": "{{count}} clienti in attesa",
+      "waitingList": "In attesa",
+      "empty": "Nessuno è in attesa."
     }
   }
 }

@@ -536,6 +536,13 @@ model Waitlist waitlist tenant file=appointments
   time_pref text?
   status Enum:WaitlistStatus default=waiting
   offered_at ts?
+  branch_id uuid? -> Branch setnull
+  offer_starts_at ts?
+  offer_staff_id uuid? -> Staff setnull
+  offer_expires_at ts?
+  appointment_id uuid? -> Appointment setnull
+  notes text?
+  passed json default="[]"
 
 model WalkIn walk_in_queue tenant file=appointments
   branch_id uuid -> Branch cascade

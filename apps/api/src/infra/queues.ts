@@ -60,6 +60,9 @@ export function openQueue<T>(
     worker,
     async close() {
       closing = true;
+      // Closing a connection that is still being opened makes ioredis throw "Connection is closed" from a socket
+      // callback, past every listener; a harness that opens and shuts at once hit that. Let both finish opening first.
+      await Promise.allSettled([worker.waitUntilReady(), queue.waitUntilReady()]);
       await worker.close();
       await queue.close();
     },

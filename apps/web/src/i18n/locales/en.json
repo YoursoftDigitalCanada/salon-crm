@@ -1110,6 +1110,45 @@
       "cancelBody_one": "{{count}} client is in it: their appointment is cancelled too.",
       "cancelBody_other": "{{count}} clients are in it: their appointments are cancelled too.",
       "cancelled": "Class cancelled"
+    },
+    "waitlist": {
+      "button": "Waitlist",
+      "buttonOffers_one": "Waitlist, {{count}} offer waiting for an answer",
+      "buttonOffers_other": "Waitlist, {{count}} offers waiting for an answer",
+      "title": "Waitlist",
+      "sub": "When a time frees up, the client who has waited longest is offered it and it's held for 2 hours.",
+      "add": "Add to waitlist",
+      "addButton": "Add to waitlist",
+      "service": "Service",
+      "pickService": "Pick a service",
+      "from": "From",
+      "to": "Until",
+      "timeOfDay": "Time of day",
+      "times": {
+        "any": "Any time",
+        "morning": "Mornings",
+        "afternoon": "Afternoons",
+        "evening": "Evenings"
+      },
+      "notes": "Note",
+      "noClients": "No client found.",
+      "offer": "Offered {{day}}, {{time}} with {{name}} · held until {{time2}}",
+      "book": "Book it",
+      "decline": "Client said no",
+      "remove": "Take {{name}} off the waitlist",
+      "booked": "Booked from the waitlist",
+      "gone": "That time has gone. The client is back on the waitlist.",
+      "failed": "Couldn't book it",
+      "declined": "Offer passed on",
+      "removed": "Taken off the waitlist",
+      "added": "Added to the waitlist",
+      "offeredHead_one": "{{count}} offer waiting for an answer",
+      "offeredHead_other": "{{count}} offers waiting for an answer",
+      "offeredList": "Offers",
+      "waitingHead_one": "{{count}} client waiting",
+      "waitingHead_other": "{{count}} clients waiting",
+      "waitingList": "Waiting",
+      "empty": "Nobody is waiting."
     }
   }
 }
