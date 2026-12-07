@@ -238,6 +238,44 @@
       "sub": "Se usa en botones, gráficos y resaltados para todo tu salón, y en tu página de reservas",
       "custom": "Elige cualquier color",
       "hint": "Los cambios se aplican al instante. Quien eligió su propio color en Apariencia lo conserva."
+    },
+    "cancel": "Cancelar",
+    "branches": {
+      "title": "Sucursales",
+      "sub": "Cada sucursal tiene su dirección, horario y cierres",
+      "add": "Añadir sucursal",
+      "addSub": "Puedes completar la dirección y el teléfono después",
+      "name": "Nombre de la sucursal",
+      "main": "Principal",
+      "closed": "Cerrada",
+      "makeMain": "Hacer sucursal principal",
+      "details": "Datos de la sucursal",
+      "detailsSub": "Dirección, teléfono y zona horaria",
+      "open": "Abierta a reservas",
+      "openHint": "Desactívalo para dejar de aceptar reservas en esta sucursal",
+      "mainAlwaysOpen": "La sucursal principal siempre está abierta. Haz principal otra sucursal para cerrar esta.",
+      "remove": "Eliminar sucursal",
+      "removeTitle": "¿Eliminar {{name}}?",
+      "removeBody": "Se eliminan también su horario y sus cierres. Las reservas y ventas pasadas siguen en tus registros.",
+      "hours": "Horario",
+      "hoursSub": "Cuándo pueden reservar los clientes. Las pausas también bloquean reservas.",
+      "saveHours": "Guardar horario",
+      "copiesHours": "La nueva sucursal empieza con el horario de tu sucursal principal."
+    },
+    "closures": {
+      "title": "Festivos y cierres",
+      "sub": "Días en que {{name}} está cerrada. Nadie puede reservar esos días.",
+      "none": "No hay cierres próximos.",
+      "noReason": "Cerrado",
+      "allBranches": "Todas las sucursales",
+      "allBranchesCheck": "Cerrar todas las sucursales esos días",
+      "from": "Primer día",
+      "to": "Último día",
+      "toHint": "Déjalo vacío para un solo día",
+      "reason": "Motivo (opcional)",
+      "reasonExample": "Navidad",
+      "add": "Añadir cierre",
+      "removeOne": "Eliminar el cierre del {{date}}"
     }
   }
 }

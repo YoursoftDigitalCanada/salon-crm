@@ -155,15 +155,27 @@ describe('refresh started by another page', () => {
     })
   })
 
-  it('waits for it (up to a second) instead of racing it', async () => {
+  it('waits for it (up to 3 seconds) instead of racing it', async () => {
     store.set('salon:refresh', JSON.stringify({ state: 'started', at: Date.now() }))
     fetchMock.mockResolvedValueOnce(json(200, session()))
     const p = refreshSession()
-    await vi.advanceTimersByTimeAsync(900)
+    await vi.advanceTimersByTimeAsync(2900)
     expect(fetchMock).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(150)
     await expect(p).resolves.toMatchObject({ accessToken: 'tok-1' })
     expect(JSON.parse(store.get('salon:refresh')!)).toMatchObject({ state: 'done' })
+  })
+
+  it('stops waiting as soon as the other page marks its refresh done', async () => {
+    store.set('salon:refresh', JSON.stringify({ state: 'started', at: Date.now() }))
+    fetchMock.mockResolvedValueOnce(json(200, session()))
+    const p = refreshSession()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(fetchMock).not.toHaveBeenCalled()
+    store.set('salon:refresh', JSON.stringify({ state: 'done', at: Date.now() }))
+    await vi.advanceTimersByTimeAsync(60)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await expect(p).resolves.toMatchObject({ accessToken: 'tok-1' })
   })
 
   it('goes straight ahead once the other refresh is done', async () => {

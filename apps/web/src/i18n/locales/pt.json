@@ -238,6 +238,44 @@
       "sub": "Usada em botões, gráficos e destaques para todos do salão, e na sua página de agendamento",
       "custom": "Escolha qualquer cor",
       "hint": "As alterações valem na hora. Quem escolheu a própria cor em Aparência continua com ela."
+    },
+    "cancel": "Cancelar",
+    "branches": {
+      "title": "Filiais",
+      "sub": "Cada filial tem seu endereço, horário e fechamentos",
+      "add": "Adicionar filial",
+      "addSub": "Você pode preencher endereço e telefone depois",
+      "name": "Nome da filial",
+      "main": "Principal",
+      "closed": "Fechada",
+      "makeMain": "Tornar filial principal",
+      "details": "Dados da filial",
+      "detailsSub": "Endereço, telefone e fuso horário",
+      "open": "Aberta para agendamentos",
+      "openHint": "Desative para parar novos agendamentos nesta filial",
+      "mainAlwaysOpen": "A filial principal está sempre aberta. Torne outra filial principal para fechar esta.",
+      "remove": "Remover filial",
+      "removeTitle": "Remover {{name}}?",
+      "removeBody": "O horário e os fechamentos dela também saem. Agendamentos e vendas passados continuam nos seus registros.",
+      "hours": "Horário de funcionamento",
+      "hoursSub": "Quando os clientes podem agendar. Pausas também bloqueiam agendamentos.",
+      "saveHours": "Salvar horário",
+      "copiesHours": "A nova filial começa com o horário da sua filial principal."
+    },
+    "closures": {
+      "title": "Feriados e fechamentos",
+      "sub": "Dias em que {{name}} está fechada. Ninguém pode agendar nesses dias.",
+      "none": "Nenhum fechamento próximo.",
+      "noReason": "Fechado",
+      "allBranches": "Todas as filiais",
+      "allBranchesCheck": "Fechar todas as filiais nesses dias",
+      "from": "Primeiro dia",
+      "to": "Último dia",
+      "toHint": "Deixe vazio para um só dia",
+      "reason": "Motivo (opcional)",
+      "reasonExample": "Natal",
+      "add": "Adicionar fechamento",
+      "removeOne": "Remover fechamento de {{date}}"
     }
   }
 }

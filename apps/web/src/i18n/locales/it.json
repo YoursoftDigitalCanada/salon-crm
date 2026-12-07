@@ -238,6 +238,44 @@
       "sub": "Usato per pulsanti, grafici ed evidenziazioni per tutto il salone, e nella tua pagina di prenotazione",
       "custom": "Scegli un colore qualsiasi",
       "hint": "Le modifiche si applicano subito. Chi ha scelto il proprio colore in Aspetto lo mantiene."
+    },
+    "cancel": "Annulla",
+    "branches": {
+      "title": "Sedi",
+      "sub": "Ogni sede ha il suo indirizzo, i suoi orari e le sue chiusure",
+      "add": "Aggiungi sede",
+      "addSub": "Indirizzo e telefono si possono aggiungere dopo",
+      "name": "Nome della sede",
+      "main": "Principale",
+      "closed": "Chiusa",
+      "makeMain": "Rendi sede principale",
+      "details": "Dati della sede",
+      "detailsSub": "Indirizzo, telefono e fuso orario",
+      "open": "Aperta alle prenotazioni",
+      "openHint": "Disattiva per fermare le nuove prenotazioni in questa sede",
+      "mainAlwaysOpen": "La sede principale è sempre aperta. Rendi principale un’altra sede per chiudere questa.",
+      "remove": "Rimuovi sede",
+      "removeTitle": "Rimuovere {{name}}?",
+      "removeBody": "Vengono rimossi anche i suoi orari e le sue chiusure. Prenotazioni e vendite passate restano nei tuoi archivi.",
+      "hours": "Orari di apertura",
+      "hoursSub": "Quando i clienti possono prenotare. Anche le pause bloccano le prenotazioni.",
+      "saveHours": "Salva orari",
+      "copiesHours": "La nuova sede parte con gli orari della sede principale."
+    },
+    "closures": {
+      "title": "Festività e chiusure",
+      "sub": "Giorni in cui {{name}} è chiusa. Nessuno può prenotare in quei giorni.",
+      "none": "Nessuna chiusura in programma.",
+      "noReason": "Chiuso",
+      "allBranches": "Tutte le sedi",
+      "allBranchesCheck": "Chiudi tutte le sedi in quei giorni",
+      "from": "Primo giorno",
+      "to": "Ultimo giorno",
+      "toHint": "Lascia vuoto per un solo giorno",
+      "reason": "Motivo (facoltativo)",
+      "reasonExample": "Natale",
+      "add": "Aggiungi chiusura",
+      "removeOne": "Rimuovi la chiusura del {{date}}"
     }
   }
 }

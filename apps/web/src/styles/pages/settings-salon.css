@@ -25,3 +25,55 @@
   display: block;
   margin-top: 4px;
 }
+.st-fieldset {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.st-branches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.st-branch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--soft);
+  text-align: left;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 0.2s;
+}
+.st-branch > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.st-branch small {
+  color: var(--muted);
+}
+.st-branch.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.st-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.st-check > span {
+  display: grid;
+  gap: 2px;
+}
+.st-closures {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.danger-text {
+  color: var(--red);
+}

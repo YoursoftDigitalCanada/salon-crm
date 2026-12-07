@@ -123,3 +123,135 @@ test.describe("Settings → Business", () => {
     await staff.close();
   });
 });
+
+test.describe("Settings → Branches & hours", () => {
+  const openBranches = async (page: Page) => {
+    await page.goto(`${WEB}/settings/branches`);
+    await expect(page.getByRole("heading", { name: "Branches", exact: true })).toBeVisible();
+  };
+  /** A date n days from today, as the date input wants it. */
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+  test("add a branch (it starts with the main branch's hours), make it main, and the old main can then be removed", async ({ page }) => {
+    await registerOwner(page);
+    await openBranches(page);
+    const tabs = page.getByRole("tablist", { name: "Branches" }).getByRole("tab");
+    await expect(tabs).toHaveCount(1);
+    // The main branch is always open and can't be removed.
+    await expect(page.getByLabel("Open for bookings")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Remove branch" })).toHaveCount(0);
+    const mainMonday = await page.getByLabel("Monday: Opens").inputValue();
+
+    await page.getByRole("button", { name: "Add branch" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Add branch" }).click();
+    await expect(dialog.getByText("Required")).toBeVisible();
+    await dialog.getByLabel("Branch name").fill("Indiranagar");
+    await dialog.getByLabel("City").fill("Bengaluru");
+    await dialog.getByRole("button", { name: "Add branch" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(tabs).toHaveCount(2);
+    await expect(page.getByRole("tab", { name: /Indiranagar/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByLabel("Monday: Opens")).toHaveValue(mainMonday);
+
+    await page.getByRole("button", { name: "Make main branch" }).click();
+    await expect(page.getByRole("tab", { name: /Indiranagar/ }).getByText("Main")).toBeVisible();
+    await page.getByRole("tab", { name: /E2E Salon/ }).click();
+    await page.getByRole("button", { name: "Remove branch" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove branch" }).click();
+    await expect(tabs).toHaveCount(1);
+    await expect(page.getByRole("tab", { name: /Indiranagar/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("hours: wrong times and a break outside opening hours are caught; a good week saves and survives a reload", async ({ page }) => {
+    await registerOwner(page);
+    await openBranches(page);
+    const save = page.getByRole("button", { name: "Save hours" });
+    await expect(save).toBeDisabled();
+
+    const monday = page.locator('.ob-day[data-weekday="1"]');
+    if (!(await page.getByLabel("Monday: Open", { exact: true }).isChecked())) await page.getByLabel("Monday: Open", { exact: true }).check();
+    await page.getByLabel("Monday: Opens").fill("18:00");
+    await page.getByLabel("Monday: Closes").fill("09:00");
+    await save.click();
+    await expect(monday.getByText("Must be after opening")).toBeVisible();
+
+    await page.getByLabel("Monday: Opens").fill("09:00");
+    await page.getByLabel("Monday: Closes").fill("18:00");
+    await monday.getByRole("button", { name: "Add a break" }).click();
+    await page.getByLabel("Monday: Break Opens").fill("19:00");
+    await page.getByLabel("Monday: Break Closes").fill("19:30");
+    await save.click();
+    await expect(monday.getByText("The break must be inside opening hours")).toBeVisible();
+
+    await page.getByLabel("Monday: Break Opens").fill("13:00");
+    await page.getByLabel("Monday: Break Closes").fill("13:30");
+    await page.getByLabel("Sunday: Open", { exact: true }).uncheck();
+    await save.click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByLabel("Monday: Opens")).toHaveValue("09:00");
+    await expect(page.getByLabel("Monday: Break Opens")).toHaveValue("13:00");
+    await expect(page.getByLabel("Sunday: Open", { exact: true })).not.toBeChecked();
+  });
+
+  test("closures: a single day, a range that ends before it starts is refused, salon-wide closures show on every branch, remove", async ({ page }) => {
+    const owner = await registerOwner(page);
+    // A second branch, so "close every branch" is offered.
+    await page.request.post(`${API}/branches`, { headers: { authorization: `Bearer ${owner.token}`, origin: WEB }, data: { name: "Whitefield", timezone: "Asia/Kolkata" } });
+    await openBranches(page);
+    const closures = page.getByRole("list", { name: "Holidays & closures" });
+    await expect(page.getByText("No upcoming closures.")).toBeVisible();
+
+    await page.getByLabel("First day").fill(day(10));
+    await page.getByLabel("Last day").fill(day(9));
+    await page.getByRole("button", { name: "Add closure" }).click();
+    await expect(page.getByText("Ends before it starts")).toBeVisible();
+
+    await page.getByLabel("Last day").fill("");
+    await page.getByLabel("Reason (optional)").fill("Staff training");
+    await page.getByRole("button", { name: "Add closure" }).click();
+    await expect(closures.getByText(/Staff training · E2E Salon/)).toBeVisible();
+
+    await page.getByLabel("First day").fill(day(20));
+    await page.getByLabel("Last day").fill(day(22));
+    await page.getByLabel("Reason (optional)").fill("Diwali");
+    await page.getByLabel("Close every branch on these days").check();
+    await page.getByRole("button", { name: "Add closure" }).click();
+    await expect(closures.getByText(/Diwali · All branches/)).toBeVisible();
+
+    // The other branch sees the salon-wide closure, not the first branch's own.
+    await page.getByRole("tab", { name: /Whitefield/ }).click();
+    await expect(closures.getByText(/Diwali · All branches/)).toBeVisible();
+    await expect(closures.getByText(/Staff training/)).toHaveCount(0);
+
+    await closures.getByRole("button", { name: /Remove closure/ }).click();
+    await expect(page.getByText("No upcoming closures.")).toBeVisible();
+  });
+
+  test("staff see branches, hours and closures but can't change anything", async ({ page, browser }) => {
+    const owner = await registerOwner(page);
+    const staffEmail = uniqueEmail("staff");
+    const auth = { authorization: `Bearer ${owner.token}`, origin: WEB };
+    expect((await page.request.post(`${API}/invitations`, { headers: auth, data: { email: staffEmail, role: "staff" } })).status()).toBe(201);
+    const link = await mailLink(page, staffEmail, "invitation");
+    const staff = await browser.newPage();
+    await staff.emulateMedia({ reducedMotion: "reduce" });
+    await staff.goto(link.replace(/^https?:\/\/[^/]+/, WEB));
+    await staff.getByLabel("Your name").fill("Sam Staff");
+    await staff.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await staff.getByRole("button", { name: "Accept and join" }).click();
+    await expect(staff.locator('main[data-view="dashboard"]')).toBeVisible();
+
+    await openBranches(staff);
+    await expect(staff.getByText("Only owners and managers can change these settings.")).toBeVisible();
+    await expect(staff.getByRole("button", { name: "Add branch" })).toHaveCount(0);
+    await expect(staff.getByLabel("Branch name")).toBeDisabled();
+    await expect(staff.getByLabel("Monday: Open", { exact: true })).toBeDisabled();
+    await expect(staff.getByRole("button", { name: "Save hours" })).toHaveCount(0);
+    await expect(staff.getByRole("button", { name: "Add closure" })).toHaveCount(0);
+    await staff.close();
+  });
+});

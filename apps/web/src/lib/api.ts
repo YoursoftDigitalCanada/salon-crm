@@ -148,9 +148,11 @@ async function errorOf(res: Response): Promise<ApiError> {
  * Refreshes from other pages of this browser (another tab, or the page before a reload whose keepalive request is still
  * landing) share our cookie. Starting a second refresh while one is in flight only earns a 409 race, so wait for it:
  * until it is marked done, or at most REFRESH_SETTLE_MS after it started (a page that unloaded never marks it done).
+ * 3 s, not 1 s: under load (the full E2E run) a refresh interrupted by a reload took over a second to land, and the next
+ * page then raced it. The wait only happens in that case; a refresh that finished marks itself done.
  */
 const REFRESH_KEY = 'salon:refresh'
-const REFRESH_SETTLE_MS = 1000
+const REFRESH_SETTLE_MS = 3000
 
 function markRefresh(state: 'started' | 'done'): void {
   try {

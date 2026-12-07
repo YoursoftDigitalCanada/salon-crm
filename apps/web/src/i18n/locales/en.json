@@ -238,6 +238,44 @@
       "sub": "Used for buttons, charts and highlights for everyone in your salon, and on your booking page",
       "custom": "Pick any colour",
       "hint": "Changes apply straight away. Anyone who picked their own accent under Appearance keeps it."
+    },
+    "cancel": "Cancel",
+    "branches": {
+      "title": "Branches",
+      "sub": "Each branch has its own address, opening hours and closures",
+      "add": "Add branch",
+      "addSub": "You can fill in the address and phone afterwards",
+      "name": "Branch name",
+      "main": "Main",
+      "closed": "Closed",
+      "makeMain": "Make main branch",
+      "details": "Branch details",
+      "detailsSub": "Address, phone and time zone",
+      "open": "Open for bookings",
+      "openHint": "Turn off to stop new bookings at this branch",
+      "mainAlwaysOpen": "The main branch is always open. Make another branch the main one to close this one.",
+      "remove": "Remove branch",
+      "removeTitle": "Remove {{name}}?",
+      "removeBody": "Its opening hours and closures go with it. Past bookings and sales stay in your records.",
+      "hours": "Opening hours",
+      "hoursSub": "When clients can book. Breaks block bookings too.",
+      "saveHours": "Save hours",
+      "copiesHours": "The new branch starts with your main branch’s opening hours."
+    },
+    "closures": {
+      "title": "Holidays & closures",
+      "sub": "Days {{name}} is closed. Nobody can book on these days.",
+      "none": "No upcoming closures.",
+      "noReason": "Closed",
+      "allBranches": "All branches",
+      "allBranchesCheck": "Close every branch on these days",
+      "from": "First day",
+      "to": "Last day",
+      "toHint": "Leave empty for a single day",
+      "reason": "Reason (optional)",
+      "reasonExample": "Diwali",
+      "add": "Add closure",
+      "removeOne": "Remove closure on {{date}}"
     }
   }
 }
