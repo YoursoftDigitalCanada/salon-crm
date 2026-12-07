@@ -6,3 +6,4 @@ export * from "./deposits";
 export * from "./tax";
 export * from "./sale";
 export * from "./inventory-io";
+export * from "./message-templates";

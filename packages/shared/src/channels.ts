@@ -48,3 +48,18 @@ export const messageLogQuerySchema = z.object({
   before: z.string().datetime().optional(),
 });
 export type MessageLogQuery = z.infer<typeof messageLogQuerySchema>;
+
+/** Message templates (PLAN.md §2I "templates per event/channel/locale", review log #42). */
+export const TEMPLATE_CHANNEL_LIST = ["email", "sms", "telegram", "viber"] as const;
+export const TEMPLATE_LOCALES = ["en", "fr", "es", "pt", "it", "hi"] as const;
+export const templateKindSchema = z.object({
+  channel: z.enum(TEMPLATE_CHANNEL_LIST),
+  locale: z.enum(TEMPLATE_LOCALES),
+});
+export type TemplateKind = z.infer<typeof templateKindSchema>;
+export const templateSaveSchema = templateKindSchema.extend({
+  /** Email only; ignored for the other channels. */
+  subject: z.string().trim().max(200, "At most 200 characters").nullable().optional(),
+  body: z.string().trim().min(1, "Write the message").max(1600, "At most 1600 characters"),
+});
+export type TemplateSave = z.infer<typeof templateSaveSchema>;

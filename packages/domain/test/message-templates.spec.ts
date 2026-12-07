@@ -1,0 +1,54 @@
+import {
+  DEFAULT_TEMPLATES,
+  MESSAGE_EVENT_KEYS,
+  MESSAGE_EVENTS,
+  MESSAGE_LOCALES,
+  messageLocale,
+  renderTemplate,
+  unknownWords,
+} from "../src/message-templates";
+
+describe("message templates", () => {
+  it("has the twelve events PLAN.md lists, a default for each in every language, using only the event's words", () => {
+    expect(MESSAGE_EVENT_KEYS).toHaveLength(12);
+    for (const l of MESSAGE_LOCALES)
+      for (const e of MESSAGE_EVENT_KEYS) {
+        const t = DEFAULT_TEMPLATES[l][e];
+        expect(t.subject.trim()).not.toBe("");
+        expect(t.body.trim()).not.toBe("");
+        expect(unknownWords(e, `${t.subject} ${t.body}`)).toEqual([]);
+        expect(t.body.length).toBeLessThanOrEqual(320);
+      }
+    expect(MESSAGE_EVENTS.birthday.marketing).toBe(true);
+    expect(MESSAGE_EVENTS.reminder_24h.marketing).toBe(false);
+    expect(MESSAGE_EVENTS.low_stock.audience).toBe("team");
+  });
+
+  it("fills in the words; a missing one leaves no double space or space before a full stop", () => {
+    expect(renderTemplate("Hi {{first_name}}, {{service}} at {{ time }}.", { first_name: "Maya", service: "Cut", time: "10:00" })).toBe("Hi Maya, Cut at 10:00.");
+    expect(renderTemplate("See you {{staff}}.", {})).toBe("See you.");
+    expect(renderTemplate("A {{x}} B", { x: null })).toBe("A B");
+    expect(renderTemplate("{{n}} left", { n: 0 })).toBe("0 left");
+    // The text's own spacing stays (French puts a space before : and !).
+    expect(renderTemplate("chez {{salon}} : {{service}} !", { salon: "Studio", service: "Coupe" })).toBe("chez Studio : Coupe !");
+    expect(renderTemplate("avec {{staff}} !", { staff: "" })).toBe("avec !");
+    // A value is put in as it is: never read as another word.
+    expect(renderTemplate("{{first_name}}", { first_name: "{{salon}}", salon: "X" })).toBe("{{salon}}");
+  });
+
+  it("refuses words the event doesn't have, and broken braces", () => {
+    expect(unknownWords("birthday", "Hi {{first_name}} on {{date}}")).toEqual(["date"]);
+    expect(unknownWords("low_stock", "{{items}} at {{salon}}")).toEqual([]);
+    expect(unknownWords("reminder_24h", "Hi {{First Name}}")).toEqual(["{{First Name}}"]);
+    expect(unknownWords("reminder_24h", "Hi {{first_name}")).toEqual(["{{first_name}"]);
+    expect(unknownWords("reminder_24h", "Hi first_name}}")).toEqual(["}}"]);
+    expect(unknownWords("reminder_24h", "Hi {first_name}")).toEqual([]);
+  });
+
+  it("picks the client's language, then the salon's, else English", () => {
+    expect(messageLocale("fr-CA", "en")).toBe("fr");
+    expect(messageLocale(null, "hi")).toBe("hi");
+    expect(messageLocale("de", undefined)).toBe("en");
+    expect(messageLocale("de", "pt_BR")).toBe("pt");
+  });
+});

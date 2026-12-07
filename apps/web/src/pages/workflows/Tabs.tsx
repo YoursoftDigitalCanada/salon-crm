@@ -2,10 +2,10 @@ import { useTranslation } from 'react-i18next'
 import { Segmented } from '../../components/typed'
 import { useNav } from '../clients/data'
 
-const TABS = ['automations', 'log'] as const
+const TABS = ['automations', 'templates', 'log'] as const
 type Tab = (typeof TABS)[number]
 
-/** The automations and the message log: the two lists of Automations. */
+/** The automations, the message templates and the message log: the lists of Automations. */
 export function AutomationTabs({ current }: { current: Tab }) {
   const { t } = useTranslation()
   const { go } = useNav()

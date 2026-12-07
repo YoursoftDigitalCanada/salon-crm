@@ -2441,6 +2441,7 @@
     "sub": "Cada mensaje enviado a tus clientes y a tu equipo, y cómo fue",
     "tabs": {
       "automations": "Automatizaciones",
+      "templates": "Plantillas",
       "log": "Registro de mensajes"
     },
     "search": "Buscar por destinatario o texto",
@@ -2470,8 +2471,19 @@
       "actions": "Acciones"
     },
     "events": {
-      "channel_test": "SMS de prueba",
-      "booking_confirmed": "Reserva confirmada"
+      "booking_confirmed": "Cita confirmada",
+      "booking_rescheduled": "Cita cambiada",
+      "booking_cancelled": "Cita cancelada",
+      "reminder_24h": "Recordatorio, un día antes",
+      "reminder_1h": "Recordatorio, una hora antes",
+      "thank_you": "Agradecimiento",
+      "review_request": "Solicitud de reseña",
+      "reactivation": "Te echamos de menos",
+      "birthday": "Cumpleaños",
+      "payment_receipt": "Recibo",
+      "new_booking": "Nueva cita (equipo)",
+      "low_stock": "Stock bajo (equipo)",
+      "channel_test": "SMS de prueba"
     },
     "nextTry_one": "Nuevo intento {{time}} (1 intento)",
     "nextTry_other": "Nuevo intento {{time}} ({{count}} intentos)",
@@ -2482,6 +2494,51 @@
     "none": "Aún no hay mensajes",
     "noneBody": "Los recordatorios, confirmaciones y SMS de prueba aparecen aquí una vez enviados.",
     "noneFound": "Ningún mensaje coincide",
-    "more": "Ver anteriores"
+    "more": "Ver anteriores",
+    "templates": {
+      "sub": "El texto de cada mensaje, por canal e idioma",
+      "language": "Idioma",
+      "audience": {
+        "client": "A clientes",
+        "team": "A tu equipo"
+      },
+      "edit": "Editar {{name}}",
+      "custom": "Propia",
+      "default": "Predeterminada",
+      "marketing": "Marketing",
+      "formSub": "{{channel}}, {{language}}",
+      "subject": "Asunto",
+      "body": "Mensaje",
+      "length_one": "{{count}} carácter",
+      "length_other": "{{count}} caracteres",
+      "words": "Palabras que puedes usar",
+      "preview": "Vista previa",
+      "saved": "{{name}} guardada",
+      "reset": "Usar la predeterminada",
+      "resetTitle": "¿Usar la predeterminada para {{name}}?",
+      "resetBody": "Tu texto para este canal e idioma se sustituye por el predeterminado.",
+      "languages": {
+        "en": "Inglés",
+        "fr": "Francés",
+        "es": "Español",
+        "pt": "Portugués",
+        "it": "Italiano",
+        "hi": "Hindi"
+      },
+      "word": {
+        "first_name": "Nombre del cliente",
+        "client_name": "Nombre completo del cliente",
+        "salon": "Nombre del salón",
+        "service": "Servicio",
+        "staff": "Estilista",
+        "date": "Fecha",
+        "time": "Hora",
+        "address": "Dirección de la sucursal",
+        "days": "Días desde la última visita",
+        "invoice": "Número de factura",
+        "amount": "Importe pagado",
+        "items": "Productos con stock bajo"
+      }
+    }
   }
 }

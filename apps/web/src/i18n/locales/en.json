@@ -2441,6 +2441,7 @@
     "sub": "Every message sent to your clients and team, and how it went",
     "tabs": {
       "automations": "Automations",
+      "templates": "Templates",
       "log": "Message log"
     },
     "search": "Search by recipient or text",
@@ -2470,8 +2471,19 @@
       "actions": "Actions"
     },
     "events": {
-      "channel_test": "Test text",
-      "booking_confirmed": "Booking confirmed"
+      "booking_confirmed": "Booking confirmed",
+      "booking_rescheduled": "Booking moved",
+      "booking_cancelled": "Booking cancelled",
+      "reminder_24h": "Reminder, a day before",
+      "reminder_1h": "Reminder, an hour before",
+      "thank_you": "Thank you",
+      "review_request": "Review request",
+      "reactivation": "We miss you",
+      "birthday": "Birthday",
+      "payment_receipt": "Receipt",
+      "new_booking": "New booking (team)",
+      "low_stock": "Low stock (team)",
+      "channel_test": "Test text"
     },
     "nextTry_one": "Trying again {{time}} (tried once)",
     "nextTry_other": "Trying again {{time}} (tried {{count}} times)",
@@ -2482,6 +2494,51 @@
     "none": "No messages yet",
     "noneBody": "Reminders, confirmations and test texts show up here once they are sent.",
     "noneFound": "No messages match",
-    "more": "Show older"
+    "more": "Show older",
+    "templates": {
+      "sub": "The words each message goes out with, by channel and language",
+      "language": "Language",
+      "audience": {
+        "client": "To clients",
+        "team": "To your team"
+      },
+      "edit": "Edit {{name}}",
+      "custom": "Your own",
+      "default": "Default",
+      "marketing": "Marketing",
+      "formSub": "{{channel}}, {{language}}",
+      "subject": "Subject",
+      "body": "Message",
+      "length_one": "{{count}} character",
+      "length_other": "{{count}} characters",
+      "words": "Words you can use",
+      "preview": "Preview",
+      "saved": "{{name}} saved",
+      "reset": "Use the default",
+      "resetTitle": "Use the default for {{name}}?",
+      "resetBody": "Your own text for this channel and language is replaced by the default.",
+      "languages": {
+        "en": "English",
+        "fr": "French",
+        "es": "Spanish",
+        "pt": "Portuguese",
+        "it": "Italian",
+        "hi": "Hindi"
+      },
+      "word": {
+        "first_name": "Client's first name",
+        "client_name": "Client's full name",
+        "salon": "Salon name",
+        "service": "Service",
+        "staff": "Stylist",
+        "date": "Date",
+        "time": "Time",
+        "address": "Branch address",
+        "days": "Days since the last visit",
+        "invoice": "Invoice number",
+        "amount": "Amount paid",
+        "items": "Products running low"
+      }
+    }
   }
 }

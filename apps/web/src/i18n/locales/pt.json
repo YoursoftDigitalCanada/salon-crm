@@ -2441,6 +2441,7 @@
     "sub": "Cada mensagem enviada aos seus clientes e à equipe, e como foi",
     "tabs": {
       "automations": "Automações",
+      "templates": "Modelos",
       "log": "Registro de mensagens"
     },
     "search": "Pesquisar por destinatário ou texto",
@@ -2470,8 +2471,19 @@
       "actions": "Ações"
     },
     "events": {
-      "channel_test": "SMS de teste",
-      "booking_confirmed": "Reserva confirmada"
+      "booking_confirmed": "Agendamento confirmado",
+      "booking_rescheduled": "Agendamento alterado",
+      "booking_cancelled": "Agendamento cancelado",
+      "reminder_24h": "Lembrete, um dia antes",
+      "reminder_1h": "Lembrete, uma hora antes",
+      "thank_you": "Agradecimento",
+      "review_request": "Pedido de avaliação",
+      "reactivation": "Sentimos sua falta",
+      "birthday": "Aniversário",
+      "payment_receipt": "Recibo",
+      "new_booking": "Novo agendamento (equipe)",
+      "low_stock": "Estoque baixo (equipe)",
+      "channel_test": "SMS de teste"
     },
     "nextTry_one": "Nova tentativa {{time}} (1 tentativa)",
     "nextTry_other": "Nova tentativa {{time}} ({{count}} tentativas)",
@@ -2482,6 +2494,51 @@
     "none": "Nenhuma mensagem ainda",
     "noneBody": "Lembretes, confirmações e SMS de teste aparecem aqui depois de enviados.",
     "noneFound": "Nenhuma mensagem encontrada",
-    "more": "Ver anteriores"
+    "more": "Ver anteriores",
+    "templates": {
+      "sub": "O texto de cada mensagem, por canal e idioma",
+      "language": "Idioma",
+      "audience": {
+        "client": "Para clientes",
+        "team": "Para sua equipe"
+      },
+      "edit": "Editar {{name}}",
+      "custom": "Personalizado",
+      "default": "Padrão",
+      "marketing": "Marketing",
+      "formSub": "{{channel}}, {{language}}",
+      "subject": "Assunto",
+      "body": "Mensagem",
+      "length_one": "{{count}} caractere",
+      "length_other": "{{count}} caracteres",
+      "words": "Palavras que você pode usar",
+      "preview": "Prévia",
+      "saved": "{{name}} salvo",
+      "reset": "Usar o padrão",
+      "resetTitle": "Usar o padrão para {{name}}?",
+      "resetBody": "Seu texto para este canal e idioma é substituído pelo padrão.",
+      "languages": {
+        "en": "Inglês",
+        "fr": "Francês",
+        "es": "Espanhol",
+        "pt": "Português",
+        "it": "Italiano",
+        "hi": "Hindi"
+      },
+      "word": {
+        "first_name": "Primeiro nome do cliente",
+        "client_name": "Nome completo do cliente",
+        "salon": "Nome do salão",
+        "service": "Serviço",
+        "staff": "Profissional",
+        "date": "Data",
+        "time": "Hora",
+        "address": "Endereço da unidade",
+        "days": "Dias desde a última visita",
+        "invoice": "Número da fatura",
+        "amount": "Valor pago",
+        "items": "Produtos com estoque baixo"
+      }
+    }
   }
 }
