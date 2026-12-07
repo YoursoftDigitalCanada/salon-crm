@@ -1,10 +1,10 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking)**
-- Current phase: **8 — POS & payments**, in progress: every deliverable is built; the gate (phase commit, tag, tracker, push) is next. Done: sales tax engine (Canada GST/HST/PST/RST/QST, India CGST/SGST/IGST), tax rates with parts, products default, branch province, province presets; sale API (discounts, tax, tips, split payments, gap-free invoice numbers, booking checkout with deposit); refunds (all or by line, deposits back through Stripe/Razorpay) and void; cash register open/close with Z-report (API); the POS screen with barcode scanning and split payments; checkout from the calendar; sales history with take payment, refund and void; receipts (80 mm PDF to print or save, email with the PDF, text and WhatsApp with a signed link) and Settings → Receipts; the cash register screen (open, cash in/out, count and close, Z-report); coupons (Coupons page at /pos/coupons, codes applied at the till, the code on the receipt); staff commissions (Reports → Commissions, a month at a time, mark paid; a service can pay a fixed amount); loyalty points (Settings → Loyalty, earned on paid sales, spent at the till, history and adjustments on the client's profile); the client wallet (credit bought at the till, spent as a way to pay, adjusted on the client's profile); packages of sessions (Packages page at /pos/packages, sold at the till, sessions used on later visits, left shown on the client's profile); memberships (Memberships page at /pos/memberships, sold at the till, the member's percent off services and products, periods on the client's profile); gift cards (sold at the till with a code on the receipt, spent by code as a way to pay, Gift cards page at /pos/gift-cards); the offline till (keeps selling walk-in services and products when the internet drops, syncs each sale once when it's back). Next: the Phase 8 gate.
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments)**
+- Current phase: **9 — Inventory**, just started (0 %). Phase 8 built: sales tax engine (Canada GST/HST/PST/RST/QST, India CGST/SGST/IGST), the till (services, products, barcode scanning, discounts, coupons, tips, split payments), receipts (80 mm PDF, email, text and WhatsApp link), refunds and void, sales history, cash register with Z-report, commissions, loyalty points, client wallet, packages, memberships, gift cards and the offline till.
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
-- Tests (last full `pnpm verify`, Phase 8 offline till): 559 API, 90 database on real Postgres, 201 shared, 77 domain, 61 web, 10 booking site, 48 other packages + 210 E2E, all green
+- Tests (last full `pnpm verify`, Phase 8 gate, clean tree): 559 API, 90 database on real Postgres, 201 shared, 77 domain, 61 web, 10 booking site, 48 other packages + 210 E2E, all green
 - Mocked until go-live (each switches to the real service by `.env` alone; see GO_LIVE.md):
   - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
   - **Sign in with Google**: tested against a fake Google server. Needs a Google OAuth client id/secret (redirect URI in README).
@@ -121,6 +121,21 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 8 — APPROVED 2026-12-07 21:42
+- Commit `phase 8: POS & payments` with annotated tag `phase-8-done`; tracker ticked (`tracker: phase 8 done`).
+- Built: sales tax engine and tax rates with parts (Canada by province and branch, India GST), sale API (discounts, coupons, tips,
+  split payments, gap-free invoice numbers, booking checkout with deposit), the till with barcode scanning, receipts (80 mm PDF to
+  print or save, email with the PDF, text and WhatsApp with a signed link), refunds (all or by line, deposits back through the
+  provider) and void, sales history, cash register with Z-report, staff commissions, loyalty points, client wallet, packages of
+  sessions, memberships, gift cards, and the offline till (price book on the device, queued sales synced once each).
+- `pnpm verify` green from a clean tree: API 559, db 90, shared 201, domain 77, server-kit 27, voice 13, worker 8, web 61,
+  booking 10 (1046 unit/integration) and 210 E2E (every phase so far).
+- MOCKED until go-live (switch by `.env` alone): receipt links by text message (captured; needs Twilio or MSG91), refunds of
+  online deposits (`PAYMENTS_MODE=fake`; needs Stripe / Razorpay test keys), receipt emails (captured; needs Resend).
+- Known limits (by design, PLAN.md review log): "thermal print" is the 80 mm PDF printed from the browser (no direct ESC/POS
+  driver); the offline till must be open before the connection drops (a reload while offline shows sign-in; the queue waits on
+  the device); one invoice series per salon (India's per-device series comes with the India launch).
 
 ## Phase 7 — APPROVED 2026-12-07 17:17
 - Commit `phase 7: Public booking` with annotated tag `phase-7-done`; tracker ticked (`tracker: phase 7 done`).
