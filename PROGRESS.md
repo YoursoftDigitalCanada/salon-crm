@@ -2,7 +2,7 @@
 
 ## Morning summary
 - Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy)**
-- Current phase: **3 — Web foundation** (starting)
+- Current phase: **3 — Web foundation** (~35%: onboarding API, realtime server and 5-language schemas done; web app conversion next)
 - Tests: 302 unit/integration (88 database tests on real Postgres, 99 API tests) + 53 E2E, all green
 - Mocked (needs your accounts/keys):
   - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
@@ -26,6 +26,7 @@
 ## Log
 - 2026-12-07: Supervisor set up (every 15 min). Phase 0 started.
 - 2026-12-07: Phase 2 (Auth & tenancy) approved; Phase 3 (Web foundation) started.
+- 2026-12-07: Phase 3 checkpoint (local commit, not pushed): `GET/PATCH /onboarding`, Socket.IO server with Redis adapter, session carries salon settings. 112 API + 103 shared tests green.
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
