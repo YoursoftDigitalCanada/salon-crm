@@ -2,15 +2,16 @@
 // (Canada GST/HST + PST/RST/QST by the branch's province, India CGST/SGST or IGST) and a tip; take one or more
 // payments; a paid sale gets the next gap-free invoice number. Checking out a booking counts its paid online deposit
 // and marks the visit completed. The money is worked out by @salon/domain (saleTotals), the same code as the POS screen.
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { BadGatewayException, BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { PG, pgErrorCode, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { type Discount, fromCents, indiaGst, localToInstant, saleTotals, type TaxComponent, toCents } from "@salon/domain";
-import { type DiscountInput, STATUS_ACTIONS, type SaleCreate, type SaleListQuery, type SalePaymentInput } from "@salon/shared";
+import { type DiscountInput, STATUS_ACTIONS, type SaleCreate, type SaleListQuery, type SalePaymentInput, type SaleRefundInput } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "../appointments/appointments.service";
+import { PaymentsService } from "../payments/payments.service";
 import { partsOf } from "../setup/setup.service";
 
 const notFound = (what: string, field?: string) =>
@@ -28,7 +29,11 @@ const COMPLETABLE: readonly string[] = STATUS_ACTIONS.complete.from;
 
 const include = {
   saleItems: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } },
-  payments: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } },
+  payments: {
+    where: { deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    include: { refunds: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } } },
+  },
   client: { select: { id: true, firstName: true, lastName: true, phoneE164: true } },
 } satisfies Prisma.SaleInclude;
 type SaleRow = Prisma.SaleGetPayload<{ include: typeof include }>;
@@ -42,6 +47,8 @@ export interface TaxLine {
 }
 
 export function presentSale(s: SaleRow) {
+  const refunds = s.payments.flatMap((p) => p.refunds).sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
+  const refundedCents = refunds.reduce((a, r) => a + cents(r.amount), 0);
   const name = s.client ? [s.client.firstName, s.client.lastName].filter(Boolean).join(" ") : null;
   return {
     id: s.id,
@@ -57,6 +64,7 @@ export function presentSale(s: SaleRow) {
     total: money(s.total),
     paidTotal: money(s.paidTotal),
     balance: money(new Prisma.Decimal(s.total).minus(s.paidTotal)),
+    refundedTotal: fromCents(refundedCents),
     taxes: s.taxes as unknown as TaxLine[],
     items: s.saleItems.map((i) => ({
       id: i.id,
@@ -73,8 +81,28 @@ export function presentSale(s: SaleRow) {
       total: money(i.total),
       staffId: i.staffId,
       sacOrHsn: i.sacOrHsn,
+      refundedQty: refunds.filter((r) => r.saleItemId === i.id).reduce((a, r) => a + r.qty, 0),
     })),
-    payments: s.payments.map((p) => ({ id: p.id, method: p.method, amount: money(p.amount), reference: p.reference, provider: p.provider, createdAt: p.createdAt.toISOString() })),
+    payments: s.payments.map((p) => ({
+      id: p.id,
+      method: p.method,
+      amount: money(p.amount),
+      reference: p.reference,
+      provider: p.provider,
+      status: p.status,
+      refunded: fromCents(p.refunds.reduce((a, r) => a + cents(r.amount), 0)),
+      createdAt: p.createdAt.toISOString(),
+    })),
+    refunds: refunds.map((r) => ({
+      id: r.id,
+      paymentId: r.paymentId,
+      itemId: r.saleItemId,
+      qty: r.qty,
+      amount: money(r.amount),
+      reason: r.reason,
+      restock: r.restock,
+      createdAt: r.createdAt.toISOString(),
+    })),
     placeOfSupply: s.placeOfSupply,
     clientGstin: s.clientGstin,
     note: s.note,
@@ -119,6 +147,7 @@ export class SalesService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
     private readonly appointments: AppointmentsService,
+    private readonly payments: PaymentsService,
   ) {}
 
   private tx<T>(a: TenantAuth, fn: (tx: Tx) => Promise<T>) {
@@ -405,6 +434,170 @@ export class SalesService {
     this.realtime.toTenant(a.tenantId, "sales.changed", { id: out.id });
     const appointmentStatus = completeVisit ? await this.completeVisit(a, completeVisit) : undefined;
     return { ...out, change: fromCents(changeCents), ...(appointmentStatus ? { appointmentStatus } : {}) };
+  }
+
+  /**
+   * Give money back on the sale's own payments, newest first; a payment taken through Stripe or Razorpay (a booking
+   * deposit) last, and through the provider. Each row records the payment, the line (or none: the tip) and how many.
+   */
+  private async giveBack(
+    tx: Tx,
+    a: TenantAuth,
+    s: SaleRow,
+    parts: { itemId: string | null; qty: number; cents: number }[],
+    reason: string,
+    restock: boolean,
+    skip: (p: SaleRow["payments"][number]) => boolean = () => false,
+  ) {
+    const pays = s.payments
+      .filter((p) => p.status === "succeeded" && !skip(p))
+      .map((p, i) => ({ p, i, left: cents(p.amount) - p.refunds.reduce((x, r) => x + cents(r.amount), 0) }))
+      .sort((x, y) => Number(Boolean(x.p.providerPaymentId)) - Number(Boolean(y.p.providerPaymentId)) || y.i - x.i);
+    const rows: { paymentId: string; itemId: string | null; qty: number; cents: number }[] = [];
+    for (const part of parts) {
+      let need = part.cents;
+      let first = true;
+      for (const x of pays) {
+        if (need <= 0) break;
+        const take = Math.min(need, x.left);
+        if (take <= 0) continue;
+        rows.push({ paymentId: x.p.id, itemId: part.itemId, qty: first ? part.qty : 0, cents: take });
+        x.left -= take;
+        need -= take;
+        first = false;
+      }
+      if (need > 0) throw new ConflictException({ code: "NOTHING_TO_REFUND", message: "There's no money left on this sale to give back" });
+    }
+    // One call per provider payment, before anything is written: a refusal leaves the sale as it was.
+    const providerRefund = new Map<string, string>();
+    for (const x of pays) {
+      const total = rows.filter((r) => r.paymentId === x.p.id).reduce((t, r) => t + r.cents, 0);
+      if (!total || !x.p.provider || !x.p.providerPaymentId) continue;
+      try {
+        providerRefund.set(x.p.id, await this.payments.refundProviderPayment(tx, a.tenantId, x.p.provider, x.p.providerPaymentId, total));
+      } catch (err) {
+        this.log.error(`Sale ${s.id}: ${x.p.provider} refund failed (${(err as Error).message})`);
+        throw new BadGatewayException({
+          code: "REFUND_FAILED",
+          message: `${x.p.provider === "razorpay" ? "Razorpay" : "Stripe"} didn't give the ${fromCents(total)} back: nothing was refunded. Try again, or refund that part from its dashboard.`,
+        });
+      }
+    }
+    const t0 = Date.now();
+    await tx.refund.createMany({
+      data: rows.map((r, i) => ({
+        createdAt: new Date(t0 + i),
+        tenantId: a.tenantId,
+        paymentId: r.paymentId,
+        saleItemId: r.itemId,
+        qty: r.qty,
+        amount: dec(r.cents),
+        reason,
+        restock: restock && r.itemId !== null && s.saleItems.find((it) => it.id === r.itemId)?.itemType === "product",
+        providerRefundId: providerRefund.get(r.paymentId) ?? null,
+        createdBy: a.userId || null,
+      })),
+    });
+    // A payment given back in full is marked refunded.
+    for (const x of pays) if (x.left === 0 && rows.some((r) => r.paymentId === x.p.id)) await tx.payment.update({ where: { id: x.p.id }, data: { status: "refunded" } });
+    return rows;
+  }
+
+  /**
+   * POST /sales/:id/refund: all that's left (no `items`), or some of the lines (and the tip). Only a fully paid sale;
+   * once everything paid is given back, the sale is refunded. Line amounts are shared so that refunding a line one
+   * piece at a time gives back exactly what was paid for it.
+   */
+  async refund(a: TenantAuth, id: string, d: SaleRefundInput) {
+    const out = await this.tx(a, async (tx) => {
+      const s = await this.locked(tx, a.tenantId, id);
+      if (s.status === "void") throw new ConflictException({ code: "SALE_VOID", message: "This sale was voided: there's nothing to refund" });
+      if (s.status === "refunded") throw new ConflictException({ code: "NOTHING_TO_REFUND", message: "This sale was already refunded in full" });
+      if (s.status !== "paid")
+        throw new ConflictException({ code: "SALE_NOT_PAID", message: "This sale isn't paid in full: take the rest of the payment, or void it" });
+      const refunds = s.payments.flatMap((p) => p.refunds);
+      const lineLeft = (itemId: string) => {
+        const it = s.saleItems.find((x) => x.id === itemId)!;
+        const rs = refunds.filter((r) => r.saleItemId === itemId);
+        return { it, qty: Number(it.qty), doneQty: rs.reduce((x, r) => x + r.qty, 0), doneCents: rs.reduce((x, r) => x + cents(r.amount), 0) };
+      };
+      const tipLeft = cents(s.tipTotal) - refunds.filter((r) => r.saleItemId === null).reduce((x, r) => x + cents(r.amount), 0);
+      const wanted = d.items
+        ? d.items.map((w, i) => {
+            if (!s.saleItems.some((x) => x.id === w.itemId)) throw notFound("Sale line", `items.${i}.itemId`);
+            const l = lineLeft(w.itemId);
+            const left = l.qty - l.doneQty;
+            if (w.qty > left) throw invalid(left ? `Only ${left} left to refund` : "Already refunded", `items.${i}.qty`);
+            return { itemId: w.itemId, qty: w.qty };
+          })
+        : s.saleItems.map((it) => ({ itemId: it.id, qty: Number(it.qty) - lineLeft(it.id).doneQty })).filter((w) => w.qty > 0);
+      const parts = wanted
+        .map((w) => {
+          const l = lineLeft(w.itemId);
+          const total = cents(l.it.total);
+          const upTo = l.doneQty + w.qty === l.qty ? total : Math.round((total * (l.doneQty + w.qty)) / l.qty);
+          return { itemId: w.itemId as string | null, qty: w.qty, cents: upTo - l.doneCents };
+        })
+        .filter((p) => p.cents > 0 || p.qty > 0);
+      if ((!d.items || d.tip) && tipLeft > 0) parts.push({ itemId: null, qty: 0, cents: tipLeft });
+      const money_ = parts.filter((p) => p.cents > 0);
+      if (!money_.length) throw new ConflictException({ code: "NOTHING_TO_REFUND", message: "Nothing left to give back on this sale" });
+      const rows = await this.giveBack(tx, a, s, money_, d.reason, d.restock);
+      const refundedNow = rows.reduce((x, r) => x + r.cents, 0);
+      const refundedAll = refunds.reduce((x, r) => x + cents(r.amount), 0) + refundedNow;
+      const full = refundedAll >= cents(s.paidTotal);
+      if (full) await tx.sale.update({ where: { id: s.id }, data: { status: "refunded" } });
+      await this.audit.write(tx, {
+        tenantId: a.tenantId,
+        userId: a.userId || null,
+        action: "sale.refund",
+        entity: "sale",
+        entityId: s.id,
+        ip: a.ip,
+        diff: {
+          amount: fromCents(refundedNow),
+          reason: d.reason,
+          restock: d.restock,
+          full,
+          lines: parts.filter((p) => p.itemId).map((p) => ({ name: s.saleItems.find((x) => x.id === p.itemId)!.name, qty: p.qty, amount: fromCents(p.cents) })),
+          ...(parts.some((p) => !p.itemId) ? { tip: fromCents(parts.find((p) => !p.itemId)!.cents) } : {}),
+        },
+      });
+      return { ...presentSale(await tx.sale.findUniqueOrThrow({ where: { id: s.id }, include })), refunded: fromCents(refundedNow) };
+    });
+    this.realtime.toTenant(a.tenantId, "sales.changed", { id: out.id });
+    return out;
+  }
+
+  /**
+   * POST /sales/:id/void: a sale rung up by mistake. The till's payments are given back (as refunds, so the drawer
+   * still adds up); a booking deposit taken online stays with the booking, which can then be checked out again. The
+   * invoice number is kept (the series stays gap-free) and shows as void.
+   */
+  async void(a: TenantAuth, id: string, reason: string) {
+    const out = await this.tx(a, async (tx) => {
+      const s = await this.locked(tx, a.tenantId, id);
+      if (s.status === "void") throw new ConflictException({ code: "SALE_VOID", message: "This sale is already void" });
+      if (s.status === "refunded" || s.payments.some((p) => p.refunds.length))
+        throw new ConflictException({ code: "HAS_REFUNDS", message: "Money was already given back on this sale: refund the rest instead" });
+      const deposit = (p: SaleRow["payments"][number]) => Boolean(s.appointmentId && p.providerPaymentId && p.reference === "Booking deposit");
+      const till = s.payments.filter((p) => !deposit(p) && p.status === "succeeded");
+      const back = till.reduce((x, p) => x + cents(p.amount), 0);
+      if (back > 0) await this.giveBack(tx, a, s, [{ itemId: null, qty: 0, cents: back }], `Void: ${reason}`, false, deposit);
+      await tx.sale.update({ where: { id: s.id }, data: { status: "void", closedAt: s.closedAt ?? new Date() } });
+      await this.audit.write(tx, {
+        tenantId: a.tenantId,
+        userId: a.userId || null,
+        action: "sale.void",
+        entity: "sale",
+        entityId: s.id,
+        ip: a.ip,
+        diff: { reason, from: s.status, invoiceNo: s.invoiceNo, givenBack: fromCents(back) },
+      });
+      return presentSale(await tx.sale.findUniqueOrThrow({ where: { id: s.id }, include }));
+    });
+    this.realtime.toTenant(a.tenantId, "sales.changed", { id: out.id });
+    return out;
   }
 
   /** GET /sales/:id */

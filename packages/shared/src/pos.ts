@@ -92,3 +92,32 @@ export const saleListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type SaleListQuery = z.infer<typeof saleListSchema>;
+
+/**
+ * POST /sales/:id/refund. Without `items`, everything not yet given back (the tip too). With `items`, those lines
+ * (how many of each); `tip` also gives the tip back. The money goes back on the sale's own payments, newest first.
+ */
+export const saleRefundSchema = z
+  .object({
+    items: z
+      .array(z.object({ itemId: uuid("sale line"), qty: z.number().int("A whole number").min(1, "At least 1").max(999, "At most 999") }))
+      .min(1, "Pick what to refund")
+      .max(100, "At most 100 lines")
+      .optional(),
+    tip: z.boolean().default(false),
+    /** Put products back on the shelf (counted when inventory is on). */
+    restock: z.boolean().default(false),
+    reason: z.string().trim().min(1, "Required").max(200, "At most 200 characters"),
+  })
+  .superRefine((v, ctx) => {
+    const seen = new Set<string>();
+    v.items?.forEach((it, i) => {
+      if (seen.has(it.itemId)) ctx.addIssue({ code: "custom", path: ["items", i, "itemId"], message: "This line is already in the refund" });
+      seen.add(it.itemId);
+    });
+  });
+export type SaleRefundInput = z.infer<typeof saleRefundSchema>;
+
+/** POST /sales/:id/void: cancel a sale rung up by mistake. */
+export const saleVoidSchema = z.object({ reason: z.string().trim().min(1, "Required").max(200, "At most 200 characters") });
+export type SaleVoidInput = z.infer<typeof saleVoidSchema>;

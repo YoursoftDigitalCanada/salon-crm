@@ -677,6 +677,8 @@ model Refund refunds tenant file=pos
   reason text?
   restock bool default=false
   created_by uuid? -> User setnull
+  qty int default=0
+  provider_refund_id text?
 
 model CashMovement cash_movements tenant nosoft file=pos
   register_session_id uuid -> RegisterSession cascade

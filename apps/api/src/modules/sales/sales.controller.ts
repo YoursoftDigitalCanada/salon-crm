@@ -1,6 +1,17 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
 import { ZodPipe } from "@salon/server-kit";
-import { type SaleCreate, saleCreateSchema, type SaleListQuery, saleListSchema, type SalePaymentsInput, salePaymentsSchema } from "@salon/shared";
+import {
+  type SaleCreate,
+  saleCreateSchema,
+  type SaleListQuery,
+  saleListSchema,
+  type SalePaymentsInput,
+  salePaymentsSchema,
+  type SaleRefundInput,
+  saleRefundSchema,
+  type SaleVoidInput,
+  saleVoidSchema,
+} from "@salon/shared";
 import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import { IdempotencyService } from "../../common/idempotency.service";
 import { SalesService } from "./sales.service";
@@ -44,5 +55,22 @@ export class SalesController {
   ) {
     const t = a as TenantAuth;
     return this.idem.run({ tenantId: t.tenantId, userId: t.userId, route: `sales.pay:${saleId}` }, key, body, () => this.sales.addPayments(t, saleId, body.payments));
+  }
+
+  /** Give money back: everything left, or some lines (owners and managers). */
+  @Post(":id/refund")
+  @HttpCode(200)
+  @RequirePerm("pos.refund")
+  refund(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(saleRefundSchema)) body: SaleRefundInput, @Headers("idempotency-key") key?: string) {
+    const t = a as TenantAuth;
+    return this.idem.run({ tenantId: t.tenantId, userId: t.userId, route: `sales.refund:${saleId}` }, key, body, () => this.sales.refund(t, saleId, body));
+  }
+
+  /** Cancel a sale rung up by mistake (owners and managers). */
+  @Post(":id/void")
+  @HttpCode(200)
+  @RequirePerm("pos.void")
+  void(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(saleVoidSchema)) body: SaleVoidInput) {
+    return this.sales.void(a as TenantAuth, saleId, body.reason);
   }
 }

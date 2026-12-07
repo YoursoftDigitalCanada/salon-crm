@@ -729,6 +729,25 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return status;
   }
 
+  /**
+   * Give back part or all of a payment taken through the salon's Stripe or Razorpay (a booking deposit counted at
+   * checkout). Throws when the salon is no longer connected to that provider or the provider refuses; returns the
+   * provider's refund id.
+   */
+  async refundProviderPayment(
+    tx: Tx,
+    tenantId: string,
+    provider: string,
+    providerPaymentId: string,
+    cents: number,
+  ): Promise<string> {
+    const act = await this.active(tx, tenantId);
+    if (!act || act.provider !== provider)
+      throw new Error(`${provider} is no longer connected`);
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { currency: true } });
+    return (await this.adapters[act.provider].refund(act.cfg, providerPaymentId, cents, t.currency)).id;
+  }
+
   /** The client's emailed receipt, when we have their email. */
   private async receipt(tenantId: string, appointmentId: string) {
     const r = await withTenant(this.prisma, tenantId, async (tx) => ({
