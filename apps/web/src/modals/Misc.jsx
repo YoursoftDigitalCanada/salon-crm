@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Icon from '../components/Icon'
 import { CountUp, Field, Kbd, Modal, Segmented } from '../components/ui'
 import { useApp } from '../app/store'
-import { PLANS } from '../data/seed'
+import { PLANS } from '../data/config'
 import { ampm, cx, fromIsoDay, isoDay, minutesOf, weekdayDate } from '../lib/format'
 
 /* ---------------- Upgrade ---------------- */

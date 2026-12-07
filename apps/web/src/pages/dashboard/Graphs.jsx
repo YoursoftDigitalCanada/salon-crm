@@ -3,7 +3,7 @@ import Icon from '../../components/Icon'
 import { Card, CardHead, CountUp, Delta, Menu, Segmented } from '../../components/ui'
 import { AreaChart, DivergingBars, Donut, Gauge, MultiRing } from '../../components/Charts'
 import { useApp } from '../../app/store'
-import { CSAT, LEAD_SOURCES, REVENUE, TEAM_GOALS, WIN_LOSS } from '../../data/seed'
+import { CSAT, LEAD_SOURCES, REVENUE, TEAM_GOALS, WIN_LOSS } from '../../data/config'
 import { cx, num, sum } from '../../lib/format'
 import { downloadCsv } from '../../lib/files'
 
@@ -13,7 +13,8 @@ const RANGES = [
   { value: 'month', label: 'Month' },
   { value: 'year', label: 'Year' },
 ]
-const DELTAS = { week: 6.8, month: 12.4, year: 18.2 }
+/* change vs the previous period: from the reports API in a later phase */
+const DELTAS = { week: 0, month: 0, year: 0 }
 
 /* ============================================================
    Revenue overview — the wave chart
@@ -82,7 +83,7 @@ export function LeadSourcesCard({ d }) {
               label: 'Export CSV',
               icon: 'download',
               run: () => {
-                downloadCsv('planora-lead-sources', LEAD_SOURCES, [
+                downloadCsv('salon-lead-sources', LEAD_SOURCES, [
                   { label: 'Source', get: (s) => s.name },
                   { label: 'Leads', get: (s) => s.v },
                   { label: 'Share %', get: (s) => ((s.v / total) * 100).toFixed(1) },
@@ -158,7 +159,7 @@ export function WinLossCard({ d }) {
         <div>
           <small>Win rate</small>
           <strong>
-            <CountUp value={(won / (won + lost)) * 100} format={(n) => `${n.toFixed(1)}%`} />
+            <CountUp value={won + lost ? (won / (won + lost)) * 100 : 0} format={(n) => `${n.toFixed(1)}%`} />
           </strong>
         </div>
       </div>
@@ -171,7 +172,8 @@ export function WinLossCard({ d }) {
    ============================================================ */
 export function TargetsCard({ d }) {
   const [active, setActive] = useState(null)
-  const avg = Math.round((sum(TEAM_GOALS.map((g) => g.value / g.goal)) / TEAM_GOALS.length) * 100)
+  // No goals set yet reads as 0%, not NaN.
+  const avg = TEAM_GOALS.length ? Math.round((sum(TEAM_GOALS.map((g) => (g.goal ? g.value / g.goal : 0))) / TEAM_GOALS.length) * 100) : 0
   return (
     <Card className="tg-card" d={d}>
       <CardHead title="Team targets" sub="This month’s activity goals" />

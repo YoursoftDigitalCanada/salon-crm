@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Icon from '../../components/Icon'
 import { Avatar, Card, CardHead, Chip, CountUp, Field, Progress, Ring, Segmented, Select, Toggle } from '../../components/ui'
 import { useApp } from '../../app/store'
-import { BILLING_HISTORY, PLANS } from '../../data/seed'
+import { BILLING_HISTORY, PLANS } from '../../data/config'
 import { cx, dateLong, money, num } from '../../lib/format'
 import { saveFile } from '../../lib/files'
 
@@ -25,7 +25,7 @@ export function ProfilePanel() {
     const next = { ...f, name: f.name.trim(), first: f.first.trim() || f.name.trim().split(' ')[0] }
     setUser(next)
     setF(next)
-    toast({ title: 'Profile saved', body: 'Your changes are live across Planora', icon: 'user' })
+    toast({ title: 'Profile saved', body: 'Your changes are live across Salon CRM', icon: 'user' })
   }
 
   return (
@@ -155,7 +155,7 @@ export function AppearancePanel() {
   return (
     <>
       <Card className="st-card" d={120}>
-        <CardHead title="Theme" sub="Pick how Planora looks on this device" />
+        <CardHead title="Theme" sub="Pick how Salon CRM looks on this device" />
         <div className="st-themes">
           {THEMES.map((t, i) => (
             <button key={t.value} type="button" className={cx('st-theme', prefs.theme === t.value && 'on')} onClick={() => updatePrefs({ theme: t.value })} style={{ '--i': i }} aria-pressed={prefs.theme === t.value}>
@@ -252,7 +252,7 @@ const GROUPS = [
     items: [
       { id: 'dealUpdates', title: 'Deal updates', body: 'Stage changes and wins on deals you own', on: true },
       { id: 'weekly', title: 'Weekly summary', body: 'Pipeline and activity recap every Monday', on: true },
-      { id: 'news', title: 'Product news', body: 'New features and tips from the Planora team', on: false },
+      { id: 'news', title: 'Product news', body: 'New features and tips from the Salon CRM team', on: false },
     ],
   },
   {
@@ -347,11 +347,8 @@ const ROLE_OPTIONS = ['Admin', 'Manager', 'Member'].map((r) => ({ value: r, labe
 
 export function TeamPanel() {
   const { team, setTeam, openModal, toast } = useApp()
-  const [roles, setRoles] = useState({ r1: 'Manager', r2: 'Admin', r4: 'Manager' })
-  const [invites, setInvites] = useState([
-    { email: 'priya@planora.app', role: 'Member' },
-    { email: 'tom@planora.app', role: 'Manager' },
-  ])
+  const [roles, setRoles] = useState({})
+  const [invites, setInvites] = useState([])
   const SEATS = 10
   const used = team.length + invites.length
 
@@ -382,7 +379,7 @@ export function TeamPanel() {
             </thead>
             <tbody>
               {team.map((m, i) => {
-                const pct = Math.round((m.won / m.quota) * 100)
+                const pct = (m.quota ? Math.round((m.won / m.quota) * 100) : 0)
                 return (
                   <tr key={m.id} style={{ '--i': i }}>
                     <td>

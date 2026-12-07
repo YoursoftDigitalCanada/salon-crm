@@ -43,7 +43,7 @@ export default function Boot() {
             <BrandMark size={150} bare />
           </div>
           <div className="boot-word" ref={word}>
-            <strong>Planora</strong>
+            <strong>Salon CRM</strong>
             <span>CRM workspace</span>
           </div>
         </div>

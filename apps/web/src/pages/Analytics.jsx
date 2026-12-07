@@ -3,7 +3,7 @@ import Icon from '../components/Icon'
 import { Card, CardHead, CountUp, Delta, PageHead, Segmented } from '../components/ui'
 import { AreaChart, Bars, Donut, Funnel, Heatmap, Sparkline } from '../components/Charts'
 import { useApp } from '../app/store'
-import { FUNNEL, HEATMAP, REVENUE } from '../data/seed'
+import { FUNNEL, HEATMAP, REVENUE } from '../data/config'
 import { compact, cx, num, sum, usd } from '../lib/format'
 import { downloadCsv } from '../lib/files'
 import { Leaderboard, Locked, ProChip } from './analytics/Parts'
@@ -17,20 +17,13 @@ const RANGES = [
 const KEY = { '7d': 'week', '30d': 'month', '12m': 'year' }
 const RANGE_LABEL = { '7d': 'last 7 days', '30d': 'last 30 days', '12m': 'last 12 months' }
 
-/* headline numbers per range */
-const STATS = {
-  '7d': { won: 9, size: 8420, rate: 61.8, deltas: [6.8, 12.5, -2.4, 1.6], wonSpark: [1, 2, 1, 2, 1, 0, 2], sizeSpark: [8.9, 8.1, 8.6, 8.2, 8.8, 8.3, 8.4], rateSpark: [60, 61, 59, 62, 61, 63, 61.8] },
-  '30d': { won: 28, size: 9860, rate: 63.4, deltas: [12.4, 8.2, 3.1, -1.3], wonSpark: [3, 4, 2, 5, 4, 6, 4], sizeSpark: [9.1, 9.4, 9.2, 9.8, 9.5, 10.1, 9.9], rateSpark: [65, 64, 66, 63, 64, 62, 63.4] },
-  '12m': { won: 86, size: 10240, rate: 64.2, deltas: [18.2, 14.6, 5.4, 2.2], wonSpark: [5, 6, 6, 7, 8, 7, 8, 9, 7, 9, 10, 4], sizeSpark: [8.2, 8.6, 8.4, 9.1, 9.4, 9.2, 9.8, 10.1, 9.9, 10.4, 10.2, 10.6], rateSpark: [60, 61, 62, 61, 63, 62, 64, 63, 65, 64, 64, 64.2] },
-}
+/* headline numbers per range: zero until the reports API (later phase) fills them */
+const flat = (n) => Array.from({ length: n }, () => 0)
+const emptyStats = (n) => ({ won: 0, size: 0, rate: 0, deltas: [0, 0, 0, 0], wonSpark: flat(n), sizeSpark: flat(n), rateSpark: flat(n) })
+const STATS = { '7d': emptyStats(7), '30d': emptyStats(7), '12m': emptyStats(12) }
 
 /* next six months, in $k */
-const FORECAST = {
-  labels: ['Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May'],
-  best: [318, 336, 355, 376, 398, 424],
-  weighted: [306, 320, 336, 352, 370, 391],
-  commit: [296, 305, 316, 327, 339, 352],
-}
+const FORECAST = { labels: ['+1', '+2', '+3', '+4', '+5', '+6'], best: flat(6), weighted: flat(6), commit: flat(6) }
 
 const HOURS = ['8a', '9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p', '7p']
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -45,8 +38,10 @@ export default function Analytics() {
   const data = REVENUE[KEY[range]]
   const st = STATS[range]
   const revenue = sum(data.revenue) * 1000
-  const hit = Math.round((sum(data.revenue) / sum(data.target)) * 100)
-  const best = data.labels[data.revenue.indexOf(Math.max(...data.revenue))]
+  const target = sum(data.target)
+  const hit = target ? Math.round((sum(data.revenue) / target) * 100) : 0
+  const top = Math.max(0, ...data.revenue)
+  const best = top > 0 ? data.labels[data.revenue.indexOf(top)] : '—'
 
   const kpis = [
     { id: 'rev', label: 'Revenue', value: revenue, fmt: (n) => usd(n), icon: 'dollar', color: 'var(--accent)', spark: data.revenue, delta: st.deltas[0] },
@@ -78,13 +73,13 @@ export default function Analytics() {
 
   const exportReport = () => {
     downloadCsv(
-      `planora-revenue-${range}`,
+      `salon-revenue-${range}`,
       data.labels.map((label, i) => ({ label, rev: data.revenue[i], target: data.target[i] })),
       [
         { label: 'Period', get: (r) => r.label },
         { label: 'Revenue ($k)', get: (r) => r.rev },
         { label: 'Target ($k)', get: (r) => r.target },
-        { label: 'Attainment %', get: (r) => Math.round((r.rev / r.target) * 100) },
+        { label: 'Attainment %', get: (r) => (r.target ? Math.round((r.rev / r.target) * 100) : 0) },
       ],
     )
     toast({ title: 'Report exported', body: `Revenue for the ${RANGE_LABEL[range]} saved as CSV`, icon: 'download' })
@@ -179,7 +174,7 @@ export default function Analytics() {
         <Card className="an-funnel" d={540}>
           <CardHead title="Conversion funnel" sub="Visitors to closed-won, this quarter">
             <span className="chip green sm">
-              {((FUNNEL[FUNNEL.length - 1].v / FUNNEL[0].v) * 100).toFixed(2)}% overall
+              {FUNNEL.length && FUNNEL[0].v ? ((FUNNEL[FUNNEL.length - 1].v / FUNNEL[0].v) * 100).toFixed(2) : '0.00'}% overall
             </span>
           </CardHead>
           <Funnel data={FUNNEL} />

@@ -5,7 +5,7 @@ import { Card, CountUp, Delta, Ring } from '../../components/ui'
 import { MiniBars, Sparkline } from '../../components/Charts'
 import { useApp } from '../../app/store'
 import { useLive } from '../../app/live'
-import { KPIS } from '../../data/seed'
+import { KPIS } from '../../data/config'
 import { DAYS_LONG, MONTHS_LONG, cx, num, usd } from '../../lib/format'
 
 /* ---------------- Hero greeting ---------------- */

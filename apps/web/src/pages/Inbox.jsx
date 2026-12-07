@@ -14,12 +14,6 @@ const FOLDERS = [
 ]
 const LABEL_TONE = { Deal: 'accent', Customer: 'green', Urgent: 'red', Internal: 'blue', Lead: 'amber', Billing: 'pink' }
 const QUICK = ['Thanks, sounds great!', 'Let’s set up a call this week.', 'I’ll get back to you shortly.']
-const AUTO = [
-  'Thanks for the quick reply — that works for us.',
-  'Perfect, I’ll share this with the team today.',
-  'Great, talk soon! I’ll send over a few times that work.',
-  'Appreciate it. Could you send the updated document as well?',
-]
 
 const inFolder = (e, f) => (f === 'starred' ? e.starred : e.folder === f)
 const who = (e) => (e.folder === 'sent' ? e.to ?? e.from : e.from)
@@ -227,7 +221,7 @@ export default function Inbox({ param }) {
   const [label, setLabel] = useState(null)
   const [q, setQ] = useState('')
   const [openId, setOpenId] = useState(() => (emails.some((e) => e.id === param) ? param : null))
-  const [typing, setTyping] = useState([])
+  const [typing] = useState([]) // "typing…" comes from the mail socket in a later phase
   const [pop, setPop] = useState(null)
   const openRef = useRef(openId)
   useEffect(() => {
@@ -303,20 +297,6 @@ export default function Inbox({ param }) {
     setEmails((l) => l.map((x) => (x.id === e.id ? { ...x, thread: [...(x.thread ?? []), { id: uid(), from: 'me', text, time: at }] } : x)))
     log({ type: 'email', icon: 'send', tone: 'blue', title: 'Reply sent', body: `Re: ${e.subject}` })
     toast({ title: 'Reply sent', body: `To ${who(e)}`, icon: 'send' })
-    const answer = AUTO[Math.floor(Math.random() * AUTO.length)]
-    window.setTimeout(() => setTyping((t) => [...t, e.id]), 1300)
-    window.setTimeout(() => {
-      setTyping((t) => t.filter((x) => x !== e.id))
-      const here = openRef.current === e.id
-      setEmails((l) =>
-        l.map((x) =>
-          x.id === e.id
-            ? { ...x, thread: [...(x.thread ?? []), { id: uid(), from: 'them', text: answer, time: Date.now() }], unread: !here, folder: x.folder === 'archive' ? 'inbox' : x.folder }
-            : x,
-        ),
-      )
-      if (!here) toast({ title: `${who(e)} replied`, body: answer, icon: 'mail' })
-    }, 4300)
   }
 
   const showList = !narrow || !open

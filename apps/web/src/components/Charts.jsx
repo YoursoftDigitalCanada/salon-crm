@@ -142,7 +142,7 @@ export function Sparkline({ values, color = 'var(--accent)', height = 44, width 
 
 /* ---------------- Mini bars (KPI tiles) ---------------- */
 export function MiniBars({ values, color = 'var(--accent)', height = 44 }) {
-  const max = Math.max(...values)
+  const max = Math.max(...values) || 1
   return (
     <span className="minibars" style={{ height }} aria-hidden="true">
       {values.map((v, i) => (

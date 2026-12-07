@@ -43,7 +43,7 @@ export default function Settings({ param }) {
 
   return (
     <div className="st-page">
-      <PageHead eyebrow="Workspace" title="Settings" sub="Manage your profile, how Planora looks, who’s on your team and what you pay." />
+      <PageHead eyebrow="Workspace" title="Settings" sub="Manage your profile, how Salon CRM looks, who’s on your team and what you pay." />
 
       <div className="st-mobile-tabs rv" style={{ '--i': 0 }}>
         <Segmented items={TABS.map((t) => ({ value: t.id, label: t.label, icon: t.icon }))} value={current.id} onChange={pick} size="sm" label="Settings section" />

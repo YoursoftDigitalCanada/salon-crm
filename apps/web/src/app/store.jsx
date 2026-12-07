@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
-import * as seed from '../data/seed'
+import { BOARDS, STAGES } from '../data/config'
 import { useAuth } from './auth'
 import { NAV, PAGE_IDS, allowed } from './nav'
 import { confetti } from '../lib/confetti'
@@ -143,21 +143,26 @@ export function AppProvider({ children }) {
   )
 
   /* ---------- data ---------- */
-  const [team, setTeam] = useState(seed.TEAM)
-  const [companies, setCompanies] = useState(seed.COMPANIES)
-  const [contacts, setContacts] = useState(seed.CONTACTS)
-  const [deals, setDeals] = useState(seed.DEALS)
-  const [tasks, setTasks] = useState(seed.TASKS)
-  const [assignments, setAssignments] = useState(seed.ASSIGNMENTS)
-  const [events, setEvents] = useState(seed.EVENTS)
-  const [meeting, setMeeting] = useState(seed.MEETING)
-  const [notifications, setNotifications] = useState(seed.NOTIFICATIONS)
-  const [activity, setActivity] = useState(seed.ACTIVITY)
-  const [emails, setEmails] = useState(seed.EMAILS)
-  const [chats, setChats] = useState(seed.CHATS)
-  const [workflows, setWorkflows] = useState(seed.WORKFLOWS)
-  const [integrations, setIntegrations] = useState(seed.INTEGRATIONS)
-  const [boards, setBoards] = useState(seed.BOARDS)
+  // Other members load from /members with the team phase; you are always on the list.
+  const [others, setTeam] = useState([])
+  const team = useMemo(
+    () => [{ id: 'me', name: user.name, role: user.role, hue: user.hue, online: true, email: user.email, won: 0, quota: 0, calls: 0, meetings: 0 }, ...others.filter((t) => t.id !== 'me')],
+    [user.name, user.role, user.hue, user.email, others],
+  )
+  const [companies, setCompanies] = useState([])
+  const [contacts, setContacts] = useState([])
+  const [deals, setDeals] = useState([])
+  const [tasks, setTasks] = useState([])
+  const [assignments, setAssignments] = useState([])
+  const [events, setEvents] = useState([])
+  const [meeting, setMeeting] = useState({ event: null, status: 'pending' })
+  const [notifications, setNotifications] = useState([])
+  const [activity, setActivity] = useState([])
+  const [emails, setEmails] = useState([])
+  const [chats, setChats] = useState([])
+  const [workflows, setWorkflows] = useState([])
+  const [integrations, setIntegrations] = useState([])
+  const [boards, setBoards] = useState(BOARDS)
 
   const ownerOf = useCallback((id) => team.find((t) => t.id === id) ?? { id, name: 'Unassigned', hue: 230, role: '' }, [team])
   const companyOf = useCallback((id) => companies.find((c) => c.id === id) ?? { id, name: '—', color: '#9395b3', industry: '' }, [companies])
@@ -198,7 +203,7 @@ export function AppProvider({ children }) {
     (id, stage) => {
       const deal = deals.find((d) => d.id === id)
       if (!deal || deal.stage === stage) return
-      const label = seed.STAGES.find((s) => s.id === stage)?.label
+      const label = STAGES.find((s) => s.id === stage)?.label
       updateDeal(id, { stage })
       if (stage === 'won') {
         confetti({ y: 0.35 })

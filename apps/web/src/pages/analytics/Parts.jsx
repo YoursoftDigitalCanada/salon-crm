@@ -42,7 +42,7 @@ const ringColor = (p) => (p >= 0.9 ? 'var(--green)' : p >= 0.7 ? 'var(--accent)'
 /** Team leaderboard ranked by quota attainment. */
 export function Leaderboard({ team }) {
   const { go } = useApp()
-  const rows = [...team].map((t) => ({ ...t, att: t.won / t.quota })).sort((a, b) => b.att - a.att)
+  const rows = [...team].map((t) => ({ ...t, att: t.quota ? t.won / t.quota : 0 })).sort((a, b) => b.att - a.att)
   return (
     <div className="table-wrap">
       <table className="table lb-table">

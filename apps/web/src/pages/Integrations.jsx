@@ -8,14 +8,7 @@ import { copyText } from '../lib/files'
 import '../styles/pages/integrations.css'
 
 const CATEGORIES = ['All', 'Communication', 'Productivity', 'Finance', 'Marketing', 'Developer']
-const T0 = Date.now()
 const KEY_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
-const DELIVERIES = [
-  { id: 'dl1', event: 'deal.won', status: 200, ms: 182, time: T0 - 6 * 60000 },
-  { id: 'dl2', event: 'contact.created', status: 200, ms: 96, time: T0 - 22 * 60000 },
-  { id: 'dl3', event: 'task.completed', status: 500, ms: 2040, time: T0 - 71 * 60000 },
-  { id: 'dl4', event: 'deal.stage_changed', status: 200, ms: 141, time: T0 - 3 * 3600000 },
-]
 const EVENTS = ['deal.won', 'deal.stage_changed', 'contact.created', 'task.completed', 'email.replied']
 
 /** Connect / Connected control with its own short "connecting…" state. */
@@ -40,7 +33,7 @@ function useConnect() {
     setIntegrations((list) => list.map((x) => (x.id === app.id ? { ...x, connected: false, fresh: false } : x)))
     toast({
       title: `${app.name} disconnected`,
-      body: 'Data already synced stays in Planora',
+      body: 'Data already synced stays in Salon CRM',
       icon: 'plug',
       tone: 'danger',
       action: { label: 'Undo', run: () => setIntegrations((list) => list.map((x) => (x.id === app.id ? { ...x, connected: true } : x))) },
@@ -92,9 +85,9 @@ function ApiCard({ d }) {
   const [key, setKey] = useState('pk_live_7f2c9a1e4b8d63f0a5c2e9b7d1f43f9a')
   const [reveal, setReveal] = useState(false)
   const [spinning, setSpinning] = useState(false)
-  const [url, setUrl] = useState('https://hooks.yourcompany.com/planora')
+  const [url, setUrl] = useState('https://hooks.example.com/salon')
   const [saved, setSaved] = useState(url)
-  const [log, setLog] = useState(DELIVERIES)
+  const [log, setLog] = useState([])
   const timers = useRef([])
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
   const masked = `${key.slice(0, 8)}${'•'.repeat(20)}${key.slice(-4)}`
@@ -124,7 +117,7 @@ function ApiCard({ d }) {
 
   return (
     <Card className="api-card" d={d}>
-      <CardHead title="API & webhooks" sub="Build on Planora with a REST API and signed webhooks">
+      <CardHead title="API & webhooks" sub="Build on Salon CRM with a REST API and signed webhooks">
         <Chip tone="accent">
           <Icon name="shield" size={13} /> Signed
         </Chip>
@@ -161,7 +154,7 @@ function ApiCard({ d }) {
             </button>
           </form>
           <p className="api-hint">
-            <Icon name="info" size={14} /> Events are signed with your key — verify the <code>X-Planora-Signature</code> header.
+            <Icon name="info" size={14} /> Events are signed with your key — verify the signature header on each request.
           </p>
         </div>
         <div className="api-block rv" style={{ '--i': 2 }}>
@@ -210,7 +203,7 @@ export default function Integrations() {
 
   return (
     <div className="ig-page">
-      <PageHead eyebrow="Connected apps" title="Integrations" sub="Plug Planora into the tools your team already uses. Data syncs both ways, in real time.">
+      <PageHead eyebrow="Connected apps" title="Integrations" sub="Plug Salon CRM into the tools your team already uses. Data syncs both ways, in real time.">
         <span className="ig-count">
           <b>
             <CountUp value={connected} duration={700} />

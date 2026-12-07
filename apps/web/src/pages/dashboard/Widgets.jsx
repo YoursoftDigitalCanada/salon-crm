@@ -3,7 +3,7 @@ import Icon from '../../components/Icon'
 import Illustration from '../../components/Illustrations'
 import { Avatar, AvatarStack, Card, CardHead, Chip, CountUp, Empty, Menu, Priority, Progress, Ring, Segmented } from '../../components/ui'
 import { useApp } from '../../app/store'
-import { EVENT_TYPES, GOAL_CARDS } from '../../data/seed'
+import { EVENT_TYPES, GOAL_CARDS } from '../../data/config'
 import {
   DAYS,
   MONTHS_LONG,

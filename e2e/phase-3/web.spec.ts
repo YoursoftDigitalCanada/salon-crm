@@ -283,3 +283,28 @@ test.describe("signed in", () => {
     await staff.close();
   });
 });
+
+test.describe("a new salon starts empty", () => {
+  const PAGES = ["dashboard", "deals", "contacts", "analytics", "activity", "calendar", "inbox", "tasks", "messages", "workflows", "integrations", "settings"];
+  // Names from the dashboard theme's sample data: none of it may reach a real salon.
+  const DEMO = ["Lumen Labs", "Planora", "James Carter", "Rachel Lee", "Kestrel", "Juniper", "Ava Thompson", "Mailbridge"];
+
+  test("every page renders without errors, broken numbers or sample data", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(`console: ${m.text()}`);
+    });
+    await registerOwner(page);
+    for (const id of PAGES) {
+      await page.goto(`${WEB}/${id}`);
+      const main = page.locator(`main[data-view="${id}"]`);
+      await expect(main).toBeVisible();
+      await expect(main).not.toBeEmpty();
+      const text = await page.locator("body").innerText();
+      expect(text, id).not.toMatch(/\bNaN\b|Infinity|undefined/);
+      for (const name of DEMO) expect(text, `${id} shows "${name}"`).not.toContain(name);
+    }
+    expect(errors).toEqual([]);
+  });
+});

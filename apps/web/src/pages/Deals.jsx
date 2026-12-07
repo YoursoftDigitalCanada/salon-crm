@@ -3,7 +3,7 @@ import Icon from '../components/Icon'
 import { Avatar, Card, Checkbox, Chip, CountUp, Empty, Logo, Menu, PageHead, Progress, Ring, SearchInput, Segmented, Select } from '../components/ui'
 import { MiniBars, Sparkline } from '../components/Charts'
 import { useApp } from '../app/store'
-import { OPEN_STAGES, STAGES } from '../data/seed'
+import { OPEN_STAGES, STAGES } from '../data/config'
 import { DAY, compact, cx, dateShort, startOfDay, sum, usd } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { downloadCsv } from '../lib/files'
@@ -25,11 +25,8 @@ const PRESETS = {
 }
 
 /* static trend lines for the KPI strip (demo history) */
-const TREND = {
-  open: [210, 224, 218, 236, 249, 241, 262, 270, 266, 284, 291, 302],
-  won: [22, 31, 26, 38, 35, 44, 41, 52, 48, 57, 61, 66],
-  avg: [24, 26, 25, 28, 27, 30, 29, 31, 33, 32, 34, 35],
-}
+/* 12-month trend lines: from the reports API in a later phase, flat until then */
+const TREND = { open: Array(12).fill(0), won: Array(12).fill(0), avg: Array(12).fill(0) }
 
 const COLUMNS = (companyOf, contactOf, ownerOf) => [
   { label: 'ID', get: (d) => d.id },
@@ -279,7 +276,7 @@ function List({ rows, now, sort, onSort }) {
   }
   const exportSel = () => {
     const picked = deals.filter((d) => live.includes(d.id))
-    downloadCsv('planora-deals-selected', picked, COLUMNS(companyOf, contactOf, ownerOf))
+    downloadCsv('salon-deals-selected', picked, COLUMNS(companyOf, contactOf, ownerOf))
     toast({ title: 'Export ready', body: `${picked.length} deals saved as CSV`, icon: 'download' })
   }
   const deleteSel = () => {
@@ -445,7 +442,7 @@ export default function Deals({ param }) {
   const onSort = (by) => setSort((s) => (s.by === by ? { by, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { by, dir: by === 'name' || by === 'stage' || by === 'close' ? 'asc' : 'desc' }))
 
   const exportAll = () => {
-    downloadCsv('planora-deals', rows, COLUMNS(companyOf, contactOf, ownerOf))
+    downloadCsv('salon-deals', rows, COLUMNS(companyOf, contactOf, ownerOf))
     toast({ title: 'Deals exported', body: `${rows.length} rows saved as CSV`, icon: 'download' })
   }
 

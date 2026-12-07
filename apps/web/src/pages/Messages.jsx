@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../components/Icon'
 import { Avatar, Card, Empty, Menu, PageHead, Popover, Progress, SearchInput } from '../components/ui'
 import { useApp } from '../app/store'
-import { AUTO_REPLIES } from '../data/seed'
 import { addDays, ago, ampm, cx, hhmm, isoDay, sameDay, uid, usd, weekdayDate } from '../lib/format'
 import { useMedia, useNow } from '../lib/hooks'
 import { copyText } from '../lib/files'
@@ -13,9 +12,6 @@ const REACTS = ['👍', '❤️', '😂', '🎉', '👀']
 const GROUP_GAP = 5 * 60000
 
 const lastOf = (c) => c.messages[c.messages.length - 1]
-/* randomness lives outside the component so render stays pure */
-const pickReply = () => AUTO_REPLIES[Math.floor(Math.random() * AUTO_REPLIES.length)]
-const replyDelay = () => 1600 + Math.random() * 1000
 
 /** Day separators + runs of messages from the same person. */
 function groupMessages(msgs) {
@@ -124,7 +120,8 @@ export default function Messages({ param }) {
   const [active, setActive] = useState(() => linked?.id ?? chats[0]?.id ?? null)
   const [showChat, setShowChat] = useState(() => !!linked)
   const [q, setQ] = useState('')
-  const [typing, setTyping] = useState([])
+  // Who is typing comes from the team-chat socket (later phase); nobody until then.
+  const [typing] = useState([])
   const [drafts, setDrafts] = useState({})
   const [info, setInfo] = useState(true)
   const activeRef = useRef(active)
@@ -177,19 +174,8 @@ export default function Messages({ param }) {
     const t = draft.trim()
     if (!t || !chat) return
     const id = chat.id
-    const them = chat.with
-    const p = ownerOf(them)
     setChats((l) => l.map((c) => (c.id === id ? { ...c, messages: [...c.messages, { id: uid(), from: 'me', text: t, time: Date.now() }] } : c)))
     setDrafts((d) => ({ ...d, [id]: '' }))
-    const answer = pickReply()
-    const wait = replyDelay()
-    window.setTimeout(() => setTyping((x) => [...x, id]), 700)
-    window.setTimeout(() => {
-      setTyping((x) => x.filter((v) => v !== id))
-      const here = activeRef.current === id
-      setChats((l) => l.map((c) => (c.id === id ? { ...c, messages: [...c.messages, { id: uid(), from: them, text: answer, time: Date.now() }], unread: here ? 0 : (c.unread ?? 0) + 1 } : c)))
-      if (!here) toast({ title: p.name, body: answer, icon: 'chat' })
-    }, 700 + wait)
   }
 
   const react = (msgId, emoji) => {
@@ -460,9 +446,9 @@ export default function Messages({ param }) {
               <div className="ms-quota rv" style={{ '--i': 3 }}>
                 <div>
                   <small>Quota this quarter</small>
-                  <strong>{Math.round((person.won / person.quota) * 100)}%</strong>
+                  <strong>{Math.round((person.quota ? (person.won / person.quota) * 100 : 0))}%</strong>
                 </div>
-                <Progress value={(person.won / person.quota) * 100} />
+                <Progress value={(person.quota ? (person.won / person.quota) * 100 : 0)} />
                 <small>
                   {usd(person.won)} of {usd(person.quota)}
                 </small>

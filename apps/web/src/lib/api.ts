@@ -144,6 +144,36 @@ async function errorOf(res: Response): Promise<ApiError> {
   return err
 }
 
+/*
+ * Refreshes from other pages of this browser (another tab, or the page before a reload whose keepalive request is still
+ * landing) share our cookie. Starting a second refresh while one is in flight only earns a 409 race, so wait for it:
+ * until it is marked done, or at most REFRESH_SETTLE_MS after it started (a page that unloaded never marks it done).
+ */
+const REFRESH_KEY = 'salon:refresh'
+const REFRESH_SETTLE_MS = 1000
+
+function markRefresh(state: 'started' | 'done'): void {
+  try {
+    localStorage.setItem(REFRESH_KEY, JSON.stringify({ state, at: Date.now() }))
+  } catch {
+    /* storage unavailable: the 409 retries still cover it */
+  }
+}
+
+async function otherRefreshSettled(): Promise<void> {
+  for (;;) {
+    let mark: { state?: string; at?: number } = {}
+    try {
+      mark = JSON.parse(localStorage.getItem(REFRESH_KEY) ?? '{}') as typeof mark
+    } catch {
+      return
+    }
+    const age = Date.now() - (mark.at ?? 0)
+    if (mark.state !== 'started' || age >= REFRESH_SETTLE_MS || age < 0) return
+    await new Promise((r) => setTimeout(r, Math.min(50, REFRESH_SETTLE_MS - age)))
+  }
+}
+
 /**
  * Trade the refresh cookie for a new session. Concurrent callers share one request; a "refreshed in another tab"
  * answer is retried once (the other tab's cookie is ours too). Resolves null when the session is over.
@@ -151,6 +181,15 @@ async function errorOf(res: Response): Promise<ApiError> {
 export function refreshSession(tenantId?: string): Promise<Session | null> {
   if (refreshing && !tenantId) return refreshing
   const run = async (): Promise<Session | null> => {
+    await otherRefreshSettled()
+    markRefresh('started')
+    try {
+      return await attempt()
+    } finally {
+      markRefresh('done')
+    }
+  }
+  const attempt = async (): Promise<Session | null> => {
     for (let attempt = 0; attempt < RACE_RETRIES.length + 1; attempt++) {
       // keepalive: a reload while this is in flight must not cancel it, or the rotated cookie never reaches the jar
       // and the next page meets a spent token.
@@ -167,7 +206,8 @@ export function refreshSession(tenantId?: string): Promise<Session | null> {
         localStorage.removeItem(TENANT_KEY)
         continue
       }
-      if (res.status === 401 || res.status === 400) return adoptSession(null, 'expired')
+      // 401/400: no usable cookie. 409 after the last retry: the cookie was rotated and the new one never arrived.
+      if (res.status === 401 || res.status === 400 || res.status === 409) return adoptSession(null, 'expired')
       throw await errorOf(res)
     }
     return adoptSession(null, 'expired')

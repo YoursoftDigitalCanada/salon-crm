@@ -6,7 +6,7 @@ import { cx } from '../lib/format'
 import { useDockMagnify } from '../lib/dock'
 import { preloadPage } from '../pages'
 
-/** The Planora mark. `bare` draws only the white "P." with no tile behind it (used by the intro). */
+/** The app mark. `bare` draws only the white "P." with no tile behind it (used by the intro). */
 export function BrandMark({ size = 48, bare = false }) {
   const id = useId().replace(/:/g, '')
   return (
@@ -96,7 +96,7 @@ export default function Sidebar() {
 
   return (
     <aside className="rail">
-      <button type="button" className="rail-logo" onClick={() => go('dashboard')} aria-label="Planora home">
+      <button type="button" className="rail-logo" onClick={() => go('dashboard')} aria-label="Home">
         <BrandMark size={50} />
       </button>
       <nav className="band" aria-label="Main">

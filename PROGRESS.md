@@ -1,9 +1,9 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy)**
-- Current phase: **3 — Web foundation** (~35%: onboarding API, realtime server and 5-language schemas done; web app conversion next)
-- Tests: 302 unit/integration (88 database tests on real Postgres, 99 API tests) + 53 E2E, all green
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation)**
+- Current phase: **4 — Setup modules** (just started)
+- Tests: 378 unit/integration (88 database tests on real Postgres, 112 API tests, 27 web unit tests) + 72 E2E, all green
 - Mocked (needs your accounts/keys):
   - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
   - **Sign in with Google**: tested against a fake Google server. Needs a Google OAuth client id/secret (redirect URI in README).
@@ -29,6 +29,7 @@
 - 2026-12-07: Phase 3 checkpoint (local commit, not pushed): `GET/PATCH /onboarding`, Socket.IO server with Redis adapter, session carries salon settings. 112 API + 103 shared tests green.
 - 2026-12-07: Phase 3 checkpoint (local commit, not pushed): web app on path routing (React Router 7) behind sign-in. Auth pages, salon/onboarding gates, setup wizard, i18n in 5 languages, TanStack Query, Socket.IO client, permission- and module-aware nav, TS lint for web. Phase 0 browser tests now sign in first and use path URLs (`/contacts`, not `#/contacts`), because the dashboard is no longer public; old `#/` links still redirect. A fast reload could lose the rotated refresh cookie and sign the user out: refresh now uses `keepalive` and retries the API's 409 race answer with back-off. Still to do: seed data removal, Phase 3 E2E, SPA fallback in Caddy.
 - 2026-12-07: Phase 3 E2E added (18 tests: deep-link sign-in and return, open-redirect guard, wrong password, show/hide password, two-step sign-in, forgot and full reset with reuse refused, invalid invite, language switch remembered, register validation and duplicate email, five-step wizard with bad phone and saved values checked against the API, `?step=` skip refused, `#/` redirect, unknown address, signed-in redirect off sign-in pages, live sign-out, staff blocked from Automations). Full suite 70 green, Phase 3 specs 3 runs in a row. Bugs they caught: the reset email links to `/reset-password` but the app only had `/reset`; first-time visitors were told their session had ended. Static images now serve `index.html` for unknown paths (`infra/Caddyfile.static`, not run locally: no Docker or Caddy on this Mac). Still to do: replace the theme's demo data with empty states.
+- 2026-12-07: Phase 3 (Web foundation) approved; Phase 4 (Setup modules) started.
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
@@ -42,6 +43,26 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 3 — APPROVED 2026-12-07 06:20
+- The dashboard now sits behind sign-in, on normal addresses (`/contacts`; old `#/contacts` links redirect). Gates: signed out goes to
+  `/login` and comes back afterwards; no salon goes to "create your salon"; owners and managers finish the 5-step setup wizard first
+  (business, hours with breaks, services and prices, team invites, branding colour). Staff never see the wizard.
+- Pages in the theme's style: sign in (with two-step codes), register, forgot/reset password, confirm email, accept invite, Google callback.
+  Navigation hides pages your role or your salon's modules don't allow, and the page itself says "no access" if opened by link.
+- API client: access token in memory only; refreshes a minute before expiry and once on a 401; survives reloads mid-refresh (keepalive)
+  and waits for another tab's refresh instead of racing it. Five UI languages (en, hi, es, pt, it), remembered per device; the profile
+  language applies until you pick one. Live updates over Socket.IO: salon changes refresh the page's data; a session ended elsewhere signs
+  the page out at once. Your brand colour becomes the dashboard accent.
+- The theme's sample data is gone: a new salon starts empty (lists show empty states; charts and figures read 0 until the reports phase).
+  The theme's product name is replaced by "Salon CRM". Fake behaviours removed: random "live" numbers, bot replies in chat and inbox.
+- Tests: 27 new web unit tests (redirect guard, API client: refresh sharing, race retries, expiry, errors) + 19 new E2E
+  (see the log above, plus "every page renders for an empty salon with no errors, NaN or sample data"). Full `pnpm verify` green.
+- Bugs the new tests caught and fixed: reset emails linked to a page that didn't exist; first-time visitors were told their session
+  ended; a fast reload could sign you out; divisions by zero showed `NaN%` on empty charts.
+- Changed old tests (not weakened): Phase 0 browser tests now sign in first and use path URLs, because the dashboard is no longer public.
+- Not run locally: the static container's Caddy config (no Docker/Caddy here).
+- Mocked: unchanged (email via Resend, Google sign-in).
 
 ## Phase 2 — APPROVED 2026-12-07
 - Accounts: sign-up (creates the salon on a 14-day trial with the business-type preset: modules, starter services priced 0, hours, tax),

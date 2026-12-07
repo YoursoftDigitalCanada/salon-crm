@@ -19,7 +19,6 @@ const TYPE = Object.fromEntries(TYPES.map((t) => [t.value, t]))
 const STEP = 10
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
 /* typical volume per hour, blended with what actually happened today */
-const BASE_HOURLY = [3, 5, 8, 7, 4, 6, 9, 8, 6, 5, 3, 1]
 const hourLabel = (h) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`
 
 const dayLabel = (ts, now) => {
@@ -62,9 +61,9 @@ export default function Activity() {
   ]
   const [ring, setRing] = useState(null)
   const hourNow = new Date(now).getHours()
-  const hourly = HOURS.map((h, i) => ({
+  const hourly = HOURS.map((h) => ({
     label: hourLabel(h),
-    v: (h <= hourNow ? BASE_HOURLY[i] : 0) + today.filter((a) => new Date(a.time).getHours() === h).length,
+    v: today.filter((a) => new Date(a.time).getHours() === h).length,
   }))
   const hlHour = Math.max(0, HOURS.indexOf(Math.min(19, Math.max(8, hourNow))))
 
@@ -80,7 +79,7 @@ export default function Activity() {
     toast({ title: 'All caught up', body: `${unread} notification${unread === 1 ? '' : 's'} marked as read`, icon: 'checkCircle' })
   }
   const exportFeed = () => {
-    downloadCsv(`planora-activity-${new Date(now).toISOString().slice(0, 10)}`, filtered, [
+    downloadCsv(`salon-activity-${new Date(now).toISOString().slice(0, 10)}`, filtered, [
       { label: 'When', get: (a) => new Date(a.time).toISOString().replace('T', ' ').slice(0, 16) },
       { label: 'Type', get: (a) => TYPE[a.type]?.label ?? a.type },
       { label: 'Title', get: (a) => a.title },

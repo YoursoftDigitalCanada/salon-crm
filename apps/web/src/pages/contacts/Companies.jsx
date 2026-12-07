@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Icon from '../../components/Icon'
 import { Avatar, Card, CountUp, Empty, Logo, Ring, SearchInput, Select } from '../../components/ui'
 import { useApp } from '../../app/store'
-import { OPEN_STAGES } from '../../data/seed'
+import { OPEN_STAGES } from '../../data/config'
 import { compact, cx, num, sum } from '../../lib/format'
 import { CO_SORTS, healthColor, healthLabel } from './constants'
 

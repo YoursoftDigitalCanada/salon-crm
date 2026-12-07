@@ -4,7 +4,7 @@ import Illustration, { ART_KEYS } from '../components/Illustrations'
 import { Avatar, Field, Modal, Segmented, Select } from '../components/ui'
 import { useApp } from '../app/store'
 import { NAV } from '../app/nav'
-import { EVENT_TYPES, STAGES } from '../data/seed'
+import { EVENT_TYPES, STAGES } from '../data/config'
 import { addDays, cx, fromIsoDay, isoDay, uid, usd } from '../lib/format'
 
 /** Small form helper: values, a setter per field and "touched" validation. */

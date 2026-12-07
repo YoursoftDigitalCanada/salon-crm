@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Icon from '../components/Icon'
 import { Avatar, Card, Checkbox, Chip, CountUp, Empty, Logo, Menu, PageHead, Progress, Ring, SearchInput, Segmented, Select } from '../components/ui'
 import { useApp } from '../app/store'
-import { STATUS_TONE } from '../data/seed'
+import { STATUS_TONE } from '../data/config'
 import { DAY, ago, compact, cx, sum, usd } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { downloadCsv } from '../lib/files'
@@ -181,12 +181,12 @@ export default function Contacts({ param }) {
     })
   }
   const exportPeople = (list, name) => {
-    downloadCsv(`planora-${name}-${new Date().toISOString().slice(0, 10)}`, list, csvColumns(companyOf, ownerOf))
+    downloadCsv(`salon-${name}-${new Date().toISOString().slice(0, 10)}`, list, csvColumns(companyOf, ownerOf))
     toast({ title: 'Export ready', body: `${list.length} contacts saved as CSV`, icon: 'download' })
   }
   const exportCurrent = () => {
     if (tab === 'people') return exportPeople(filtered, 'contacts')
-    downloadCsv(`planora-companies-${new Date().toISOString().slice(0, 10)}`, companies, [
+    downloadCsv(`salon-companies-${new Date().toISOString().slice(0, 10)}`, companies, [
       { label: 'Company', get: (c) => c.name },
       { label: 'Industry', get: (c) => c.industry },
       { label: 'City', get: (c) => c.city },

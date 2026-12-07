@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Icon from '../components/Icon'
 import { Kbd, MenuItem, Popover, Segmented } from '../components/ui'
 import { useApp } from '../app/store'
-import { SEARCH_PROMPTS } from '../data/seed'
+import { SEARCH_PROMPTS } from '../data/config'
 import { ago, cx, dateLong, usd } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { preloadPage } from '../pages'
@@ -108,7 +108,7 @@ function Export() {
   const run = (kind) => {
     close()
     if (kind === 'deals') {
-      downloadCsv(`planora-deals-${stamp}`, deals, [
+      downloadCsv(`salon-deals-${stamp}`, deals, [
         { label: 'ID', get: (d) => d.id },
         { label: 'Deal', get: (d) => d.name },
         { label: 'Company', get: (d) => companyOf(d.company).name },
@@ -120,7 +120,7 @@ function Export() {
       ])
       toast({ title: 'Deals exported', body: `${deals.length} rows saved as CSV`, icon: 'download' })
     } else if (kind === 'contacts') {
-      downloadCsv(`planora-contacts-${stamp}`, contacts, [
+      downloadCsv(`salon-contacts-${stamp}`, contacts, [
         { label: 'Name', get: (c) => c.name },
         { label: 'Email', get: (c) => c.email },
         { label: 'Phone', get: (c) => c.phone },
@@ -131,7 +131,7 @@ function Export() {
       ])
       toast({ title: 'Contacts exported', body: `${contacts.length} rows saved as CSV`, icon: 'download' })
     } else if (kind === 'tasks') {
-      downloadCsv(`planora-tasks-${stamp}`, tasks, [
+      downloadCsv(`salon-tasks-${stamp}`, tasks, [
         { label: 'Task', get: (t) => t.title },
         { label: 'Status', get: (t) => t.status },
         { label: 'Priority', get: (t) => t.priority },
@@ -140,7 +140,7 @@ function Export() {
       ])
       toast({ title: 'Tasks exported', body: `${tasks.length} rows saved as CSV`, icon: 'download' })
     } else {
-      downloadJson(`planora-backup-${stamp}`, { exported: new Date().toISOString(), deals, contacts, tasks })
+      downloadJson(`salon-backup-${stamp}`, { exported: new Date().toISOString(), deals, contacts, tasks })
       toast({ title: 'Backup downloaded', body: 'Deals, contacts and tasks saved as JSON', icon: 'download' })
     }
   }
