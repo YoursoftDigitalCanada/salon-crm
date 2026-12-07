@@ -1,0 +1,233 @@
+// Phase 10 workflows (PLAN.md §2I "Workflow builder", §9 workflow.tick and birthday/reactivation daily, acceptance #9;
+// review log #45): ready-made thank-you, birthday and 60-day we-miss-you workflows, switched off until the salon turns
+// them on; a finished visit, a birthday (from 09:00 local) or a lapse starts a run once; conditions, waits, tags and
+// tasks; marketing only with consent and with the unsubscribe footer.
+import { at, nextWeekday, type Salon, salonIn } from "./booking-fixtures";
+import { call, type Harness, joinAs, openHarness, uniqueEmail } from "./support";
+import { WorkflowsService } from "../src/modules/messaging/workflows.service";
+
+let h: Harness;
+let wf: WorkflowsService;
+beforeAll(async () => {
+  h = await openHarness();
+  wf = h.app.get(WorkflowsService);
+});
+afterAll(() => h.close());
+
+const TUESDAY = nextWeekday(2);
+const q = async (sql: string, params: unknown[] = []) => (await h.owner.query(sql, params)).rows;
+let n = 0;
+const phone = () => `+9197${String(Date.now() % 1_000_000).padStart(6, "0")}${String(++n % 100).padStart(2, "0")}`;
+/** An instant at a local time in India (the test salons' zone). */
+const ist = (day: string, hhmm: string) => Date.parse(`${day}T${hhmm}:00+05:30`);
+
+type Flow = { id: string; name: string; presetKey: string | null; isActive: boolean; triggerType: string; triggerConfig: { days?: number }; steps: unknown[] };
+async function flows(s: Salon): Promise<Flow[]> {
+  const r = await call(h, "GET", "/workflows", { token: s.token });
+  if (r.status !== 200) throw new Error(`workflows: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body.data;
+}
+const preset = async (s: Salon, key: string) => (await flows(s)).find((f) => f.presetKey === key)!;
+const turnOn = async (s: Salon, id: string) => expect((await call(h, "PATCH", `/workflows/${id}/active`, { token: s.token, body: { isActive: true } })).status).toBe(200);
+async function client(s: Salon, body: Record<string, unknown>) {
+  const r = await call(h, "POST", "/clients", { token: s.token, body: { firstName: "Maya", lastName: "Patel", ...body } });
+  if (r.status !== 201) throw new Error(`client: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body.id as string;
+}
+async function visit(s: Salon, clientId: string, time = "10:00") {
+  const r = await call(h, "POST", "/appointments", { token: s.token, body: { serviceIds: [s.svc.cut], staffId: s.staff[0], startsAt: at(TUESDAY, time), clientId } });
+  if (r.status !== 201) throw new Error(`book: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body.id as string;
+}
+const complete = (s: Salon, id: string) => call(h, "POST", `/appointments/${id}/complete`, { token: s.token, body: {} });
+const runsOf = (s: Salon, id: string) => call(h, "GET", `/workflows/${id}/runs`, { token: s.token }).then((r) => r.body.data as { status: string; client: { name: string } | null; log: { outcome: string; detail?: string }[]; nextRunAt: string | null }[]);
+const sent = (s: Salon, event: string, clientId: string) =>
+  q("SELECT channel, recipient, subject, body FROM notification_log WHERE tenant_id = $1 AND event = $2 AND client_id = $3 ORDER BY channel", [s.tenantId, event, clientId]) as Promise<{ channel: string; recipient: string; subject: string | null; body: string }[]>;
+
+describe("workflows", () => {
+  it("every salon gets the three ready-made workflows, switched off, once; a deleted one stays deleted; owners and managers only", async () => {
+    const s = await salonIn(h);
+    const list = await flows(s);
+    expect(list.map((f) => [f.presetKey, f.name, f.isActive, f.triggerType])).toEqual([
+      ["thank_you", "Thank you after a visit", false, "appointment.completed"],
+      ["birthday", "Birthday wishes", false, "client.birthday"],
+      ["reactivation", "We miss you (60 days)", false, "client.no_visit"],
+    ]);
+    expect(list[2]!.triggerConfig).toEqual({ days: 60 });
+    expect(await flows(s)).toHaveLength(3);
+    expect((await call(h, "DELETE", `/workflows/${list[1]!.id}`, { token: s.token })).status).toBe(200);
+    expect((await flows(s)).map((f) => f.presetKey)).toEqual(["thank_you", "reactivation"]);
+
+    const desk = await joinAs(h, s.token, "receptionist");
+    expect((await call(h, "GET", "/workflows", { token: desk.token })).status).toBe(403);
+    const other = await salonIn(h);
+    expect((await call(h, "PATCH", `/workflows/${list[0]!.id}/active`, { token: other.token, body: { isActive: true } })).status).toBe(404);
+  });
+
+  it("refuses what can't run: a thank-you with no visit, a lapse with no days, a wait at the end, another salon's tag", async () => {
+    const s = await salonIn(h);
+    const base = { name: "X", triggerType: "client.birthday", conditions: [], steps: [{ type: "send_message", event: "birthday" }] };
+    const bad = async (body: Record<string, unknown>, field: string) => {
+      const r = await call(h, "POST", "/workflows", { token: s.token, body: { ...base, ...body } });
+      expect([field, r.status]).toEqual([field, 400]);
+      expect(Object.keys(r.body.error?.fields ?? r.body.fields ?? {})).toContain(field);
+    };
+    await bad({ steps: [{ type: "send_message", event: "thank_you" }] }, "steps.0.event");
+    await bad({ triggerType: "client.no_visit" }, "triggerConfig.days");
+    await bad({ triggerType: "client.no_visit", triggerConfig: { days: 3 } }, "triggerConfig.days");
+    await bad({ steps: [{ type: "send_message", event: "birthday" }, { type: "wait", hours: 2 }] }, "steps.1");
+    await bad({ steps: [] }, "steps");
+    await bad({ name: " " }, "name");
+    const other = await salonIn(h);
+    const tag = await call(h, "POST", "/tags", { token: other.token, body: { name: "VIP" } });
+    await bad({ conditions: [{ type: "has_tag", tagId: tag.body.id }] }, "conditions.0.tagId");
+    // And a good one, saved and changed.
+    const ok = await call(h, "POST", "/workflows", { token: s.token, body: { ...base, name: "Birthday text" } });
+    expect(ok.status).toBe(201);
+    expect(ok.body).toEqual(expect.objectContaining({ name: "Birthday text", isActive: false, presetKey: null, runs: 0 }));
+    const put = await call(h, "PUT", `/workflows/${ok.body.id}`, { token: s.token, body: { ...base, name: "Lapsed", triggerType: "client.no_visit", triggerConfig: { days: 90 }, steps: [{ type: "send_message", event: "reactivation" }] } });
+    expect(put.body).toEqual(expect.objectContaining({ name: "Lapsed", triggerConfig: { days: 90 } }));
+    expect((await q("SELECT action FROM audit_logs WHERE entity_id = $1 ORDER BY created_at", [ok.body.id])).map((r) => r.action)).toEqual(["workflow.create", "workflow.update"]);
+  });
+
+  it("a finished visit thanks the client once, by email and text; a condition not met sends nothing", async () => {
+    const s = await salonIn(h);
+    const thanks = await preset(s, "thank_you");
+    const email = uniqueEmail("maya");
+    const mobile = phone();
+    const c = await client(s, { email, phone: mobile });
+    const id = await visit(s, c);
+    // Off: nothing.
+    expect((await complete(s, id)).status).toBe(200);
+    expect(await sent(s, "thank_you", c)).toEqual([]);
+
+    await turnOn(s, thanks.id);
+    const id2 = await visit(s, c, "12:00");
+    expect((await complete(s, id2)).status).toBe(200);
+    const msgs = await sent(s, "thank_you", c);
+    expect(msgs.map((m) => [m.channel, m.recipient])).toEqual([["email", email], ["sms", mobile]]);
+    expect(msgs[0]!.subject).toMatch(/^Thanks for visiting /);
+    // A service message: no unsubscribe footer.
+    expect(msgs[1]!.body).not.toMatch(/Unsubscribe/);
+    const runs = await runsOf(s, thanks.id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toEqual(expect.objectContaining({ status: "completed", client: expect.objectContaining({ name: "Maya Patel" }) }));
+    expect(runs[0]!.log.map((l) => l.outcome)).toEqual(["sent", "done"]);
+    // Started again for the same visit: nothing new.
+    expect(await wf.visitCompleted(s.tenantId, id2)).toBe(0);
+
+    // Only clients with 5 visits: this one has fewer, so the run ends at the start.
+    const r = await call(h, "PUT", `/workflows/${thanks.id}`, { token: s.token, body: { name: thanks.name, triggerType: "appointment.completed", conditions: [{ type: "min_visits", count: 5 }], steps: thanks.steps, isActive: true } });
+    expect(r.status).toBe(200);
+    const id3 = await visit(s, c, "14:00");
+    await complete(s, id3);
+    expect(await sent(s, "thank_you", c)).toHaveLength(2);
+    expect((await runsOf(s, thanks.id))[0]!.log).toEqual([expect.objectContaining({ outcome: "conditions", detail: "min_visits:5" })]);
+  });
+
+  it("waits, then tags the client and makes a task for the desk", async () => {
+    const s = await salonIn(h);
+    const tag = (await call(h, "POST", "/tags", { token: s.token, body: { name: "Follow up" } })).body.id as string;
+    const w = await call(h, "POST", "/workflows", {
+      token: s.token,
+      body: { name: "Check in after colour", triggerType: "appointment.completed", isActive: true, steps: [{ type: "wait", hours: 48 }, { type: "add_tag", tagId: tag }, { type: "create_task", title: "Call to ask about the colour", dueInHours: 24 }] },
+    });
+    expect(w.status).toBe(201);
+    const c = await client(s, {});
+    const id = await visit(s, c);
+    await complete(s, id);
+    let runs = await runsOf(s, w.body.id);
+    expect(runs[0]!.status).toBe("queued");
+    const due = Date.parse(runs[0]!.nextRunAt!);
+    expect(due - Date.now()).toBeGreaterThan(47 * 3_600_000);
+
+    await wf.tick(due - 60_000);
+    expect((await runsOf(s, w.body.id))[0]!.status).toBe("queued");
+    await wf.tick(due + 1000);
+    runs = await runsOf(s, w.body.id);
+    expect(runs[0]!.status).toBe("completed");
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail ?? null])).toEqual([["waiting", "48"], ["tagged", "Follow up"], ["task", "Call to ask about the colour"], ["done", null]]);
+    expect(await q("SELECT 1 FROM client_tags WHERE client_id = $1 AND tag_id = $2", [c, tag])).toHaveLength(1);
+    const [task] = await q("SELECT title, client_id, appointment_id, due_at FROM tasks WHERE tenant_id = $1", [s.tenantId]);
+    expect(task).toEqual(expect.objectContaining({ title: "Call to ask about the colour", client_id: c, appointment_id: id }));
+    expect((task.due_at as Date).getTime()).toBe(due + 1000 + 24 * 3_600_000);
+
+    // Switched off while a run waits: it stays parked.
+    const id2 = await visit(s, c, "12:00");
+    await complete(s, id2);
+    await call(h, "PATCH", `/workflows/${w.body.id}/active`, { token: s.token, body: { isActive: false } });
+    await wf.tick(Date.now() + 49 * 3_600_000);
+    expect((await runsOf(s, w.body.id))[0]!.status).toBe("queued");
+  });
+
+  it("birthdays from 09:00 local, once a year, only by the channels the client agreed to, with the unsubscribe footer", async () => {
+    const s = await salonIn(h);
+    const bday = await preset(s, "birthday");
+    await turnOn(s, bday.id);
+    const email = uniqueEmail("bday");
+    const today = "2027-03-15";
+    const yes = await client(s, { email, phone: phone(), birthday: "1990-03-15", optInEmail: true });
+    const no = await client(s, { email: uniqueEmail("x"), birthday: "1991-03-15" });
+    const other = await client(s, { email: uniqueEmail("y"), birthday: "1990-03-16", optInMarketing: true });
+
+    await wf.daily(ist(today, "08:59"));
+    expect(await sent(s, "birthday", yes)).toEqual([]);
+    await wf.daily(ist(today, "09:00"));
+    const m = await sent(s, "birthday", yes);
+    // Email agreed to; no text consent (no opt-in, no visit in two years).
+    expect(m.map((x) => x.channel)).toEqual(["email"]);
+    expect(m[0]!.subject).toMatch(/^Happy Birthday from /);
+    expect(m[0]!.body).toMatch(/\n\nSent by .+\nUnsubscribe: http:\/\/localhost:5174\/unsubscribe\/[0-9a-f]{64}\./);
+    expect(await sent(s, "birthday", no)).toEqual([]);
+    expect(await sent(s, "birthday", other)).toEqual([]);
+    const runs = await runsOf(s, bday.id);
+    expect(runs.find((r) => r.client?.name === "Maya Patel" && r.log[0]?.outcome === "skipped")?.log[0]?.detail).toBe("no_consent");
+
+    // Later the same day, and the next year.
+    await wf.daily(ist(today, "15:00"));
+    expect(await sent(s, "birthday", yes)).toHaveLength(1);
+    await wf.daily(ist("2028-03-15", "09:30"));
+    expect(await sent(s, "birthday", yes)).toHaveLength(2);
+
+    // 29 February, in a year without one: the 28th.
+    const leap = await client(s, { email: uniqueEmail("leap"), birthday: "2000-02-29", optInMarketing: true });
+    await wf.daily(ist("2027-02-28", "10:00"));
+    expect(await sent(s, "birthday", leap)).toHaveLength(1);
+  });
+
+  it("we miss you: 60 days after the last visit (within a week), not with a booking ahead, by implied consent", async () => {
+    const s = await salonIn(h);
+    const re = await preset(s, "reactivation");
+    await turnOn(s, re.id);
+    const today = "2027-06-10";
+    const now = ist(today, "11:00");
+    const lapsed = await client(s, { phone: phone() });
+    const recent = await client(s, { phone: phone() });
+    const booked = await client(s, { phone: phone() });
+    const long = await client(s, { phone: phone() });
+    await q("UPDATE clients SET last_visit_at = $2 WHERE id = $1", [lapsed, new Date(ist("2027-04-09", "18:00"))]); // 62 days
+    await q("UPDATE clients SET last_visit_at = $2 WHERE id = $1", [recent, new Date(ist("2027-04-12", "18:00"))]); // 59 days
+    await q("UPDATE clients SET last_visit_at = $2 WHERE id = $1", [booked, new Date(ist("2027-04-10", "18:00"))]);
+    await q("UPDATE clients SET last_visit_at = $2 WHERE id = $1", [long, new Date(ist("2027-04-01", "18:00"))]); // 70 days: past the week
+    const ahead = await visit(s, booked);
+    await q("UPDATE appointments SET starts_at = $2, ends_at = $3 WHERE id = $1", [ahead, new Date(now + 86_400_000), new Date(now + 86_400_000 + 1_800_000)]);
+
+    await wf.daily(now);
+    const m = await sent(s, "reactivation", lapsed);
+    expect(m.map((x) => x.channel)).toEqual(["sms"]);
+    expect(m[0]!.body).toMatch(/^Hi Maya, it's been a while since your last visit/);
+    expect(m[0]!.body).toMatch(/\nUnsubscribe: /);
+    for (const c of [recent, booked, long]) expect(await sent(s, "reactivation", c)).toEqual([]);
+    // The next days: still once for this lapse.
+    await wf.daily(ist("2027-06-12", "11:00"));
+    expect(await sent(s, "reactivation", lapsed)).toHaveLength(1);
+    // Two days on, the client seen 59 days before reaches 60 (61 now): their turn.
+    expect(await sent(s, "reactivation", recent)).toHaveLength(1);
+    // Messages switched off for the salon: nothing starts.
+    const late = await client(s, { phone: phone() });
+    await q("UPDATE clients SET last_visit_at = $2 WHERE id = $1", [late, new Date(ist("2027-04-14", "18:00"))]); // 60 days on 13 June
+    await q("UPDATE tenants SET enabled_modules = array_remove(enabled_modules, 'notifications') WHERE id = $1", [s.tenantId]);
+    await wf.daily(ist("2027-06-13", "11:00"));
+    expect(await sent(s, "reactivation", late)).toEqual([]);
+  });
+});

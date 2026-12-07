@@ -952,7 +952,9 @@ model WorkflowRun workflow_runs tenant nosoft file=messaging
   current_step int default=0
   next_run_at ts?
   log json default="[]"
+  run_key text
   @@index([status, nextRunAt])
+  @@unique([tenantId, workflowId, runKey])
 
 model Campaign campaigns tenant file=messaging
   name text

@@ -149,11 +149,13 @@ model WorkflowRun {
   currentStep   Int            @default(0) @map("current_step")
   nextRunAt     DateTime?      @map("next_run_at") @db.Timestamptz(3)
   log           Json           @default("[]")
+  runKey        String         @map("run_key")
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   outboundCalls OutboundCall[] @relation("OutboundCall_workflowRunId")
 
   @@unique([tenantId, id])
+  @@unique([tenantId, workflowId, runKey])
   @@index([tenantId])
   @@index([status, nextRunAt])
   @@map("workflow_runs")

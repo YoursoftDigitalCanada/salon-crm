@@ -1,0 +1,575 @@
+// The workflow engine (PLAN.md §2I "Workflow builder: trigger → conditions → actions … on/off, run log", §5.9
+// workflows/workflow_runs, §9 workflow.tick and birthday/reactivation daily; review log #45).
+//
+// A workflow starts a run for one client when its trigger happens: a visit is finished (at once), the client's birthday
+// (from 09:00 in the salon's time zone), or the client hasn't been in for N days (the same). Each run has a key, so the
+// same thing never starts twice: one per visit, one per client per birthday year, one per lapse (the date of the last
+// visit). The run checks its conditions once, at the start, then does its steps in order: send a message, wait, add a
+// tag, create a task. A wait parks the run until it's due; a scan every minute picks those up. A step that fails stops
+// the run, with the reason in its log.
+//
+// Messages go where booking messages go (email, plus one chat channel), in the salon's text or the default, in the
+// client's language. Marketing (we-miss-you, birthday) goes only by the channels the client consents to (CASL, review
+// log #44), ends with the salon's details and an unsubscribe link, and is checked again when it's sent.
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { isMarketingEvent, localDate, localToInstant, messageLocale, type MessageLocale } from "@salon/domain";
+import { Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
+import {
+  WORKFLOW_PRESETS,
+  type WorkflowCondition,
+  type WorkflowPreset,
+  type WorkflowRunsQuery,
+  type WorkflowSave,
+  type WorkflowTrigger,
+  workflowConditionSchema,
+  workflowStepSchema,
+} from "@salon/shared";
+import { z } from "zod";
+import { AuditService } from "../../common/audit.service";
+import type { TenantAuth } from "../../common/auth-context";
+import { RealtimeService } from "../../common/realtime.service";
+import type { Env } from "../../env";
+import { ENV, PRISMA } from "../../infra/infra.module";
+import { type OpenQueue, openQueue } from "../../infra/queues";
+import { ChannelsService } from "../channels/channels.service";
+import { clientChannels, visitWhen } from "./events.service";
+import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
+import { NotifyService } from "./notify.service";
+import { TemplatesService } from "./templates.service";
+
+const QUEUE = "workflows";
+const TICK_EVERY_MS = 60_000;
+const DAILY_EVERY_MS = 15 * 60_000;
+/** Calendar triggers start from 09:00 in the salon's time zone (PLAN.md §9). */
+const DAILY_FROM_MIN = 9 * 60;
+/** A lapse is caught within a week of day N, so a scan missed while the server was down isn't a client missed. */
+const LAPSE_GRACE_DAYS = 6;
+const PER_SCAN = 2000;
+
+type Job = { kind: "tick" | "daily" };
+export type RunOutcome = "conditions" | "sent" | "skipped" | "waiting" | "tagged" | "task" | "failed" | "done";
+export interface RunLog {
+  at: string;
+  step: number | null;
+  outcome: RunOutcome;
+  detail?: string;
+}
+
+/** The ready-made workflows' names, in the salon's language. */
+const PRESET_NAMES: Record<WorkflowPreset, Record<MessageLocale, string>> = {
+  thank_you: { en: "Thank you after a visit", fr: "Merci après une visite", es: "Agradecimiento tras la visita", pt: "Agradecimento após a visita", it: "Ringraziamento dopo la visita", hi: "विज़िट के बाद धन्यवाद" },
+  birthday: { en: "Birthday wishes", fr: "Vœux d'anniversaire", es: "Felicitación de cumpleaños", pt: "Parabéns de aniversário", it: "Auguri di compleanno", hi: "जन्मदिन की शुभकामनाएँ" },
+  reactivation: { en: "We miss you (60 days)", fr: "Vous nous manquez (60 jours)", es: "Te echamos de menos (60 días)", pt: "Sentimos sua falta (60 dias)", it: "Ci manchi (60 giorni)", hi: "आपकी याद आती है (60 दिन)" },
+};
+
+/** "2026-12-08" moved by n days. */
+const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+const stepsOf = (j: unknown) => z.array(workflowStepSchema).parse(j);
+const conditionsOf = (j: unknown) => z.array(workflowConditionSchema).parse(j);
+
+@Injectable()
+export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger("Workflows");
+  private q?: OpenQueue<Job>;
+
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly notify: NotifyService,
+    private readonly templates: TemplatesService,
+    private readonly channels: ChannelsService,
+    private readonly consent: MarketingConsentService,
+    private readonly audit: AuditService,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  async onModuleInit() {
+    this.q = openQueue<Job>(this.env, QUEUE, (j) => (j.kind === "daily" ? this.daily() : this.tick()).then(() => undefined), this.log);
+    try {
+      await this.q.queue.upsertJobScheduler("workflow-tick", { every: TICK_EVERY_MS }, { name: "tick", data: { kind: "tick" } });
+      await this.q.queue.upsertJobScheduler("workflow-daily", { every: DAILY_EVERY_MS }, { name: "daily", data: { kind: "daily" } });
+    } catch (err) {
+      this.log.warn(`workflow scans not scheduled: ${String(err)}`);
+    }
+  }
+
+  async onModuleDestroy() {
+    await this.q?.close();
+  }
+
+  /* ---------------- starting runs ---------------- */
+
+  /** A visit was finished: start the salon's switched-on workflows for it. Never throws. */
+  async visitCompleted(tenantId: string, appointmentId: string, now = Date.now()): Promise<number> {
+    try {
+      const ids = await withTenant(this.prisma, tenantId, async (tx) => {
+        if (!(await this.open(tx, tenantId))) return [];
+        const a = await tx.appointment.findFirst({ where: { tenantId, id: appointmentId, deletedAt: null, status: "completed" }, select: { clientId: true } });
+        if (!a?.clientId) return [];
+        const flows = await tx.workflow.findMany({ where: { tenantId, triggerType: "appointment.completed", isActive: true, deletedAt: null }, select: { id: true } });
+        return this.start(tx, tenantId, flows.map((f) => ({ workflowId: f.id, subjectType: "appointment", subjectId: appointmentId, runKey: appointmentId })), now);
+      });
+      for (const id of ids) await this.advance(tenantId, id, now);
+      return ids.length;
+    } catch (err) {
+      this.log.warn(`workflows for visit ${appointmentId} not started: ${String(err)}`);
+      return 0;
+    }
+  }
+
+  /** Messages on and the salon able to use the app. */
+  private async open(tx: Tx, tenantId: string) {
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { enabledModules: true, status: true } });
+    return t.enabledModules.includes("notifications") && ["trial", "active", "past_due"].includes(t.status);
+  }
+
+  /** New runs, due now; the ones that already exist (same workflow and key) are left alone. Returns the new ids. */
+  private async start(tx: Tx, tenantId: string, runs: { workflowId: string; subjectType: "appointment" | "client"; subjectId: string; runKey: string }[], now: number): Promise<string[]> {
+    if (!runs.length) return [];
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      INSERT INTO workflow_runs (id, tenant_id, workflow_id, subject_type, subject_id, run_key, status, current_step, next_run_at, log, created_at, updated_at)
+      SELECT gen_random_uuid(), ${tenantId}::uuid, r.workflow_id, r.subject_type, r.subject_id, r.run_key, 'queued', 0, ${new Date(now)}, '[]'::jsonb, now(), now()
+        FROM jsonb_to_recordset(${JSON.stringify(runs.map((r) => ({ workflow_id: r.workflowId, subject_type: r.subjectType, subject_id: r.subjectId, run_key: r.runKey })))}::jsonb)
+             AS r(workflow_id uuid, subject_type text, subject_id uuid, run_key text)
+      ON CONFLICT (tenant_id, workflow_id, run_key) DO NOTHING
+      RETURNING id`;
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Birthdays and lapses, from 09:00 in each salon's time zone. Runs every 15 minutes; the run keys make a second scan
+   * on the same day start nothing new. Then the due runs go.
+   */
+  async daily(now = Date.now()): Promise<{ started: number }> {
+    const flows = await this.prisma.$queryRaw<{ tenant_id: string; id: string; timezone: string }[]>`SELECT tenant_id, id, timezone FROM app_daily_workflows()`;
+    let started = 0;
+    for (const f of flows) {
+      try {
+        const today = localDate(now, f.timezone);
+        const from = localToInstant(today, DAILY_FROM_MIN, f.timezone);
+        if (from === null || now < from) continue;
+        started += (await withTenant(this.prisma, f.tenant_id, (tx) => this.dailyFor(tx, f.tenant_id, f.id, today, f.timezone, now))).length;
+      } catch (err) {
+        this.log.warn(`daily workflow ${f.id} not scanned: ${String(err)}`);
+      }
+    }
+    await this.tick(now);
+    return { started };
+  }
+
+  private async dailyFor(tx: Tx, tenantId: string, workflowId: string, today: string, tz: string, now: number): Promise<string[]> {
+    const w = await tx.workflow.findFirst({ where: { tenantId, id: workflowId, isActive: true, deletedAt: null } });
+    if (!w) return [];
+    if (w.triggerType === "client.birthday") {
+      // 29 February birthdays are kept on the 28th in other years.
+      const md = [today.slice(5)];
+      if (today.slice(5) === "02-28" && !isLeap(Number(today.slice(0, 4)))) md.push("02-29");
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM clients WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL AND birthday IS NOT NULL
+           AND to_char(birthday, 'MM-DD') = ANY (${md}::text[])
+         ORDER BY id LIMIT ${PER_SCAN}`;
+      const year = today.slice(0, 4);
+      return this.start(tx, tenantId, rows.map((r) => ({ workflowId, subjectType: "client", subjectId: r.id, runKey: `birthday:${year}:${r.id}` })), now);
+    }
+    if (w.triggerType === "client.no_visit") {
+      const days = Number((w.triggerConfig as { days?: number }).days);
+      if (!Number.isInteger(days) || days < 1) return [];
+      // Last visit between N and N + a week ago (local days), and nothing booked ahead.
+      const lo = localToInstant(shiftDay(today, -(days + LAPSE_GRACE_DAYS)), 0, tz);
+      const hi = localToInstant(shiftDay(today, -days + 1), 0, tz);
+      if (lo === null || hi === null) return [];
+      const rows = await tx.$queryRaw<{ id: string; last: Date }[]>`
+        SELECT c.id, c.last_visit_at AS last FROM clients c
+         WHERE c.tenant_id = ${tenantId}::uuid AND c.deleted_at IS NULL
+           AND c.last_visit_at >= ${new Date(lo)} AND c.last_visit_at < ${new Date(hi)}
+           AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.tenant_id = c.tenant_id AND a.client_id = c.id AND a.deleted_at IS NULL
+                             AND a.status IN ('pending', 'confirmed') AND a.starts_at > ${new Date(now)})
+         ORDER BY c.id LIMIT ${PER_SCAN}`;
+      return this.start(tx, tenantId, rows.map((r) => ({ workflowId, subjectType: "client", subjectId: r.id, runKey: `lapse:${r.last.toISOString()}:${r.id}` })), now);
+    }
+    return [];
+  }
+
+  /** Every run whose next step is due, across salons. */
+  async tick(now = Date.now()): Promise<{ advanced: number }> {
+    const due = await this.prisma.$queryRaw<{ tenant_id: string; id: string }[]>`SELECT tenant_id, id FROM app_workflow_runs_due(${new Date(now)}, 1000)`;
+    for (const r of due) await this.advance(r.tenant_id, r.id, now);
+    return { advanced: due.length };
+  }
+
+  /* ---------------- running ---------------- */
+
+  /** Does a run's steps from where it is, until a wait or the end. Never throws. */
+  async advance(tenantId: string, runId: string, now = Date.now()): Promise<void> {
+    let queued: string[] = [];
+    try {
+      const out = await withTenant(
+        this.prisma,
+        tenantId,
+        async (tx) => {
+          const locked = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM workflow_runs WHERE id = ${runId}::uuid AND tenant_id = ${tenantId}::uuid
+               AND status = 'queued' AND next_run_at <= ${new Date(now)} FOR UPDATE SKIP LOCKED`;
+          if (!locked.length) return null;
+          const run = await tx.workflowRun.findUniqueOrThrow({ where: { id: runId }, include: { workflow: true } });
+          const w = run.workflow;
+          if (!w.isActive || w.deletedAt) return null;
+          const log = [...((run.log as unknown as RunLog[]) ?? [])];
+          const note = (step: number | null, outcome: RunOutcome, detail?: string) => log.push({ at: new Date(now).toISOString(), step, outcome, ...(detail ? { detail } : {}) });
+          const save = (data: { status: "queued" | "completed" | "failed"; currentStep: number; nextRunAt: Date | null }) =>
+            tx.workflowRun.update({ where: { id: runId }, data: { ...data, log: log as unknown as Prisma.InputJsonValue } });
+
+          const subject = await this.subject(tx, tenantId, run.subjectType, run.subjectId);
+          if (!subject) {
+            note(null, "failed", "client_gone");
+            await save({ status: "failed", currentStep: run.currentStep, nextRunAt: null });
+            return { ids: [], status: "failed" };
+          }
+          const steps = stepsOf(w.steps);
+          if (run.currentStep === 0 && !log.length) {
+            const unmet = await this.unmet(tx, tenantId, subject.client.id, conditionsOf(w.conditions));
+            if (unmet) {
+              note(null, "conditions", unmet);
+              await save({ status: "completed", currentStep: 0, nextRunAt: null });
+              return { ids: [], status: "completed" };
+            }
+          }
+          const ids: string[] = [];
+          for (let i = run.currentStep; i < steps.length; i++) {
+            const s = steps[i]!;
+            try {
+              if (s.type === "wait") {
+                note(i, "waiting", String(s.hours));
+                await save({ status: "queued", currentStep: i + 1, nextRunAt: new Date(now + s.hours * 3_600_000) });
+                return { ids, status: "queued" };
+              }
+              if (s.type === "send_message") {
+                const r = await this.send(tx, tenantId, runId, i, s.event, subject, now);
+                ids.push(...r.ids);
+                note(i, r.ids.length ? "sent" : "skipped", r.detail);
+              } else if (s.type === "add_tag") {
+                const tag = await tx.tag.findFirst({ where: { tenantId, id: s.tagId, deletedAt: null }, select: { id: true, name: true } });
+                if (!tag) throw new Error("tag_gone");
+                await tx.clientTag.upsert({ where: { clientId_tagId: { clientId: subject.client.id, tagId: tag.id } }, create: { tenantId, clientId: subject.client.id, tagId: tag.id }, update: {} });
+                note(i, "tagged", tag.name);
+              } else if (s.type === "create_task") {
+                await tx.task.create({
+                  data: { tenantId, title: s.title, clientId: subject.client.id, appointmentId: subject.appointment?.id ?? null, dueAt: s.dueInHours === null ? null : new Date(now + s.dueInHours * 3_600_000) },
+                });
+                note(i, "task", s.title);
+              }
+            } catch (err) {
+              note(i, "failed", err instanceof Error ? err.message.slice(0, 200) : String(err));
+              await save({ status: "failed", currentStep: i, nextRunAt: null });
+              return { ids, status: "failed" };
+            }
+          }
+          note(null, "done");
+          await save({ status: "completed", currentStep: steps.length, nextRunAt: null });
+          return { ids, status: "completed" };
+        },
+        { timeout: 30_000 },
+      );
+      if (!out) return;
+      queued = out.ids;
+      this.realtime.toTenant(tenantId, "workflows.run", { id: runId, status: out.status });
+    } catch (err) {
+      this.log.warn(`workflow run ${runId} not advanced: ${String(err)}`);
+    }
+    for (const id of queued) await this.notify.kick(tenantId, id);
+  }
+
+  /** The client a run is for (and the visit, for a run started by one). */
+  private async subject(tx: Tx, tenantId: string, type: string, id: string) {
+    const clientSelect = { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, lastVisitAt: true, deletedAt: true } as const;
+    if (type === "appointment") {
+      const a = await tx.appointment.findFirst({
+        where: { tenantId, id },
+        include: {
+          appointmentItems: { where: { deletedAt: null }, orderBy: { startsAt: "asc" }, include: { service: { select: { name: true } }, staff: { select: { name: true } } } },
+          client: { select: clientSelect },
+          branch: { select: { timezone: true, address: true, city: true } },
+        },
+      });
+      if (!a?.client || a.client.deletedAt) return null;
+      return { client: a.client, appointment: a };
+    }
+    const client = await tx.client.findFirst({ where: { tenantId, id }, select: clientSelect });
+    if (!client || client.deletedAt) return null;
+    return { client, appointment: null };
+  }
+
+  /** The first condition the client doesn't meet, in words for the log; null when all are met. */
+  private async unmet(tx: Tx, tenantId: string, clientId: string, conditions: WorkflowCondition[]): Promise<string | null> {
+    for (const c of conditions) {
+      if (c.type === "min_visits") {
+        const n = (await tx.client.findFirstOrThrow({ where: { tenantId, id: clientId }, select: { visitsCount: true } })).visitsCount;
+        if (n < c.count) return `min_visits:${c.count}`;
+      } else {
+        const has = Boolean(await tx.clientTag.findFirst({ where: { tenantId, clientId, tagId: c.tagId }, select: { id: true } }));
+        if (has !== (c.type === "has_tag")) return `${c.type}:${c.tagId}`;
+      }
+    }
+    return null;
+  }
+
+  /** One message step: the client's channels, the consent for marketing, the salon's text. */
+  private async send(
+    tx: Tx,
+    tenantId: string,
+    runId: string,
+    step: number,
+    event: "thank_you" | "reactivation" | "birthday",
+    s: NonNullable<Awaited<ReturnType<WorkflowsService["subject"]>>>,
+    now: number,
+  ): Promise<{ ids: string[]; detail: string }> {
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true } });
+    const c = s.client;
+    const locale = messageLocale(c.locale, tenant.locale);
+    const vars: Record<string, string> = {
+      first_name: c.firstName,
+      client_name: [c.firstName, c.lastName].filter(Boolean).join(" "),
+      salon: tenant.name,
+    };
+    if (s.appointment) {
+      const a = s.appointment;
+      Object.assign(vars, visitWhen(a.startsAt, a.branch.timezone, locale, tenant.country), {
+        service: [...new Set(a.appointmentItems.map((i) => i.service.name))].join(", "),
+        staff: [...new Set(a.appointmentItems.map((i) => i.staff.name))].join(", "),
+        address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
+      });
+    }
+    if (c.lastVisitAt) vars.days = String(Math.floor((now - c.lastVisitAt.getTime()) / 86_400_000));
+
+    const marketing = isMarketingEvent(event);
+    const to = await clientChannels(tx, this.channels, tenantId, c);
+    if (!to.length) return { ids: [], detail: "no_contact" };
+    const ids: string[] = [];
+    const refused: string[] = [];
+    const footer = marketing ? await this.consent.footer(tx, tenantId, c.id, locale) : null;
+    for (const t of to) {
+      if (marketing && !(await this.consent.canMarket(tx, tenantId, c.id, t.channel as MarketingChannel, now)).ok) {
+        refused.push(t.channel);
+        continue;
+      }
+      const text = await this.templates.compose(tx, tenantId, event, t.channel, locale, vars);
+      const id = await this.notify.add(tx, tenantId, {
+        event,
+        channel: t.channel,
+        recipient: t.recipient,
+        dedupeKey: `wf:${runId}:${step}:${t.channel}`,
+        subject: t.channel === "email" ? text.subject : null,
+        body: footer ? `${text.body}\n\n${footer}` : text.body,
+        clientId: c.id,
+        appointmentId: s.appointment?.id ?? null,
+      });
+      if (id) ids.push(id);
+    }
+    if (!ids.length) return { ids, detail: refused.length ? "no_consent" : "no_contact" };
+    return { ids, detail: to.filter((t) => !refused.includes(t.channel)).map((t) => t.channel).join(",") };
+  }
+
+  /* ---------------- the salon's workflows ---------------- */
+
+  /** The ready-made ones, once per salon (switched off): only those it has never had, so a deleted one stays deleted. */
+  private async presets(tx: Tx, tenantId: string) {
+    const had = new Set((await tx.workflow.findMany({ where: { tenantId, presetKey: { not: null } }, select: { presetKey: true } })).map((w) => w.presetKey));
+    const missing = (Object.keys(WORKFLOW_PRESETS) as WorkflowPreset[]).filter((k) => !had.has(k));
+    if (!missing.length) return;
+    const locale = messageLocale((await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { locale: true } })).locale);
+    for (const [i, k] of missing.entries()) {
+      const p = WORKFLOW_PRESETS[k];
+      await tx.$executeRaw`
+        INSERT INTO workflows (id, tenant_id, name, trigger_type, trigger_config, conditions, steps, is_active, preset_key, created_at, updated_at)
+        -- In the order they are listed (a millisecond apart), so the list shows them that way.
+        VALUES (gen_random_uuid(), ${tenantId}::uuid, ${PRESET_NAMES[k][locale]}, ${p.triggerType}, ${JSON.stringify(p.triggerConfig)}::jsonb, '[]'::jsonb,
+                ${JSON.stringify(p.steps)}::jsonb, false, ${k}, now() + make_interval(secs => ${i} / 1000.0), now())
+        ON CONFLICT DO NOTHING`;
+    }
+  }
+
+  private present(w: Prisma.WorkflowGetPayload<object>, stats?: { runs: number; lastRunAt: Date | null }) {
+    return {
+      id: w.id,
+      name: w.name,
+      triggerType: w.triggerType as WorkflowTrigger,
+      triggerConfig: w.triggerConfig as { days?: number },
+      conditions: conditionsOf(w.conditions),
+      steps: stepsOf(w.steps),
+      isActive: w.isActive,
+      presetKey: w.presetKey,
+      runs: stats?.runs ?? 0,
+      lastRunAt: stats?.lastRunAt?.toISOString() ?? null,
+      updatedAt: w.updatedAt.toISOString(),
+    };
+  }
+
+  /** GET /workflows */
+  list(a: TenantAuth) {
+    return withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        await this.presets(tx, a.tenantId);
+        const rows = await tx.workflow.findMany({ where: { tenantId: a.tenantId, deletedAt: null }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+        const stats = await tx.workflowRun.groupBy({ by: ["workflowId"], where: { tenantId: a.tenantId }, _count: { _all: true }, _max: { createdAt: true } });
+        const by = new Map(stats.map((s) => [s.workflowId, { runs: s._count._all, lastRunAt: s._max.createdAt }]));
+        return { data: rows.map((w) => this.present(w, by.get(w.id))) };
+      },
+      { userId: a.userId },
+    );
+  }
+
+  /** Tags a workflow names must be this salon's. */
+  private async checkTags(tx: Tx, tenantId: string, d: WorkflowSave) {
+    const fields: Record<string, string[]> = {};
+    const ids = new Set<string>();
+    d.conditions.forEach((c) => "tagId" in c && ids.add(c.tagId));
+    d.steps.forEach((s) => s.type === "add_tag" && ids.add(s.tagId));
+    if (!ids.size) return;
+    const found = new Set((await tx.tag.findMany({ where: { tenantId, id: { in: [...ids] }, deletedAt: null }, select: { id: true } })).map((t) => t.id));
+    d.conditions.forEach((c, i) => "tagId" in c && !found.has(c.tagId) && (fields[`conditions.${i}.tagId`] = ["This tag no longer exists"]));
+    d.steps.forEach((s, i) => s.type === "add_tag" && !found.has(s.tagId) && (fields[`steps.${i}.tagId`] = ["This tag no longer exists"]));
+    if (Object.keys(fields).length) throw new BadRequestException({ code: "VALIDATION_ERROR", message: "This tag no longer exists", fields });
+  }
+
+  private data(d: WorkflowSave) {
+    return {
+      name: d.name,
+      triggerType: d.triggerType,
+      triggerConfig: (d.triggerType === "client.no_visit" ? { days: d.triggerConfig.days } : {}) as Prisma.InputJsonValue,
+      conditions: d.conditions as unknown as Prisma.InputJsonValue,
+      steps: d.steps as unknown as Prisma.InputJsonValue,
+      isActive: d.isActive,
+    };
+  }
+
+  /** POST /workflows */
+  async create(a: TenantAuth, d: WorkflowSave) {
+    const w = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        await this.checkTags(tx, a.tenantId, d);
+        const w = await tx.workflow.create({ data: { tenantId: a.tenantId, ...this.data(d) } });
+        await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: "workflow.create", entity: "workflow", entityId: w.id, ip: a.ip, diff: { after: d } });
+        return w;
+      },
+      { userId: a.userId },
+    );
+    this.realtime.toTenant(a.tenantId, "workflows.changed", { id: w.id });
+    return this.present(w);
+  }
+
+  private async own(tx: Tx, tenantId: string, id: string) {
+    const w = await tx.workflow.findFirst({ where: { tenantId, id, deletedAt: null } });
+    if (!w) throw new NotFoundException({ code: "NOT_FOUND", message: "Workflow not found" });
+    return w;
+  }
+
+  /** PUT /workflows/:id: the whole workflow. Runs already going keep the steps they were started with, by number. */
+  async update(a: TenantAuth, id: string, d: WorkflowSave) {
+    const w = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const before = await this.own(tx, a.tenantId, id);
+        await this.checkTags(tx, a.tenantId, d);
+        const w = await tx.workflow.update({ where: { id }, data: this.data(d) });
+        await this.audit.write(tx, {
+          tenantId: a.tenantId,
+          userId: a.userId,
+          action: "workflow.update",
+          entity: "workflow",
+          entityId: id,
+          ip: a.ip,
+          diff: { before: { name: before.name, triggerType: before.triggerType, triggerConfig: before.triggerConfig, conditions: before.conditions, steps: before.steps, isActive: before.isActive }, after: d },
+        });
+        return w;
+      },
+      { userId: a.userId },
+    );
+    this.realtime.toTenant(a.tenantId, "workflows.changed", { id });
+    return this.present(w);
+  }
+
+  /** PATCH /workflows/:id/active: on or off. Off pauses the runs going; on picks them up again. */
+  async setActive(a: TenantAuth, id: string, isActive: boolean) {
+    const w = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const before = await this.own(tx, a.tenantId, id);
+        if (before.isActive === isActive) return before;
+        const w = await tx.workflow.update({ where: { id }, data: { isActive } });
+        await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: isActive ? "workflow.on" : "workflow.off", entity: "workflow", entityId: id, ip: a.ip, diff: { name: w.name } });
+        return w;
+      },
+      { userId: a.userId },
+    );
+    this.realtime.toTenant(a.tenantId, "workflows.changed", { id });
+    return this.present(w);
+  }
+
+  /** DELETE /workflows/:id: gone from the list, runs going stop; its run log stays. */
+  async remove(a: TenantAuth, id: string) {
+    await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const w = await this.own(tx, a.tenantId, id);
+        await tx.workflow.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
+        await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: "workflow.delete", entity: "workflow", entityId: id, ip: a.ip, diff: { name: w.name } });
+      },
+      { userId: a.userId },
+    );
+    this.realtime.toTenant(a.tenantId, "workflows.changed", { id });
+    return { ok: true };
+  }
+
+  /** GET /workflows/:id/runs: newest first, with the client each was for. */
+  runs(a: TenantAuth, id: string, q: WorkflowRunsQuery) {
+    return withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const w = await tx.workflow.findFirst({ where: { tenantId: a.tenantId, id }, select: { id: true } });
+        if (!w) throw new NotFoundException({ code: "NOT_FOUND", message: "Workflow not found" });
+        const rows = await tx.workflowRun.findMany({
+          where: { tenantId: a.tenantId, workflowId: id },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: q.limit + 1,
+          ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+        });
+        const more = rows.length > q.limit;
+        const page = rows.slice(0, q.limit);
+        const apptIds = page.filter((r) => r.subjectType === "appointment").map((r) => r.subjectId);
+        const appts = await tx.appointment.findMany({ where: { tenantId: a.tenantId, id: { in: apptIds } }, select: { id: true, clientId: true } });
+        const clientOf = new Map(appts.map((x) => [x.id, x.clientId]));
+        const clientIds = page.map((r) => (r.subjectType === "client" ? r.subjectId : clientOf.get(r.subjectId))).filter((x): x is string => Boolean(x));
+        const clients = await tx.client.findMany({ where: { tenantId: a.tenantId, id: { in: clientIds } }, select: { id: true, firstName: true, lastName: true } });
+        const name = new Map(clients.map((c) => [c.id, [c.firstName, c.lastName].filter(Boolean).join(" ")]));
+        return {
+          data: page.map((r) => {
+            const clientId = r.subjectType === "client" ? r.subjectId : (clientOf.get(r.subjectId) ?? null);
+            return {
+              id: r.id,
+              status: r.status,
+              client: clientId ? { id: clientId, name: name.get(clientId) ?? null } : null,
+              appointmentId: r.subjectType === "appointment" ? r.subjectId : null,
+              currentStep: r.currentStep,
+              nextRunAt: r.nextRunAt?.toISOString() ?? null,
+              log: r.log as unknown as RunLog[],
+              createdAt: r.createdAt.toISOString(),
+            };
+          }),
+          nextCursor: more ? page.at(-1)!.id : null,
+        };
+      },
+      { userId: a.userId },
+    );
+  }
+}
+

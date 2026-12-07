@@ -1,0 +1,79 @@
+import { z } from "zod";
+
+/**
+ * Workflows (PLAN.md §2I "Workflow builder: trigger → conditions → actions … on/off, run log", review log #45): when
+ * something happens to a client, do a few steps for them. Kept to what a salon needs and what we can run safely.
+ */
+export const WORKFLOW_TRIGGERS = ["appointment.completed", "client.birthday", "client.no_visit"] as const;
+export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
+
+/** The messages a workflow can send: its own events (booking messages go out by themselves). */
+export const WORKFLOW_MESSAGES = ["thank_you", "reactivation", "birthday"] as const;
+export type WorkflowMessage = (typeof WORKFLOW_MESSAGES)[number];
+
+export const WORKFLOW_MAX_STEPS = 8;
+export const WORKFLOW_MAX_CONDITIONS = 5;
+/** "Not seen for N days": from a week to two years (implied consent to marketing lasts two years, CASL s.10(10)(a)). */
+export const NO_VISIT_DAYS = { min: 7, max: 730 } as const;
+
+const uuid = z.string().uuid("Choose one from the list");
+
+export const workflowConditionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("has_tag"), tagId: uuid }),
+  z.object({ type: z.literal("lacks_tag"), tagId: uuid }),
+  z.object({ type: z.literal("min_visits"), count: z.number().int().min(1, "At least 1").max(1000, "At most 1000") }),
+]);
+export type WorkflowCondition = z.infer<typeof workflowConditionSchema>;
+
+export const workflowStepSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("send_message"), event: z.enum(WORKFLOW_MESSAGES) }),
+  z.object({ type: z.literal("wait"), hours: z.number().int().min(1, "At least an hour").max(720, "At most 30 days (720 hours)") }),
+  z.object({ type: z.literal("add_tag"), tagId: uuid }),
+  z.object({
+    type: z.literal("create_task"),
+    title: z.string().trim().min(1, "Write the task").max(200, "At most 200 characters"),
+    dueInHours: z.number().int().min(0).max(720).nullable().default(null),
+  }),
+]);
+export type WorkflowStep = z.infer<typeof workflowStepSchema>;
+
+/** PUT /workflows/:id and POST /workflows: the whole workflow. */
+export const workflowSaveSchema = z
+  .object({
+    name: z.string().trim().min(1, "Give it a name").max(120, "At most 120 characters"),
+    triggerType: z.enum(WORKFLOW_TRIGGERS),
+    triggerConfig: z.object({ days: z.number().int().min(NO_VISIT_DAYS.min).max(NO_VISIT_DAYS.max).optional() }).default({}),
+    conditions: z.array(workflowConditionSchema).max(WORKFLOW_MAX_CONDITIONS, `At most ${WORKFLOW_MAX_CONDITIONS} conditions`).default([]),
+    steps: z.array(workflowStepSchema).min(1, "Add at least one step").max(WORKFLOW_MAX_STEPS, `At most ${WORKFLOW_MAX_STEPS} steps`),
+    isActive: z.boolean().default(false),
+  })
+  .superRefine((w, ctx) => {
+    if (w.triggerType === "client.no_visit" && w.triggerConfig.days === undefined)
+      ctx.addIssue({ code: "custom", path: ["triggerConfig", "days"], message: `How many days: ${NO_VISIT_DAYS.min} to ${NO_VISIT_DAYS.max}` });
+    w.steps.forEach((s, i) => {
+      // A thank-you talks about the visit: only a finished visit has one.
+      if (s.type === "send_message" && s.event === "thank_you" && w.triggerType !== "appointment.completed")
+        ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: "A thank-you can only follow a finished visit" });
+    });
+    if (w.steps.at(-1)?.type === "wait") ctx.addIssue({ code: "custom", path: ["steps", w.steps.length - 1], message: "A wait needs a step after it" });
+  });
+export type WorkflowSave = z.infer<typeof workflowSaveSchema>;
+
+/** PATCH /workflows/:id/active */
+export const workflowActiveSchema = z.object({ isActive: z.boolean() });
+
+/** GET /workflows/:id/runs */
+export const workflowRunsQuerySchema = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type WorkflowRunsQuery = z.infer<typeof workflowRunsQuerySchema>;
+
+/** The ready-made workflows every salon gets, switched off until the salon turns them on. */
+export const WORKFLOW_PRESETS = {
+  thank_you: { triggerType: "appointment.completed", triggerConfig: {}, steps: [{ type: "send_message", event: "thank_you" }] },
+  birthday: { triggerType: "client.birthday", triggerConfig: {}, steps: [{ type: "send_message", event: "birthday" }] },
+  // PLAN.md acceptance #9: "the 60-day reactivation workflow".
+  reactivation: { triggerType: "client.no_visit", triggerConfig: { days: 60 }, steps: [{ type: "send_message", event: "reactivation" }] },
+} as const satisfies Record<string, { triggerType: WorkflowTrigger; triggerConfig: { days?: number }; steps: WorkflowStep[] }>;
+export type WorkflowPreset = keyof typeof WORKFLOW_PRESETS;

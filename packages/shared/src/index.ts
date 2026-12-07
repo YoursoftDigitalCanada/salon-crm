@@ -13,3 +13,4 @@ export * from "./payments";
 export * from "./pos";
 export * from "./inventory";
 export * from "./channels";
+export * from "./workflows";

@@ -37,6 +37,23 @@ export function visitWhen(at: Date, timezone: string, locale: MessageLocale, cou
   };
 }
 
+/** Where a client is reached: email when they have an address, plus one chat channel: their Telegram or Viber when
+ * linked and the salon's bot is connected, else a text when they have a mobile number. */
+export async function clientChannels(
+  tx: Tx,
+  channels: ChannelsService,
+  tenantId: string,
+  c: { email: string | null; phoneE164: string | null; telegramChatId: string | null; viberUserId: string | null },
+  opts: { email?: boolean } = {},
+): Promise<{ channel: TemplateChannel; recipient: string }[]> {
+  const to: { channel: TemplateChannel; recipient: string }[] = [];
+  if (c.email && opts.email !== false) to.push({ channel: "email", recipient: c.email });
+  if (c.telegramChatId && (await channels.account(tx, tenantId, "telegram"))) to.push({ channel: "telegram", recipient: c.telegramChatId });
+  else if (c.viberUserId && (await channels.account(tx, tenantId, "viber"))) to.push({ channel: "viber", recipient: c.viberUserId });
+  else if (c.phoneE164) to.push({ channel: "sms", recipient: c.phoneE164 });
+  return to;
+}
+
 @Injectable()
 export class EventsService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("Events");
@@ -120,11 +137,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
     };
 
-    const to: { channel: TemplateChannel; recipient: string }[] = [];
-    if (c.email && !(event === "booking_confirmed" && opts.online)) to.push({ channel: "email", recipient: c.email });
-    if (c.telegramChatId && (await this.channels.account(tx, tenantId, "telegram"))) to.push({ channel: "telegram", recipient: c.telegramChatId });
-    else if (c.viberUserId && (await this.channels.account(tx, tenantId, "viber"))) to.push({ channel: "viber", recipient: c.viberUserId });
-    else if (c.phoneE164) to.push({ channel: "sms", recipient: c.phoneE164 });
+    const to = await clientChannels(tx, this.channels, tenantId, c, { email: !(event === "booking_confirmed" && opts.online) });
 
     // A move is a new message for each new time; the rest once per booking.
     const key = event === "booking_rescheduled" ? `${event}:${a.id}:${a.startsAt.getTime()}` : `${event}:${a.id}`;

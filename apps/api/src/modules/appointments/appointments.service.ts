@@ -36,6 +36,7 @@ import { WaitlistOffersService } from "./waitlist-offers.service";
 import { ClassesService } from "./classes.service";
 import { slotTaken } from "./errors";
 import { EventsService } from "../messaging/events.service";
+import { WorkflowsService } from "../messaging/workflows.service";
 
 export { slotTaken } from "./errors";
 const CALENDAR_LIMIT = 2000;
@@ -180,6 +181,7 @@ export class AppointmentsService {
     private readonly gcal: GcalSyncService,
     private readonly reviews: ReviewsService,
     private readonly events: EventsService,
+    private readonly workflows: WorkflowsService,
   ) {}
 
   /**
@@ -715,6 +717,8 @@ export class AppointmentsService {
     if (changed) await this.changed(a.tenantId, changed, id);
     // A finished visit: ask the client for a review later (PLAN.md §11 "completed + 2h").
     if (changed && action === "complete") await this.reviews.visitCompleted(a.tenantId, id);
+    // …and start the salon's workflows for a finished visit (review log #45).
+    if (changed && action === "complete") await this.workflows.visitCompleted(a.tenantId, id);
     // The client hears of a confirmation or a cancellation (PLAN.md review log #43). Nobody signed in means the
     // booking page's own flow (a paid deposit, or a hold run out): its confirmation already went by email, and a booking
     // that was only ever pending isn't cancelled to the client.
