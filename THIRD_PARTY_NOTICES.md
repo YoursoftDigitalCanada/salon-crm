@@ -4,7 +4,7 @@ Parts of this software are adapted from the projects below. Their license notice
 
 ## Pronto
 
-Used in: `apps/api/src/modules/mail/templates.ts` (email layout), `packages/domain/src/calendar-links.ts` (Add to Google Calendar link, from `lib/gcal.ts`), `apps/api/src/modules/public/public.service.ts` (public booking page data, from `app/book/[slug]/page.tsx`), `apps/booking/src/pages/Book.tsx` (booking steps, from `app/book/[slug]/booking-form.tsx`), `apps/web/src/lib/offline-db.ts` (the offline till's IndexedDB store, from `lib/offline-db.ts`).
+Used in: `apps/api/src/modules/mail/templates.ts` (email layout), `packages/domain/src/calendar-links.ts` (Add to Google Calendar link, from `lib/gcal.ts`), `packages/domain/src/inventory-io.ts` and `apps/api/src/modules/inventory/inventory-io.service.ts` (inventory import column keywords, duplicate rules and export columns, from `components/inventory/import-inventory-modal.tsx` and `app/api/inventory/import|export`), `apps/api/src/modules/public/public.service.ts` (public booking page data, from `app/book/[slug]/page.tsx`), `apps/booking/src/pages/Book.tsx` (booking steps, from `app/book/[slug]/booking-form.tsx`), `apps/web/src/lib/offline-db.ts` (the offline till's IndexedDB store, from `lib/offline-db.ts`).
 
 ```
 MIT License

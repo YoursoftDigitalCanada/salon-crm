@@ -236,3 +236,12 @@ export type StocktakeListQuery = z.infer<typeof stocktakeListSchema>;
 /** POST /notifications/read: these (or, with none named, all of mine in this salon) are read. */
 export const notificationsReadSchema = z.object({ ids: z.array(uuid("notification")).max(200).optional() });
 export type NotificationsRead = z.infer<typeof notificationsReadSchema>;
+
+/** GET /inventory/export: every product with its stock at the branch (the default branch when left out). */
+export const inventoryExportSchema = z.object({
+  format: z.enum(["xlsx", "csv"]).default("xlsx"),
+  branchId: uuid("branch").optional(),
+});
+export type InventoryExportQuery = z.infer<typeof inventoryExportSchema>;
+/** POST /inventory/import: the multipart "branchId" field, where what's on the shelf goes (the default branch when left out). */
+export const inventoryImportSchema = z.object({ branchId: uuid("branch").optional() });

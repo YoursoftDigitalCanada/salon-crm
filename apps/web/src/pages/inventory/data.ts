@@ -146,3 +146,22 @@ export interface StockCount {
   items: { id: string; product: { id: string; name: string; brand: string | null; sku: string | null; barcode: string | null; unit: string }; expected: string; counted: string | null; difference: string | null; value: string | null }[]
 }
 export type StockCountRow = Omit<StockCount, 'items'>
+
+/** The fields an import fills (as the API names them), in the sheet's order. */
+export const IMPORT_FIELDS = ['name', 'sku', 'barcode', 'category', 'brand', 'unit', 'quantity', 'lowStock', 'costPrice', 'sellPrice'] as const
+export type ImportField = (typeof IMPORT_FIELDS)[number]
+export interface ImportProblem { row: number; name?: string; reason: string }
+export interface ImportRow { row: number; name: string; sku: string | null; category: string | null; unit: string; quantity: string | null; sellPrice: string | null }
+/** POST /inventory/import/preview. */
+export interface ImportPreview {
+  format: 'csv' | 'xlsx'
+  rows: number
+  columns: Record<ImportField, string | null>
+  sample: ImportRow[]
+  toImport: number
+  skipped: number
+  failed: number
+  problems: ImportProblem[]
+}
+/** POST /inventory/import. */
+export interface ImportResult { imported: number; skipped: number; failed: number; withStock: number; newCategories: number; branch: string; problems: ImportProblem[] }

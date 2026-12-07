@@ -4,13 +4,14 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth'
 import { Alert, useErrorText } from '../../auth/kit'
 import { Card, Chip, Empty, Icon, PageHead, SearchInput, Segmented } from '../../components/typed'
-import { api } from '../../lib/api'
+import { api, download } from '../../lib/api'
 import { useBranches } from '../calendar/data'
 import { useNav } from '../clients/data'
 import { useMoney } from '../pos/money'
 import { CategoriesModal } from './Categories'
 import { type Category, CATEGORIES_KEY, INVENTORY_KEY, inventoryRoute, type ProductList, qtyOf, STATUS_TONE } from './data'
 import { CountPage, CountsPage } from './Counts'
+import { ImportModal } from './Import'
 import { OrderPage } from './Order'
 import { OrdersPage } from './Orders'
 import { ProductModal } from './ProductModal'
@@ -43,7 +44,7 @@ export default function Inventory({ param }: { param?: string }) {
 
 function InventoryList() {
   const { t } = useTranslation()
-  const { go } = useNav()
+  const { go, toast } = useNav()
   const { can } = useAuth()
   const errorText = useErrorText()
   const money = useMoney()
@@ -55,6 +56,8 @@ function InventoryList() {
   const [categoryId, setCategoryId] = useState('')
   const [adding, setAdding] = useState(false)
   const [categoriesOpen, setCategoriesOpen] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const categories = useQuery({ queryKey: CATEGORIES_KEY, queryFn: () => api<{ data: Category[] }>('/inventory/categories').then((r) => r.data) })
   const list = useQuery({
     queryKey: [...INVENTORY_KEY, 'products', search.trim(), filter, categoryId, branchId],
@@ -77,6 +80,23 @@ function InventoryList() {
       <PageHead title={t('inventory.title')} sub={t('inventory.sub')}>
         {canManage ? (
           <>
+            <button type="button" className="btn ghost" onClick={() => setImporting(true)}>
+              <Icon name="upload" size={16} /> {t('inventory.io.import')}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={exporting}
+              onClick={() => {
+                setExporting(true)
+                const b = branchId || list.data?.branch.id
+                download(`/inventory/export${b ? `?branchId=${b}` : ''}`, 'products.xlsx')
+                  .catch(() => toast({ title: t('inventory.io.exportFailed'), icon: 'info', tone: 'red' }))
+                  .finally(() => setExporting(false))
+              }}
+            >
+              <Icon name="download" size={16} /> {t('inventory.io.export')}
+            </button>
             <button type="button" className="btn ghost" onClick={() => setCategoriesOpen(true)}>
               <Icon name="tag" size={16} /> {t('inventory.categories.title')}
             </button>
@@ -160,6 +180,7 @@ function InventoryList() {
       </Card>
       {adding ? <ProductModal product={null} onClose={() => setAdding(false)} onSaved={(p) => go('inventory', p.id)} /> : null}
       {categoriesOpen ? <CategoriesModal onClose={() => setCategoriesOpen(false)} /> : null}
+      {importing ? <ImportModal onClose={() => setImporting(false)} /> : null}
     </>
   )
 }

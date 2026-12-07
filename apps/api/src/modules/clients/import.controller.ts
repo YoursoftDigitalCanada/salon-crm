@@ -8,7 +8,7 @@ const id = new ParseUUIDPipe();
 const fail = (field: string, message: string) => new BadRequestException({ code: "VALIDATION_ERROR", message, fields: { [field]: [message] } });
 
 /** One file in the "file" field, plus short text fields. */
-async function readUpload(req: FastifyRequest): Promise<{ file: Buffer | null; fileName: string | null; fields: Record<string, string> }> {
+export async function readUpload(req: FastifyRequest): Promise<{ file: Buffer | null; fileName: string | null; fields: Record<string, string> }> {
   if (!req.isMultipart()) throw fail("file", "Send the file as an upload");
   let file: Buffer | null = null;
   let fileName: string | null = null;

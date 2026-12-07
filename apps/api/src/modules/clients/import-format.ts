@@ -24,11 +24,19 @@ export class ImportFileError extends Error {}
 const XLSX_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const OLE_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0]);
 
+/** What a file holds, for the messages ("clients", "products"), and how many rows it may have. */
+export interface TableLimits {
+  noun: string;
+  maxRows: number;
+}
+const CLIENT_LIMITS: TableLimits = { noun: "clients", maxRows: IMPORT_MAX_ROWS };
+const tooMany = (l: TableLimits) => new ImportFileError(`A file can have at most ${l.maxRows.toLocaleString("en")} ${l.noun}; split it and import each part`);
+
 /** Reads the first sheet of an .xlsx, or a CSV/TSV/semicolon file (UTF-8, or Windows-1252 as older Excel saves). */
-export async function readTable(file: Buffer): Promise<Table> {
+export async function readTable(file: Buffer, limits: TableLimits = CLIENT_LIMITS): Promise<Table> {
   if (file.length === 0) throw new ImportFileError("The file is empty");
   if (file.subarray(0, 4).equals(OLE_MAGIC)) throw new ImportFileError("This is an old Excel file (.xls). Save it as .xlsx or .csv and try again");
-  const raw = file.subarray(0, 4).equals(XLSX_MAGIC) ? await readXlsx(file) : readCsv(file);
+  const raw = file.subarray(0, 4).equals(XLSX_MAGIC) ? await readXlsx(file, limits) : readCsv(file);
   const format = file.subarray(0, 4).equals(XLSX_MAGIC) ? "xlsx" : "csv";
   // Leading blank lines and fully blank rows are dropped; the first row left holds the headers.
   const rows = raw.map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
@@ -37,8 +45,8 @@ export async function readTable(file: Buffer): Promise<Table> {
   if (width > IMPORT_MAX_COLUMNS) throw new ImportFileError(`The file has more than ${IMPORT_MAX_COLUMNS} columns`);
   const headers = Array.from({ length: width }, (_, i) => rows[0]?.[i] || `Column ${i + 1}`);
   const body = rows.slice(1).map((r) => Array.from({ length: width }, (_, i) => r[i] ?? ""));
-  if (body.length === 0) throw new ImportFileError("The file has headers but no clients");
-  if (body.length > IMPORT_MAX_ROWS) throw new ImportFileError(`A file can have at most ${IMPORT_MAX_ROWS.toLocaleString("en")} clients; split it and import each part`);
+  if (body.length === 0) throw new ImportFileError(`The file has headers but no ${limits.noun}`);
+  if (body.length > limits.maxRows) throw tooMany(limits);
   return { format, headers, rows: body };
 }
 
@@ -89,7 +97,7 @@ function cellText(v: ExcelJS.CellValue): string {
   return "";
 }
 
-async function readXlsx(file: Buffer): Promise<string[][]> {
+async function readXlsx(file: Buffer, limits: TableLimits): Promise<string[][]> {
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(file as unknown as ArrayBuffer);
@@ -98,7 +106,7 @@ async function readXlsx(file: Buffer): Promise<string[][]> {
   }
   const sheet = wb.worksheets.find((s) => s.actualRowCount > 0);
   if (!sheet) throw new ImportFileError("The file has no rows");
-  if (sheet.actualRowCount > IMPORT_MAX_ROWS + 1) throw new ImportFileError(`A file can have at most ${IMPORT_MAX_ROWS.toLocaleString("en")} clients; split it and import each part`);
+  if (sheet.actualRowCount > limits.maxRows + 1) throw tooMany(limits);
   const out: string[][] = [];
   sheet.eachRow({ includeEmpty: false }, (row) => {
     const cells: string[] = [];

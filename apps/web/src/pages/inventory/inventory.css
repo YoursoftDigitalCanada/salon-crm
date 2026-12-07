@@ -145,3 +145,10 @@
   width: 96px;
   text-align: right;
 }
+
+/* Import: which column holds what, and the rows left out. */
+.inv-map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+.inv-map-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.inv-problems ul { margin: 6px 0 0; padding: 0; list-style: none; max-height: 160px; overflow: auto; font-size: 13px; }
+.inv-problems li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 560px) { .inv-map { grid-template-columns: 1fr; } }
