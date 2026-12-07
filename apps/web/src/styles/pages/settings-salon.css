@@ -1,0 +1,27 @@
+/* Salon settings panels: small additions on top of the theme's settings.css. */
+.st-logo {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--soft);
+  color: var(--muted);
+}
+.st-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.st-logo[aria-busy='true'] {
+  opacity: 0.55;
+}
+.st-row .st-actions {
+  margin-top: 0;
+}
+.st-row .field-error {
+  display: block;
+  margin-top: 4px;
+}

@@ -84,6 +84,16 @@ describe('refreshSession', () => {
 })
 
 describe('api', () => {
+  it('sends a FormData body untouched, so the browser sets the multipart boundary', async () => {
+    const fd = new FormData()
+    fd.append('logo', new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }), 'logo.png')
+    fetchMock.mockResolvedValueOnce(json(200, { logoUrl: 'x' }))
+    await api('/business/logo', { method: 'POST', body: fd })
+    const init = fetchMock.mock.calls[0]![1] as RequestInit
+    expect(init.body).toBe(fd)
+    expect(new Headers(init.headers).get('content-type')).toBeNull()
+  })
+
   it('sends JSON with the access token and parses the answer', async () => {
     fetchMock.mockResolvedValueOnce(json(200, session('t1'))).mockResolvedValueOnce(json(200, { ok: true }))
     await refreshSession()

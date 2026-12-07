@@ -35,6 +35,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       void reload().catch(() => undefined)
     }
     s.on('tenant.updated', refresh)
+    // Setup changes (branches, services, staff…): their panels refetch.
+    s.on('settings.changed', () => void qc.invalidateQueries({ queryKey: ['settings'] }))
     s.on('team.changed', () => void qc.invalidateQueries({ queryKey: ['team'] }))
     s.on('membership.changed', refresh)
     s.on('session.ended', () => adoptSession(null, 'expired'))

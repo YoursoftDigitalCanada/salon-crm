@@ -238,7 +238,8 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   const auth = opts.auth ?? true
   const init = {
     method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    // FormData (file uploads) goes as is: the browser sets the multipart boundary.
+    body: opts.body === undefined ? undefined : opts.body instanceof FormData ? opts.body : JSON.stringify(opts.body),
     signal: opts.signal,
     headers: opts.headers,
     auth,

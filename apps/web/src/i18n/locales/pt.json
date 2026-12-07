@@ -101,7 +101,12 @@
       "OAUTH_FAILED": "O login com o Google não funcionou. Tente de novo."
     }
   },
-  "roles": { "owner": "Proprietário", "manager": "Gerente", "receptionist": "Recepcionista", "staff": "Equipe" },
+  "roles": {
+    "owner": "Proprietário",
+    "manager": "Gerente",
+    "receptionist": "Recepcionista",
+    "staff": "Equipe"
+  },
   "businessTypes": {
     "salon": "Salão de beleza",
     "barbershop": "Barbearia",
@@ -114,7 +119,13 @@
     "title": "Configure {{salon}}",
     "sub": "Cinco passos rápidos. Você pode mudar tudo depois em Configurações.",
     "stepOf": "Passo {{n}} de {{total}}",
-    "steps": { "business": "Negócio", "hours": "Horário", "services": "Serviços e preços", "team": "Equipe", "branding": "Marca" },
+    "steps": {
+      "business": "Negócio",
+      "hours": "Horário",
+      "services": "Serviços e preços",
+      "team": "Equipe",
+      "branding": "Marca"
+    },
     "business": {
       "heading": "Conte sobre o seu salão",
       "phone": "Telefone (com código do país)",
@@ -165,7 +176,11 @@
       "finish": "Concluir"
     },
     "done": "Tudo pronto! Bem-vindo ao seu painel.",
-    "newSalon": { "title": "Crie seu salão", "sub": "Você entrou, mas ainda não faz parte de nenhum salão.", "submit": "Criar salão" }
+    "newSalon": {
+      "title": "Crie seu salão",
+      "sub": "Você entrou, mas ainda não faz parte de nenhum salão.",
+      "submit": "Criar salão"
+    }
   },
   "nav": {
     "dashboard": "Painel",
@@ -196,5 +211,33 @@
     "verifyEmail": "Confirme seu e-mail. Enviamos um link para {{email}}.",
     "resend": "Reenviar link",
     "resent": "Enviado"
+  },
+  "settings": {
+    "readOnly": "Apenas proprietários e gerentes podem alterar estas configurações.",
+    "saved": "Salvo.",
+    "reset": "Redefinir",
+    "saveChanges": "Salvar alterações",
+    "business": {
+      "title": "Dados do negócio",
+      "sub": "Nome do salão, contatos, moeda e fuso horário"
+    },
+    "logo": {
+      "title": "Logotipo",
+      "sub": "Aparece na barra lateral, nos recibos e na sua página de agendamento",
+      "alt": "Logotipo de {{name}}",
+      "current": "Seu logotipo",
+      "none": "Ainda sem logotipo",
+      "hint": "PNG, JPG ou WebP, até 2 MB. Uma imagem quadrada fica melhor.",
+      "upload": "Enviar logotipo",
+      "replace": "Substituir",
+      "remove": "Remover",
+      "type": "Use uma imagem PNG, JPG ou WebP",
+      "size": "O logotipo pode ter no máximo 2 MB"
+    },
+    "colour": {
+      "sub": "Usada em botões, gráficos e destaques para todos do salão, e na sua página de agendamento",
+      "custom": "Escolha qualquer cor",
+      "hint": "As alterações valem na hora. Quem escolheu a própria cor em Aparência continua com ela."
+    }
   }
 }

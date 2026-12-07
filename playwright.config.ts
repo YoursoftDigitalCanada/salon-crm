@@ -21,6 +21,8 @@ const apiEnv = {
   ENCRYPTION_KEY: Buffer.alloc(32, 11).toString("base64"),
   MAIL_TRANSPORT: "capture",
   COOKIE_SECURE: "false",
+  // Uploaded logos land in an ignored folder, served by the API at /api/v1/files.
+  STORAGE_LOCAL_DIR: "test-results/e2e-uploads",
 };
 
 function redisDb(n: number): string {

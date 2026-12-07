@@ -4,11 +4,13 @@ import { Card, PageHead, Segmented } from '../components/ui'
 import { useApp } from '../app/store'
 import { cx } from '../lib/format'
 import { AppearancePanel, BillingPanel, NotificationsPanel, ProfilePanel, TeamPanel } from './settings/Panels'
+import BusinessPanel from './settings/BusinessPanel'
 import '../styles/pages/settings.css'
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: 'user', hint: 'Name, avatar and contact', panel: ProfilePanel },
   { id: 'appearance', label: 'Appearance', icon: 'palette', hint: 'Theme, colour and motion', panel: AppearancePanel },
+  { id: 'business', label: 'Business', icon: 'building', hint: 'Details, logo and brand colour', panel: BusinessPanel },
   { id: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Email, push and in-app', panel: NotificationsPanel },
   { id: 'team', label: 'Team', icon: 'users', hint: 'Members, roles and seats', panel: TeamPanel },
   { id: 'billing', label: 'Billing', icon: 'receipt', hint: 'Plan, usage and invoices', panel: BillingPanel },

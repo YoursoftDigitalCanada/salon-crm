@@ -101,7 +101,12 @@
       "OAUTH_FAILED": "No se pudo iniciar sesión con Google. Inténtalo de nuevo."
     }
   },
-  "roles": { "owner": "Propietario", "manager": "Gerente", "receptionist": "Recepcionista", "staff": "Personal" },
+  "roles": {
+    "owner": "Propietario",
+    "manager": "Gerente",
+    "receptionist": "Recepcionista",
+    "staff": "Personal"
+  },
   "businessTypes": {
     "salon": "Peluquería y belleza",
     "barbershop": "Barbería",
@@ -114,7 +119,13 @@
     "title": "Configura {{salon}}",
     "sub": "Cinco pasos rápidos. Puedes cambiarlo todo después en Ajustes.",
     "stepOf": "Paso {{n}} de {{total}}",
-    "steps": { "business": "Negocio", "hours": "Horario", "services": "Servicios y precios", "team": "Equipo", "branding": "Marca" },
+    "steps": {
+      "business": "Negocio",
+      "hours": "Horario",
+      "services": "Servicios y precios",
+      "team": "Equipo",
+      "branding": "Marca"
+    },
     "business": {
       "heading": "Cuéntanos sobre tu salón",
       "phone": "Teléfono (con prefijo)",
@@ -165,7 +176,11 @@
       "finish": "Terminar"
     },
     "done": "¡Listo! Bienvenido a tu panel.",
-    "newSalon": { "title": "Crea tu salón", "sub": "Has iniciado sesión pero aún no perteneces a ningún salón.", "submit": "Crear salón" }
+    "newSalon": {
+      "title": "Crea tu salón",
+      "sub": "Has iniciado sesión pero aún no perteneces a ningún salón.",
+      "submit": "Crear salón"
+    }
   },
   "nav": {
     "dashboard": "Panel",
@@ -196,5 +211,33 @@
     "verifyEmail": "Confirma tu correo. Enviamos un enlace a {{email}}.",
     "resend": "Reenviar enlace",
     "resent": "Enviado"
+  },
+  "settings": {
+    "readOnly": "Solo los propietarios y gerentes pueden cambiar estos ajustes.",
+    "saved": "Guardado.",
+    "reset": "Restablecer",
+    "saveChanges": "Guardar cambios",
+    "business": {
+      "title": "Datos del negocio",
+      "sub": "Nombre del salón, datos de contacto, moneda y zona horaria"
+    },
+    "logo": {
+      "title": "Logotipo",
+      "sub": "Se muestra en la barra lateral, en los recibos y en tu página de reservas",
+      "alt": "Logotipo de {{name}}",
+      "current": "Tu logotipo",
+      "none": "Aún no hay logotipo",
+      "hint": "PNG, JPG o WebP, hasta 2 MB. Funciona mejor una imagen cuadrada.",
+      "upload": "Subir logotipo",
+      "replace": "Reemplazar",
+      "remove": "Quitar",
+      "type": "Usa una imagen PNG, JPG o WebP",
+      "size": "El logotipo puede ocupar como máximo 2 MB"
+    },
+    "colour": {
+      "sub": "Se usa en botones, gráficos y resaltados para todo tu salón, y en tu página de reservas",
+      "custom": "Elige cualquier color",
+      "hint": "Los cambios se aplican al instante. Quien eligió su propio color en Apariencia lo conserva."
+    }
   }
 }

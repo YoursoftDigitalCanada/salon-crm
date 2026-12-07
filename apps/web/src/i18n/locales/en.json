@@ -211,5 +211,33 @@
     "verifyEmail": "Please confirm your email address. We sent a link to {{email}}.",
     "resend": "Resend link",
     "resent": "Sent"
+  },
+  "settings": {
+    "readOnly": "Only owners and managers can change these settings.",
+    "saved": "Saved.",
+    "reset": "Reset",
+    "saveChanges": "Save changes",
+    "business": {
+      "title": "Business details",
+      "sub": "Your salon’s name, contact details, currency and time zone"
+    },
+    "logo": {
+      "title": "Logo",
+      "sub": "Shown in the sidebar, on receipts and on your booking page",
+      "alt": "{{name}} logo",
+      "current": "Your logo",
+      "none": "No logo yet",
+      "hint": "PNG, JPG or WebP, up to 2 MB. A square image works best.",
+      "upload": "Upload logo",
+      "replace": "Replace",
+      "remove": "Remove",
+      "type": "Use a PNG, JPG or WebP image",
+      "size": "The logo can be at most 2 MB"
+    },
+    "colour": {
+      "sub": "Used for buttons, charts and highlights for everyone in your salon, and on your booking page",
+      "custom": "Pick any colour",
+      "hint": "Changes apply straight away. Anyone who picked their own accent under Appearance keeps it."
+    }
   }
 }

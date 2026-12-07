@@ -101,7 +101,12 @@
       "OAUTH_FAILED": "L’accesso con Google non è riuscito. Riprova."
     }
   },
-  "roles": { "owner": "Titolare", "manager": "Manager", "receptionist": "Receptionist", "staff": "Staff" },
+  "roles": {
+    "owner": "Titolare",
+    "manager": "Manager",
+    "receptionist": "Receptionist",
+    "staff": "Staff"
+  },
   "businessTypes": {
     "salon": "Parrucchiere ed estetica",
     "barbershop": "Barbiere",
@@ -114,7 +119,13 @@
     "title": "Configura {{salon}}",
     "sub": "Cinque passaggi rapidi. Puoi cambiare tutto in seguito nelle Impostazioni.",
     "stepOf": "Passaggio {{n}} di {{total}}",
-    "steps": { "business": "Attività", "hours": "Orari", "services": "Servizi e prezzi", "team": "Team", "branding": "Brand" },
+    "steps": {
+      "business": "Attività",
+      "hours": "Orari",
+      "services": "Servizi e prezzi",
+      "team": "Team",
+      "branding": "Brand"
+    },
     "business": {
       "heading": "Parlaci del tuo salone",
       "phone": "Telefono (con prefisso)",
@@ -165,7 +176,11 @@
       "finish": "Completa"
     },
     "done": "Tutto pronto! Benvenuto nella tua dashboard.",
-    "newSalon": { "title": "Crea il tuo salone", "sub": "Hai effettuato l’accesso ma non fai ancora parte di un salone.", "submit": "Crea salone" }
+    "newSalon": {
+      "title": "Crea il tuo salone",
+      "sub": "Hai effettuato l’accesso ma non fai ancora parte di un salone.",
+      "submit": "Crea salone"
+    }
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -196,5 +211,33 @@
     "verifyEmail": "Conferma la tua email. Abbiamo inviato un link a {{email}}.",
     "resend": "Invia di nuovo",
     "resent": "Inviato"
+  },
+  "settings": {
+    "readOnly": "Solo i titolari e i manager possono modificare queste impostazioni.",
+    "saved": "Salvato.",
+    "reset": "Ripristina",
+    "saveChanges": "Salva modifiche",
+    "business": {
+      "title": "Dati dell’attività",
+      "sub": "Nome del salone, contatti, valuta e fuso orario"
+    },
+    "logo": {
+      "title": "Logo",
+      "sub": "Appare nella barra laterale, sulle ricevute e nella tua pagina di prenotazione",
+      "alt": "Logo di {{name}}",
+      "current": "Il tuo logo",
+      "none": "Nessun logo",
+      "hint": "PNG, JPG o WebP, fino a 2 MB. Un’immagine quadrata è l’ideale.",
+      "upload": "Carica logo",
+      "replace": "Sostituisci",
+      "remove": "Rimuovi",
+      "type": "Usa un’immagine PNG, JPG o WebP",
+      "size": "Il logo può essere al massimo di 2 MB"
+    },
+    "colour": {
+      "sub": "Usato per pulsanti, grafici ed evidenziazioni per tutto il salone, e nella tua pagina di prenotazione",
+      "custom": "Scegli un colore qualsiasi",
+      "hint": "Le modifiche si applicano subito. Chi ha scelto il proprio colore in Aspetto lo mantiene."
+    }
   }
 }
