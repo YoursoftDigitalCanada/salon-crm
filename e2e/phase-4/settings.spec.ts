@@ -23,6 +23,21 @@ async function mailLink(page: Page, to: string, kind: string): Promise<string> {
   throw new Error(`no ${kind} mail to ${to}`);
 }
 
+async function joinAsStaff(page: Page, browser: import("@playwright/test").Browser, ownerToken: string): Promise<Page> {
+  const staffEmail = uniqueEmail("staff");
+  const auth = { authorization: `Bearer ${ownerToken}`, origin: WEB };
+  expect((await page.request.post(`${API}/invitations`, { headers: auth, data: { email: staffEmail, role: "staff" } })).status()).toBe(201);
+  const link = await mailLink(page, staffEmail, "invitation");
+  const staff = await browser.newPage();
+  await staff.emulateMedia({ reducedMotion: "reduce" });
+  await staff.goto(link.replace(/^https?:\/\/[^/]+/, WEB));
+  await staff.getByLabel("Your name").fill("Sam Staff");
+  await staff.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await staff.getByRole("button", { name: "Accept and join" }).click();
+  await expect(staff.locator('main[data-view="dashboard"]')).toBeVisible();
+  return staff;
+}
+
 test.describe("Settings → Business", () => {
   test("an owner edits the details: bad input is shown on the field, good input saves and survives a reload", async ({ page }) => {
     await registerOwner(page);
@@ -252,6 +267,117 @@ test.describe("Settings → Branches & hours", () => {
     await expect(staff.getByLabel("Monday: Open", { exact: true })).toBeDisabled();
     await expect(staff.getByRole("button", { name: "Save hours" })).toHaveCount(0);
     await expect(staff.getByRole("button", { name: "Add closure" })).toHaveCount(0);
+    await staff.close();
+  });
+});
+
+test.describe("Settings → Booking policy", () => {
+  test("bad values are caught on their fields; a good policy saves, survives a reload, and Reset drops unsaved edits", async ({ page }) => {
+    await registerOwner(page);
+    await page.goto(`${WEB}/settings/booking`);
+    await expect(page.getByRole("heading", { name: "Online booking" })).toBeVisible();
+    const save = page.getByRole("button", { name: "Save changes" });
+    await expect(save).toBeDisabled();
+
+    await page.getByLabel("Time slots every").selectOption("30");
+    await page.getByLabel("Book up to (days ahead)").fill("0");
+    await page.getByLabel("Booking closes before the start").fill("2");
+    await page.getByLabel("Unit").selectOption("h");
+    await page.getByLabel("Deposit", { exact: true }).selectOption("percent");
+    await page.getByLabel("Percent of the price").fill("150");
+    await save.click();
+    await expect(page.getByText("At least 1 day")).toBeVisible();
+    await expect(page.getByText("Between 0 and 100 %")).toBeVisible();
+
+    await page.getByLabel("Book up to (days ahead)").fill("90");
+    await page.getByLabel("Percent of the price").fill("25");
+    await page.getByLabel("Confirm bookings automatically").uncheck();
+    await page.getByLabel("Booking terms").fill("Please arrive 10 minutes early.");
+    await save.click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByLabel("Time slots every")).toHaveValue("30");
+    await expect(page.getByLabel("Booking closes before the start")).toHaveValue("2");
+    await expect(page.getByLabel("Unit")).toHaveValue("h");
+    await expect(page.getByLabel("Percent of the price")).toHaveValue("25.00");
+    await expect(page.getByLabel("Confirm bookings automatically")).not.toBeChecked();
+    await expect(page.getByLabel("Booking terms")).toHaveValue("Please arrive 10 minutes early.");
+
+    await page.getByLabel("Book up to (days ahead)").fill("10");
+    await page.getByRole("button", { name: "Reset" }).click();
+    await expect(page.getByLabel("Book up to (days ahead)")).toHaveValue("90");
+  });
+
+  test("a fixed deposit needs an amount; full price needs none", async ({ page }) => {
+    await registerOwner(page);
+    await page.goto(`${WEB}/settings/booking`);
+    await page.getByLabel("Deposit", { exact: true }).selectOption("fixed");
+    await page.getByLabel(/^Amount/).fill("0");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Set the deposit amount")).toBeVisible();
+    await page.getByLabel("Deposit", { exact: true }).selectOption("full");
+    await expect(page.getByLabel(/^Amount/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+  });
+});
+
+test.describe("Settings → Tax", () => {
+  test("add, refuse bad rates, make default, edit and remove a rate", async ({ page }) => {
+    await registerOwner(page);
+    await page.goto(`${WEB}/settings/tax`);
+    const list = page.getByRole("list", { name: "Tax rates" });
+    await expect(page.getByRole("heading", { name: "Tax rates" })).toBeVisible();
+    const before = await list.getByRole("listitem").count();
+    const add = page.getByRole("form", { name: "Add tax rate" });
+
+    await add.getByLabel("Name").fill("VAT");
+    await add.getByLabel("Rate (%)").fill("abc");
+    await add.getByRole("button", { name: "Add tax rate" }).click();
+    await expect(add.getByText("Up to 4 decimals")).toBeVisible();
+    await add.getByLabel("Rate (%)").fill("101");
+    await add.getByRole("button", { name: "Add tax rate" }).click();
+    await expect(add.getByText("At most 100 %")).toBeVisible();
+
+    await add.getByLabel("Rate (%)").fill("8.875");
+    await add.getByLabel("Prices include this tax").uncheck();
+    await add.getByRole("button", { name: "Add tax rate" }).click();
+    await expect(list.getByText("VAT · 8.875%")).toBeVisible();
+    await expect(list.getByRole("listitem")).toHaveCount(before + 1);
+    const vat = list.getByRole("listitem").filter({ hasText: "VAT · 8.875%" });
+    await expect(vat.getByText("Added on top of prices")).toBeVisible();
+
+    await vat.getByRole("button", { name: "Make default" }).click();
+    await expect(vat.getByText("Default")).toBeVisible();
+    // Only one default.
+    await expect(list.getByText("Default", { exact: true })).toHaveCount(1);
+
+    await vat.getByRole("button", { name: "Edit VAT" }).click();
+    const edit = page.getByRole("form", { name: "Edit VAT" });
+    await edit.getByLabel("Name").fill("Sales tax");
+    await edit.getByRole("button", { name: "Save changes" }).click();
+    await expect(list.getByText("Sales tax · 8.875%")).toBeVisible();
+
+    await list.getByRole("button", { name: "Remove Sales tax" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove rate" }).click();
+    await expect(list.getByText("Sales tax")).toHaveCount(0);
+    await expect(list.getByRole("listitem")).toHaveCount(before);
+  });
+});
+
+test.describe("booking policy and tax are read-only for staff", () => {
+  test("staff see both but can't change them", async ({ page, browser }) => {
+    const owner = await registerOwner(page);
+    const staff = await joinAsStaff(page, browser, owner.token);
+    await staff.goto(`${WEB}/settings/booking`);
+    await expect(staff.getByText("Only owners and managers can change these settings.")).toBeVisible();
+    await expect(staff.getByLabel("Time slots every")).toBeDisabled();
+    await expect(staff.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+    await staff.goto(`${WEB}/settings/tax`);
+    await expect(staff.getByText("Only owners and managers can change these settings.")).toBeVisible();
+    await expect(staff.getByRole("form", { name: "Add tax rate" })).toHaveCount(0);
+    await expect(staff.getByRole("button", { name: /^Remove / })).toHaveCount(0);
     await staff.close();
   });
 });

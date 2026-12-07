@@ -77,3 +77,40 @@
 .danger-text {
   color: var(--red);
 }
+.st-stack {
+  display: grid;
+  gap: var(--gap, 20px);
+}
+.st-inline {
+  display: flex;
+  gap: 10px;
+}
+.st-inline .input:first-child {
+  max-width: 140px;
+}
+.st-switch {
+  cursor: pointer;
+}
+.st-switch input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+textarea.input {
+  height: auto;
+  padding-block: 10px;
+  resize: vertical;
+}
+.st-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-rate-form {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.st-card .card-head + .st-rate-form {
+  border-top: 0;
+  padding-top: 0;
+}
