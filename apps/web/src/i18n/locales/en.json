@@ -726,6 +726,40 @@
       "maxRedeemPct": "Most of a sale points can pay (%)",
       "maxRedeemPctHint": "100: the whole sale",
       "example": "Spending {{spend}} earns {{points}} points, worth {{worth}} at the till (from {{min}} points at a time)."
+    },
+    "channels": {
+      "fake": "Test mode: nothing is sent to Telegram, Viber or Twilio from this server; what would be sent is kept for checking.",
+      "connected": "Connected",
+      "connectedOn": "Connected on {{date}}",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{name}}?",
+      "disconnectBody": "Messages stop going out through it, and its keys are deleted. Messages already sent stay.",
+      "connect": "Connect {{name}}",
+      "replace": "Replace {{name}}",
+      "saved": "Connected. The token was checked and kept; it won't be shown again.",
+      "test": "Send a test text",
+      "testTo": "Send it to",
+      "testSent": "Sent to {{to}}.",
+      "telegram": {
+        "title": "Telegram",
+        "sub": "Your own bot, for reminders and to chat with clients who write to it",
+        "how": "In Telegram, open @BotFather, send /newbot and follow its steps; paste the token it gives you here.",
+        "botToken": "Bot token"
+      },
+      "viber": {
+        "title": "Viber",
+        "sub": "Your own Viber bot, for reminders and to chat with clients",
+        "how": "Create a bot in Viber's admin panel for bots, then paste the token it shows here.",
+        "authToken": "Bot token"
+      },
+      "sms": {
+        "title": "Text messages (Twilio)",
+        "sub": "Texts to your clients from your own Twilio number",
+        "how": "In the Twilio Console, copy the Account SID and Auth Token, and the number (or Messaging Service) texts come from.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "from": "From (number or Messaging Service SID)"
+      }
     }
   },
   "clients": {

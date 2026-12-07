@@ -726,6 +726,40 @@
       "maxRedeemPct": "Part maximale d'une vente en points (%)",
       "maxRedeemPctHint": "100 : toute la vente",
       "example": "Dépenser {{spend}} rapporte {{points}} points, valant {{worth}} en caisse (à partir de {{min}} points à la fois)."
+    },
+    "channels": {
+      "fake": "Mode test : rien n’est envoyé à Telegram, Viber ou Twilio depuis ce serveur ; ce qui serait envoyé est conservé pour vérification.",
+      "connected": "Connecté",
+      "connectedOn": "Connecté le {{date}}",
+      "disconnect": "Déconnecter",
+      "disconnectTitle": "Déconnecter {{name}} ?",
+      "disconnectBody": "Plus aucun message ne passe par ce canal et ses clés sont supprimées. Les messages déjà envoyés restent.",
+      "connect": "Connecter {{name}}",
+      "replace": "Remplacer {{name}}",
+      "saved": "Connecté. Le jeton a été vérifié et conservé ; il ne sera plus affiché.",
+      "test": "Envoyer un SMS de test",
+      "testTo": "L’envoyer à",
+      "testSent": "Envoyé à {{to}}.",
+      "telegram": {
+        "title": "Telegram",
+        "sub": "Votre propre bot, pour les rappels et pour discuter avec les clients qui lui écrivent",
+        "how": "Dans Telegram, ouvrez @BotFather, envoyez /newbot et suivez les étapes ; collez ici le jeton qu’il vous donne.",
+        "botToken": "Jeton du bot"
+      },
+      "viber": {
+        "title": "Viber",
+        "sub": "Votre propre bot Viber, pour les rappels et pour discuter avec les clients",
+        "how": "Créez un bot dans le panneau d’administration des bots Viber, puis collez ici le jeton affiché.",
+        "authToken": "Jeton du bot"
+      },
+      "sms": {
+        "title": "SMS (Twilio)",
+        "sub": "Des SMS à vos clients depuis votre propre numéro Twilio",
+        "how": "Dans la console Twilio, copiez l’Account SID et l’Auth Token, et le numéro (ou Messaging Service) d’envoi.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "from": "Expéditeur (numéro ou SID de Messaging Service)"
+      }
     }
   },
   "clients": {

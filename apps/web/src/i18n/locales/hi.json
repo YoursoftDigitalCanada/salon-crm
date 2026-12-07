@@ -726,6 +726,40 @@
       "maxRedeemPct": "बिक्री का अधिकतम हिस्सा पॉइंट से (%)",
       "maxRedeemPctHint": "100: पूरी बिक्री",
       "example": "{{spend}} ख़र्च करने पर {{points}} पॉइंट मिलते हैं, काउंटर पर {{worth}} के बराबर (एक बार में कम से कम {{min}} पॉइंट)।"
+    },
+    "channels": {
+      "fake": "टेस्ट मोड: यह सर्वर Telegram, Viber या Twilio को कुछ नहीं भेजता; जो भेजा जाता, वह जाँच के लिए रखा जाता है।",
+      "connected": "जुड़ा है",
+      "connectedOn": "{{date}} को जोड़ा",
+      "disconnect": "हटाएँ",
+      "disconnectTitle": "{{name}} हटाएँ?",
+      "disconnectBody": "इससे मैसेज जाना बंद हो जाएगा और इसकी चाबियाँ मिटा दी जाएँगी। भेजे जा चुके मैसेज बने रहेंगे।",
+      "connect": "{{name}} जोड़ें",
+      "replace": "{{name}} बदलें",
+      "saved": "जुड़ गया। टोकन जाँचकर रख लिया गया है; यह दोबारा नहीं दिखेगा।",
+      "test": "टेस्ट SMS भेजें",
+      "testTo": "किसे भेजें",
+      "testSent": "{{to}} को भेजा गया।",
+      "telegram": {
+        "title": "Telegram",
+        "sub": "आपका अपना बॉट, रिमाइंडर के लिए और उसे लिखने वाले क्लाइंट्स से बात करने के लिए",
+        "how": "Telegram में @BotFather खोलें, /newbot भेजें और स्टेप पूरे करें; जो टोकन मिले उसे यहाँ पेस्ट करें।",
+        "botToken": "बॉट टोकन"
+      },
+      "viber": {
+        "title": "Viber",
+        "sub": "आपका अपना Viber बॉट, रिमाइंडर और क्लाइंट्स से बात करने के लिए",
+        "how": "Viber के बॉट एडमिन पैनल में बॉट बनाएँ, फिर दिखाया गया टोकन यहाँ पेस्ट करें।",
+        "authToken": "बॉट टोकन"
+      },
+      "sms": {
+        "title": "SMS (Twilio)",
+        "sub": "आपके अपने Twilio नंबर से क्लाइंट्स को SMS",
+        "how": "Twilio Console से Account SID, Auth Token और भेजने वाला नंबर (या Messaging Service) कॉपी करें।",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "from": "भेजने वाला (नंबर या Messaging Service SID)"
+      }
     }
   },
   "clients": {

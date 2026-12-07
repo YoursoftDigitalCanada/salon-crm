@@ -726,6 +726,40 @@
       "maxRedeemPct": "Máximo de uma venda pago com pontos (%)",
       "maxRedeemPctHint": "100: a venda toda",
       "example": "Gastar {{spend}} rende {{points}} pontos, valendo {{worth}} no caixa (a partir de {{min}} pontos por vez)."
+    },
+    "channels": {
+      "fake": "Modo de teste: este servidor não envia nada ao Telegram, Viber ou Twilio; o que seria enviado fica guardado para conferir.",
+      "connected": "Conectado",
+      "connectedOn": "Conectado em {{date}}",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "Desconectar {{name}}?",
+      "disconnectBody": "As mensagens deixam de sair por este canal e as chaves são apagadas. As mensagens já enviadas ficam.",
+      "connect": "Conectar {{name}}",
+      "replace": "Substituir {{name}}",
+      "saved": "Conectado. O token foi verificado e guardado; não será mostrado de novo.",
+      "test": "Enviar um SMS de teste",
+      "testTo": "Enviar para",
+      "testSent": "Enviado para {{to}}.",
+      "telegram": {
+        "title": "Telegram",
+        "sub": "Seu próprio bot, para lembretes e para conversar com os clientes que escrevem para ele",
+        "how": "No Telegram, abra o @BotFather, envie /newbot e siga os passos; cole aqui o token que ele der.",
+        "botToken": "Token do bot"
+      },
+      "viber": {
+        "title": "Viber",
+        "sub": "Seu próprio bot do Viber, para lembretes e para conversar com os clientes",
+        "how": "Crie um bot no painel de administração de bots do Viber e cole aqui o token mostrado.",
+        "authToken": "Token do bot"
+      },
+      "sms": {
+        "title": "SMS (Twilio)",
+        "sub": "SMS para seus clientes a partir do seu próprio número Twilio",
+        "how": "No Console da Twilio, copie o Account SID e o Auth Token, e o número (ou Messaging Service) de envio.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "from": "Remetente (número ou SID do Messaging Service)"
+      }
     }
   },
   "clients": {

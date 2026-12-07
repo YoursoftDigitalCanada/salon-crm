@@ -726,6 +726,40 @@
       "maxRedeemPct": "Máximo de una venta pagable con puntos (%)",
       "maxRedeemPctHint": "100: toda la venta",
       "example": "Gastar {{spend}} da {{points}} puntos, que valen {{worth}} en caja (desde {{min}} puntos a la vez)."
+    },
+    "channels": {
+      "fake": "Modo de prueba: este servidor no envía nada a Telegram, Viber ni Twilio; lo que se enviaría se guarda para comprobarlo.",
+      "connected": "Conectado",
+      "connectedOn": "Conectado el {{date}}",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar {{name}}?",
+      "disconnectBody": "Dejan de salir mensajes por este canal y se borran sus claves. Los mensajes ya enviados se quedan.",
+      "connect": "Conectar {{name}}",
+      "replace": "Sustituir {{name}}",
+      "saved": "Conectado. El token se ha comprobado y guardado; no se volverá a mostrar.",
+      "test": "Enviar un SMS de prueba",
+      "testTo": "Enviarlo a",
+      "testSent": "Enviado a {{to}}.",
+      "telegram": {
+        "title": "Telegram",
+        "sub": "Tu propio bot, para recordatorios y para hablar con los clientes que le escriben",
+        "how": "En Telegram, abre @BotFather, envía /newbot y sigue los pasos; pega aquí el token que te da.",
+        "botToken": "Token del bot"
+      },
+      "viber": {
+        "title": "Viber",
+        "sub": "Tu propio bot de Viber, para recordatorios y para hablar con los clientes",
+        "how": "Crea un bot en el panel de administración de bots de Viber y pega aquí el token que muestra.",
+        "authToken": "Token del bot"
+      },
+      "sms": {
+        "title": "SMS (Twilio)",
+        "sub": "SMS a tus clientes desde tu propio número de Twilio",
+        "how": "En la consola de Twilio, copia el Account SID y el Auth Token, y el número (o Messaging Service) de envío.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "from": "Remitente (número o SID de Messaging Service)"
+      }
     }
   },
   "clients": {

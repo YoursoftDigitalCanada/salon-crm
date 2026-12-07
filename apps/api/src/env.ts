@@ -58,6 +58,12 @@ export const envSchema = baseEnvSchema.extend({
    */
   PAYMENTS_MODE: z.enum(["fake", "live"]).optional(),
   /**
+   * Messaging channels each salon connects in Settings → Channels (Telegram and Viber bots, its own Twilio account).
+   * fake = no network: a local stand-in answers as the providers do and keeps what was sent (GET /dev/channels);
+   * live = the providers' APIs. Default: live in production, fake elsewhere.
+   */
+  CHANNELS_MODE: z.enum(["fake", "live"]).optional(),
+  /**
    * Salons' own domains (Settings → Online booking): ownership is checked with a DNS TXT record. fake = no network,
    * records come from POST /dev/dns; live = real DNS. Default: live in production, fake elsewhere.
    */
@@ -90,6 +96,7 @@ export const envSchema = baseEnvSchema.extend({
 export type Env = z.infer<typeof envSchema> & {
   COOKIE_SECURE: boolean;
   PAYMENTS_MODE: "fake" | "live";
+  CHANNELS_MODE: "fake" | "live";
   DNS_MODE: "fake" | "live";
 };
 
@@ -114,11 +121,13 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
   const production = env.NODE_ENV === "production";
   if (production && env.PAYMENTS_MODE === "fake")
     throw new Error("PAYMENTS_MODE=fake is for development and tests only");
+  if (production && env.CHANNELS_MODE === "fake") throw new Error("CHANNELS_MODE=fake is for development and tests only");
   if (production && env.DNS_MODE === "fake") throw new Error("DNS_MODE=fake is for development and tests only");
   return {
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? production,
     PAYMENTS_MODE: env.PAYMENTS_MODE ?? (production ? "live" : "fake"),
+    CHANNELS_MODE: env.CHANNELS_MODE ?? (production ? "live" : "fake"),
     DNS_MODE: env.DNS_MODE ?? (production ? "live" : "fake"),
   };
 };

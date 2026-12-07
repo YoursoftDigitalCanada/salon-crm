@@ -726,6 +726,40 @@
       "maxRedeemPct": "Quota massima di una vendita in punti (%)",
       "maxRedeemPctHint": "100: tutta la vendita",
       "example": "Spendere {{spend}} fa guadagnare {{points}} punti, che valgono {{worth}} alla cassa (da {{min}} punti alla volta)."
+    },
+    "channels": {
+      "fake": "Modalità test: questo server non invia nulla a Telegram, Viber o Twilio; ciò che verrebbe inviato viene conservato per controllo.",
+      "connected": "Collegato",
+      "connectedOn": "Collegato il {{date}}",
+      "disconnect": "Scollega",
+      "disconnectTitle": "Scollegare {{name}}?",
+      "disconnectBody": "Da questo canale non partono più messaggi e le sue chiavi vengono eliminate. I messaggi già inviati restano.",
+      "connect": "Collega {{name}}",
+      "replace": "Sostituisci {{name}}",
+      "saved": "Collegato. Il token è stato verificato e conservato; non verrà più mostrato.",
+      "test": "Invia un SMS di prova",
+      "testTo": "Invialo a",
+      "testSent": "Inviato a {{to}}.",
+      "telegram": {
+        "title": "Telegram",
+        "sub": "Il tuo bot, per i promemoria e per chattare con i clienti che gli scrivono",
+        "how": "In Telegram apri @BotFather, invia /newbot e segui i passaggi; incolla qui il token che ti dà.",
+        "botToken": "Token del bot"
+      },
+      "viber": {
+        "title": "Viber",
+        "sub": "Il tuo bot Viber, per i promemoria e per chattare con i clienti",
+        "how": "Crea un bot nel pannello di amministrazione dei bot di Viber, poi incolla qui il token mostrato.",
+        "authToken": "Token del bot"
+      },
+      "sms": {
+        "title": "SMS (Twilio)",
+        "sub": "SMS ai tuoi clienti dal tuo numero Twilio",
+        "how": "Nella console Twilio copia l’Account SID e l’Auth Token, e il numero (o Messaging Service) da cui inviare.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "from": "Mittente (numero o SID del Messaging Service)"
+      }
     }
   },
   "clients": {
