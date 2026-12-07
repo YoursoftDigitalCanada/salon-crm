@@ -569,7 +569,7 @@ export class AppointmentsService {
       this.prisma,
       a.tenantId,
       async (tx) => presentAppointment(await this.visible(tx, a, id)),
-      { userId: a.userId },
+      a.userId ? { userId: a.userId } : {},
     );
   }
 

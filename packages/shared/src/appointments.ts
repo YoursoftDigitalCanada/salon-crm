@@ -223,7 +223,7 @@ export const WAITLIST_MAX_DAYS = 31;
 /** How long an offer is held before it goes to the next client. */
 export const WAITLIST_OFFER_HOURS = 2;
 
-const waitlistDays = <T extends { dateFrom?: string; dateTo?: string }>(
+export const waitlistDays = <T extends { dateFrom?: string; dateTo?: string }>(
   v: T,
   ctx: z.RefinementCtx,
 ) => {

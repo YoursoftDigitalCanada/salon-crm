@@ -382,3 +382,42 @@ describe("the confirmation email", () => {
     expect(again.ref).not.toBe(first.ref);
   });
 });
+
+describe("GET /public/:slug/ics/:ref", () => {
+  it("the booking as an .ics file from the manage link; cancelled ones come marked; wrong salon, token or ref is 404", async () => {
+    const s = await salonIn(h);
+    const other = await salonIn(h);
+    const slug = await slugOf(s);
+    const b = await book(s);
+    const url = (sl: string, ref: string, token: string) =>
+      `/public/${sl}/ics/${ref}?token=${encodeURIComponent(token)}`;
+    const f = await call(h, "GET", url(slug, `${b.ref}.ics`, b.token), {
+      origin: null,
+      ip: freshIp(),
+    });
+    expect(f.status).toBe(200);
+    expect(f.headers["content-type"]).toMatch(/^text\/calendar/);
+    expect(f.headers["content-disposition"]).toBe(`attachment; filename="${b.ref}.ics"`);
+    expect(f.body).toContain("BEGIN:VCALENDAR");
+    expect(f.body).toContain("SUMMARY:Cut at ");
+    expect(f.body).toContain(`Booking ${b.ref}`);
+    expect(f.body).not.toContain("STATUS:CANCELLED");
+    for (const [sl, ref, token] of [
+      [await slugOf(other), b.ref, b.token], // the other salon's page
+      ["no-such-salon-here", b.ref, b.token],
+      [slug, b.ref, `${b.token.slice(0, -1)}${b.token.endsWith("A") ? "B" : "A"}`],
+      [slug, "Z99999", b.token],
+    ])
+      expect([
+        sl,
+        (await call(h, "GET", url(sl!, ref!, token!), { origin: null, ip: freshIp() })).status,
+      ]).toEqual([sl, 404]);
+    expect((await call(h, "GET", `/public/${slug}/ics/${b.ref}`, { origin: null })).status).toBe(
+      400,
+    );
+    await change(b, { action: "cancel" });
+    expect(
+      (await call(h, "GET", url(slug, b.ref, b.token), { origin: null, ip: freshIp() })).body,
+    ).toContain("STATUS:CANCELLED");
+  });
+});

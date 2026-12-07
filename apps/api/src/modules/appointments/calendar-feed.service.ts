@@ -231,7 +231,7 @@ export class CalendarFeedService {
         });
         return { ics, google, refCode: appt.refCode };
       },
-      { userId: a.userId },
+      a.userId ? { userId: a.userId } : {},
     );
   }
 }

@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { WAITLIST_TIMES, waitlistDays } from "./appointments";
 import { optionalText } from "./onboarding";
+import { dateSchema } from "./setup";
 
 /** The public booking page (PLAN.md §D, §7 "Public"): book with a name and a phone, no account. */
 
@@ -73,3 +75,28 @@ export type PublicManage = z.infer<typeof publicManageSchema>;
 export const publicManageQuerySchema = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, "This link isn't valid"),
 });
+
+/**
+ * POST /public/:slug/waitlist (PLAN.md §7 "Public", §B "waitlist with auto-offer"): no free time that suits? Leave a
+ * name and phone, the service, a stylist or anyone, the days (at most a month) and a time of day; the salon's offers
+ * go to them first come, first served.
+ */
+export const publicWaitlistSchema = z
+  .object({
+    branchId: uuid("branch").optional(),
+    serviceId: uuid("service"),
+    staffId: z.union([z.literal("any"), uuid("staff member")]).default("any"),
+    dateFrom: dateSchema,
+    dateTo: dateSchema,
+    timePref: z.enum(WAITLIST_TIMES).default("any"),
+    firstName: publicBookingSchema.shape.firstName,
+    lastName: publicBookingSchema.shape.lastName,
+    phone: phoneInput,
+    email: publicBookingSchema.shape.email,
+    notes: optionalText(500),
+    otpCode: publicBookingSchema.shape.otpCode,
+    turnstileToken,
+    optInMarketing: z.boolean().default(false),
+  })
+  .superRefine(waitlistDays);
+export type PublicWaitlist = z.infer<typeof publicWaitlistSchema>;

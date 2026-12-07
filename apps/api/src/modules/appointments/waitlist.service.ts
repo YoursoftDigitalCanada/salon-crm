@@ -100,7 +100,7 @@ export class WaitlistService {
   ) {}
 
   private tx<T>(a: TenantAuth, fn: (tx: Tx) => Promise<T>) {
-    return withTenant(this.prisma, a.tenantId, fn, { userId: a.userId });
+    return withTenant(this.prisma, a.tenantId, fn, a.userId ? { userId: a.userId } : {});
   }
 
   async list(a: TenantAuth, q: WaitlistQuery) {
@@ -175,7 +175,7 @@ export class WaitlistService {
       });
       await this.audit.write(tx, {
         tenantId: a.tenantId,
-        userId: a.userId,
+        userId: a.userId || null,
         action: "waitlist.create",
         entity: "waitlist",
         entityId: w.id,
@@ -240,7 +240,7 @@ export class WaitlistService {
       });
       await this.audit.write(tx, {
         tenantId: a.tenantId,
-        userId: a.userId,
+        userId: a.userId || null,
         action: "waitlist.update",
         entity: "waitlist",
         entityId: w.id,
@@ -280,7 +280,7 @@ export class WaitlistService {
       });
       await this.audit.write(tx, {
         tenantId: a.tenantId,
-        userId: a.userId,
+        userId: a.userId || null,
         action: "waitlist.cancel",
         entity: "waitlist",
         entityId: w.id,
@@ -312,7 +312,7 @@ export class WaitlistService {
       });
       await this.audit.write(tx, {
         tenantId: a.tenantId,
-        userId: a.userId,
+        userId: a.userId || null,
         action: "waitlist.decline",
         entity: "waitlist",
         entityId: w.id,
@@ -399,7 +399,7 @@ export class WaitlistService {
       });
       await this.audit.write(tx, {
         tenantId: a.tenantId,
-        userId: a.userId,
+        userId: a.userId || null,
         action: "waitlist.book",
         entity: "waitlist",
         entityId: w.id,

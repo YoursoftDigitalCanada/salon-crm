@@ -20,7 +20,13 @@ import {
   tenantBySlug,
   withTenant,
 } from "@salon/db";
-import type { AvailabilityQuery, PublicBooking, PublicManage, PublicOtp } from "@salon/shared";
+import type {
+  AvailabilityQuery,
+  PublicBooking,
+  PublicManage,
+  PublicOtp,
+  PublicWaitlist,
+} from "@salon/shared";
 import type { TenantAuth } from "../../common/auth-context";
 import { AuditService } from "../../common/audit.service";
 import { BruteForceService } from "../../common/brute-force.service";
@@ -29,6 +35,8 @@ import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "../appointments/appointments.service";
 import { AvailabilityService } from "../appointments/availability.service";
+import { CalendarFeedService } from "../appointments/calendar-feed.service";
+import { WaitlistService } from "../appointments/waitlist.service";
 import { googleCalendarUrl } from "@salon/domain";
 import { MailService } from "../mail/mail.service";
 import { emailDate, emailTime, mails } from "../mail/templates";
@@ -75,6 +83,8 @@ export class PublicService {
     private readonly bf: BruteForceService,
     private readonly audit: AuditService,
     private readonly mail: MailService,
+    private readonly feeds: CalendarFeedService,
+    private readonly waitlist: WaitlistService,
   ) {}
 
   /** The salon behind a slug ("glow-studio") or a verified custom domain, if it takes bookings online. */
@@ -546,6 +556,69 @@ export class PublicService {
   }
 
   /**
+   * GET /public/:slug/ics/:ref?token=: the booking as an .ics file for the client's own calendar (Apple, Outlook).
+   * The manage link's token is the key; the slug must be the booking's salon. Cancelled bookings come marked cancelled,
+   * so a calendar that imported the first copy drops it.
+   */
+  async ics(slug: string, ref: string, token: string, ip: string) {
+    const { id } = await this.tenantOf(slug).catch(() => {
+      throw noBooking();
+    });
+    const { tenantId, a } = await this.manageTarget(ref, token, ip);
+    if (tenantId !== id) throw noBooking();
+    return this.feeds.forAppointment(publicCaller(tenantId, ip), a.id);
+  }
+
+  /**
+   * POST /public/:slug/waitlist: no time suits, so the client asks to hear when one frees up. The same checks as
+   * booking (Turnstile, the code when the salon asks for it, a service and stylist the public may choose, found or added
+   * by phone); then the calendar's own waitlist entry, which the offer job (PLAN.md §9 `waitlist.offer`) works through.
+   */
+  async joinWaitlist(slug: string, body: PublicWaitlist, ip: string) {
+    const { id: tenantId, status } = await this.tenantOf(slug);
+    if (status === "read_only")
+      throw new ForbiddenException({
+        code: "BOOKINGS_CLOSED",
+        message: "This salon isn't taking online bookings right now",
+      });
+    await this.bf.consume("public-waitlist", ip, { max: 10, windowS: 600 });
+    await this.verification.human(body.turnstileToken, ip);
+    const { t, settings } = await this.salon(tenantId);
+    if (settings && !settings.waitlistEnabled)
+      throw new NotFoundException({
+        code: "NOT_FOUND",
+        message: "This salon doesn't keep a waitlist",
+      });
+    const phone = this.phoneOf(body.phone, t.country);
+    await withTenant(this.prisma, tenantId, (tx) =>
+      this.checkChoice(tx, tenantId, {
+        serviceIds: [body.serviceId],
+        staffId: body.staffId,
+        branchId: body.branchId,
+      }),
+    );
+    if (settings?.requireOtp) await this.verification.check(tenantId, phone, body.otpCode);
+    const clientId = await this.clientFor(tenantId, phone, body, ip);
+    const w = await this.waitlist.create(publicCaller(tenantId, ip), {
+      clientId,
+      serviceId: body.serviceId,
+      staffId: body.staffId,
+      branchId: body.branchId,
+      dateFrom: body.dateFrom,
+      dateTo: body.dateTo,
+      timePref: body.timePref,
+      notes: body.notes ?? null,
+    });
+    return {
+      status: w.status,
+      serviceName: w.serviceName,
+      dateFrom: w.dateFrom,
+      dateTo: w.dateTo,
+      timePref: w.timePref,
+    };
+  }
+
+  /**
    * The confirmation email (Pronto's `app/api/email/confirm` → `sendBookingConfirmation`): to the email typed in the
    * form, else the client's own. It never holds up or fails the booking. The SMS/WhatsApp copy comes with messaging.
    */
@@ -609,7 +682,7 @@ export class PublicService {
   private async clientFor(
     tenantId: string,
     phone: string,
-    b: PublicBooking,
+    b: Pick<PublicBooking, "firstName" | "lastName" | "email" | "optInMarketing">,
     ip: string,
   ): Promise<string> {
     const find = () =>

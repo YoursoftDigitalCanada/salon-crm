@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import {
@@ -21,8 +22,10 @@ import {
   publicManageSchema,
   type PublicOtp,
   publicOtpSchema,
+  type PublicWaitlist,
+  publicWaitlistSchema,
 } from "@salon/shared";
-import type { FastifyRequest } from "fastify";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { IdempotencyService } from "../../common/idempotency.service";
 import { PublicService } from "./public.service";
 
@@ -93,5 +96,38 @@ export class PublicController {
     return this.idem.run({ tenantId, userId: "public", route: "public.bookings" }, key, body, () =>
       this.pub.book(slug, body, req.ip),
     );
+  }
+
+  /** Join the waitlist when no time suits. A repeated Idempotency-Key joins once. */
+  @Post(":slug/waitlist")
+  @HttpCode(201)
+  async joinWaitlist(
+    @Param("slug") slug: string,
+    @Body(new ZodPipe(publicWaitlistSchema)) body: PublicWaitlist,
+    @Req() req: FastifyRequest,
+    @Headers("idempotency-key") key?: string,
+  ) {
+    const { id: tenantId } = await this.pub.tenantOf(slug);
+    return this.idem.run({ tenantId, userId: "public", route: "public.waitlist" }, key, body, () =>
+      this.pub.joinWaitlist(slug, body, req.ip),
+    );
+  }
+
+  /** The booking as an .ics file, from the manage link. */
+  @Get(":slug/ics/:ref")
+  async ics(
+    @Param("slug") slug: string,
+    @Param("ref") ref: string,
+    @Query(new ZodPipe(publicManageQuerySchema)) q: { token: string },
+    @Req() req: FastifyRequest,
+    @Res() reply: FastifyReply,
+  ) {
+    const r = await this.pub.ics(slug, ref.replace(/\.ics$/i, ""), q.token, req.ip);
+    return reply
+      .header("content-type", "text/calendar; charset=utf-8")
+      .header("content-disposition", `attachment; filename="${r.refCode}.ics"`)
+      .header("cache-control", "private, no-store")
+      .header("x-content-type-options", "nosniff")
+      .send(r.ics);
   }
 }
