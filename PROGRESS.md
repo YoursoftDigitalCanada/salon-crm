@@ -2,9 +2,9 @@
 
 ## Morning summary
 - Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking)**
-- Current phase: **8 — POS & payments**, in progress. Done: sales tax engine (Canada GST/HST/PST/RST/QST, India CGST/SGST/IGST), tax rates with parts, products default, branch province, province presets. Next: the POS sale API and screen.
+- Current phase: **8 — POS & payments**, in progress (about a third done). Done: sales tax engine (Canada GST/HST/PST/RST/QST, India CGST/SGST/IGST), tax rates with parts, products default, branch province, province presets; sale API (discounts, tax, tips, split payments, gap-free invoice numbers, booking checkout with deposit); refunds (all or by line, deposits back through Stripe/Razorpay) and void. Next: the POS screen, receipts, register open/close and Z-report, then commissions, loyalty, wallet, packages, memberships, gift cards, coupons, offline sync.
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
-- Tests (last full `pnpm verify`, Phase 8 tax set-up): 458 API, 90 database on real Postgres, 183 shared, 68 domain, 52 web, 10 booking site, 48 other packages + 183 E2E, all green
+- Tests (last full `pnpm verify`, Phase 8 refunds and void): 488 API, 90 database on real Postgres, 183 shared, 76 domain, 52 web, 10 booking site, 48 other packages + 183 E2E, all green
 - Mocked until go-live (each switches to the real service by `.env` alone; see GO_LIVE.md):
   - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
   - **Sign in with Google**: tested against a fake Google server. Needs a Google OAuth client id/secret (redirect URI in README).
