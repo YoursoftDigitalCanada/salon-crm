@@ -8,6 +8,7 @@ import { Chip, Icon, Modal } from '../../components/typed'
 import { api, ApiError } from '../../lib/api'
 import { cx } from '../../lib/format'
 import { type GiftCardDetail, isMoney, type PaymentDraft, type Sale, tally, TILL_METHODS, type TillMethod } from './data'
+import { OFFLINE_METHODS } from './tillOffline'
 import { ReceiptActions } from './Receipt'
 
 /** The payment step and the money formatting shared by the till and sales history. */
@@ -22,13 +23,17 @@ export function Row({ label, value, grand, testId }: { label: string; value: str
 }
 
 
-/** Take payment of `due`: one or more ways; `submit` sends them (a new sale, or the rest of an open one). */
-export function ChargeModal({
+/**
+ * Take payment of `due`: one or more ways; `submit` sends them (a new sale, or the rest of an open one). Offline the
+ * till queues the sale instead (`offline`): paid in full, by cash, card, UPI or bank only.
+ */
+export function ChargeModal<T = Sale>({
   due,
   total,
   clientId,
   topsUp = false,
   sellsGiftCard = false,
+  offline = false,
   submit,
   money,
   onClose,
@@ -42,10 +47,11 @@ export function ChargeModal({
   topsUp?: boolean
   /** The sale sells a gift card (so no gift card can pay for it). */
   sellsGiftCard?: boolean
-  submit: (payments: PaymentDraft[], key: string) => Promise<Sale>
+  offline?: boolean
+  submit: (payments: PaymentDraft[], key: string) => Promise<T>
   money: (v: string | number) => string
   onClose: () => void
-  onDone: (s: Sale) => void
+  onDone: (s: T) => void
 }) {
   const { t } = useTranslation()
   const errorText = useErrorText()
@@ -68,12 +74,14 @@ export function ChargeModal({
     enabled: Boolean(clientId && can('clients.view')),
   })
   const credit = !topsUp && wallet.data && Number(wallet.data.balance) > 0 ? wallet.data.balance : null
-  const methods: TillMethod[] = [...TILL_METHODS.filter((m) => m !== 'upi' || india), ...(usable ? (['loyalty'] as const) : []), ...(credit ? (['wallet'] as const) : []), ...(sellsGiftCard ? [] : (['gift_card'] as const))]
+  const methods: TillMethod[] = offline ? OFFLINE_METHODS.filter((m) => m !== 'upi' || india) : [...TILL_METHODS.filter((m) => m !== 'upi' || india), ...(usable ? (['loyalty'] as const) : []), ...(credit ? (['wallet'] as const) : []), ...(sellsGiftCard ? [] : (['gift_card'] as const))]
   const [payments, setPayments] = useState<PaymentDraft[]>([{ method: 'cash', amount: due }])
   // One key per checkout: a double tap or a retry after a dropped connection rings up one sale.
   const [key] = useState(() => crypto.randomUUID())
   const sum = tally(due, payments)
   const sell = useMutation({
+    // Offline the sale goes to the device's queue: never wait for a connection.
+    networkMode: 'always',
     mutationFn: () => submit(payments.filter((p) => isMoney(p.amount) && Number(p.amount) > 0), key),
     onSuccess: (s) => {
       void qc.invalidateQueries({ queryKey: ['sales'] })
@@ -108,8 +116,8 @@ export function ChargeModal({
           <button type="button" className="btn ghost" onClick={onClose}>
             {t('settings.cancel')}
           </button>
-          <button type="button" className="btn accent" disabled={sell.isPending || sum.tooMuchNonCash || payments.some((p) => p.amount && !isMoney(p.amount))} onClick={() => sell.mutate()}>
-            {sum.complete ? t('pos.complete') : t('pos.saveOpen')}
+          <button type="button" className="btn accent" disabled={sell.isPending || sum.tooMuchNonCash || (offline && !sum.complete) || payments.some((p) => p.amount && !isMoney(p.amount))} onClick={() => sell.mutate()}>
+            {offline ? t('pos.offline.save') : sum.complete ? t('pos.complete') : t('pos.saveOpen')}
           </button>
         </>
       }
@@ -158,7 +166,7 @@ export function ChargeModal({
         {Number(sum.change) > 0 && !sum.tooMuchNonCash ? <Row grand label={t('pos.change')} value={money(sum.change)} testId="change" /> : null}
       </dl>
       {sum.tooMuchNonCash ? <Alert tone="error">{t('pos.tooMuchNonCash')}</Alert> : null}
-      {!sum.complete && !sum.tooMuchNonCash ? <Alert tone="info">{t('pos.partHint')}</Alert> : null}
+      {!sum.complete && !sum.tooMuchNonCash ? <Alert tone="info">{t(offline ? 'pos.offline.payInFull' : 'pos.partHint')}</Alert> : null}
       {sell.error ? <Alert tone="error">{conflict ? t('pos.alreadyCheckedOut') : errorText(sell.error)}</Alert> : null}
     </Modal>
   )

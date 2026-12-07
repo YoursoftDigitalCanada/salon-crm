@@ -525,3 +525,26 @@ export const giftCardListSchema = z.object({
   status: z.enum(GIFT_CARD_STATUSES).optional(),
 });
 export type GiftCardListQuery = z.infer<typeof giftCardListSchema>;
+
+/* ---------------- offline till (PLAN.md §2G "Offline POS", §9 "POST /sales/sync") ---------------- */
+
+/** The most offline sales one sync sends. */
+export const SYNC_BATCH_MAX = 50;
+
+/**
+ * POST /sales/sync: sales rung up while the till had no internet. Each keeps the id the till gave it (a second sync of
+ * the same sale gives back the first, never a second sale) and when it happened.
+ */
+export const saleSyncSchema = z.object({
+  sales: z
+    .array(
+      z.object({
+        offlineId: uuid("offline sale"),
+        at: z.string().datetime({ offset: true, message: "A date and time" }),
+        sale: saleCreateSchema,
+      }),
+    )
+    .min(1, "Nothing to sync")
+    .max(SYNC_BATCH_MAX, `At most ${SYNC_BATCH_MAX} sales at a time`),
+});
+export type SaleSyncInput = z.infer<typeof saleSyncSchema>;

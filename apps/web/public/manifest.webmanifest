@@ -1,0 +1,11 @@
+{
+  "name": "Salon CRM",
+  "short_name": "Salon CRM",
+  "description": "Bookings, clients, team and the till for salons and spas.",
+  "start_url": "/pos",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e7e8f3",
+  "theme_color": "#e7e8f3",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -2002,6 +2002,31 @@
       "uses": "Ce qu'elle a payé",
       "givenBack": "{{amount}} rendus",
       "unused": "Pas encore utilisée."
+    },
+    "offline": {
+      "title": "Vous êtes hors ligne.",
+      "body": "La caisse vend les prestations et produits de son menu enregistré ; les ventes se synchronisent au retour d'Internet.",
+      "noBook": "Cette caisse n'a pas encore de menu enregistré : ouvrez-la une fois en ligne.",
+      "waiting_one": "{{count}} vente ({{amount}}) en attente de synchronisation",
+      "waiting_other": "{{count}} ventes ({{amount}}) en attente de synchronisation",
+      "whenBack": "Elles se synchronisent au retour d'Internet.",
+      "syncNow": "Synchroniser",
+      "syncing": "Synchronisation…",
+      "synced_one": "{{count}} vente hors ligne synchronisée",
+      "synced_other": "{{count}} ventes hors ligne synchronisées",
+      "failed_one": "{{count}} vente hors ligne n'a pas pu être enregistrée : voyez pourquoi, puis réessayez ou supprimez-la.",
+      "failed_other": "{{count}} ventes hors ligne n'ont pas pu être enregistrées : voyez pourquoi, puis réessayez ou supprimez-les.",
+      "failedList": "Ventes hors ligne non enregistrées",
+      "retry": "Réessayer",
+      "discard": "Supprimer",
+      "discardTitle": "Supprimer la vente hors ligne de {{amount}} ?",
+      "discardBody": "Elle est retirée de cet appareil et n'arrive jamais dans vos ventes. Enregistrez-la à nouveau si le client a payé.",
+      "walkInOnly": "Hors ligne : ventes sans client de prestations et produits uniquement (pas de client, coupon, forfait, abonnement ni carte cadeau).",
+      "cantSell": "Hors ligne, la caisse ne vend que les prestations et produits de son menu enregistré : retirez les autres lignes.",
+      "save": "Enregistrer hors ligne",
+      "saved": "Enregistrée hors ligne",
+      "savedBody": "{{amount}} : elle reçoit son numéro de facture à la synchronisation.",
+      "payInFull": "Hors ligne, une vente est payée en entier."
     }
   },
   "commissions": {

@@ -2002,6 +2002,31 @@
       "uses": "Cosa ha pagato",
       "givenBack": "{{amount}} restituiti",
       "unused": "Non ancora usata."
+    },
+    "offline": {
+      "title": "Sei offline.",
+      "body": "La cassa vende servizi e prodotti dal menu salvato; le vendite si sincronizzano quando torna internet.",
+      "noBook": "Questa cassa non ha ancora un menu salvato: aprila una volta online.",
+      "waiting_one": "{{count}} vendita ({{amount}}) in attesa di sincronizzazione",
+      "waiting_other": "{{count}} vendite ({{amount}}) in attesa di sincronizzazione",
+      "whenBack": "Si sincronizzano quando torna internet.",
+      "syncNow": "Sincronizza ora",
+      "syncing": "Sincronizzazione…",
+      "synced_one": "{{count}} vendita offline sincronizzata",
+      "synced_other": "{{count}} vendite offline sincronizzate",
+      "failed_one": "{{count}} vendita offline non è stata registrata: guarda il motivo, poi riprova o scartala.",
+      "failed_other": "{{count}} vendite offline non sono state registrate: guarda il motivo, poi riprova o scartale.",
+      "failedList": "Vendite offline non registrate",
+      "retry": "Riprova",
+      "discard": "Scarta",
+      "discardTitle": "Scartare la vendita offline di {{amount}}?",
+      "discardBody": "Viene tolta da questo dispositivo e non arriva mai alle tue vendite. Registrala di nuovo se il cliente ha pagato.",
+      "walkInOnly": "Offline: solo vendite senza cliente di servizi e prodotti (niente cliente, coupon, pacchetto, abbonamento o gift card).",
+      "cantSell": "Offline la cassa vende solo servizi e prodotti del menu salvato: togli le altre righe.",
+      "save": "Salva offline",
+      "saved": "Salvata offline",
+      "savedBody": "{{amount}}: riceve il numero di fattura alla sincronizzazione.",
+      "payInFull": "Offline una vendita si paga per intero."
     }
   },
   "commissions": {

@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Res,
+} from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import {
   type SaleCreate,
@@ -13,10 +24,18 @@ import {
   saleRefundSchema,
   type SaleSendInput,
   saleSendSchema,
+  type SaleSyncInput,
+  saleSyncSchema,
   type SaleVoidInput,
   saleVoidSchema,
 } from "@salon/shared";
-import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import {
+  Auth,
+  type AuthContext,
+  RequireModule,
+  RequirePerm,
+  type TenantAuth,
+} from "../../common/auth-context";
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
 import { IdempotencyService } from "../../common/idempotency.service";
@@ -47,9 +66,18 @@ export class SalesController {
 
   /** Ring up a sale; an Idempotency-Key makes a double tap or a retry give the same sale, not two. */
   @Post()
-  create(@Auth() a: AuthContext, @Body(new ZodPipe(saleCreateSchema)) body: SaleCreate, @Headers("idempotency-key") key?: string) {
+  create(
+    @Auth() a: AuthContext,
+    @Body(new ZodPipe(saleCreateSchema)) body: SaleCreate,
+    @Headers("idempotency-key") key?: string,
+  ) {
     const t = a as TenantAuth;
-    return this.idem.run({ tenantId: t.tenantId, userId: t.userId, route: "sales.create" }, key, body, () => this.sales.create(t, body));
+    return this.idem.run(
+      { tenantId: t.tenantId, userId: t.userId, route: "sales.create" },
+      key,
+      body,
+      () => this.sales.create(t, body),
+    );
   }
 
   /** The money of a cart, for the POS screen; nothing is saved. */
@@ -59,6 +87,19 @@ export class SalesController {
     return this.sales.quote(a as TenantAuth, body);
   }
 
+  /** What an offline till keeps on the device to sell services and products while the internet is down. */
+  @Get("price-book")
+  priceBook(@Auth() a: AuthContext) {
+    return this.sales.priceBook(a as TenantAuth);
+  }
+
+  /** The sales an offline till rang up: each made once, however often it is sent (the till's own id). */
+  @Post("sync")
+  @HttpCode(200)
+  sync(@Auth() a: AuthContext, @Body(new ZodPipe(saleSyncSchema)) body: SaleSyncInput) {
+    return this.sales.sync(a as TenantAuth, body);
+  }
+
   @Get()
   list(@Auth() a: AuthContext, @Query(new ZodPipe(saleListSchema)) q: SaleListQuery) {
     return this.sales.list(a as TenantAuth, q);
@@ -66,7 +107,11 @@ export class SalesController {
 
   /** The receipt on an 80 mm roll: printed by the till, saved, or attached to an email. */
   @Get(":id/receipt.pdf")
-  async receipt(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Res() reply: FastifyReply) {
+  async receipt(
+    @Auth() a: AuthContext,
+    @Param("id", id) saleId: string,
+    @Res() reply: FastifyReply,
+  ) {
     const r = await this.receipts.file(a as TenantAuth, saleId);
     return pdfReply(reply, r);
   }
@@ -74,7 +119,11 @@ export class SalesController {
   /** Send the receipt to the client: email (PDF attached), text message, or WhatsApp (a link for the till to open). */
   @Post(":id/send")
   @HttpCode(200)
-  send(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(saleSendSchema)) body: SaleSendInput) {
+  send(
+    @Auth() a: AuthContext,
+    @Param("id", id) saleId: string,
+    @Body(new ZodPipe(saleSendSchema)) body: SaleSendInput,
+  ) {
     return this.receipts.send(a as TenantAuth, saleId, body);
   }
 
@@ -92,23 +141,42 @@ export class SalesController {
     @Headers("idempotency-key") key?: string,
   ) {
     const t = a as TenantAuth;
-    return this.idem.run({ tenantId: t.tenantId, userId: t.userId, route: `sales.pay:${saleId}` }, key, body, () => this.sales.addPayments(t, saleId, body.payments));
+    return this.idem.run(
+      { tenantId: t.tenantId, userId: t.userId, route: `sales.pay:${saleId}` },
+      key,
+      body,
+      () => this.sales.addPayments(t, saleId, body.payments),
+    );
   }
 
   /** Give money back: everything left, or some lines (owners and managers). */
   @Post(":id/refund")
   @HttpCode(200)
   @RequirePerm("pos.refund")
-  refund(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(saleRefundSchema)) body: SaleRefundInput, @Headers("idempotency-key") key?: string) {
+  refund(
+    @Auth() a: AuthContext,
+    @Param("id", id) saleId: string,
+    @Body(new ZodPipe(saleRefundSchema)) body: SaleRefundInput,
+    @Headers("idempotency-key") key?: string,
+  ) {
     const t = a as TenantAuth;
-    return this.idem.run({ tenantId: t.tenantId, userId: t.userId, route: `sales.refund:${saleId}` }, key, body, () => this.sales.refund(t, saleId, body));
+    return this.idem.run(
+      { tenantId: t.tenantId, userId: t.userId, route: `sales.refund:${saleId}` },
+      key,
+      body,
+      () => this.sales.refund(t, saleId, body),
+    );
   }
 
   /** Cancel a sale rung up by mistake (owners and managers). */
   @Post(":id/void")
   @HttpCode(200)
   @RequirePerm("pos.void")
-  void(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(saleVoidSchema)) body: SaleVoidInput) {
+  void(
+    @Auth() a: AuthContext,
+    @Param("id", id) saleId: string,
+    @Body(new ZodPipe(saleVoidSchema)) body: SaleVoidInput,
+  ) {
     return this.sales.void(a as TenantAuth, saleId, body.reason);
   }
 }
@@ -122,7 +190,12 @@ export class PublicReceiptController {
   constructor(private readonly receipts: ReceiptService) {}
 
   @Get(":slug/receipts/:file")
-  async receipt(@Param("slug") slug: string, @Param("file") file: string, @Query(new ZodPipe(receiptKey)) q: { key: string }, @Res() reply: FastifyReply) {
+  async receipt(
+    @Param("slug") slug: string,
+    @Param("file") file: string,
+    @Query(new ZodPipe(receiptKey)) q: { key: string },
+    @Res() reply: FastifyReply,
+  ) {
     const r = await this.receipts.publicFile(slug, file.replace(/\.pdf$/i, ""), q.key);
     return pdfReply(reply, r);
   }

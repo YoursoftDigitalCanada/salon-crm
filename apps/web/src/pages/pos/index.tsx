@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth'
 import { Alert, apiFields, useErrorText } from '../../auth/kit'
 import { Card, Empty, Icon, PageHead, SearchInput, Segmented } from '../../components/typed'
@@ -40,6 +40,8 @@ import { SalesHistory } from './History'
 import { RegisterPage } from './Register'
 import { useMoney } from './money'
 import { ChargeModal, DoneModal, Row } from './Pay'
+import { OfflineBanner } from './OfflineBanner'
+import { offlineQuote, offlineSaleBody, queueOfflineSale, useAutoSync, useOfflineQueue, useOnline, usePriceBook } from './tillOffline'
 import './pos.css'
 
 type Tab = 'services' | 'products' | 'packages' | 'memberships'
@@ -73,11 +75,22 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
   const errorText = useErrorText()
   const money = useMoney()
   const { go, toast } = useNav()
-  const { can } = useAuth()
+  const { can, session } = useAuth()
+  const qc = useQueryClient()
   const services = useServices()
   const benefits = useBenefits()
   const staff = useStaff()
-  const [tab, setTab] = useState<Tab>('services')
+  // Offline (PLAN.md §2G "Offline POS"): services and products from the price book saved on the device, worked out
+  // here, queued, and synced when the connection is back.
+  const tenantId = session?.tenant?.id
+  const online = useOnline()
+  const offline = !online
+  const book = usePriceBook(tenantId, online)
+  const queue = useOfflineQueue(tenantId)
+  const synced = (count: number) => toast({ title: t('pos.offline.synced', { count }), icon: 'checkCircle' })
+  useAutoSync(tenantId, online, (queue.data ?? []).filter((s) => s.status === 'pending').length, synced)
+  const [tabPicked, setTab] = useState<Tab>('services')
+  const tab: Tab = offline && (tabPicked === 'packages' || tabPicked === 'memberships') ? 'services' : tabPicked
   const [search, setSearch] = useState('')
   const [cart, setCart] = useState<Cart>(emptyCart)
   const [client, setClientOnly] = useState<Client | null>(null)
@@ -108,7 +121,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
   const products = useQuery({
     queryKey: ['pos', 'products', search],
     queryFn: () => api<{ data: Product[] }>(`/products?limit=40${search.trim() ? `&q=${encodeURIComponent(search.trim())}` : ''}`).then((r) => r.data),
-    enabled: tab === 'products',
+    enabled: tab === 'products' && online,
     placeholderData: keepPreviousData,
   })
   const packages = useQuery({
@@ -132,15 +145,21 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
   const quote = useQuery({
     queryKey: ['pos', 'quote', JSON.stringify(body)],
     queryFn: () => api<Quote>('/sales/quote', { body }),
-    enabled: cart.lines.length > 0,
+    enabled: cart.lines.length > 0 && online,
     placeholderData: keepPreviousData,
     retry: false,
   })
-  const q = cart.lines.length ? quote.data : undefined
+  const local = offline && book.data && cart.lines.length ? offlineQuote(book.data, cart) : null
+  const q = !cart.lines.length ? undefined : offline ? (local ?? undefined) : quote.data
 
   const needle = search.trim().toLowerCase()
-  const shownServices = (services.data ?? []).filter((s) => s.isActive && (!needle || s.name.toLowerCase().includes(needle)))
-  const stylists = (staff.data ?? []).filter((s) => s.isActive)
+  const shownServices: { id: string; name: string; price: string; color?: string | null; durationMin?: number }[] = offline
+    ? (book.data?.services ?? []).filter((s) => !needle || s.name.toLowerCase().includes(needle))
+    : (services.data ?? []).filter((s) => s.isActive && (!needle || s.name.toLowerCase().includes(needle)))
+  const shownProducts = offline
+    ? (book.data?.products ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle) || p.sku?.toLowerCase().includes(needle) || p.barcode === search.trim()).map((p) => ({ id: p.id, name: p.name, sellPrice: p.price, brand: null, sku: p.sku }))
+    : products.data
+  const stylists = offline ? (book.data?.staff ?? []) : (staff.data ?? []).filter((s) => s.isActive)
   const add = (item: { type: CartLine['type']; refId: string; name: string }) => setCart((c) => addLine(c, item))
 
   /** A scanner types the barcode and presses Enter: add that product straight away. */
@@ -154,6 +173,14 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
         add({ type: 'service', refId: shownServices[0]!.id, name: shownServices[0]!.name })
         setSearch('')
       }
+      return
+    }
+    if (offline) {
+      const p = book.data?.products.find((x) => x.barcode === code) ?? (shownProducts?.length === 1 ? shownProducts[0] : null)
+      if (p) {
+        add({ type: 'product', refId: p.id, name: p.name })
+        setSearch('')
+      } else toast({ title: t('pos.noBarcode'), body: code, icon: 'search' })
       return
     }
     const hit = await api<{ data: Product[] }>(`/products?barcode=${encodeURIComponent(code)}`).then((r) => r.data[0])
@@ -197,6 +224,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
           <Icon name="receipt" size={16} /> {t('pos.history.open')}
         </button>
       </PageHead>
+      {tenantId ? <OfflineBanner online={online} hasBook={Boolean(book.data)} tenantId={tenantId} queue={queue.data ?? []} money={money} onSynced={synced} /> : null}
       {appointmentId ? (
         <div className="pos-booking" data-testid="pos-booking">
           {appt.data ? (
@@ -227,8 +255,13 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
               items={[
                 { value: 'services', label: t('pos.services') },
                 { value: 'products', label: t('pos.products') },
-                { value: 'packages', label: t('pos.packagesTab') },
-                { value: 'memberships', label: t('pos.membershipsTab') },
+                // Sold to a client, checked by the server: not offline.
+                ...(offline
+                  ? []
+                  : [
+                      { value: 'packages' as const, label: t('pos.packagesTab') },
+                      { value: 'memberships' as const, label: t('pos.membershipsTab') },
+                    ]),
               ]}
             />
             <form onSubmit={(e) => void scan(e)} className="grow" role="search">
@@ -247,18 +280,19 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
                     <button type="button" className="pos-tile" onClick={() => add({ type: 'service', refId: s.id, name: s.name })} style={s.color ? { borderLeftColor: s.color } : undefined}>
                       <strong>{s.name}</strong>
                       <span className="muted">
-                        {money(s.price)} · {t('calendar.minutes', { count: s.durationMin })}
+                        {money(s.price)}
+                        {s.durationMin ? ` · ${t('calendar.minutes', { count: s.durationMin })}` : ''}
                       </span>
                     </button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <Empty icon="search" title={services.isSuccess ? t('pos.noServices') : t('common.loading')} />
+              <Empty icon="search" title={(offline ? book.isSuccess : services.isSuccess) ? t('pos.noServices') : t('common.loading')} />
             )
-          ) : products.data?.length ? (
+          ) : shownProducts?.length ? (
             <ul className="pos-tiles" aria-label={t('pos.products')}>
-              {products.data.map((p) => (
+              {shownProducts.map((p) => (
                 <li key={p.id}>
                   <button type="button" className="pos-tile" onClick={() => add({ type: 'product', refId: p.id, name: p.name })}>
                     <strong>{p.name}</strong>
@@ -268,21 +302,31 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
               ))}
             </ul>
           ) : (
-            <Empty icon="tag" title={products.isSuccess ? (needle ? t('pos.noProductsFound') : t('pos.noProducts')) : t('common.loading')} body={products.isSuccess && !needle ? t('pos.noProductsBody') : undefined} />
+            <Empty
+              icon="tag"
+              title={(offline ? book.isSuccess : products.isSuccess) ? (needle ? t('pos.noProductsFound') : t('pos.noProducts')) : t('common.loading')}
+              body={(offline ? book.isSuccess : products.isSuccess) && !needle ? t('pos.noProductsBody') : undefined}
+            />
           )}
         </Card>
 
         <Card className="pos-cart" aria-label={t('pos.cart')}>
-          <ClientPick client={client} onPick={setClient} />
+          {offline ? (
+            <Alert tone="info">{t('pos.offline.walkInOnly')}</Alert>
+          ) : (
+            <ClientPick client={client} onPick={setClient} />
+          )}
           <div className="pos-add-extras">
-            {client ? (
+            {client && online ? (
               <button type="button" className="btn sm ghost pos-add-credit" onClick={() => setCart((c) => addCredit(c, t('pos.walletLine')))}>
                 <Icon name="plus" size={14} /> {t('pos.addCredit')}
               </button>
             ) : null}
-            <button type="button" className="btn sm ghost pos-add-credit" onClick={() => setCart((c) => addGiftCard(c, t('pos.giftCard.line')))}>
-              <Icon name="gift" size={14} /> {t('pos.giftCard.sell')}
-            </button>
+            {online ? (
+              <button type="button" className="btn sm ghost pos-add-credit" onClick={() => setCart((c) => addGiftCard(c, t('pos.giftCard.line')))}>
+                <Icon name="gift" size={14} /> {t('pos.giftCard.sell')}
+              </button>
+            ) : null}
           </div>
           {cart.lines.length ? (
             <ul className="pos-lines" aria-label={t('pos.lines')}>
@@ -292,7 +336,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
                   line={l}
                   quoted={q?.items[i]}
                   stylists={stylists}
-                  packages={l.type === 'service' ? (owned.data ?? []).filter((p) => p.remaining.some((r) => r.serviceId === l.refId)).map((p) => ({ id: p.id, name: p.name, left: sessionsLeft(cart, p, l.refId, l.key) })) : []}
+                  packages={l.type === 'service' && online ? (owned.data ?? []).filter((p) => p.remaining.some((r) => r.serviceId === l.refId)).map((p) => ({ id: p.id, name: p.name, left: sessionsLeft(cart, p, l.refId, l.key) })) : []}
                   money={money}
                   onChange={(patch) => setCart((c) => updateLine(c, l.key, patch))}
                   onRemove={() => setCart((c) => removeLine(c, l.key))}
@@ -322,7 +366,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
             </div>
           ) : null}
 
-          {cart.lines.length ? (
+          {cart.lines.length && online ? (
             <CouponField
               applied={cart.coupon}
               quoted={q?.coupon ?? null}
@@ -332,7 +376,8 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
               onChange={(code) => setCart((c) => ({ ...c, coupon: code, ...(code ? { cartDiscount: null } : {}) }))}
             />
           ) : null}
-          {quote.error && cart.lines.length && !apiFields(quote.error).couponCode ? <Alert tone="error">{errorText(quote.error)}</Alert> : null}
+          {online && quote.error && cart.lines.length && !apiFields(quote.error).couponCode ? <Alert tone="error">{errorText(quote.error)}</Alert> : null}
+          {offline && cart.lines.length && !local ? <Alert tone="error">{t(book.data ? 'pos.offline.cantSell' : 'pos.offline.noBook')}</Alert> : null}
           {q ? (
             <dl className="pos-totals" data-testid="totals">
               <Row label={t('pos.subtotal')} value={money(q.subtotal)} />
@@ -357,14 +402,27 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
                 {t('pos.clear')}
               </button>
             ) : null}
-            <button type="button" className="btn accent grow" disabled={!q || quote.isFetching || Boolean(quote.error)} onClick={() => setCharging(true)}>
+            <button type="button" className="btn accent grow" disabled={!q || (online && (quote.isFetching || Boolean(quote.error)))} onClick={() => setCharging(true)}>
               <Icon name="dollar" size={16} /> {q ? t('pos.charge', { amount: money(q.due) }) : t('pos.chargeEmpty')}
             </button>
           </div>
         </Card>
       </div>
 
-      {charging && q ? (
+      {charging && q && offline && book.data && tenantId ? (
+        <ChargeModal
+          due={q.due}
+          offline
+          submit={(payments) => queueOfflineSale(qc, tenantId, offlineSaleBody(book.data!, cart, payments), q.total, q.items.map((i) => i.name).join(', '))}
+          money={money}
+          onClose={() => setCharging(false)}
+          onDone={() => {
+            setCharging(false)
+            toast({ title: t('pos.offline.saved'), body: t('pos.offline.savedBody', { amount: money(q.total) }), icon: 'clock' })
+            reset()
+          }}
+        />
+      ) : charging && q ? (
         <ChargeModal
           due={q.due}
           total={q.total}

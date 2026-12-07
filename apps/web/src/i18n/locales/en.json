@@ -2002,6 +2002,31 @@
       "uses": "What it paid for",
       "givenBack": "{{amount}} given back",
       "unused": "Not used yet."
+    },
+    "offline": {
+      "title": "You're offline.",
+      "body": "The till sells services and products from its saved menu; sales sync when the internet is back.",
+      "noBook": "This till has no saved menu yet: open the till once while online.",
+      "waiting_one": "{{count}} sale ({{amount}}) waiting to sync",
+      "waiting_other": "{{count}} sales ({{amount}}) waiting to sync",
+      "whenBack": "They sync when the internet is back.",
+      "syncNow": "Sync now",
+      "syncing": "Syncing…",
+      "synced_one": "{{count}} offline sale synced",
+      "synced_other": "{{count}} offline sales synced",
+      "failed_one": "{{count}} offline sale couldn't be rung up: look at why, then try again or discard it.",
+      "failed_other": "{{count}} offline sales couldn't be rung up: look at why, then try again or discard them.",
+      "failedList": "Offline sales that couldn't be rung up",
+      "retry": "Try again",
+      "discard": "Discard",
+      "discardTitle": "Discard the offline sale of {{amount}}?",
+      "discardBody": "It is taken off this device and never reaches your sales. Ring it up again if the client paid.",
+      "walkInOnly": "Offline: walk-in sales of services and products only (no client, coupon, package, membership or gift card).",
+      "cantSell": "Offline the till sells only services and products from its saved menu: take the other lines off.",
+      "save": "Save offline",
+      "saved": "Saved offline",
+      "savedBody": "{{amount}}: it gets its invoice number when it syncs.",
+      "payInFull": "Offline a sale is paid in full."
     }
   },
   "commissions": {

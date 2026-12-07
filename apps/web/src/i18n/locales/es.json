@@ -2002,6 +2002,31 @@
       "uses": "Lo que pagó",
       "givenBack": "{{amount}} devueltos",
       "unused": "Aún sin usar."
+    },
+    "offline": {
+      "title": "Estás sin conexión.",
+      "body": "La caja vende servicios y productos de su menú guardado; las ventas se sincronizan cuando vuelve internet.",
+      "noBook": "Esta caja aún no tiene un menú guardado: ábrela una vez con conexión.",
+      "waiting_one": "{{count}} venta ({{amount}}) esperando sincronizarse",
+      "waiting_other": "{{count}} ventas ({{amount}}) esperando sincronizarse",
+      "whenBack": "Se sincronizan cuando vuelve internet.",
+      "syncNow": "Sincronizar ahora",
+      "syncing": "Sincronizando…",
+      "synced_one": "{{count}} venta sin conexión sincronizada",
+      "synced_other": "{{count}} ventas sin conexión sincronizadas",
+      "failed_one": "{{count}} venta sin conexión no se pudo registrar: mira por qué y vuelve a intentarlo o descártala.",
+      "failed_other": "{{count}} ventas sin conexión no se pudieron registrar: mira por qué y vuelve a intentarlo o descártalas.",
+      "failedList": "Ventas sin conexión no registradas",
+      "retry": "Reintentar",
+      "discard": "Descartar",
+      "discardTitle": "¿Descartar la venta sin conexión de {{amount}}?",
+      "discardBody": "Se quita de este dispositivo y nunca llega a tus ventas. Regístrala de nuevo si el cliente pagó.",
+      "walkInOnly": "Sin conexión: solo ventas sin cliente de servicios y productos (sin cliente, cupón, paquete, membresía ni tarjeta regalo).",
+      "cantSell": "Sin conexión la caja solo vende servicios y productos de su menú guardado: quita las demás líneas.",
+      "save": "Guardar sin conexión",
+      "saved": "Guardada sin conexión",
+      "savedBody": "{{amount}}: recibe su número de factura al sincronizarse.",
+      "payInFull": "Sin conexión, una venta se paga completa."
     }
   },
   "commissions": {
