@@ -849,6 +849,7 @@ model Stocktake stocktakes tenant file=inventory
   status text default="open"
   started_by uuid? -> User setnull
   completed_at ts?
+  category_id uuid? -> ProductCategory setnull
 
 model StocktakeItem stocktake_items tenant nosoft file=inventory
   stocktake_id uuid -> Stocktake cascade

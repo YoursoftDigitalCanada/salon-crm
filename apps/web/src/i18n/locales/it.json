@@ -2228,7 +2228,8 @@
     "tabs": {
       "products": "Prodotti",
       "orders": "Ordini",
-      "suppliers": "Fornitori"
+      "suppliers": "Fornitori",
+      "counts": "Inventari"
     },
     "suppliers": {
       "sub": "Da chi compri",
@@ -2315,6 +2316,43 @@
       "receiveSave": "Aggiungi alle scorte",
       "allIn": "{{number}}: tutto arrivato",
       "partIn": "{{number}}: ricevuto in parte"
+    },
+    "counts": {
+      "sub": "Controlla gli scaffali e rimetti in ordine i conti",
+      "start": "Inizia un inventario",
+      "startSub": "Si annota ciò che dicono i conti; poi conta gli scaffali con calma.",
+      "startGo": "Inizia a contare",
+      "what": "Cosa contare",
+      "allProducts": "Tutti i prodotti",
+      "started": "Iniziato",
+      "countedCol": "Contati",
+      "ofLines": "{{counted}} su {{lines}}",
+      "differences": "Differenze",
+      "value": "Valore al costo",
+      "statuses": {
+        "open": "In corso",
+        "completed": "Completato",
+        "cancelled": "Annullato"
+      },
+      "none": "Ancora nessun inventario",
+      "noneBody": "Conta gli scaffali ogni tanto: ciò che manca o avanza viene corretto in un colpo.",
+      "title": "Inventario · {{branch}}",
+      "sheet": "Foglio di conteggio",
+      "books": "Secondo i conti",
+      "counted": "Contato",
+      "difference": "Differenza",
+      "countOf": "Conteggio di {{name}}",
+      "summary": "{{counted}} su {{lines}} contati · {{differences}} differenze · {{value}}",
+      "howTo": "Scrivi cosa c'è sullo scaffale per ogni prodotto (cerca per nome, SKU o codice a barre). Lascia vuoto per non cambiarne le scorte. Salva man mano; completa alla fine.",
+      "save": "Salva conteggi",
+      "complete": "Completa inventario",
+      "cancel": "Annulla inventario",
+      "completeTitle": "Completare l'inventario?",
+      "completeBody": "{{counted}} prodotti contati, {{differences}} diversi dai conti. Le loro scorte vengono corrette; quelli non contati restano come sono.",
+      "cancelTitle": "Annullare l'inventario?",
+      "cancelBody": "Non cambia nulla; quanto scritto viene scartato.",
+      "completed": "Inventario completato: scorte corrette",
+      "cancelled": "Inventario annullato"
     }
   }
 }

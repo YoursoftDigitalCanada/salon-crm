@@ -2228,7 +2228,8 @@
     "tabs": {
       "products": "Produtos",
       "orders": "Pedidos",
-      "suppliers": "Fornecedores"
+      "suppliers": "Fornecedores",
+      "counts": "Contagens"
     },
     "suppliers": {
       "sub": "De quem você compra",
@@ -2315,6 +2316,43 @@
       "receiveSave": "Somar ao estoque",
       "allIn": "{{number}}: tudo recebido",
       "partIn": "{{number}}: recebido em parte"
+    },
+    "counts": {
+      "sub": "Confira a prateleira e acerte as contas",
+      "start": "Iniciar uma contagem",
+      "startSub": "O que as contas dizem é anotado; depois conte a prateleira no seu ritmo.",
+      "startGo": "Começar a contar",
+      "what": "O que contar",
+      "allProducts": "Todos os produtos",
+      "started": "Iniciada",
+      "countedCol": "Contados",
+      "ofLines": "{{counted}} de {{lines}}",
+      "differences": "Diferenças",
+      "value": "Valor ao custo",
+      "statuses": {
+        "open": "Contando",
+        "completed": "Concluída",
+        "cancelled": "Cancelada"
+      },
+      "none": "Ainda sem contagens",
+      "noneBody": "Conte a prateleira de vez em quando: o que falta ou sobra é acertado de uma vez.",
+      "title": "Contagem · {{branch}}",
+      "sheet": "Folha de contagem",
+      "books": "Pelas contas",
+      "counted": "Contado",
+      "difference": "Diferença",
+      "countOf": "Contagem de {{name}}",
+      "summary": "{{counted}} de {{lines}} contados · {{differences}} com diferença · {{value}}",
+      "howTo": "Digite o que há na prateleira de cada produto (busque por nome, SKU ou código de barras). Deixe vazio para não mudar o estoque. Salve conforme avança; conclua no fim.",
+      "save": "Salvar contagens",
+      "complete": "Concluir contagem",
+      "cancel": "Cancelar contagem",
+      "completeTitle": "Concluir a contagem?",
+      "completeBody": "{{counted}} produtos contados, {{differences}} diferentes das contas. O estoque deles é acertado; os não contados ficam como estão.",
+      "cancelTitle": "Cancelar a contagem?",
+      "cancelBody": "Nada muda; o que foi digitado é descartado.",
+      "completed": "Contagem concluída: estoque acertado",
+      "cancelled": "Contagem cancelada"
     }
   }
 }

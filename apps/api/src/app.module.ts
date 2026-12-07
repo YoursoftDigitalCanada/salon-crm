@@ -99,6 +99,8 @@ import { InventoryController } from "./modules/inventory/inventory.controller";
 import { InventoryService } from "./modules/inventory/inventory.service";
 import { PurchasingController } from "./modules/inventory/purchasing.controller";
 import { PurchasingService } from "./modules/inventory/purchasing.service";
+import { StocktakeController } from "./modules/inventory/stocktake.controller";
+import { StocktakeService } from "./modules/inventory/stocktake.service";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
@@ -153,6 +155,7 @@ export class AppModule {
         PublicReceiptController,
         InventoryController,
         PurchasingController,
+        StocktakeController,
         RegisterController,
         ProductsController,
         CouponsController,
@@ -227,6 +230,7 @@ export class AppModule {
         ReceiptService,
         InventoryService,
         PurchasingService,
+        StocktakeService,
       ],
     };
   }

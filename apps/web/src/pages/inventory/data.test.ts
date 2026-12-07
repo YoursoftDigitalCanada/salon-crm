@@ -12,6 +12,8 @@ describe('inventoryRoute', () => {
     expect(inventoryRoute(`orders/${id}`)).toEqual({ page: 'order', id })
     expect(inventoryRoute('orders/nope')).toEqual({ page: 'orders' })
     expect(inventoryRoute('suppliers')).toEqual({ page: 'suppliers' })
+    expect(inventoryRoute('counts')).toEqual({ page: 'counts' })
+    expect(inventoryRoute(`counts/${id}`)).toEqual({ page: 'count', id })
     expect(inventoryRoute('anything')).toEqual({ page: 'products' })
   })
 })

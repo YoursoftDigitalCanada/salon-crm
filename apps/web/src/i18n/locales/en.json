@@ -2228,7 +2228,8 @@
     "tabs": {
       "products": "Products",
       "orders": "Orders",
-      "suppliers": "Suppliers"
+      "suppliers": "Suppliers",
+      "counts": "Stock counts"
     },
     "suppliers": {
       "sub": "Who you buy from",
@@ -2315,6 +2316,43 @@
       "receiveSave": "Add to stock",
       "allIn": "{{number}}: all in",
       "partIn": "{{number}}: part received"
+    },
+    "counts": {
+      "sub": "Go through the shelf and put the books right",
+      "start": "Start a count",
+      "startSub": "What the books say now is written down; then count the shelf, at your pace.",
+      "startGo": "Start counting",
+      "what": "What to count",
+      "allProducts": "All products",
+      "started": "Started",
+      "countedCol": "Counted",
+      "ofLines": "{{counted}} of {{lines}}",
+      "differences": "Differences",
+      "value": "Value at cost",
+      "statuses": {
+        "open": "Counting",
+        "completed": "Completed",
+        "cancelled": "Cancelled"
+      },
+      "none": "No stock counts yet",
+      "noneBody": "Count the shelf from time to time: what's missing or extra is put right in one go.",
+      "title": "Stock count · {{branch}}",
+      "sheet": "Count sheet",
+      "books": "Books say",
+      "counted": "Counted",
+      "difference": "Difference",
+      "countOf": "Count of {{name}}",
+      "summary": "{{counted}} of {{lines}} counted · {{differences}} differ · {{value}}",
+      "howTo": "Type what's on the shelf for each product (search by name, SKU or barcode). Leave a product empty to leave its stock as it is. Save as you go; complete when done.",
+      "save": "Save counts",
+      "complete": "Complete count",
+      "cancel": "Cancel count",
+      "completeTitle": "Complete the count?",
+      "completeBody": "{{counted}} products counted, {{differences}} differ from the books. Their stock is put right; uncounted products stay as they are.",
+      "cancelTitle": "Cancel the count?",
+      "cancelBody": "Nothing is changed; what was typed is dropped.",
+      "completed": "Count completed: stock put right",
+      "cancelled": "Count cancelled"
     }
   }
 }

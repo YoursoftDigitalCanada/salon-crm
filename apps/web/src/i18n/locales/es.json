@@ -2228,7 +2228,8 @@
     "tabs": {
       "products": "Productos",
       "orders": "Pedidos",
-      "suppliers": "Proveedores"
+      "suppliers": "Proveedores",
+      "counts": "Recuentos"
     },
     "suppliers": {
       "sub": "A quién le compras",
@@ -2315,6 +2316,43 @@
       "receiveSave": "Sumar al stock",
       "allIn": "{{number}}: todo recibido",
       "partIn": "{{number}}: recibido en parte"
+    },
+    "counts": {
+      "sub": "Repasa la estantería y pon las cuentas al día",
+      "start": "Empezar un recuento",
+      "startSub": "Se anota lo que dicen las cuentas; luego cuenta la estantería a tu ritmo.",
+      "startGo": "Empezar a contar",
+      "what": "Qué contar",
+      "allProducts": "Todos los productos",
+      "started": "Empezado",
+      "countedCol": "Contados",
+      "ofLines": "{{counted}} de {{lines}}",
+      "differences": "Diferencias",
+      "value": "Valor al coste",
+      "statuses": {
+        "open": "Contando",
+        "completed": "Terminado",
+        "cancelled": "Cancelado"
+      },
+      "none": "Aún no hay recuentos",
+      "noneBody": "Cuenta la estantería de vez en cuando: lo que falta o sobra se corrige de una vez.",
+      "title": "Recuento · {{branch}}",
+      "sheet": "Hoja de recuento",
+      "books": "Según las cuentas",
+      "counted": "Contado",
+      "difference": "Diferencia",
+      "countOf": "Recuento de {{name}}",
+      "summary": "{{counted}} de {{lines}} contados · {{differences}} con diferencia · {{value}}",
+      "howTo": "Escribe lo que hay en la estantería de cada producto (busca por nombre, SKU o código de barras). Déjalo vacío para no cambiar su stock. Guarda sobre la marcha; termina al final.",
+      "save": "Guardar recuentos",
+      "complete": "Terminar recuento",
+      "cancel": "Cancelar recuento",
+      "completeTitle": "¿Terminar el recuento?",
+      "completeBody": "{{counted}} productos contados, {{differences}} distintos de las cuentas. Su stock se corrige; los no contados quedan igual.",
+      "cancelTitle": "¿Cancelar el recuento?",
+      "cancelBody": "No cambia nada; lo escrito se descarta.",
+      "completed": "Recuento terminado: stock corregido",
+      "cancelled": "Recuento cancelado"
     }
   }
 }

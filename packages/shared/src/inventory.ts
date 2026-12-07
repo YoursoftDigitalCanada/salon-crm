@@ -203,3 +203,30 @@ export const poListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 export type PoListQuery = z.infer<typeof poListSchema>;
+
+/* ---------------- stocktake (PLAN.md §2H "stock-take", review log #36) ---------------- */
+
+export const STOCKTAKE_STATUSES = ["open", "completed", "cancelled"] as const;
+
+/** POST /inventory/stocktakes: count a branch (the default one when none is named). */
+export const stocktakeStartSchema = z.object({
+  branchId: uuid("branch").optional(),
+  /** Only these products' categories (all of them when left out). */
+  categoryId: uuid("category").optional(),
+});
+export type StocktakeStart = z.infer<typeof stocktakeStartSchema>;
+
+/** PATCH /inventory/stocktakes/:id: what was counted on the shelf; null takes a count back. */
+export const stocktakeCountSchema = z.object({
+  items: z
+    .array(z.object({ itemId: uuid("line"), counted: qtySchema.nullable() }))
+    .min(1, "Nothing counted")
+    .max(1000),
+});
+export type StocktakeCount = z.infer<typeof stocktakeCountSchema>;
+
+export const stocktakeListSchema = z.object({
+  status: z.enum(STOCKTAKE_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type StocktakeListQuery = z.infer<typeof stocktakeListSchema>;

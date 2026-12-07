@@ -2228,7 +2228,8 @@
     "tabs": {
       "products": "Produits",
       "orders": "Commandes",
-      "suppliers": "Fournisseurs"
+      "suppliers": "Fournisseurs",
+      "counts": "Inventaires"
     },
     "suppliers": {
       "sub": "Chez qui vous achetez",
@@ -2315,6 +2316,43 @@
       "receiveSave": "Ajouter au stock",
       "allIn": "{{number}} : tout reçu",
       "partIn": "{{number}} : reçue en partie"
+    },
+    "counts": {
+      "sub": "Passez les rayons en revue et remettez les comptes à jour",
+      "start": "Lancer un inventaire",
+      "startSub": "Ce que disent les comptes est noté ; comptez ensuite les rayons, à votre rythme.",
+      "startGo": "Commencer",
+      "what": "Quoi compter",
+      "allProducts": "Tous les produits",
+      "started": "Commencé",
+      "countedCol": "Comptés",
+      "ofLines": "{{counted}} sur {{lines}}",
+      "differences": "Écarts",
+      "value": "Valeur au coût",
+      "statuses": {
+        "open": "En cours",
+        "completed": "Terminé",
+        "cancelled": "Annulé"
+      },
+      "none": "Pas encore d'inventaire",
+      "noneBody": "Comptez les rayons de temps en temps : ce qui manque ou dépasse est corrigé d'un coup.",
+      "title": "Inventaire · {{branch}}",
+      "sheet": "Feuille de comptage",
+      "books": "Selon les comptes",
+      "counted": "Compté",
+      "difference": "Écart",
+      "countOf": "Quantité comptée de {{name}}",
+      "summary": "{{counted}} sur {{lines}} comptés · {{differences}} écarts · {{value}}",
+      "howTo": "Saisissez ce qu'il y a en rayon pour chaque produit (recherche par nom, référence ou code-barres). Laissez vide pour ne pas changer son stock. Enregistrez au fur et à mesure ; terminez à la fin.",
+      "save": "Enregistrer",
+      "complete": "Terminer l'inventaire",
+      "cancel": "Annuler l'inventaire",
+      "completeTitle": "Terminer l'inventaire ?",
+      "completeBody": "{{counted}} produits comptés, {{differences}} différents des comptes. Leur stock est corrigé ; les produits non comptés restent tels quels.",
+      "cancelTitle": "Annuler l'inventaire ?",
+      "cancelBody": "Rien ne change ; ce qui a été saisi est abandonné.",
+      "completed": "Inventaire terminé : stock corrigé",
+      "cancelled": "Inventaire annulé"
     }
   }
 }

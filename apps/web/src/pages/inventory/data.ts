@@ -103,11 +103,12 @@ export interface PurchaseOrder {
 export type PurchaseOrderRow = Omit<PurchaseOrder, 'items'> & { lines: number }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-/** /inventory/<product id>, /inventory/orders, /inventory/orders/<order id>, /inventory/suppliers. */
-export function inventoryRoute(param?: string): { page: 'products' | 'product' | 'orders' | 'order' | 'suppliers'; id?: string } {
+/** /inventory/<product id>, /inventory/orders, /inventory/orders/<order id>, /inventory/suppliers, /inventory/counts, /inventory/counts/<count id>. */
+export function inventoryRoute(param?: string): { page: 'products' | 'product' | 'orders' | 'order' | 'suppliers' | 'counts' | 'count'; id?: string } {
   const [a, b] = (param ?? '').split('/')
   if (a && UUID.test(a)) return { page: 'product', id: a }
   if (a === 'orders') return b && UUID.test(b) ? { page: 'order', id: b } : { page: 'orders' }
+  if (a === 'counts') return b && UUID.test(b) ? { page: 'count', id: b } : { page: 'counts' }
   if (a === 'suppliers') return { page: 'suppliers' }
   return { page: 'products' }
 }
@@ -126,3 +127,22 @@ export function zodPaths(issues: { path: PropertyKey[]; message: string }[]): Re
   }
   return out
 }
+
+/** GET /inventory/stocktakes/:id (the list has no `items`). */
+export type CountStatus = 'open' | 'completed' | 'cancelled'
+export const COUNT_TONE: Record<CountStatus, string> = { open: 'accent', completed: 'green', cancelled: 'muted' }
+export interface StockCount {
+  id: string
+  status: CountStatus
+  branch: { id: string; name: string }
+  category: { id: string; name: string } | null
+  startedBy: string | null
+  startedAt: string
+  completedAt: string | null
+  lines: number
+  counted: number
+  differences: number
+  value: string
+  items: { id: string; product: { id: string; name: string; brand: string | null; sku: string | null; barcode: string | null; unit: string }; expected: string; counted: string | null; difference: string | null; value: string | null }[]
+}
+export type StockCountRow = Omit<StockCount, 'items'>

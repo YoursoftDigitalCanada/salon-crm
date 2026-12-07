@@ -10,6 +10,7 @@ import { useNav } from '../clients/data'
 import { useMoney } from '../pos/money'
 import { CategoriesModal } from './Categories'
 import { type Category, CATEGORIES_KEY, INVENTORY_KEY, inventoryRoute, type ProductList, qtyOf, STATUS_TONE } from './data'
+import { CountPage, CountsPage } from './Counts'
 import { OrderPage } from './Order'
 import { OrdersPage } from './Orders'
 import { ProductModal } from './ProductModal'
@@ -25,7 +26,8 @@ type Filter = (typeof FILTERS)[number]
 /**
  * Inventory (PLAN.md §2H, Phase 9): /inventory lists the salon's products with what's on the shelf at a branch (low and
  * out marked); /inventory/<product id> is one product with its stock at each branch, stock in and out, and its ledger;
- * /inventory/orders and /inventory/orders/<id> are purchase orders; /inventory/suppliers the suppliers. The front desk
+ * /inventory/orders and /inventory/orders/<id> are purchase orders; /inventory/suppliers the suppliers; /inventory/counts
+ * and /inventory/counts/<id> stock counts. The front desk
  * sees it all; owners and managers add products, order and change stock.
  */
 export default function Inventory({ param }: { param?: string }) {
@@ -34,6 +36,8 @@ export default function Inventory({ param }: { param?: string }) {
   if (r.page === 'order') return <OrderPage key={r.id} id={r.id!} />
   if (r.page === 'orders') return <OrdersPage />
   if (r.page === 'suppliers') return <SuppliersPage />
+  if (r.page === 'counts') return <CountsPage />
+  if (r.page === 'count') return <CountPage key={r.id} id={r.id!} />
   return <InventoryList />
 }
 
