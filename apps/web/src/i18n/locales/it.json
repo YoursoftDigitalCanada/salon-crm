@@ -1373,7 +1373,8 @@
       "expired": "Acconto non pagato",
       "refunded": "Acconto rimborsato",
       "refund_failed": "Rimborso dell'acconto non riuscito: rimborsalo a mano"
-    }
+    },
+    "checkout": "Incassa"
   },
   "reviews": {
     "title": "Recensioni",
@@ -1507,7 +1508,69 @@
       "cash": "Contanti",
       "card": "Carta",
       "upi": "UPI",
-      "bank": "Bonifico"
+      "bank": "Bonifico",
+      "online": "Pagato online"
+    },
+    "booking": "Incasso dell'appuntamento {{ref}} · {{name}}",
+    "notThisBooking": "Non questo appuntamento",
+    "bookingCancelled": "Questo appuntamento è stato annullato, quindi non si può incassare.",
+    "bookingNoShow": "La cliente non si è presentata a questo appuntamento, quindi non si può incassare.",
+    "history": {
+      "open": "Storico vendite",
+      "title": "Vendite",
+      "sub": "Tutte le vendite, dalla più recente: aprine una per incassare il resto, rimborsare o annullare",
+      "back": "Torna alla cassa",
+      "search": "Numero fattura, cliente o articolo",
+      "status": "Stato",
+      "anyStatus": "Qualsiasi stato",
+      "from": "Dal",
+      "to": "Al",
+      "clear": "Azzera filtri",
+      "none": "Ancora nessuna vendita",
+      "noneFound": "Nessuna vendita corrisponde a questi filtri",
+      "list": "Vendite",
+      "noNumber": "Non ancora pagata",
+      "walkIn": "Senza appuntamento",
+      "more": "Mostra altro",
+      "takeRest": "Incassa {{amount}}",
+      "done": "Fatto"
+    },
+    "status": {
+      "open": "Aperta",
+      "partially_paid": "Pagata in parte",
+      "paid": "Pagata",
+      "refunded": "Rimborsata",
+      "void": "Annullata"
+    },
+    "refund": {
+      "action": "Rimborsa",
+      "title": "Rimborsa {{no}}",
+      "sub": "Restituisci tutto ciò che resta, o alcune righe",
+      "what": "Cosa restituire",
+      "all": "Tutto ciò che resta ({{amount}})",
+      "some": "Alcune righe",
+      "lines": "Righe da rimborsare",
+      "ofLeft_one": "(ne resta {{count}})",
+      "ofLeft_other": "(ne restano {{count}})",
+      "howMany": "Quanti {{name}} rimborsare",
+      "tipToo": "Restituisci anche la mancia ({{amount}})",
+      "restock": "Rimetti i prodotti a scaffale",
+      "reason": "Motivo",
+      "howBack": "I soldi tornano come sono stati pagati, partendo dal pagamento più recente; un acconto pagato online torna tramite il fornitore dei pagamenti.",
+      "confirm": "Restituisci i soldi",
+      "done": "{{amount}} restituiti",
+      "givenBack": "{{amount}} restituiti",
+      "list": "Rimborsi",
+      "refundedQty_one": "{{count}} rimborsato",
+      "refundedQty_other": "{{count}} rimborsati"
+    },
+    "void": {
+      "action": "Annulla vendita",
+      "title": "Annulla {{no}}",
+      "sub": "Per una vendita registrata per errore. I soldi incassati in cassa vengono restituiti; un acconto resta all'appuntamento.",
+      "reason": "Perché",
+      "confirm": "Annulla la vendita",
+      "done": "Vendita annullata"
     }
   }
 }

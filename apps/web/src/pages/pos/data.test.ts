@@ -47,3 +47,16 @@ describe('the POS cart', () => {
     expect(tally('0.10', [{ method: 'cash', amount: '0.1' }, { method: 'cash', amount: 'x' }])).toMatchObject({ change: '0.00', complete: true })
   })
 })
+
+import { refundBody, saleQuery } from './data'
+
+describe('sales history helpers', () => {
+  it('builds the list query from what is set', () => {
+    expect(saleQuery({ q: ' mira ', status: '', from: '', to: '' })).toBe('?limit=25&q=mira')
+    expect(saleQuery({ q: '', status: 'paid', from: '2026-12-01', to: '2026-12-07' }, 'abc')).toBe('?limit=25&status=paid&from=2026-12-01&to=2026-12-07&before=abc')
+  })
+  it('a refund of everything sends no lines; a refund of lines sends only those picked', () => {
+    expect(refundBody('all', { a: 1 }, { tip: true, restock: true, reason: ' Unhappy ' })).toEqual({ reason: 'Unhappy', restock: true })
+    expect(refundBody('lines', { a: 2, b: 0 }, { tip: false, restock: false, reason: 'x' })).toEqual({ items: [{ itemId: 'a', qty: 2 }], tip: false, restock: false, reason: 'x' })
+  })
+})

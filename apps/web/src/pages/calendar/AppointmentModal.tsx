@@ -24,7 +24,7 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
   const errorText = useErrorText()
   const qc = useQueryClient()
   const { go, toast } = useNav()
-  const { session } = useAuth()
+  const { session, can, hasModule } = useAuth()
   const currency = session?.tenant?.currency ?? 'INR'
   const money = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'currency', currency }), [i18n.resolvedLanguage, currency])
   const [cancelling, setCancelling] = useState(false)
@@ -154,6 +154,13 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
           <p className="muted">{t('calendar.final')}</p>
         )}
         {act.error ? <Alert tone="error">{errorText(act.error)}</Alert> : null}
+        {hasModule('pos') && can('pos.sell') && a.status !== 'cancelled' && a.status !== 'no_show' ? (
+          <div className="cal-actions">
+            <button type="button" className="btn accent" onClick={() => go('pos', a.id)}>
+              <Icon name="dollar" size={16} /> {t('calendar.checkout')}
+            </button>
+          </div>
+        ) : null}
         <div className="cal-actions" role="group" aria-label={t('calendar.links.title')}>
           {a.client ? (
             <button type="button" className="btn ghost sm" onClick={() => go('contacts', a.client!.id)}>

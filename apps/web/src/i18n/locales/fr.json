@@ -1373,7 +1373,8 @@
       "expired": "Acompte non payé",
       "refunded": "Acompte remboursé",
       "refund_failed": "Échec du remboursement de l’acompte : remboursez-le manuellement"
-    }
+    },
+    "checkout": "Encaisser"
   },
   "reviews": {
     "title": "Avis",
@@ -1507,7 +1508,69 @@
       "cash": "Comptant",
       "card": "Carte",
       "upi": "UPI",
-      "bank": "Virement"
+      "bank": "Virement",
+      "online": "Payé en ligne"
+    },
+    "booking": "Encaissement du rendez-vous {{ref}} · {{name}}",
+    "notThisBooking": "Pas ce rendez-vous",
+    "bookingCancelled": "Ce rendez-vous a été annulé, il ne peut donc pas être encaissé.",
+    "bookingNoShow": "La cliente n'est pas venue à ce rendez-vous, il ne peut donc pas être encaissé.",
+    "history": {
+      "open": "Historique des ventes",
+      "title": "Ventes",
+      "sub": "Toutes les ventes, les plus récentes d'abord : ouvrez-en une pour encaisser le reste, rembourser ou annuler",
+      "back": "Retour à la caisse",
+      "search": "Numéro de facture, client ou article",
+      "status": "Statut",
+      "anyStatus": "Tous les statuts",
+      "from": "Du",
+      "to": "Au",
+      "clear": "Effacer les filtres",
+      "none": "Aucune vente pour l'instant",
+      "noneFound": "Aucune vente ne correspond à ces filtres",
+      "list": "Ventes",
+      "noNumber": "Pas encore payée",
+      "walkIn": "Sans rendez-vous",
+      "more": "Afficher plus",
+      "takeRest": "Encaisser {{amount}}",
+      "done": "Terminé"
+    },
+    "status": {
+      "open": "Ouverte",
+      "partially_paid": "Payée en partie",
+      "paid": "Payée",
+      "refunded": "Remboursée",
+      "void": "Annulée"
+    },
+    "refund": {
+      "action": "Rembourser",
+      "title": "Rembourser {{no}}",
+      "sub": "Rendre tout ce qui reste, ou certaines lignes",
+      "what": "Que rendre",
+      "all": "Tout ce qui reste ({{amount}})",
+      "some": "Certaines lignes",
+      "lines": "Lignes à rembourser",
+      "ofLeft_one": "({{count}} restant)",
+      "ofLeft_other": "({{count}} restants)",
+      "howMany": "Combien de {{name}} rembourser",
+      "tipToo": "Rendre aussi le pourboire ({{amount}})",
+      "restock": "Remettre les produits en rayon",
+      "reason": "Motif",
+      "howBack": "L'argent est rendu par le moyen utilisé, le paiement le plus récent d'abord ; un acompte payé en ligne est remboursé par le prestataire de paiement.",
+      "confirm": "Rembourser",
+      "done": "{{amount}} remboursés",
+      "givenBack": "{{amount}} remboursés",
+      "list": "Remboursements",
+      "refundedQty_one": "{{count}} remboursé",
+      "refundedQty_other": "{{count}} remboursés"
+    },
+    "void": {
+      "action": "Annuler la vente",
+      "title": "Annuler {{no}}",
+      "sub": "Pour une vente saisie par erreur. L'argent pris en caisse est rendu ; un acompte reste lié au rendez-vous.",
+      "reason": "Pourquoi",
+      "confirm": "Annuler la vente",
+      "done": "Vente annulée"
     }
   }
 }

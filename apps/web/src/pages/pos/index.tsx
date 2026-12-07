@@ -1,12 +1,11 @@
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../../app/auth'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Alert, useErrorText } from '../../auth/kit'
-import { Card, Chip, Empty, Icon, Modal, PageHead, SearchInput, Segmented } from '../../components/typed'
-import { api, ApiError } from '../../lib/api'
+import { Card, Empty, Icon, PageHead, SearchInput, Segmented } from '../../components/typed'
+import { api } from '../../lib/api'
 import { cx } from '../../lib/format'
-import { useServices, useStaff } from '../calendar/data'
+import { type Appointment, useServices, useStaff } from '../calendar/data'
 import { type Client, type Page, useNav } from '../clients/data'
 import {
   addLine,
@@ -16,38 +15,19 @@ import {
   type DiscountDraft,
   emptyCart,
   isMoney,
-  type PaymentDraft,
   type Product,
   type Quote,
   removeLine,
   type Sale,
-  tally,
-  TILL_METHODS,
-  type TillMethod,
   updateLine,
 } from './data'
+import { SalesHistory } from './History'
+import { useMoney } from './money'
+import { ChargeModal, DoneModal, Row } from './Pay'
 import './pos.css'
 
 type Tab = 'services' | 'products'
 
-function Row({ label, value, grand, testId }: { label: string; value: string; grand?: boolean; testId?: string }) {
-  return (
-    <div className={cx('pos-row', grand && 'pos-grand')}>
-      <dt>{label}</dt>
-      <dd data-testid={testId}>{value}</dd>
-    </div>
-  )
-}
-
-/** Money in the salon's currency and the user's language. */
-function useMoney() {
-  const { i18n } = useTranslation()
-  const { session } = useAuth()
-  return useMemo(() => {
-    const f = new Intl.NumberFormat(i18n.resolvedLanguage ?? 'en', { style: 'currency', currency: session?.tenant?.currency ?? 'CAD' })
-    return (v: string | number) => f.format(Number(v))
-  }, [i18n.resolvedLanguage, session?.tenant?.currency])
-}
 
 /**
  * The POS terminal (PLAN.md §2G "POS & checkout", Phase 8): pick services and products (search, or scan a barcode
@@ -55,11 +35,20 @@ function useMoney() {
  * The totals come from the API's quote, worked out exactly as the sale will be; then split the payment over cash,
  * card, UPI or bank, and the sale gets its invoice number.
  */
-export default function PosPage() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** /pos: the till; /pos/<appointment id>: checking out that booking; /pos/history: sales so far. */
+export default function Pos({ param }: { param?: string }) {
+  if (param === 'history') return <SalesHistory />
+  const appointmentId = param && UUID.test(param) ? param : undefined
+  return <PosPage key={appointmentId ?? 'new'} appointmentId={appointmentId} />
+}
+
+function PosPage({ appointmentId }: { appointmentId?: string }) {
   const { t } = useTranslation()
   const errorText = useErrorText()
   const money = useMoney()
-  const { toast } = useNav()
+  const { go, toast } = useNav()
   const services = useServices()
   const staff = useStaff()
   const [tab, setTab] = useState<Tab>('services')
@@ -68,6 +57,23 @@ export default function PosPage() {
   const [client, setClient] = useState<Client | null>(null)
   const [charging, setCharging] = useState(false)
   const [done, setDone] = useState<Sale | null>(null)
+
+  // Checking out a booking: its services with their stylists, and its client. Filled in once; then it's a normal cart.
+  const appt = useQuery({ queryKey: ['pos', 'appointment', appointmentId], queryFn: () => api<Appointment>(`/appointments/${appointmentId}`), enabled: Boolean(appointmentId) })
+  const filled = useRef(false)
+  useEffect(() => {
+    const a = appt.data
+    if (!a || filled.current) return
+    filled.current = true
+    let c: Cart = { ...emptyCart(), appointmentId: a.id }
+    for (const it of a.items.filter((x) => x.status !== 'cancelled' && x.status !== 'no_show')) {
+      c = addLine(c, { type: 'service', refId: it.serviceId, name: it.serviceName })
+      const last = c.lines[c.lines.length - 1]!
+      if (!last.staffId && it.staffId) c = updateLine(c, last.key, { staffId: it.staffId })
+    }
+    setCart(c)
+    if (a.client) setClient({ id: a.client.id, name: a.client.name, phone: a.client.phone } as Client)
+  }, [appt.data])
 
   const products = useQuery({
     queryKey: ['pos', 'products', search],
@@ -117,11 +123,36 @@ export default function PosPage() {
     setClient(null)
     setDone(null)
     setSearch('')
+    if (appointmentId) go('pos')
   }
 
   return (
     <>
-      <PageHead title={t('pos.title')} sub={t('pos.sub')} />
+      <PageHead title={t('pos.title')} sub={t('pos.sub')}>
+        <button type="button" className="btn ghost" onClick={() => go('pos', 'history')}>
+          <Icon name="receipt" size={16} /> {t('pos.history.open')}
+        </button>
+      </PageHead>
+      {appointmentId ? (
+        <div className="pos-booking" data-testid="pos-booking">
+          {appt.data ? (
+            <>
+              <Icon name="calendar" size={16} />
+              <span>{t('pos.booking', { ref: appt.data.refCode, name: appt.data.client?.name ?? t('calendar.noClient') })}</span>
+              {appt.data.status === 'cancelled' || appt.data.status === 'no_show' ? (
+                <Alert tone="error">{t(appt.data.status === 'cancelled' ? 'pos.bookingCancelled' : 'pos.bookingNoShow')}</Alert>
+              ) : null}
+            </>
+          ) : appt.error ? (
+            <Alert tone="error">{errorText(appt.error)}</Alert>
+          ) : (
+            <span className="muted">{t('common.loading')}</span>
+          )}
+          <button type="button" className="btn sm ghost" onClick={() => go('pos')}>
+            {t('pos.notThisBooking')}
+          </button>
+        </div>
+      ) : null}
       <div className="pos-grid">
         <Card className="pos-catalog" aria-label={t('pos.catalog')}>
           <div className="pos-catalog-head">
@@ -238,7 +269,7 @@ export default function PosPage() {
       {charging && q ? (
         <ChargeModal
           due={q.due}
-          body={body}
+          submit={(payments, key) => api<Sale>('/sales', { body: { ...body, payments }, headers: { 'Idempotency-Key': key } })}
           money={money}
           onClose={() => setCharging(false)}
           onDone={(sale) => {
@@ -394,118 +425,5 @@ function DiscountField({ label, value, onChange, compact }: { label: string; val
       </div>
       {bad ? <small className="field-error">{type === 'percent' ? t('pos.badPercent') : t('pos.badAmount')}</small> : null}
     </div>
-  )
-}
-
-function ChargeModal({ due, body, money, onClose, onDone }: { due: string; body: ReturnType<typeof cartBody>; money: (v: string | number) => string; onClose: () => void; onDone: (s: Sale) => void }) {
-  const { t } = useTranslation()
-  const errorText = useErrorText()
-  const qc = useQueryClient()
-  const { session } = useAuth()
-  const india = session?.tenant?.country === 'IN'
-  const methods = TILL_METHODS.filter((m) => m !== 'upi' || india)
-  const [payments, setPayments] = useState<PaymentDraft[]>([{ method: 'cash', amount: due }])
-  // One key per checkout: a double tap or a retry after a dropped connection rings up one sale.
-  const [key] = useState(() => crypto.randomUUID())
-  const sum = tally(due, payments)
-  const sell = useMutation({
-    mutationFn: () => api<Sale>('/sales', { body: { ...body, payments: payments.filter((p) => isMoney(p.amount) && Number(p.amount) > 0) }, headers: { 'Idempotency-Key': key } }),
-    onSuccess: (s) => {
-      void qc.invalidateQueries({ queryKey: ['sales'] })
-      void qc.invalidateQueries({ queryKey: ['calendar'] })
-      onDone(s)
-    },
-  })
-  const set = (i: number, p: Partial<PaymentDraft>) => setPayments((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)))
-  const addMethod = (method: TillMethod) => setPayments((l) => [...l, { method, amount: sum.left }])
-  const conflict = sell.error instanceof ApiError && (sell.error.code === 'ALREADY_CHECKED_OUT' || sell.error.code === 'INVALID_STATUS')
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={t('pos.payTitle', { amount: money(due) })}
-      sub={t('pos.paySub')}
-      icon="dollar"
-      width={520}
-      footer={
-        <>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            {t('settings.cancel')}
-          </button>
-          <button type="button" className="btn accent" disabled={sell.isPending || sum.tooMuchNonCash || payments.some((p) => p.amount && !isMoney(p.amount))} onClick={() => sell.mutate()}>
-            {sum.complete ? t('pos.complete') : t('pos.saveOpen')}
-          </button>
-        </>
-      }
-    >
-      <ul className="pos-pays" aria-label={t('pos.payments')}>
-        {payments.map((p, i) => (
-          <li key={i} className="pos-pay">
-            <select className="input" aria-label={t('pos.methodN', { n: i + 1 })} value={p.method} onChange={(e) => set(i, { method: e.target.value as TillMethod })}>
-              {methods.map((m) => (
-                <option key={m} value={m}>
-                  {t(`pos.method.${m}`)}
-                </option>
-              ))}
-            </select>
-            <input className={cx('input', p.amount && !isMoney(p.amount) && 'invalid')} inputMode="decimal" aria-label={t('pos.amountN', { n: i + 1 })} value={p.amount} onChange={(e) => set(i, { amount: e.target.value })} />
-            <button type="button" className="btn sm ghost" aria-label={t('pos.removePayment', { n: i + 1 })} onClick={() => setPayments((l) => l.filter((_, j) => j !== i))}>
-              <Icon name="close" size={14} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {payments.length < 6 ? (
-        <div className="pos-add-pay">
-          <span className="muted">{t('pos.splitWith')}</span>
-          {methods.map((m) => (
-            <button key={m} type="button" className="btn sm ghost" onClick={() => addMethod(m)}>
-              <Icon name="plus" size={14} /> {t(`pos.method.${m}`)}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <dl className="pos-totals" data-testid="pay-tally">
-        <Row label={t('pos.paid')} value={money(sum.paid)} />
-        {Number(sum.left) > 0 ? <Row grand label={t('pos.left')} value={money(sum.left)} testId="left" /> : null}
-        {Number(sum.change) > 0 && !sum.tooMuchNonCash ? <Row grand label={t('pos.change')} value={money(sum.change)} testId="change" /> : null}
-      </dl>
-      {sum.tooMuchNonCash ? <Alert tone="error">{t('pos.tooMuchNonCash')}</Alert> : null}
-      {!sum.complete && !sum.tooMuchNonCash ? <Alert tone="info">{t('pos.partHint')}</Alert> : null}
-      {sell.error ? <Alert tone="error">{conflict ? t('pos.alreadyCheckedOut') : errorText(sell.error)}</Alert> : null}
-    </Modal>
-  )
-}
-
-function DoneModal({ sale, money, onNext }: { sale: Sale; money: (v: string | number) => string; onNext: () => void }) {
-  const { t } = useTranslation()
-  const paid = sale.status === 'paid'
-  return (
-    <Modal
-      open
-      onClose={onNext}
-      title={paid ? t('pos.doneTitle') : t('pos.openTitle')}
-      sub={paid ? t('pos.invoice', { no: sale.invoiceNo }) : t('pos.balanceLeft', { amount: money(sale.balance) })}
-      icon={paid ? 'checkCircle' : 'receipt'}
-      width={420}
-      footer={
-        <button type="button" className="btn accent" onClick={onNext} autoFocus>
-          {t('pos.nextSale')}
-        </button>
-      }
-    >
-      <dl className="pos-totals" data-testid="done">
-        <Row label={t('pos.total')} value={money(sale.total)} />
-        <Row label={t('pos.paid')} value={money(sale.paidTotal)} />
-        {sale.change && Number(sale.change) > 0 ? <Row grand label={t('pos.giveChange')} value={money(sale.change)} testId="give-change" /> : null}
-      </dl>
-      {sale.client?.name ? (
-        <p className="muted">
-          <Icon name="user" size={14} /> {sale.client.name}
-        </p>
-      ) : null}
-      {sale.appointmentStatus === 'completed' ? <Chip tone="green">{t('pos.visitCompleted')}</Chip> : null}
-    </Modal>
   )
 }

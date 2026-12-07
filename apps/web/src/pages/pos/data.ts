@@ -129,3 +129,45 @@ export function tally(due: string, payments: PaymentDraft[]) {
     complete: all >= dueC,
   }
 }
+
+/** GET /sales/:id (apps/api/src/modules/sales/sales.service.ts presentSale). */
+export interface SaleDetail extends Sale {
+  branchId: string
+  appointmentId: string | null
+  subtotal: string
+  discountTotal: string
+  taxTotal: string
+  tipTotal: string
+  refundedTotal: string
+  taxes: TaxLine[]
+  items: { id: string; type: 'service' | 'product'; name: string; qty: number; unitPrice: string; discount: string; tax: string; total: string; staffId: string | null; refundedQty: number }[]
+  payments: { id: string; method: string; amount: string; reference: string | null; status: string; refunded: string; createdAt: string }[]
+  refunds: { id: string; paymentId: string; itemId: string | null; qty: number; amount: string; reason: string | null; restock: boolean; createdAt: string }[]
+  note: string | null
+  createdAt: string
+  closedAt: string | null
+}
+export interface SaleList {
+  data: SaleDetail[]
+  next: string | null
+}
+export const SALE_STATUSES = ['open', 'partially_paid', 'paid', 'refunded', 'void'] as const
+
+/** ?q=…&status=…&from=…&to=… — only what is set. */
+export function saleQuery(f: { q: string; status: string; from: string; to: string }, before?: string): string {
+  const p = new URLSearchParams({ limit: '25' })
+  if (f.q.trim()) p.set('q', f.q.trim())
+  if (f.status) p.set('status', f.status)
+  if (f.from) p.set('from', f.from)
+  if (f.to) p.set('to', f.to)
+  if (before) p.set('before', before)
+  return `?${p.toString()}`
+}
+
+/** What a refund form sends: everything left (no lines), or the lines picked with how many. */
+export function refundBody(mode: 'all' | 'lines', picked: Record<string, number>, o: { tip: boolean; restock: boolean; reason: string }) {
+  const items = Object.entries(picked)
+    .filter(([, q]) => q > 0)
+    .map(([itemId, qty]) => ({ itemId, qty }))
+  return mode === 'all' ? { reason: o.reason.trim(), restock: o.restock } : { items, tip: o.tip, restock: o.restock, reason: o.reason.trim() }
+}

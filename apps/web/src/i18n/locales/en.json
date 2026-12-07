@@ -1373,7 +1373,8 @@
       "expired": "Deposit not paid",
       "refunded": "Deposit refunded",
       "refund_failed": "Deposit refund failed: refund it by hand"
-    }
+    },
+    "checkout": "Check out"
   },
   "reviews": {
     "title": "Reviews",
@@ -1507,7 +1508,69 @@
       "cash": "Cash",
       "card": "Card",
       "upi": "UPI",
-      "bank": "Bank transfer"
+      "bank": "Bank transfer",
+      "online": "Paid online"
+    },
+    "booking": "Checking out booking {{ref}} · {{name}}",
+    "notThisBooking": "Not this booking",
+    "bookingCancelled": "This booking was cancelled, so it can't be checked out.",
+    "bookingNoShow": "The client didn't come to this booking, so it can't be checked out.",
+    "history": {
+      "open": "Sales history",
+      "title": "Sales",
+      "sub": "Every sale, newest first: open one to take the rest of a payment, refund or void it",
+      "back": "Back to checkout",
+      "search": "Invoice number, client or item",
+      "status": "Status",
+      "anyStatus": "Any status",
+      "from": "From",
+      "to": "To",
+      "clear": "Clear filters",
+      "none": "No sales yet",
+      "noneFound": "No sales match these filters",
+      "list": "Sales",
+      "noNumber": "Not paid yet",
+      "walkIn": "Walk-in",
+      "more": "Show more",
+      "takeRest": "Take {{amount}}",
+      "done": "Done"
+    },
+    "status": {
+      "open": "Open",
+      "partially_paid": "Part paid",
+      "paid": "Paid",
+      "refunded": "Refunded",
+      "void": "Void"
+    },
+    "refund": {
+      "action": "Refund",
+      "title": "Refund {{no}}",
+      "sub": "Give back everything left, or some of the lines",
+      "what": "What to give back",
+      "all": "Everything left ({{amount}})",
+      "some": "Some of the lines",
+      "lines": "Lines to refund",
+      "ofLeft_one": "({{count}} left)",
+      "ofLeft_other": "({{count}} left)",
+      "howMany": "How many {{name}} to refund",
+      "tipToo": "Give the tip back too ({{amount}})",
+      "restock": "Put the products back on the shelf",
+      "reason": "Reason",
+      "howBack": "The money goes back the way it was paid, newest payment first; a deposit paid online goes back through the card provider.",
+      "confirm": "Give the money back",
+      "done": "{{amount}} given back",
+      "givenBack": "{{amount}} given back",
+      "list": "Refunds",
+      "refundedQty_one": "{{count}} refunded",
+      "refundedQty_other": "{{count}} refunded"
+    },
+    "void": {
+      "action": "Void",
+      "title": "Void {{no}}",
+      "sub": "For a sale rung up by mistake. Money taken at the till is given back; a booking deposit stays with the booking.",
+      "reason": "Why",
+      "confirm": "Void the sale",
+      "done": "Sale voided"
     }
   }
 }

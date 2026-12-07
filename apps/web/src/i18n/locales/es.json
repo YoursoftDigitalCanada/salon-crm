@@ -1373,7 +1373,8 @@
       "expired": "Depósito no pagado",
       "refunded": "Depósito reembolsado",
       "refund_failed": "Falló el reembolso del depósito: reembólsalo a mano"
-    }
+    },
+    "checkout": "Cobrar"
   },
   "reviews": {
     "title": "Reseñas",
@@ -1507,7 +1508,69 @@
       "cash": "Efectivo",
       "card": "Tarjeta",
       "upi": "UPI",
-      "bank": "Transferencia"
+      "bank": "Transferencia",
+      "online": "Pagado en línea"
+    },
+    "booking": "Cobrando la cita {{ref}} · {{name}}",
+    "notThisBooking": "No es esta cita",
+    "bookingCancelled": "Esta cita se canceló, así que no se puede cobrar.",
+    "bookingNoShow": "La clienta no vino a esta cita, así que no se puede cobrar.",
+    "history": {
+      "open": "Historial de ventas",
+      "title": "Ventas",
+      "sub": "Todas las ventas, de la más reciente: abre una para cobrar el resto, reembolsar o anular",
+      "back": "Volver a la caja",
+      "search": "Número de factura, cliente o artículo",
+      "status": "Estado",
+      "anyStatus": "Cualquier estado",
+      "from": "Desde",
+      "to": "Hasta",
+      "clear": "Quitar filtros",
+      "none": "Aún no hay ventas",
+      "noneFound": "Ninguna venta coincide con estos filtros",
+      "list": "Ventas",
+      "noNumber": "Aún sin pagar",
+      "walkIn": "Sin cita",
+      "more": "Mostrar más",
+      "takeRest": "Cobrar {{amount}}",
+      "done": "Listo"
+    },
+    "status": {
+      "open": "Abierta",
+      "partially_paid": "Pagada en parte",
+      "paid": "Pagada",
+      "refunded": "Reembolsada",
+      "void": "Anulada"
+    },
+    "refund": {
+      "action": "Reembolsar",
+      "title": "Reembolsar {{no}}",
+      "sub": "Devolver todo lo que queda, o algunas líneas",
+      "what": "Qué devolver",
+      "all": "Todo lo que queda ({{amount}})",
+      "some": "Algunas líneas",
+      "lines": "Líneas a reembolsar",
+      "ofLeft_one": "(queda {{count}})",
+      "ofLeft_other": "(quedan {{count}})",
+      "howMany": "Cuántos {{name}} reembolsar",
+      "tipToo": "Devolver también la propina ({{amount}})",
+      "restock": "Devolver los productos al estante",
+      "reason": "Motivo",
+      "howBack": "El dinero vuelve por donde se pagó, empezando por el pago más reciente; un depósito pagado en línea se devuelve a través del proveedor de pagos.",
+      "confirm": "Devolver el dinero",
+      "done": "{{amount}} devueltos",
+      "givenBack": "{{amount}} devueltos",
+      "list": "Reembolsos",
+      "refundedQty_one": "{{count}} reembolsado",
+      "refundedQty_other": "{{count}} reembolsados"
+    },
+    "void": {
+      "action": "Anular",
+      "title": "Anular {{no}}",
+      "sub": "Para una venta registrada por error. El dinero cobrado en caja se devuelve; un depósito se queda con la cita.",
+      "reason": "Por qué",
+      "confirm": "Anular la venta",
+      "done": "Venta anulada"
     }
   }
 }

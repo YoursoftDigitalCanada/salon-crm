@@ -1373,7 +1373,8 @@
       "expired": "Sinal não pago",
       "refunded": "Sinal reembolsado",
       "refund_failed": "O reembolso do sinal falhou: reembolse manualmente"
-    }
+    },
+    "checkout": "Cobrar"
   },
   "reviews": {
     "title": "Avaliações",
@@ -1507,7 +1508,69 @@
       "cash": "Dinheiro",
       "card": "Cartão",
       "upi": "UPI",
-      "bank": "Transferência"
+      "bank": "Transferência",
+      "online": "Pago online"
+    },
+    "booking": "Cobrando a marcação {{ref}} · {{name}}",
+    "notThisBooking": "Não é esta marcação",
+    "bookingCancelled": "Esta marcação foi cancelada, por isso não pode ser cobrada.",
+    "bookingNoShow": "A cliente não veio a esta marcação, por isso não pode ser cobrada.",
+    "history": {
+      "open": "Histórico de vendas",
+      "title": "Vendas",
+      "sub": "Todas as vendas, das mais recentes: abra uma para receber o restante, reembolsar ou anular",
+      "back": "Voltar ao caixa",
+      "search": "Número da fatura, cliente ou item",
+      "status": "Estado",
+      "anyStatus": "Qualquer estado",
+      "from": "De",
+      "to": "Até",
+      "clear": "Limpar filtros",
+      "none": "Ainda não há vendas",
+      "noneFound": "Nenhuma venda corresponde a estes filtros",
+      "list": "Vendas",
+      "noNumber": "Ainda não paga",
+      "walkIn": "Sem marcação",
+      "more": "Mostrar mais",
+      "takeRest": "Receber {{amount}}",
+      "done": "Concluído"
+    },
+    "status": {
+      "open": "Aberta",
+      "partially_paid": "Paga em parte",
+      "paid": "Paga",
+      "refunded": "Reembolsada",
+      "void": "Anulada"
+    },
+    "refund": {
+      "action": "Reembolsar",
+      "title": "Reembolsar {{no}}",
+      "sub": "Devolver tudo o que resta, ou algumas linhas",
+      "what": "O que devolver",
+      "all": "Tudo o que resta ({{amount}})",
+      "some": "Algumas linhas",
+      "lines": "Linhas a reembolsar",
+      "ofLeft_one": "(resta {{count}})",
+      "ofLeft_other": "(restam {{count}})",
+      "howMany": "Quantos {{name}} reembolsar",
+      "tipToo": "Devolver também a gorjeta ({{amount}})",
+      "restock": "Voltar os produtos à prateleira",
+      "reason": "Motivo",
+      "howBack": "O dinheiro volta pela forma como foi pago, começando pelo pagamento mais recente; um sinal pago online volta pelo fornecedor de pagamentos.",
+      "confirm": "Devolver o dinheiro",
+      "done": "{{amount}} devolvidos",
+      "givenBack": "{{amount}} devolvidos",
+      "list": "Reembolsos",
+      "refundedQty_one": "{{count}} reembolsado",
+      "refundedQty_other": "{{count}} reembolsados"
+    },
+    "void": {
+      "action": "Anular",
+      "title": "Anular {{no}}",
+      "sub": "Para uma venda registada por engano. O dinheiro recebido no caixa é devolvido; um sinal fica com a marcação.",
+      "reason": "Porquê",
+      "confirm": "Anular a venda",
+      "done": "Venda anulada"
     }
   }
 }
