@@ -1,10 +1,27 @@
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from "@nestjs/common";
 import { ZodPipe } from "@salon/server-kit";
 import {
   type AppointmentCreate,
   appointmentCreateSchema,
   type AvailabilityQuery,
   availabilityQuerySchema,
+  type CalendarQuery,
+  calendarQuerySchema,
+  STATUS_ACTION_NAMES,
+  type StatusAction,
+  type StatusActionBody,
+  statusActionSchema,
 } from "@salon/shared";
 import { Auth, type AuthContext, type TenantAuth } from "../../common/auth-context";
 import { IdempotencyService } from "../../common/idempotency.service";
@@ -39,6 +56,30 @@ export class AppointmentsController {
       key,
       body,
       () => this.appointments.create(t, body),
+    );
+  }
+
+  @Get("calendar")
+  calendar(@Auth() a: AuthContext, @Query(new ZodPipe(calendarQuerySchema)) q: CalendarQuery) {
+    return this.appointments.calendar(a as TenantAuth, q);
+  }
+
+  /** confirm, check-in, start, complete, cancel, no-show (PLAN.md §7). */
+  @Post("appointments/:id/:action")
+  @HttpCode(200)
+  setStatus(
+    @Auth() a: AuthContext,
+    @Param("id", id) appointmentId: string,
+    @Param("action") action: string,
+    @Body(new ZodPipe(statusActionSchema)) body: StatusActionBody,
+  ) {
+    if (!(STATUS_ACTION_NAMES as string[]).includes(action))
+      throw new NotFoundException({ code: "NOT_FOUND", message: "Unknown action" });
+    return this.appointments.setStatus(
+      a as TenantAuth,
+      appointmentId,
+      action as StatusAction,
+      body,
     );
   }
 

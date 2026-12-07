@@ -7,7 +7,13 @@ import {
 } from "@nestjs/common";
 import { PG, pgErrorCode, type PrismaClient, TenantDb, type Tx, withTenant } from "@salon/db";
 import { availableSlots, localDate, pickLeastBusy } from "@salon/domain";
-import type { AppointmentCreate } from "@salon/shared";
+import {
+  type AppointmentCreate,
+  type CalendarQuery,
+  STATUS_ACTIONS,
+  type StatusAction,
+  type StatusActionBody,
+} from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
@@ -19,6 +25,18 @@ export const slotTaken = () =>
     code: "SLOT_TAKEN",
     message: "That time was just taken. Pick another time.",
   });
+const CALENDAR_LIMIT = 2000;
+
+/** null for someone who sees every diary, their staff id for someone who sees only their own; 403 otherwise. */
+function ownStaff(a: TenantAuth): string | null {
+  if (a.perms.includes("appointments.all")) return null;
+  if (a.perms.includes("appointments.own") && a.staffId) return a.staffId;
+  throw new ForbiddenException({
+    code: "FORBIDDEN",
+    message: "Missing permission: appointments.all",
+  });
+}
+
 const notFound = () =>
   new NotFoundException({ code: "NOT_FOUND", message: "Appointment not found" });
 
@@ -233,21 +251,145 @@ export class AppointmentsService {
     return withTenant(
       this.prisma,
       a.tenantId,
+      async (tx) => presentAppointment(await this.visible(tx, a, id)),
+      { userId: a.userId },
+    );
+  }
+
+  /** The appointment if this caller may see it: everyone with `appointments.all`, otherwise only their own. */
+  private async visible(tx: Tx, a: TenantAuth, id: string): Promise<Row> {
+    const own = ownStaff(a);
+    const r = (await tx.appointment.findFirst({
+      where: { tenantId: a.tenantId, id, deletedAt: null },
+      include,
+    })) as Row | null;
+    if (!r || (own && !r.appointmentItems.some((i) => i.staffId === own))) throw notFound();
+    return r;
+  }
+
+  /**
+   * POST /appointments/:id/{confirm,check-in,start,complete,cancel,no-show}. The row is locked first, so two people
+   * pressing different buttons at once apply one after the other and the second sees the first's result.
+   * Cancelling or a no-show frees the time: the overlap constraints ignore those statuses.
+   */
+  async setStatus(a: TenantAuth, id: string, action: StatusAction, body: StatusActionBody) {
+    const rule = STATUS_ACTIONS[action];
+    let changed: { branchId: string; timezone: string; instants: number[] } | null = null;
+    const out = await withTenant(
+      this.prisma,
+      a.tenantId,
       async (tx) => {
-        const r = (await tx.appointment.findFirst({
-          where: { tenantId: a.tenantId, id, deletedAt: null },
+        await tx.$queryRaw`SELECT id FROM appointments WHERE tenant_id = ${a.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+        const r = await this.visible(tx, a, id);
+        if (r.status === rule.to) return presentAppointment(r); // pressed twice: already done
+        if (!(rule.from as readonly string[]).includes(r.status))
+          throw new ConflictException({
+            code: "INVALID_STATUS",
+            message: `A ${r.status.replace("_", " ")} appointment can't be marked ${rule.to.replace("_", " ")}`,
+            details: { status: r.status, allowed: rule.from },
+          });
+        if (action === "no-show" && r.startsAt.getTime() > Date.now())
+          throw new ConflictException({
+            code: "INVALID_STATUS",
+            message: "A no-show can only be recorded once the appointment has started",
+          });
+        const cancel = action === "cancel";
+        await tx.appointment.update({
+          where: { id },
+          data: {
+            status: rule.to,
+            ...(cancel ? { cancelReason: body.reason ?? null, cancelledBy: a.userId } : {}),
+          },
+        });
+        await tx.appointmentItem.updateMany({
+          where: { tenantId: a.tenantId, appointmentId: id, deletedAt: null },
+          data: { status: rule.to },
+        });
+        await this.audit.write(tx, {
+          tenantId: a.tenantId,
+          userId: a.userId,
+          action: `appointment.${action}`,
+          entity: "appointment",
+          entityId: id,
+          ip: a.ip,
+          diff: {
+            status: { from: r.status, to: rule.to },
+            ...(cancel && body.reason ? { reason: body.reason } : {}),
+          },
+        });
+        const branch = await tx.branch.findUniqueOrThrow({
+          where: { id: r.branchId },
+          select: { timezone: true },
+        });
+        changed = {
+          branchId: r.branchId,
+          timezone: branch.timezone,
+          instants: r.appointmentItems.map((i) => i.startsAt.getTime()),
+        };
+        return presentAppointment(
+          (await tx.appointment.findFirstOrThrow({ where: { id }, include })) as Row,
+        );
+      },
+      { userId: a.userId },
+    );
+    if (changed) await this.changed(a.tenantId, changed, id);
+    return out;
+  }
+
+  /** GET /calendar: what the day / week / month views draw, plus the stylists' time off. */
+  async calendar(a: TenantAuth, q: CalendarQuery) {
+    const own = ownStaff(a);
+    const from = new Date(q.from);
+    const to = new Date(q.to);
+    return withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const branch = await this.availability.branchFor(tx, a.tenantId, q.branchId);
+        const staffFilter = own ? [own] : q.staffIds;
+        const rows = (await tx.appointment.findMany({
+          where: {
+            tenantId: a.tenantId,
+            branchId: branch.id,
+            deletedAt: null,
+            startsAt: { lt: to },
+            endsAt: { gt: from },
+            ...(q.includeCancelled ? {} : { status: { notIn: ["cancelled", "no_show"] } }),
+            ...(staffFilter
+              ? { appointmentItems: { some: { staffId: { in: staffFilter }, deletedAt: null } } }
+              : {}),
+          },
+          orderBy: [{ startsAt: "asc" }, { refCode: "asc" }],
+          take: CALENDAR_LIMIT,
           include,
-        })) as Row | null;
-        if (!r) throw notFound();
-        if (!a.perms.includes("appointments.all")) {
-          if (!a.perms.includes("appointments.own") || !a.staffId)
-            throw new ForbiddenException({
-              code: "FORBIDDEN",
-              message: "Missing permission: appointments.all",
-            });
-          if (!r.appointmentItems.some((i) => i.staffId === a.staffId)) throw notFound();
-        }
-        return presentAppointment(r);
+        })) as Row[];
+        const timeOff = await tx.staffTimeOff.findMany({
+          where: {
+            tenantId: a.tenantId,
+            deletedAt: null,
+            startsAt: { lt: to },
+            endsAt: { gt: from },
+            staff: { deletedAt: null, OR: [{ branchId: null }, { branchId: branch.id }] },
+            ...(staffFilter ? { staffId: { in: staffFilter } } : {}),
+          },
+          orderBy: { startsAt: "asc" },
+        });
+        return {
+          branchId: branch.id,
+          timezone: branch.timezone,
+          from: from.toISOString(),
+          to: to.toISOString(),
+          truncated: rows.length === CALENDAR_LIMIT,
+          appointments: rows.map(presentAppointment),
+          timeOff: timeOff.map((t) => ({
+            id: t.id,
+            staffId: t.staffId,
+            startsAt: t.startsAt.toISOString(),
+            endsAt: t.endsAt.toISOString(),
+            // why someone is off is for managers; colleagues just see the block
+            reason: own ? null : t.reason,
+          })),
+        };
       },
       { userId: a.userId },
     );

@@ -1,5 +1,6 @@
 import { expectIsolated } from "./isolation";
-import { call, type Harness, joinAs, openHarness, register } from "./support";
+import { call, type Harness, joinAs, openHarness } from "./support";
+import { at, bookIn, nextWeekday, salonIn, slotsIn } from "./booking-fixtures";
 
 let h: Harness;
 beforeAll(async () => {
@@ -8,80 +9,11 @@ beforeAll(async () => {
 afterAll(() => h.close());
 
 const q = async (sql: string, params: unknown[]) => (await h.owner.query(sql, params)).rows;
-
-/** A weekday at least two days ahead: new salons open Monday–Saturday 10:00–20:00, closed on Sunday. */
-function nextWeekday(weekday: number, minDaysAhead = 2): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + minDaysAhead);
-  while (d.getUTCDay() !== weekday) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
 const TUESDAY = nextWeekday(2);
 const SUNDAY = nextWeekday(0);
-
-interface Salon {
-  token: string;
-  tenantId: string;
-  staff: string[];
-  svc: Record<string, string>;
-}
-
-/** A salon with two stylists who both do a 30-minute cut and a 60-minute colour (15 min clean-up after it). */
-async function salon(over: Record<string, unknown> = {}): Promise<Salon> {
-  const o = await register(h, over);
-  const token = o.token;
-  const tenantId =
-    (await call(h, "GET", "/me", { token })).body.tenant?.id ??
-    (
-      await q(
-        "SELECT tenant_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1",
-        [o.email],
-      )
-    )[0].tenant_id;
-  const svc: Record<string, string> = {};
-  for (const [key, body] of Object.entries({
-    cut: { name: "Cut", durationMin: 30, price: "500" },
-    colour: { name: "Colour", durationMin: 60, bufferAfterMin: 15, price: "2000" },
-    yoga: { name: "Group class", durationMin: 60, price: "300", capacity: 2 },
-  })) {
-    const r = await call(h, "POST", "/services", { token, body });
-    if (r.status !== 201) throw new Error(`service: ${r.status} ${JSON.stringify(r.body)}`);
-    svc[key] = r.body.id;
-  }
-  const staff: string[] = [];
-  for (const name of ["Asha", "Bela"]) {
-    const s = await call(h, "POST", "/staff", { token, body: { name } });
-    staff.push(s.body.id);
-    const put = await call(h, "PUT", `/staff/${s.body.id}/services`, {
-      token,
-      body: {
-        services: [
-          { serviceId: svc.cut },
-          { serviceId: svc.colour, priceOverride: name === "Bela" ? "2500" : null },
-          { serviceId: svc.yoga },
-        ],
-      },
-    });
-    if (put.status !== 200)
-      throw new Error(`staff services: ${put.status} ${JSON.stringify(put.body)}`);
-  }
-  return { token, tenantId, staff, svc };
-}
-
-const slots = async (s: Salon, query: string, token = s.token) =>
-  call(h, "GET", `/availability?${query}`, { token });
-const at = (date: string, hhmm: string, offset = "+05:30") =>
-  new Date(`${date}T${hhmm}:00${offset}`).toISOString();
-const book = (
-  s: Salon,
-  body: Record<string, unknown>,
-  opts: { token?: string; key?: string } = {},
-) =>
-  call(h, "POST", "/appointments", {
-    token: opts.token ?? s.token,
-    body,
-    headers: opts.key ? { "idempotency-key": opts.key } : {},
-  });
+const salon = (over: Record<string, unknown> = {}) => salonIn(h, over);
+const slots = slotsIn(() => h);
+const book = bookIn(() => h);
 
 describe("availability", () => {
   it("lists the day's start times with who can take each one", async () => {

@@ -60,3 +60,59 @@ export const appointmentCreateSchema = z.object({
   source: z.enum(APPOINTMENT_SOURCES).optional(),
 });
 export type AppointmentCreate = z.infer<typeof appointmentCreateSchema>;
+
+/** GET /calendar?from=…&to=…: appointments overlapping [from, to) at one branch, at most 42 days at a time. */
+export const CALENDAR_MAX_DAYS = 42;
+export const calendarQuerySchema = z
+  .object({
+    from: z.string().datetime({ offset: true, message: "Use an ISO date-time" }),
+    to: z.string().datetime({ offset: true, message: "Use an ISO date-time" }),
+    branchId: uuid("branch").optional(),
+    /** Only these stylists' columns ("a,b" or repeated). */
+    staffIds: z
+      .union([z.string(), z.array(z.string())])
+      .transform((v) => (Array.isArray(v) ? v : v.split(",")).map((s) => s.trim()).filter(Boolean))
+      .pipe(z.array(uuid("staff member")).max(100))
+      .optional(),
+    /** Cancelled and no-show appointments are hidden unless asked for. */
+    includeCancelled: z
+      .enum(["true", "false"])
+      .transform((v) => v === "true")
+      .optional(),
+  })
+  .superRefine((v, ctx) => {
+    const span = Date.parse(v.to) - Date.parse(v.from);
+    if (span <= 0)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["to"],
+        message: "Must be after the start",
+      });
+    else if (span > CALENDAR_MAX_DAYS * 86_400_000)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["to"],
+        message: `At most ${CALENDAR_MAX_DAYS} days at a time`,
+      });
+  });
+export type CalendarQuery = z.infer<typeof calendarQuerySchema>;
+
+/**
+ * The status flow (PLAN.md §6): pending → confirmed → checked-in → in-progress → completed, or cancelled / no-show.
+ * Steps may be skipped forward (a salon can mark a booking completed without checking it in), never taken back;
+ * completed, cancelled and no-show are final. A no-show can only be recorded once the start time has passed.
+ */
+export const STATUS_ACTIONS = {
+  confirm: { to: "confirmed", from: ["pending"] },
+  "check-in": { to: "checked_in", from: ["pending", "confirmed"] },
+  start: { to: "in_progress", from: ["pending", "confirmed", "checked_in"] },
+  complete: { to: "completed", from: ["pending", "confirmed", "checked_in", "in_progress"] },
+  cancel: { to: "cancelled", from: ["pending", "confirmed", "checked_in"] },
+  "no-show": { to: "no_show", from: ["pending", "confirmed"] },
+} as const;
+export type StatusAction = keyof typeof STATUS_ACTIONS;
+export const STATUS_ACTION_NAMES = Object.keys(STATUS_ACTIONS) as StatusAction[];
+
+/** POST /appointments/:id/{action}: cancelling may carry a reason. */
+export const statusActionSchema = z.object({ reason: optionalText(500) }).default({});
+export type StatusActionBody = z.infer<typeof statusActionSchema>;
