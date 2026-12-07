@@ -47,6 +47,7 @@ model Appointment {
   appointmentItems AppointmentItem[] @relation("AppointmentItem_appointmentId")
   classAttendees   ClassAttendee[]   @relation("ClassAttendee_appointmentId")
   waitlists        Waitlist[]        @relation("Waitlist_appointmentId")
+  walkIns          WalkIn[]          @relation("WalkIn_appointmentId")
   sales            Sale[]            @relation("Sale_appointmentId")
   notificationLogs NotificationLog[] @relation("NotificationLog_appointmentId")
   tasks            Task[]            @relation("Task_appointmentId")
@@ -162,23 +163,29 @@ model Waitlist {
 }
 
 model WalkIn {
-  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId  String      @map("tenant_id") @db.Uuid
-  branchId  String      @map("branch_id") @db.Uuid
-  branch    Branch      @relation("WalkIn_branchId", fields: [branchId], references: [id], onDelete: Cascade)
-  clientId  String?     @map("client_id") @db.Uuid
-  client    Client?     @relation("WalkIn_clientId", fields: [clientId], references: [id], onDelete: SetNull)
-  name      String
-  serviceId String?     @map("service_id") @db.Uuid
-  service   Service?    @relation("WalkIn_serviceId", fields: [serviceId], references: [id], onDelete: SetNull)
-  staffId   String?     @map("staff_id") @db.Uuid
-  staff     Staff?      @relation("WalkIn_staffId", fields: [staffId], references: [id], onDelete: SetNull)
-  status    QueueStatus @default(waiting)
-  position  Int
-  joinedAt  DateTime    @map("joined_at") @db.Timestamptz(3)
-  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt DateTime?   @map("deleted_at") @db.Timestamptz(3)
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  branchId      String       @map("branch_id") @db.Uuid
+  branch        Branch       @relation("WalkIn_branchId", fields: [branchId], references: [id], onDelete: Cascade)
+  clientId      String?      @map("client_id") @db.Uuid
+  client        Client?      @relation("WalkIn_clientId", fields: [clientId], references: [id], onDelete: SetNull)
+  name          String
+  serviceId     String?      @map("service_id") @db.Uuid
+  service       Service?     @relation("WalkIn_serviceId", fields: [serviceId], references: [id], onDelete: SetNull)
+  staffId       String?      @map("staff_id") @db.Uuid
+  staff         Staff?       @relation("WalkIn_staffId", fields: [staffId], references: [id], onDelete: SetNull)
+  status        QueueStatus  @default(waiting)
+  position      Int
+  joinedAt      DateTime     @map("joined_at") @db.Timestamptz(3)
+  phone         String?
+  notes         String?
+  appointmentId String?      @map("appointment_id") @db.Uuid
+  appointment   Appointment? @relation("WalkIn_appointmentId", fields: [appointmentId], references: [id], onDelete: SetNull)
+  servedAt      DateTime?    @map("served_at") @db.Timestamptz(3)
+  finishedAt    DateTime?    @map("finished_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
   @@index([tenantId])

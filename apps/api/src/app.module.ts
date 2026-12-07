@@ -28,6 +28,8 @@ import { AvailabilityService } from "./modules/appointments/availability.service
 import { ClassesController } from "./modules/appointments/classes.controller";
 import { ClassesService } from "./modules/appointments/classes.service";
 import { WaitlistController } from "./modules/appointments/waitlist.controller";
+import { WalkInsController } from "./modules/appointments/walk-ins.controller";
+import { WalkInsService } from "./modules/appointments/walk-ins.service";
 import { WaitlistOffersService } from "./modules/appointments/waitlist-offers.service";
 import { WaitlistService } from "./modules/appointments/waitlist.service";
 import { MeController } from "./modules/me/me.controller";
@@ -86,6 +88,7 @@ export class AppModule {
         AppointmentsController,
         ClassesController,
         WaitlistController,
+        WalkInsController,
       ],
       providers: [
         {
@@ -128,6 +131,7 @@ export class AppModule {
         ClassesService,
         WaitlistOffersService,
         WaitlistService,
+        WalkInsService,
       ],
     };
   }

@@ -44,6 +44,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('appointments.changed', () => void qc.invalidateQueries({ queryKey: ['calendar'] }))
     // The waitlist: an offer made, taken, passed on or run out.
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
+    s.on('walk_ins.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'walk-ins'] }))
     s.on('membership.changed', refresh)
     s.on('session.ended', () => adoptSession(null, 'expired'))
     s.on('connect_error', (err: Error & { data?: { code?: string } }) => {

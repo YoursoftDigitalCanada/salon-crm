@@ -26,6 +26,7 @@ import {
   useCalendar,
   useStaff,
   useWaitlist,
+  useWalkIns,
   type View,
   viewDates,
   VIEWS,
@@ -33,6 +34,7 @@ import {
 } from './data'
 import { type Draft, NewAppointment } from './NewAppointment'
 import { NewClass } from './NewClass'
+import { WalkIns } from './WalkIns'
 import { Waitlist } from './Waitlist'
 import { type Column, type MoveRequest, TimeGrid } from './TimeGrid'
 import '../../styles/pages/calendar.css'
@@ -70,8 +72,11 @@ export default function CalendarPage({ initial }: { initial?: string }) {
   const [newClass, setNewClass] = useState(false)
   const manage = can('appointments.all')
   const [waitOpen, setWaitOpen] = useState(false)
+  const [walkOpen, setWalkOpen] = useState(false)
   const waitlist = useWaitlist(manage)
   const offers = (waitlist.data ?? []).filter((e) => e.status === 'offered').length
+  const walkIns = useWalkIns(branch?.id, false, manage)
+  const queued = (walkIns.data ?? []).filter((w) => w.status === 'waiting').length
   const [ask, setAsk] = useState<{ m: MoveRequest; why: string } | null>(null)
   const qc = useQueryClient()
   const { toast } = useNav()
@@ -139,6 +144,12 @@ export default function CalendarPage({ initial }: { initial?: string }) {
         <button type="button" className="btn outline" onClick={() => setSel(todayIso)}>
           <Icon name="target" size={17} /> {t('calendar.today')}
         </button>
+        {manage ? (
+          <button type="button" className="btn outline" onClick={() => setWalkOpen(true)} aria-label={walkIns.data?.length ? t('calendar.walkIns.buttonCount', { count: queued }) : undefined}>
+            <Icon name="userPlus" size={17} /> {t('calendar.walkIns.button')}
+            {queued ? <span className="cal-badge hot">{queued}</span> : null}
+          </button>
+        ) : null}
         {manage ? (
           <button type="button" className="btn outline" onClick={() => setWaitOpen(true)} aria-label={offers ? t('calendar.waitlist.buttonOffers', { count: offers }) : undefined}>
             <Icon name="clock" size={17} /> {t('calendar.waitlist.button')}
@@ -235,6 +246,7 @@ export default function CalendarPage({ initial }: { initial?: string }) {
       </Card>
 
       {ask ? <MoveAnyway why={ask.why} onClose={() => setAsk(null)} run={() => move(ask.m, true)} /> : null}
+      {walkOpen ? <WalkIns branchId={branch?.id} tz={tz} staff={team} onClose={() => setWalkOpen(false)} /> : null}
       {waitOpen ? (
         <Waitlist
           tz={tz}

@@ -322,6 +322,179 @@ export class AppointmentsService {
     }
   }
 
+  /**
+   * A walk-in being served now (POST /walk-ins/:id/serve): an appointment from this minute for one service, already in
+   * progress, with the stylist asked for or whoever does the service and is free for its whole length (the least busy
+   * that day). It needn't sit on the booking grid or within hours: the client is in the chair. Another booking, a class
+   * or a room in use is still in the way: 409 SLOT_TAKEN (the exclusion constraint has the last word).
+   */
+  async startNow(
+    a: TenantAuth,
+    d: {
+      branchId: string;
+      clientId: string | null;
+      serviceId: string;
+      staffId: string | null;
+      walkInId: string;
+    },
+  ) {
+    const start = Math.floor(Date.now() / 60_000) * 60_000;
+    let changed: { branchId: string; timezone: string; instants: number[] } | null = null;
+    try {
+      const out = await withTenant(
+        this.prisma,
+        a.tenantId,
+        async (tx) => {
+          const branch = await this.availability.branchFor(tx, a.tenantId, d.branchId);
+          const service = await tx.service.findFirst({
+            where: { tenantId: a.tenantId, id: d.serviceId, deletedAt: null, isActive: true },
+            include: { serviceResources: { select: { resourceId: true } } },
+          });
+          if (!service)
+            throw new NotFoundException({ code: "NOT_FOUND", message: "Service not found" });
+          const query = (who: string | "any") => ({
+            branchId: branch.id,
+            date: localDate(start, branch.timezone),
+            serviceIds: [service.id],
+            staffId: who,
+            now: start,
+            mode: "staff" as const,
+          });
+          const candidates = (
+            await this.availability.load(tx, a.tenantId, query(d.staffId ?? "any"))
+          ).input.staff
+            .filter((s) => s.services[service.id])
+            .map((s) => s.id);
+          if (d.staffId && !candidates.includes(d.staffId)) {
+            const who = await tx.staff.findFirst({
+              where: { tenantId: a.tenantId, id: d.staffId },
+              select: { name: true },
+            });
+            throw new ConflictException({
+              code: "STAFF_CANNOT_DO",
+              message: `${who?.name ?? "This stylist"} doesn't do ${service.name}`,
+              details: { staffId: d.staffId },
+            });
+          }
+          if (!candidates.length)
+            throw new ConflictException({
+              code: "STAFF_CANNOT_DO",
+              message: `Nobody here does ${service.name}`,
+            });
+          for (const id of [...candidates].sort())
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${a.tenantId}::text || ${id}::text, 0))`;
+          const l = await this.availability.load(tx, a.tenantId, query(d.staffId ?? "any"));
+
+          const overlaps = (x: { start: number; end: number }, lo: number, hi: number) =>
+            x.start < hi && x.end > lo;
+          const options: {
+            staffId: string;
+            items: {
+              serviceId: string;
+              staffId: string;
+              resourceId: string | null;
+              startsAt: number;
+              endsAt: number;
+            }[];
+          }[] = [];
+          for (const st of l.input.staff) {
+            if (!st.services[service.id]) continue;
+            const len = (st.services[service.id]!.durationMin ?? service.durationMin) * 60_000;
+            const lo = start - service.bufferBeforeMin * 60_000;
+            const hi = start + len + service.bufferAfterMin * 60_000;
+            if (
+              st.busy.some((b) => overlaps(b, lo, hi)) ||
+              st.timeOff.some((t) => overlaps(t, lo, hi))
+            )
+              continue;
+            if (await this.availability.classClash(tx, a.tenantId, st.id, [{ start: lo, end: hi }]))
+              continue;
+            const rooms = service.serviceResources.map((r) => r.resourceId);
+            const room = rooms.length
+              ? (l.input.resources.find(
+                  (r) => rooms.includes(r.id) && !r.busy.some((b) => overlaps(b, lo, hi)),
+                )?.id ?? null)
+              : null;
+            if (rooms.length && !room) continue;
+            options.push({
+              staffId: st.id,
+              items: [
+                {
+                  serviceId: service.id,
+                  staffId: st.id,
+                  resourceId: room,
+                  startsAt: start,
+                  endsAt: start + len,
+                },
+              ],
+            });
+          }
+          const option = d.staffId
+            ? options.find((o) => o.staffId === d.staffId)
+            : pickLeastBusy(options, l.input.staff, {
+                start: start - 12 * 3_600_000,
+                end: start + 12 * 3_600_000,
+              });
+          if (!option)
+            throw new ConflictException({
+              code: "SLOT_TAKEN",
+              message: d.staffId
+                ? "That stylist isn't free now"
+                : "Nobody who does this service is free now",
+            });
+
+          const appt = await this.insert(
+            tx,
+            a,
+            {
+              clientId: d.clientId,
+              serviceIds: [service.id],
+              startsAt: new Date(start).toISOString(),
+              source: "walk_in",
+            },
+            branch.id,
+            option,
+            l.prices,
+            null,
+          );
+          await tx.appointment.update({ where: { id: appt.id }, data: { status: "in_progress" } });
+          await tx.appointmentItem.updateMany({
+            where: { tenantId: a.tenantId, appointmentId: appt.id },
+            data: { status: "in_progress" },
+          });
+          await this.audit.write(tx, {
+            tenantId: a.tenantId,
+            userId: a.userId,
+            action: "appointment.create",
+            entity: "appointment",
+            entityId: appt.id,
+            ip: a.ip,
+            diff: {
+              refCode: appt.refCode,
+              startsAt: appt.startsAt.toISOString(),
+              staffIds: [option.staffId],
+              serviceIds: [service.id],
+              clientId: appt.clientId,
+              walkInId: d.walkInId,
+              status: "in_progress",
+            },
+          });
+          changed = { branchId: branch.id, timezone: branch.timezone, instants: [start] };
+          return presentAppointment(
+            (await tx.appointment.findFirstOrThrow({ where: { id: appt.id }, include })) as Row,
+          );
+        },
+        { userId: a.userId },
+      );
+      await this.changed(a.tenantId, changed!, out.id);
+      return out;
+    } catch (err) {
+      if (pgErrorCode(err) === PG.exclusionViolation)
+        throw new ConflictException({ code: "SLOT_TAKEN", message: "That stylist isn't free now" });
+      throw err;
+    }
+  }
+
   /** One appointment and its items, as the engine planned them. */
   private async insert(
     tx: Tx,

@@ -117,6 +117,7 @@ export const calendarKeys = {
   one: (id: string) => ['calendar', 'one', id] as const,
   classOne: (id: string) => ['calendar', 'class', id] as const,
   waitlist: ['calendar', 'waitlist'] as const,
+  walkIns: (branchId: string | undefined, all: boolean) => ['calendar', 'walk-ins', branchId ?? 'main', all] as const,
   slots: (q: string) => ['calendar', 'slots', q] as const,
   staff: ['calendar', 'staff'] as const,
   services: ['calendar', 'services'] as const,
@@ -331,3 +332,30 @@ export interface WaitlistEntry {
 
 /** The waitlist, oldest first. Shared by the panel and the toolbar button's count. */
 export const useWaitlist = (enabled: boolean) => useQuery({ queryKey: calendarKeys.waitlist, queryFn: () => api<WaitlistEntry[]>('/waitlist'), enabled })
+
+/** Today's walk-in queue at a branch (GET /walk-ins). */
+export interface WalkIn {
+  id: string
+  branchId: string
+  place: number | null
+  name: string
+  clientId: string | null
+  phone: string | null
+  serviceId: string | null
+  serviceName: string | null
+  durationMin: number | null
+  staffId: string | null
+  staffName: string | null
+  status: 'waiting' | 'serving' | 'done' | 'left'
+  notes: string | null
+  joinedAt: string
+  servedAt: string | null
+  finishedAt: string | null
+  appointment: { id: string; refCode: string | null; status: string | null; endsAt: string | null } | null
+}
+export const useWalkIns = (branchId: string | undefined, all: boolean, enabled = true) =>
+  useQuery({
+    queryKey: calendarKeys.walkIns(branchId, all),
+    queryFn: () => api<WalkIn[]>(`/walk-ins?${new URLSearchParams({ ...(branchId ? { branchId } : {}), ...(all ? { all: 'true' } : {}) })}`),
+    enabled,
+  })

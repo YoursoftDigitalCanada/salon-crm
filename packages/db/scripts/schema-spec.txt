@@ -553,6 +553,11 @@ model WalkIn walk_in_queue tenant file=appointments
   status Enum:QueueStatus default=waiting
   position int
   joined_at ts
+  phone text?
+  notes text?
+  appointment_id uuid? -> Appointment setnull
+  served_at ts?
+  finished_at ts?
 
 # ---------------------------------------------------------------- POS / payments / loyalty
 model Coupon coupons tenant file=pos

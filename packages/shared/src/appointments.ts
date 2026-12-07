@@ -286,3 +286,54 @@ export const waitlistQuerySchema = z.object({
   clientId: uuid("client").optional(),
 });
 export type WaitlistQuery = z.infer<typeof waitlistQuerySchema>;
+
+/**
+ * The walk-in queue (PLAN.md §C, §5 walk_in_queue, §7 CRUD /walk-ins): people who came in without a booking, in the
+ * order they arrived, for one branch and one day.
+ */
+export const WALK_IN_STATUSES = ["waiting", "serving", "done", "left"] as const;
+
+export const walkInCreateSchema = z
+  .object({
+    /** An existing client, or just a name (and a phone) for someone new. */
+    clientId: uuid("client").optional(),
+    name: z.string().trim().max(120, "At most 120 characters").optional(),
+    phone: optionalText(30),
+    serviceId: uuid("service").optional(),
+    staffId: uuid("staff member").optional(),
+    branchId: uuid("branch").optional(),
+    notes: optionalText(500),
+  })
+  .refine((v) => v.clientId || (v.name && v.name.length > 0), {
+    message: "Pick a client or type a name",
+    path: ["name"],
+  });
+export type WalkInCreate = z.infer<typeof walkInCreateSchema>;
+
+export const walkInUpdateSchema = z.object({
+  name: z.string().trim().min(1, "Type a name").max(120, "At most 120 characters").optional(),
+  phone: optionalText(30),
+  serviceId: uuid("service").nullable().optional(),
+  staffId: uuid("staff member").nullable().optional(),
+  notes: optionalText(500),
+  /** Move to this place in the waiting line (1 = next). */
+  position: z.number().int().min(1, "At least 1").max(500).optional(),
+});
+export type WalkInUpdate = z.infer<typeof walkInUpdateSchema>;
+
+/** Start serving: the stylist (or whoever does the service and is free now) and the service, if not chosen yet. */
+export const walkInServeSchema = z.object({
+  staffId: uuid("staff member").optional(),
+  serviceId: uuid("service").optional(),
+});
+export type WalkInServe = z.infer<typeof walkInServeSchema>;
+
+export const walkInQuerySchema = z.object({
+  branchId: uuid("branch").optional(),
+  /** Also the ones served or gone today. */
+  all: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
+});
+export type WalkInQuery = z.infer<typeof walkInQuerySchema>;

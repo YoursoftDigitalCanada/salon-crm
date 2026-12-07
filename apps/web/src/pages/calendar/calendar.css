@@ -485,3 +485,16 @@
     flex-wrap: wrap;
   }
 }
+
+/* Walk-in queue */
+.cal-serve {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 8px;
+}
+@media (max-width: 640px) {
+  .cal-serve {
+    grid-template-columns: 1fr;
+  }
+}
