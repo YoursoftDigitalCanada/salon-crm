@@ -1,12 +1,13 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation)**
-- Current phase: **4 — Setup modules** (just started)
-- Tests: 378 unit/integration (88 database tests on real Postgres, 112 API tests, 27 web unit tests) + 72 E2E, all green
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules)**
+- Current phase: **5 — Clients CRM** (just started)
+- Tests: 489 unit/integration (88 database tests on real Postgres, 170 API tests, 149 shared, 34 web unit tests) + 96 E2E, all green
 - Mocked (needs your accounts/keys):
   - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
   - **Sign in with Google**: tested against a fake Google server. Needs a Google OAuth client id/secret (redirect URI in README).
+  - **Logo storage on Cloudflare R2**: logos are saved to a local folder and served by the API. Needs an R2 bucket + access keys (`STORAGE_DRIVER=r2`, see `.env.example`).
 - Needs your decision:
   - **pgvector for local Postgres 16.** Homebrew's pgvector only ships for Postgres 18/19, and building it from source into your
     Postgres 16 was blocked by the permission system (it changes files outside the project). Only the AI agent's
@@ -43,6 +44,7 @@
 - 2026-12-07: Phase 4 checkpoint (local commit, not pushed): Settings → Services (`/settings/services`). Services grouped by category (uncategorised last) with duration, price in the salon's currency ("from …" and Free shown as such) and Hidden / In salon only / Group of N tags; move up/down within a category (saved with the API's reorder); add or edit in a dialog with every service field the API has (category, duration, fixed/from/free price, tax rate defaulting to the salon's default, prep and clean-up buffers, clients per slot, rebook reminder, deposit override or "use the booking policy", GST SAC code, calendar colour, rooms/equipment needed, description, online bookable, on the menu); remove with a confirmation. Categories: add (duplicates refused ignoring case, the server's message on the field), rename in place, remove (services stay, shown under "No category"). Rooms & equipment: add/edit (name, type, branch or every branch), remove. Read-only for staff and receptionists; all strings in 5 languages. E2E: add with field errors + free service, edit to group class / in-salon / hidden + remove, reorder surviving reload, categories duplicate/rename/remove, rooms add + attach to a service + remove, staff read-only. Next: Staff panel (profiles, shifts, time off, services they do).
 - 2026-12-07: Bug the repeated E2E run caught (fixed, test unchanged): after saving a service, the dialog closed before the menu refetched, so reopening that service at once showed the old values (a room it needs looked unticked). Saved services, rooms, tax rates and branch details now go straight into the page's data before the dialog closes; the refetch still follows. Phase 4 E2E run 5× in a row after the fix.
 - 2026-12-07: Phase 4 checkpoint: Settings → Staff (`/settings/staff`), the last Phase 4 panel. The team list (colour, title, branch, Inactive / Not bookable / Can sign in tags); add and edit a person (name, job title, phone, email, works at a branch or every branch, their login, service and product commission, calendar colour, bio, bookable, active); remove with a confirmation (their login is unlinked). Working hours: the weekly rota as rows (day, start, end, break, valid from/until for seasonal rotas), several rows on one day for a split shift, each error shown on its row. Services they do: tick per service with their own price and minutes (empty = the menu's), tick all / clear. Time off: upcoming list, add with start/end typed in the branch's time zone (else the salon's) and sent with that zone's offset, so it is right even from a browser in another zone (new `lib/zoned.ts`, 5 unit tests incl. DST gaps and repeats), remove with an inline Keep/Remove. Linking a login lists the team, so it shows only to people who may manage the team. Read-only for staff and receptionists; all strings in 5 languages. E2E (6): add with field errors then edit surviving reopen and reload; overlapping shifts and a break outside the shift refused, split shift saved, a row removed; own price/minutes with a too-short length refused; time off ending before it starts refused, added in salon time, Keep then Remove; one login per profile (the second gets "Already linked to another staff profile") and removing the profile frees it; staff read-only. Phase 4 E2E 4× in a row, full suite twice: 96/96.
+- 2026-12-07 08:50: Phase 4 (Setup modules) approved and pushed; Phase 5 (Clients CRM) started.
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
@@ -56,6 +58,24 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 4 — APPROVED 2026-12-07 08:50
+- API: branches (one main branch, always open), weekly hours with breaks, holidays & closures (salon-wide or per branch), booking policy,
+  tax rates (one default), service categories, services (buffers, from/free prices, group capacity, deposits, SAC code, rebook interval,
+  reorder), rooms & equipment, staff (profiles, login link, commission hidden from staff, split/seasonal shifts, services they do with own
+  price/length, time off), business details, logo upload. Whole salon reads; changes need `settings.manage`; every change audited and
+  announced live.
+- Web: Settings → Business (details, logo, brand colour → accent live on every open page), Branches & hours, Services (with categories and
+  rooms), Staff, Booking policy, Tax. Read-only for staff and receptionists. All strings in 5 languages.
+- Tests: API 170, shared 149, db 88, server-kit 27, voice 13, worker 8, web 34 unit (489) + 96 E2E (24 new in `e2e/phase-4`).
+  Full `pnpm verify` green; Phase 4 E2E 4× in a row; full E2E twice more.
+- Edge cases covered: cross-salon 404 on every route, concurrent "make default"/category creates/logo uploads/login links (one wins),
+  overlapping shifts, breaks outside shifts/hours, closures ending before they start, DST time off, disguised and oversized logos, SVG refused,
+  staff read-only everywhere.
+- MOCKED: R2 storage (needs an R2 bucket + keys). Logos use the local storage provider until then.
+- Fixes along the way (tests unchanged): parallel test workers could collide on email/IP (harness); a refresh interrupted by a reload could
+  race the next page (client now waits up to 3 s); dialogs reopened straight after saving showed old values.
+- Known issues: none open. Tracker row for Phase 4 is left unticked because its one task row includes the mocked R2 upload (see Notes).
 
 ## Phase 3 — APPROVED 2026-12-07 06:20
 - The dashboard now sits behind sign-in, on normal addresses (`/contacts`; old `#/contacts` links redirect). Gates: signed out goes to
