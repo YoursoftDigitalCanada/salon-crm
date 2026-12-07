@@ -112,6 +112,17 @@ describe("schema meta-checks", () => {
     }
   });
 
+  it("the look-alike names search is SECURITY DEFINER, owned by app_admin, pinned to the trigram index, and runs only for app_user/app_admin", async () => {
+    const r = await h.owner.query<{ secdef: boolean; owner: string; cfg: string[] | null; pub: boolean; app: boolean }>(
+      `SELECT p.prosecdef AS secdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig AS cfg,
+              has_function_privilege('public', p.oid, 'EXECUTE') AS pub, has_function_privilege('app_user', p.oid, 'EXECUTE') AS app
+       FROM pg_proc p WHERE p.proname = 'app_client_name_pairs'`,
+    );
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]).toMatchObject({ secdef: true, owner: "app_admin", pub: false, app: true });
+    expect(r.rows[0]!.cfg).toEqual(expect.arrayContaining(["search_path=public, pg_temp", "enable_seqscan=off"]));
+  });
+
   it("hides migration bookkeeping from the application", async () => {
     const r = await h.owner.query(`SELECT has_table_privilege('app_user', '_prisma_migrations', 'SELECT') AS can`);
     expect(r.rows[0].can).toBe(false);

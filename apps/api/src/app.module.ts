@@ -24,6 +24,8 @@ import { ClientFilesService } from "./modules/clients/client-files.service";
 import { ClientsController } from "./modules/clients/clients.controller";
 import { ClientsService } from "./modules/clients/clients.service";
 import { ClientMergeService } from "./modules/clients/merge.service";
+import { ClientImportController } from "./modules/clients/import.controller";
+import { ClientImportService } from "./modules/clients/import.service";
 import { ClientTimelineService } from "./modules/clients/timeline.service";
 import { StaffController } from "./modules/staff/staff.controller";
 import { StaffService } from "./modules/staff/staff.service";
@@ -47,7 +49,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, StorageModule],
-      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController, ClientsController, ClientFilesController],
+      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController, ClientsController, ClientFilesController, ClientImportController],
       providers: [
         {
           provide: HEALTH_OPTIONS,
@@ -74,6 +76,7 @@ export class AppModule {
         ClientsService,
         ClientFilesService,
         ClientMergeService,
+        ClientImportService,
         ClientTimelineService,
         BusinessService,
         RealtimeService,

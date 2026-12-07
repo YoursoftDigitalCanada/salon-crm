@@ -30,6 +30,8 @@ export const envSchema = baseEnvSchema.extend({
   GOOGLE_AUTH_URL: z.string().url().default("https://accounts.google.com/o/oauth2/v2/auth"),
   GOOGLE_TOKEN_URL: z.string().url().default("https://oauth2.googleapis.com/token"),
   GOOGLE_USERINFO_URL: z.string().url().default("https://openidconnect.googleapis.com/v1/userinfo"),
+  /** Redis key prefix for BullMQ queues; every process that shares the queues must share the database and storage. */
+  QUEUE_PREFIX: z.string().regex(/^[a-z0-9:_-]{1,40}$/i, "QUEUE_PREFIX: letters, digits, : _ -").default("salon"),
   /**
    * Uploaded files (logos now; photos and documents later). local = a folder on this machine, served at /api/v1/files
    * (dev, tests, and until an R2 bucket exists); r2 = Cloudflare R2 through its S3 API.

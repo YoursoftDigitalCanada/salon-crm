@@ -21,6 +21,8 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     REFRESH_TOKEN_PEPPER: "test-refresh-pepper-0123456789abcdef012345678",
     ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
     MAIL_TRANSPORT: "capture",
+    // Each harness has its own uploads folder, so it gets its own queues too: a job must run where its file is.
+    QUEUE_PREFIX: `test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`,
     ...overrides,
   });
 }

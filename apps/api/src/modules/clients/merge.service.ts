@@ -9,7 +9,7 @@ import { clientOut, ClientsService } from "./clients.service";
 
 /** How alike two names must be (pg_trgm similarity, 0–1) to count as a possible duplicate on their own. */
 export const NAME_SIMILARITY = 0.6;
-const DUPLICATES_LIMIT = 100;
+export const DUPLICATES_LIMIT = 100;
 
 const quote = (ident: string) => `"${ident.replace(/"/g, '""')}"`;
 
@@ -20,7 +20,7 @@ interface Ref {
   uniques: string[][];
 }
 
-interface PairRow {
+export interface PairRow {
   a: string;
   b: string;
   name_sim: number;
@@ -83,30 +83,58 @@ export class ClientMergeService {
 
   /* ---------------- duplicates ---------------- */
 
-  private async pairs(tx: Tx, tenantId: string, only?: string): Promise<PairRow[]> {
+  /** Possible duplicate pairs; `only` keeps the pairs that involve that client (or any of those clients). */
+  async pairs(tx: Tx, tenantId: string, only?: string | string[]): Promise<PairRow[]> {
     await tx.$executeRaw`SELECT set_config('pg_trgm.similarity_threshold', ${String(NAME_SIMILARITY)}, true)`;
-    const focus = only ? Prisma.sql`AND (a.id = ${only}::uuid OR b.id = ${only}::uuid)` : Prisma.empty;
-    // The name expression matches the clients_name_trgm index, so the % operator can use it.
+    const ids = only === undefined ? null : Array.isArray(only) ? only : [only];
+    if (ids && ids.length === 0) return [];
+    const focus = ids ? Prisma.sql`AND (p.id = ANY(${ids}::uuid[]) OR p.b_id = ANY(${ids}::uuid[]))` : Prisma.empty;
+    // Candidates from three sources whose cost doesn't depend on the planner's guess of the salon's size: clients
+    // grouped by email, grouped by the last 10 phone digits, and look-alike names through app_client_name_pairs (one
+    // trigram index probe per client; see its migration). An OR of the three in one self-join compares every pair:
+    // 25M for 5,000 clients. The rules below then decide which candidates are duplicates; the pairs are read back by id.
     return tx.$queryRaw<PairRow[]>`
-      WITH c AS (
-        SELECT id, email, phone_e164,
-               (coalesce(first_name, '') || ' ' || coalesce(last_name, '')) AS full_name,
-               nullif(right(regexp_replace(coalesce(phone_e164, ''), '\\D', '', 'g'), 10), '') AS tail
+      WITH c AS MATERIALIZED (
+        SELECT id, email, nullif(right(regexp_replace(coalesce(phone_e164, ''), '\\D', '', 'g'), 10), '') AS tail
         FROM clients WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+      ),
+      groups AS (
+        SELECT array_agg(id) AS ids FROM c WHERE email IS NOT NULL GROUP BY email HAVING count(*) > 1
+        UNION ALL
+        SELECT array_agg(id) FROM c WHERE length(tail) = 10 GROUP BY tail HAVING count(*) > 1
+      ),
+      cand AS (
+        SELECT x AS a, y AS b FROM groups CROSS JOIN LATERAL unnest(groups.ids) x CROSS JOIN LATERAL unnest(groups.ids) y WHERE x < y
+        UNION
+        SELECT n.a, n.b FROM app_client_name_pairs(${NAME_SIMILARITY}::real, ${ids}::uuid[]) n
+      ),
+      pairs AS (
+        SELECT a.*, b.id AS b_id, b.email AS b_email, b.phone_e164 AS b_phone, b.full_name AS b_name, b.tail AS b_tail
+        FROM cand
+        CROSS JOIN LATERAL (
+          SELECT id, email, phone_e164, (coalesce(first_name, '') || ' ' || coalesce(last_name, '')) AS full_name,
+                 nullif(right(regexp_replace(coalesce(phone_e164, ''), '\\D', '', 'g'), 10), '') AS tail
+          FROM clients WHERE id = cand.a
+        ) a
+        CROSS JOIN LATERAL (
+          SELECT id, email, phone_e164, (coalesce(first_name, '') || ' ' || coalesce(last_name, '')) AS full_name,
+                 nullif(right(regexp_replace(coalesce(phone_e164, ''), '\\D', '', 'g'), 10), '') AS tail
+          FROM clients WHERE id = cand.b
+        ) b
       )
-      SELECT a.id AS a, b.id AS b,
-             similarity(a.full_name, b.full_name)::float8 AS name_sim,
-             coalesce(a.email = b.email, false) AS same_email,
-             coalesce(length(a.tail) = 10 AND a.tail = b.tail, false) AS same_phone
-      FROM c a JOIN c b ON a.id < b.id
+      SELECT p.id AS a, p.b_id AS b,
+             similarity(p.full_name, p.b_name)::float8 AS name_sim,
+             coalesce(p.email = p.b_email, false) AS same_email,
+             coalesce(length(p.tail) = 10 AND p.tail = p.b_tail, false) AS same_phone
+      FROM pairs p
       WHERE (
-              (a.email IS NOT NULL AND a.email = b.email)
-           OR (length(a.tail) = 10 AND a.tail = b.tail)
-           OR (a.full_name % b.full_name
-               AND NOT (a.phone_e164 IS NOT NULL AND b.phone_e164 IS NOT NULL AND a.phone_e164 <> b.phone_e164)
-               AND NOT (a.email IS NOT NULL AND b.email IS NOT NULL AND a.email <> b.email))
+              (p.email IS NOT NULL AND p.email = p.b_email)
+           OR (length(p.tail) = 10 AND p.tail = p.b_tail)
+           OR (p.full_name % p.b_name
+               AND NOT (p.phone_e164 IS NOT NULL AND p.b_phone IS NOT NULL AND p.phone_e164 <> p.b_phone)
+               AND NOT (p.email IS NOT NULL AND p.b_email IS NOT NULL AND p.email <> p.b_email))
             ) ${focus}
-      ORDER BY (a.email = b.email OR a.tail = b.tail) DESC NULLS LAST, similarity(a.full_name, b.full_name) DESC, a.id, b.id
+      ORDER BY (p.email = p.b_email OR p.tail = p.b_tail) DESC NULLS LAST, similarity(p.full_name, p.b_name) DESC, p.id, p.b_id
       LIMIT ${DUPLICATES_LIMIT}`;
   }
 

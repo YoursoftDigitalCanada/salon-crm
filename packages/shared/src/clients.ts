@@ -174,3 +174,57 @@ export const timelineQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export type TimelineQuery = z.infer<typeof timelineQuerySchema>;
+
+/* ---------------- import ---------------- */
+
+/** Where a client list came from. Only changes the hints shown and the client's "source"; columns are read the same way. */
+export const IMPORT_SOURCES = ["fresha", "vagaro", "booksy", "mindbody", "square", "generic"] as const;
+/** What a column can hold. address, notes and tags may come from several columns (joined); the rest from one. */
+export const IMPORT_FIELDS = ["firstName", "lastName", "fullName", "phone", "email", "gender", "birthday", "address", "notes", "tags", "source", "optInMarketing"] as const;
+export const IMPORT_MULTI_FIELDS = ["address", "notes", "tags"] as const;
+/** How to read a date like 03/04/1990: day first, month first, or year first. */
+export const DATE_ORDERS = ["dmy", "mdy", "ymd"] as const;
+/** A row whose phone already belongs to a client: leave that client alone, or fill in only what they're missing. */
+export const IMPORT_ON_EXISTING = ["skip", "fill"] as const;
+export const IMPORT_MAX_ROWS = 50_000;
+export const IMPORT_MAX_COLUMNS = 200;
+
+export type ImportField = (typeof IMPORT_FIELDS)[number];
+
+/** Sent with the file when starting an import: one entry per column of the file (null = ignore that column). */
+export const clientImportSchema = z
+  .object({
+    source: z.enum(IMPORT_SOURCES).default("generic"),
+    columns: z.array(z.enum(IMPORT_FIELDS).nullable()).min(1, "The file has no columns").max(IMPORT_MAX_COLUMNS),
+    dateOrder: z.enum(DATE_ORDERS).default("dmy"),
+    onExisting: z.enum(IMPORT_ON_EXISTING).default("skip"),
+  })
+  .superRefine((v, ctx) => {
+    const used = new Map<string, number>();
+    v.columns.forEach((f, i) => {
+      if (!f) return;
+      if (used.has(f) && !(IMPORT_MULTI_FIELDS as readonly string[]).includes(f))
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["columns", i], message: "Another column already holds this" });
+      used.set(f, i);
+    });
+    if (!used.has("firstName") && !used.has("fullName")) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["columns"], message: "Pick the column with the client's name" });
+  });
+export type ClientImport = z.infer<typeof clientImportSchema>;
+
+/* ---------------- export ---------------- */
+
+export const CLIENT_EXPORT_FORMATS = ["csv", "xlsx", "json"] as const;
+export const EXPORT_MAX_IDS = 50_000;
+
+/** Who to export: ticked clients, or everyone matching a filter and/or saved segment; nothing given = every client. */
+export const clientExportSchema = z
+  .object({
+    format: z.enum(CLIENT_EXPORT_FORMATS),
+    ids: z.array(uuid("client")).min(1, "Pick at least one client").max(EXPORT_MAX_IDS).optional(),
+    filter: clientFilterSchema.optional(),
+    segmentId: uuid("segment").optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.ids && (v.filter || v.segmentId)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ids"], message: "Give either the clients or a filter" });
+  });
+export type ClientExport = z.infer<typeof clientExportSchema>;
