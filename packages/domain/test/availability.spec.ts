@@ -6,6 +6,7 @@ import {
   pickLeastBusy,
   type ServiceSpec,
   type StaffSpec,
+  workProblem,
 } from "../src";
 
 const TZ = "Asia/Kolkata";
@@ -378,5 +379,44 @@ describe("availableSlots: daylight saving", () => {
       ).slots.length;
     expect(one("2026-03-07")).toBe(24); // 00:00 … 23:00 (a 30-minute cut at 23:00 ends by 23:59)
     expect(one("2026-03-08")).toBe(23); // no 02:00
+  });
+});
+
+describe("workProblem: moving an appointment by hand", () => {
+  const r = (from: string, to: string) => ({ start: at(from), end: at(to) });
+  const shifted = person("asha", {
+    shifts: [
+      { weekday: 2, startTime: "12:00", endTime: "18:00", breakStart: "14:00", breakEnd: "14:30" },
+    ],
+    timeOff: [r("16:00", "17:00")],
+  });
+  const hours = { isClosed: false, openTime: "09:00", closeTime: "20:00" };
+  const input = base({ hours, staff: [shifted, person("bela")] });
+
+  it("accepts times inside the stylist's shift", () => {
+    expect(workProblem(input, "asha", [r("12:00", "13:00"), r("13:00", "14:00")])).toBeNull();
+    expect(workProblem(input, "bela", [r("10:00", "10:30")])).toBeNull(); // no shifts: the opening hours
+  });
+
+  it("refuses the shift's break, before the shift and past closing", () => {
+    expect(workProblem(input, "asha", [r("13:45", "14:15")])).toBe("hours");
+    expect(workProblem(input, "asha", [r("11:30", "12:30")])).toBe("hours");
+    expect(workProblem(input, "bela", [r("19:45", "20:15")])).toBe("hours");
+  });
+
+  it("says when the stylist is off, before the hours", () => {
+    expect(workProblem(input, "asha", [r("16:30", "17:00")])).toBe("time_off");
+    // a later service in the same appointment that runs into time off counts too
+    expect(workProblem(input, "asha", [r("15:00", "15:30"), r("15:45", "16:15")])).toBe("time_off");
+  });
+
+  it("says when the salon is closed or the stylist can't take bookings here", () => {
+    expect(
+      workProblem(base({ hours, closed: true, staff: [shifted] }), "asha", [r("12:00", "13:00")]),
+    ).toBe("closed");
+    expect(
+      workProblem(base({ hours: null, staff: [shifted] }), "asha", [r("12:00", "13:00")]),
+    ).toBe("closed");
+    expect(workProblem(input, "carla", [r("12:00", "13:00")])).toBe("no_staff");
   });
 });

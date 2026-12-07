@@ -14,6 +14,8 @@ import { ZodPipe } from "@salon/server-kit";
 import {
   type AppointmentCreate,
   appointmentCreateSchema,
+  type AppointmentMove,
+  appointmentMoveSchema,
   type AvailabilityQuery,
   availabilityQuerySchema,
   type CalendarQuery,
@@ -62,6 +64,17 @@ export class AppointmentsController {
   @Get("calendar")
   calendar(@Auth() a: AuthContext, @Query(new ZodPipe(calendarQuerySchema)) q: CalendarQuery) {
     return this.appointments.calendar(a as TenantAuth, q);
+  }
+
+  /** Drag and drop: a new time, a new stylist, a new length (PLAN.md §C). */
+  @Post("appointments/:id/move")
+  @HttpCode(200)
+  move(
+    @Auth() a: AuthContext,
+    @Param("id", id) appointmentId: string,
+    @Body(new ZodPipe(appointmentMoveSchema)) body: AppointmentMove,
+  ) {
+    return this.appointments.move(a as TenantAuth, appointmentId, body);
   }
 
   /** confirm, check-in, start, complete, cancel, no-show (PLAN.md §7). */

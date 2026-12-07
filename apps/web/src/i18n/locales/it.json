@@ -1023,6 +1023,27 @@
       "notes": "Nota per la visita",
       "book": "Prenota",
       "booking": "Prenotazione…"
+    },
+    "move": {
+      "hint": "Trascina a un altro orario o a un'altra persona, oppure trascina il bordo inferiore per cambiare la durata. Tastiera: Alt e le frecce lo spostano, Alt+Maiusc+Su/Giù cambia la durata.",
+      "moved": "Appuntamento spostato",
+      "resized": "Durata modificata",
+      "taken": "Quell'orario è già occupato. Scegline un altro.",
+      "failed": "Impossibile spostare l'appuntamento",
+      "askTitle": "Spostarlo comunque?",
+      "keep": "Lascialo dov'era",
+      "anyway": "Sposta comunque",
+      "why": {
+        "hours": "{{name}} non lavora a quell'ora.",
+        "time_off": "{{name}} è assente a quell'ora.",
+        "closed": "Il salone è chiuso a quell'ora."
+      }
+    },
+    "colorBy": {
+      "label": "Colora per",
+      "status": "Colore: stato",
+      "staff": "Colore: persona",
+      "service": "Colore: servizio"
     }
   }
 }

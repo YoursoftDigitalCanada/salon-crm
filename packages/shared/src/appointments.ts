@@ -116,3 +116,31 @@ export const STATUS_ACTION_NAMES = Object.keys(STATUS_ACTIONS) as StatusAction[]
 /** POST /appointments/:id/{action}: cancelling may carry a reason. */
 export const statusActionSchema = z.object({ reason: optionalText(500) }).default({});
 export type StatusActionBody = z.infer<typeof statusActionSchema>;
+
+/**
+ * POST /appointments/:id/move: drag to another time, drop on another stylist, or stretch the end (PLAN.md §C
+ * "Drag and drop to move or reassign, resize to change duration"). Every service in the appointment keeps its place
+ * relative to the first one.
+ */
+export const appointmentMoveSchema = z
+  .object({
+    /** The new start of the whole appointment. */
+    startsAt: z.string().datetime({ offset: true, message: "Pick a time" }),
+    /** The stylist the moved services go to. */
+    staffId: uuid("staff member").optional(),
+    /** Whose services move to `staffId`; needed only when more than one stylist shares the appointment. */
+    fromStaffId: uuid("staff member").optional(),
+    /** The new end of the whole appointment: the last service gets longer or shorter. */
+    endsAt: z.string().datetime({ offset: true, message: "Pick an end time" }).optional(),
+    /** Book it even outside the stylist's hours, on their time off or on a closed day (never over another booking). */
+    force: z.boolean().default(false),
+  })
+  .refine((d) => !d.endsAt || Date.parse(d.endsAt) > Date.parse(d.startsAt), {
+    message: "The end must be after the start",
+    path: ["endsAt"],
+  })
+  .refine((d) => !d.endsAt || Date.parse(d.endsAt) - Date.parse(d.startsAt) <= 24 * 3_600_000, {
+    message: "An appointment can't be longer than a day",
+    path: ["endsAt"],
+  });
+export type AppointmentMove = z.infer<typeof appointmentMoveSchema>;

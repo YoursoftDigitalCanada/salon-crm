@@ -75,6 +75,76 @@
 .cal-ev.status-cancelled strong {
   text-decoration: line-through;
 }
+/* drag and drop */
+.cal-ev.movable {
+  cursor: grab;
+  touch-action: none;
+}
+.cal-gbody.dragging,
+.cal-gbody.dragging .cal-ev,
+.cal-gbody.dragging .cl-wcol {
+  cursor: grabbing;
+  user-select: none;
+}
+.cal-ev.lifted {
+  opacity: 0.4;
+}
+.cal-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.cal-resize::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 22px;
+  height: 3px;
+  margin-left: -11px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tc) 55%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.cal-ev:hover .cal-resize::after,
+.cal-ev:focus-visible .cal-resize::after {
+  opacity: 1;
+}
+.cal-ghost {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  z-index: 5;
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--accent);
+  pointer-events: none;
+}
+.cal-ghost.saving {
+  animation: cal-pulse 1s ease-in-out infinite;
+}
+@keyframes cal-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-ghost.saving {
+    animation: none;
+  }
+}
+.cl-wcol.drop {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
 .cal-off {
   position: absolute;
   left: 0;

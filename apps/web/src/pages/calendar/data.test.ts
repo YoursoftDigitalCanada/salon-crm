@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, type Appointment, clockAt, dayStart, hourRange, lanes, minuteOfDay, nextActions, stepDate, viewDates, weekStart } from './data'
+import { addDays, type Appointment, blockColor, canMove, canResize, clockAt, dayStart, hourRange, lanes, minuteOfDay, nextActions, snapMinute, STATUS_COLOR, stepDate, viewDates, weekStart } from './data'
 
 const appt = (startsAt: string, endsAt: string): Appointment => ({
   id: startsAt,
@@ -84,5 +84,70 @@ describe('status buttons', () => {
     expect(nextActions('pending', start, before)).toEqual(['confirm', 'check-in', 'start', 'complete', 'cancel'])
     expect(nextActions('in_progress', start, after)).toEqual(['complete'])
     for (const s of ['completed', 'cancelled', 'no_show'] as const) expect(nextActions(s, start, after)).toEqual([])
+  })
+})
+
+describe('drag and drop', () => {
+  it('snaps to quarter hours and stays inside the grid', () => {
+    // 80 px an hour: 20 px is 15 minutes
+    expect(snapMinute(600, 0, 80, 480, 1260)).toBe(600)
+    expect(snapMinute(600, 9, 80, 480, 1260)).toBe(600) // under half a snap stays
+    expect(snapMinute(600, 11, 80, 480, 1260)).toBe(615)
+    expect(snapMinute(600, -60, 80, 480, 1260)).toBe(555)
+    expect(snapMinute(607, 0, 80, 480, 1260)).toBe(600) // an odd start lands on the grid
+    expect(snapMinute(600, -10_000, 80, 480, 1260)).toBe(480)
+    expect(snapMinute(600, 10_000, 80, 480, 1230)).toBe(1230)
+  })
+
+  it('moves only what can still change', () => {
+    expect(['pending', 'confirmed', 'checked_in'].every((s) => canMove(s as Appointment['status']))).toBe(true)
+    expect(canMove('in_progress')).toBe(false)
+    expect(canResize('in_progress')).toBe(true)
+    for (const s of ['completed', 'cancelled', 'no_show'] as const) expect([canMove(s), canResize(s)]).toEqual([false, false])
+  })
+
+  it('colours a block by status, stylist or service', () => {
+    const a: Appointment = {
+      ...appt('2026-12-08T04:30:00Z', '2026-12-08T05:30:00Z'),
+      items: [
+        {
+          id: '1',
+          serviceId: 's1',
+          serviceName: 'Cut',
+          color: '#111111',
+          staffId: 'asha',
+          staffName: 'Asha',
+          staffColor: '#aa0000',
+          resourceId: null,
+          resourceName: null,
+          startsAt: '',
+          endsAt: '',
+          durationMin: 30,
+          price: '0',
+          status: 'confirmed',
+        },
+        {
+          id: '2',
+          serviceId: 's2',
+          serviceName: 'Colour',
+          color: null,
+          staffId: 'bela',
+          staffName: 'Bela',
+          staffColor: '#00aa00',
+          resourceId: null,
+          resourceName: null,
+          startsAt: '',
+          endsAt: '',
+          durationMin: 30,
+          price: '0',
+          status: 'confirmed',
+        },
+      ],
+    }
+    expect(blockColor(a, 'status')).toBe(STATUS_COLOR.confirmed)
+    expect(blockColor(a, 'staff')).toBe('#aa0000')
+    expect(blockColor(a, 'staff', 'bela')).toBe('#00aa00') // a stylist's column uses their part
+    expect(blockColor(a, 'service')).toBe('#111111')
+    expect(blockColor(a, 'service', 'bela')).toBe('#7c5cff') // no colour set: the theme's accent
   })
 })

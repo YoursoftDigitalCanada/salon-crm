@@ -1,12 +1,35 @@
 import { type CSSProperties, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth'
-import { Card, Empty, Icon, PageHead, Segmented, Select } from '../../components/typed'
+import { useErrorText } from '../../auth/kit'
+import { Card, Empty, Icon, Modal, PageHead, Segmented, Select } from '../../components/typed'
+import { api, ApiError } from '../../lib/api'
 import { useNow } from '../../lib/hooks'
+import { useNav } from '../clients/data'
 import { AppointmentModal } from './AppointmentModal'
-import { addDays, type Appointment, clockAt, dateOf, dayStart, stepDate, STATUS_COLOR, today as todayIn, useBranches, useCalendar, useStaff, type View, viewDates, VIEWS, weekStart } from './data'
+import {
+  addDays,
+  type Appointment,
+  calendarKeys,
+  clockAt,
+  COLOR_BY,
+  type ColorBy,
+  dateOf,
+  dayStart,
+  stepDate,
+  STATUS_COLOR,
+  today as todayIn,
+  useBranches,
+  useCalendar,
+  useStaff,
+  type View,
+  viewDates,
+  VIEWS,
+  weekStart,
+} from './data'
 import { type Draft, NewAppointment } from './NewAppointment'
-import { type Column, TimeGrid } from './TimeGrid'
+import { type Column, type MoveRequest, TimeGrid } from './TimeGrid'
 import '../../styles/pages/calendar.css'
 import './calendar.css'
 
@@ -37,6 +60,11 @@ export default function CalendarPage({ initial }: { initial?: string }) {
   const [cancelled, setCancelled] = useState(false)
   const [open, setOpen] = useState<Appointment | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [colorBy, setColorBy] = useState<ColorBy>('status')
+  const [ask, setAsk] = useState<{ m: MoveRequest; why: string } | null>(null)
+  const qc = useQueryClient()
+  const { toast } = useNav()
+  const errorText = useErrorText()
 
   const { first, last } = viewDates(view, sel)
   const from = dayStart(first, tz)
@@ -66,6 +94,32 @@ export default function CalendarPage({ initial }: { initial?: string }) {
   const active = appts.filter((a) => a.status !== 'cancelled' && a.status !== 'no_show')
   const sub = t('calendar.sub', { count: active.length, range: label })
   const newAt = (date: string, time?: string, staffId?: string) => setDraft({ date, time, staffId })
+
+  /** A drop on the grid. Outside the stylist's hours it asks first; another booking in the way is refused. */
+  const move = async (m: MoveRequest, force = false) => {
+    try {
+      const a = await api<Appointment>(`/appointments/${m.appt.id}/move`, {
+        body: { startsAt: m.startsAt, endsAt: m.endsAt, staffId: m.staffId, fromStaffId: m.fromStaffId, force },
+      })
+      await qc.invalidateQueries({ queryKey: calendarKeys.all })
+      const who = m.staffId ? (team.find((s) => s.id === m.staffId)?.name ?? '') : ''
+      toast({
+        title: t(m.endsAt ? 'calendar.move.resized' : 'calendar.move.moved'),
+        body: [a.client?.name ?? t('calendar.noClient'), `${clockAt(a.startsAt, tz)}–${clockAt(a.endsAt, tz)}`, who].filter(Boolean).join(' · '),
+        icon: 'calendar',
+        tone: 'success',
+      })
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'OUTSIDE_HOURS') {
+        const reason = String(err.details.reason ?? 'hours')
+        const name = team.find((s) => s.id === err.details.staffId)?.name ?? ''
+        setAsk({ m, why: t(`calendar.move.why.${reason === 'closed' || reason === 'time_off' ? reason : 'hours'}`, { name }) })
+        return
+      }
+      const title = err instanceof ApiError && err.code === 'SLOT_TAKEN' ? t('calendar.move.taken') : t('calendar.move.failed')
+      toast({ title, body: err instanceof ApiError && err.code === 'SLOT_TAKEN' ? undefined : errorText(err), icon: 'alert', tone: 'danger' })
+    }
+  }
 
   return (
     <div className="cl cal">
@@ -99,6 +153,15 @@ export default function CalendarPage({ initial }: { initial?: string }) {
             <label className="cal-check">
               <input type="checkbox" checked={cancelled} onChange={(e) => setCancelled(e.target.checked)} /> {t('calendar.showCancelled')}
             </label>
+            {view !== 'month' && view !== 'list' ? (
+              <select className="input cal-jump" aria-label={t('calendar.colorBy.label')} value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)}>
+                {COLOR_BY.map((c) => (
+                  <option key={c} value={c}>
+                    {t(`calendar.colorBy.${c}`)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
             <Segmented size="sm" label={t('calendar.view')} value={view} onChange={setView} items={VIEWS.map((v) => ({ value: v, label: t(`calendar.views.${v}`), icon: VIEW_ICON[v] }))} />
           </div>
         </div>
@@ -131,11 +194,12 @@ export default function CalendarPage({ initial }: { initial?: string }) {
         ) : view === 'staff' && !columns.length ? (
           <Empty icon="users" title={t('calendar.noStaff')} body={t('calendar.noStaffBody')} />
         ) : (
-          <TimeGrid columns={columns} appointments={appts} timeOff={timeOff} tz={tz} now={now} onOpen={setOpen} onNew={newAt} />
+          <TimeGrid columns={columns} appointments={appts} timeOff={timeOff} tz={tz} now={now} colorBy={colorBy} onOpen={setOpen} onNew={newAt} onMove={move} />
         )}
         {cal.data?.truncated ? <p className="muted cal-trunc">{t('calendar.truncated')}</p> : null}
       </Card>
 
+      {ask ? <MoveAnyway why={ask.why} onClose={() => setAsk(null)} run={() => move(ask.m, true)} /> : null}
       {open ? <AppointmentModal key={open.id} appt={open} tz={tz} onClose={() => setOpen(null)} /> : null}
       {draft ? (
         <NewAppointment
@@ -150,6 +214,40 @@ export default function CalendarPage({ initial }: { initial?: string }) {
         />
       ) : null}
     </div>
+  )
+}
+
+/** "Asha doesn't work then. Move it anyway?" */
+function MoveAnyway({ why, run, onClose }: { why: string; run: () => Promise<void>; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('calendar.move.askTitle')}
+      sub={why}
+      icon="calendar"
+      width={440}
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            {t('calendar.move.keep')}
+          </button>
+          <button
+            type="button"
+            className="btn accent"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true)
+              void run().finally(onClose)
+            }}
+          >
+            {t('calendar.move.anyway')}
+          </button>
+        </>
+      }
+    />
   )
 }
 

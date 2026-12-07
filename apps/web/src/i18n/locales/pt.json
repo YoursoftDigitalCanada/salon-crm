@@ -1023,6 +1023,27 @@
       "notes": "Nota para a visita",
       "book": "Marcar",
       "booking": "A marcar…"
+    },
+    "move": {
+      "hint": "Arraste para outro horário ou profissional, ou arraste a borda inferior para mudar a duração. Teclado: Alt e as setas movem, Alt+Shift+Cima/Baixo muda a duração.",
+      "moved": "Agendamento movido",
+      "resized": "Duração alterada",
+      "taken": "Esse horário já está ocupado. Escolha outro.",
+      "failed": "Não foi possível mover o agendamento",
+      "askTitle": "Mover mesmo assim?",
+      "keep": "Deixar onde estava",
+      "anyway": "Mover mesmo assim",
+      "why": {
+        "hours": "{{name}} não trabalha nesse horário.",
+        "time_off": "{{name}} está de folga nesse horário.",
+        "closed": "O salão está fechado nesse horário."
+      }
+    },
+    "colorBy": {
+      "label": "Colorir por",
+      "status": "Cor: status",
+      "staff": "Cor: profissional",
+      "service": "Cor: serviço"
     }
   }
 }

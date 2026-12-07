@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -6,9 +7,10 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PG, pgErrorCode, type PrismaClient, TenantDb, type Tx, withTenant } from "@salon/db";
-import { availableSlots, localDate, pickLeastBusy } from "@salon/domain";
+import { availableSlots, localDate, pickLeastBusy, workProblem } from "@salon/domain";
 import {
   type AppointmentCreate,
+  type AppointmentMove,
   type CalendarQuery,
   STATUS_ACTIONS,
   type StatusAction,
@@ -26,6 +28,14 @@ export const slotTaken = () =>
     message: "That time was just taken. Pick another time.",
   });
 const CALENDAR_LIMIT = 2000;
+const FINAL = ["completed", "cancelled", "no_show"];
+const MIN = 60_000;
+
+const WORK_MESSAGE = {
+  closed: "The salon is closed then.",
+  time_off: "is off then.",
+  hours: "doesn't work then.",
+} as const;
 
 /** null for someone who sees every diary, their staff id for someone who sees only their own; 403 otherwise. */
 function ownStaff(a: TenantAuth): string | null {
@@ -334,6 +344,223 @@ export class AppointmentsService {
     );
     if (changed) await this.changed(a.tenantId, changed, id);
     return out;
+  }
+
+  /**
+   * POST /appointments/:id/move: the calendar's drag and drop. Every service shifts by the same amount, so their
+   * order and gaps stay; `staffId` hands `fromStaffId`'s services (or all of them, when one stylist does the lot) to
+   * someone else; `endsAt` stretches or shortens the last service. Prices stay as booked: the client was quoted them.
+   * The new stylist must offer the service. Outside their hours, on their time off or on a closed day the move is
+   * refused unless `force` is set (the receptionist confirmed); another booking in the way is always refused.
+   */
+  async move(a: TenantAuth, id: string, d: AppointmentMove) {
+    const own = ownStaff(a);
+    if (own && d.staffId && d.staffId !== own)
+      throw new ForbiddenException({
+        code: "FORBIDDEN",
+        message: "Only someone who sees every diary can give an appointment to another stylist",
+      });
+    let changed: { branchId: string; timezone: string; instants: number[] } | null = null;
+    try {
+      const out = await withTenant(
+        this.prisma,
+        a.tenantId,
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM appointments WHERE tenant_id = ${a.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+          const r = await this.visible(tx, a, id);
+          if (FINAL.includes(r.status))
+            throw new ConflictException({
+              code: "INVALID_STATUS",
+              message: `A ${r.status.replace("_", " ")} appointment can't be moved`,
+              details: { status: r.status },
+            });
+          const items = r.appointmentItems;
+          const delta = Date.parse(d.startsAt) - r.startsAt.getTime();
+          if (r.status === "in_progress" && delta !== 0)
+            throw new ConflictException({
+              code: "INVALID_STATUS",
+              message: "An appointment in progress can only be made longer or shorter",
+              details: { status: r.status },
+            });
+
+          // Who does what after the move.
+          const stylists = [...new Set(items.map((i) => i.staffId))];
+          const from = d.fromStaffId ?? (stylists.length === 1 ? stylists[0] : undefined);
+          if (d.staffId && !from)
+            throw new BadRequestException({
+              code: "VALIDATION_ERROR",
+              message: "Say whose services move: more than one stylist shares this appointment",
+              fields: { fromStaffId: ["Pick the stylist whose services move"] },
+            });
+          if (d.staffId && !stylists.includes(from!))
+            throw new BadRequestException({
+              code: "VALIDATION_ERROR",
+              message: "That stylist has no services in this appointment",
+              fields: { fromStaffId: ["Not in this appointment"] },
+            });
+          if (own && items.some((i) => i.staffId !== own))
+            throw new ForbiddenException({
+              code: "FORBIDDEN",
+              message: "Someone else's services are in this appointment: ask a manager to move it",
+            });
+          const last = items.length - 1;
+          const plan = items.map((i, k) => {
+            const startsAt = i.startsAt.getTime() + delta;
+            const endsAt =
+              k === last && d.endsAt ? Date.parse(d.endsAt) : i.endsAt.getTime() + delta;
+            return {
+              id: i.id,
+              serviceId: i.serviceId,
+              staffId: d.staffId && i.staffId === from ? d.staffId : i.staffId,
+              startsAt,
+              endsAt,
+            };
+          });
+          const end = plan[last]!;
+          if (end.endsAt - end.startsAt < 5 * MIN)
+            throw new BadRequestException({
+              code: "VALIDATION_ERROR",
+              message: "The last service must last at least 5 minutes",
+              fields: { endsAt: ["At least 5 minutes after the last service starts"] },
+            });
+          const unchanged = plan.every(
+            (p, k) =>
+              p.startsAt === items[k]!.startsAt.getTime() &&
+              p.endsAt === items[k]!.endsAt.getTime() &&
+              p.staffId === items[k]!.staffId,
+          );
+          if (unchanged) return presentAppointment(r); // dropped where it was
+
+          // Lock everyone involved, old and new, in a fixed order: the booking path takes the same locks.
+          const involved = [...new Set([...stylists, ...plan.map((p) => p.staffId)])].sort();
+          for (const sid of involved)
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${a.tenantId}::text || ${sid}::text, 0))`;
+
+          // A new stylist must offer the service.
+          for (const p of plan.filter((p, k) => p.staffId !== items[k]!.staffId)) {
+            const offers = await tx.staffService.findFirst({
+              where: { tenantId: a.tenantId, staffId: p.staffId, serviceId: p.serviceId },
+              select: { staffId: true },
+            });
+            const who = await tx.staff.findFirst({
+              where: { tenantId: a.tenantId, id: p.staffId, deletedAt: null },
+              select: { name: true, isActive: true },
+            });
+            if (!who)
+              throw new NotFoundException({ code: "NOT_FOUND", message: "Staff member not found" });
+            if (!offers || !who.isActive)
+              throw new ConflictException({
+                code: "STAFF_CANNOT_DO",
+                message: `${who.name} doesn't do ${items.find((i) => i.id === p.id)!.service.name}`,
+                details: { staffId: p.staffId, serviceId: p.serviceId },
+              });
+          }
+
+          // Their hours, time off and closures, on the day it now starts (buffers included, as when booking).
+          const branch = await tx.branch.findUniqueOrThrow({
+            where: { id: r.branchId },
+            select: { timezone: true },
+          });
+          if (!d.force) {
+            const date = localDate(plan[0]!.startsAt, branch.timezone);
+            const l = await this.availability.load(tx, a.tenantId, {
+              branchId: r.branchId,
+              date,
+              serviceIds: [],
+              staffId: "any",
+              now: Date.now(),
+              mode: "staff",
+            });
+            const buffers = new Map(
+              (
+                await tx.service.findMany({
+                  where: { tenantId: a.tenantId, id: { in: plan.map((p) => p.serviceId) } },
+                  select: { id: true, bufferBeforeMin: true, bufferAfterMin: true },
+                })
+              ).map((s) => [s.id, s]),
+            );
+            for (const sid of [...new Set(plan.map((p) => p.staffId))]) {
+              const ranges = plan
+                .filter((p) => p.staffId === sid)
+                .map((p) => ({
+                  start: p.startsAt - (buffers.get(p.serviceId)?.bufferBeforeMin ?? 0) * MIN,
+                  end: p.endsAt + (buffers.get(p.serviceId)?.bufferAfterMin ?? 0) * MIN,
+                }));
+              const problem = workProblem(l.input, sid, ranges);
+              if (!problem) continue;
+              const name =
+                (await tx.staff.findFirst({ where: { id: sid }, select: { name: true } }))?.name ??
+                "";
+              if (problem === "no_staff")
+                throw new ConflictException({
+                  code: "STAFF_CANNOT_DO",
+                  message: `${name} doesn't take bookings at this branch`,
+                  details: { staffId: sid },
+                });
+              throw new ConflictException({
+                code: "OUTSIDE_HOURS",
+                message:
+                  problem === "closed" ? WORK_MESSAGE.closed : `${name} ${WORK_MESSAGE[problem]}`,
+                details: { staffId: sid, reason: problem, canForce: true },
+              });
+            }
+          }
+
+          // Take the items out of the overlap checks, then put them back at their new times: moving one at a time
+          // would let an item collide with its own neighbour's old time.
+          await tx.appointmentItem.updateMany({
+            where: { tenantId: a.tenantId, appointmentId: id, deletedAt: null },
+            data: { deletedAt: new Date() },
+          });
+          for (const p of plan)
+            await tx.appointmentItem.update({
+              where: { id: p.id },
+              data: {
+                staffId: p.staffId,
+                startsAt: new Date(p.startsAt),
+                endsAt: new Date(p.endsAt),
+                durationMin: Math.round((p.endsAt - p.startsAt) / MIN),
+                deletedAt: null,
+              },
+            });
+          await tx.appointment.update({
+            where: { id },
+            data: { startsAt: new Date(plan[0]!.startsAt), endsAt: new Date(end.endsAt) },
+          });
+          await this.audit.write(tx, {
+            tenantId: a.tenantId,
+            userId: a.userId,
+            action: "appointment.move",
+            entity: "appointment",
+            entityId: id,
+            ip: a.ip,
+            diff: {
+              startsAt: {
+                from: r.startsAt.toISOString(),
+                to: new Date(plan[0]!.startsAt).toISOString(),
+              },
+              endsAt: { from: r.endsAt.toISOString(), to: new Date(end.endsAt).toISOString() },
+              ...(d.staffId ? { staffId: { from, to: d.staffId } } : {}),
+              ...(d.force ? { forced: true } : {}),
+            },
+          });
+          changed = {
+            branchId: r.branchId,
+            timezone: branch.timezone,
+            instants: [r.startsAt.getTime(), plan[0]!.startsAt],
+          };
+          return presentAppointment(
+            (await tx.appointment.findFirstOrThrow({ where: { id }, include })) as Row,
+          );
+        },
+        { userId: a.userId },
+      );
+      if (changed) await this.changed(a.tenantId, changed, id);
+      return out;
+    } catch (err) {
+      if (pgErrorCode(err) === PG.exclusionViolation) throw slotTaken();
+      throw err;
+    }
   }
 
   /** GET /calendar: what the day / week / month views draw, plus the stylists' time off. */

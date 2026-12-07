@@ -1023,6 +1023,27 @@
       "notes": "Note for the client's visit",
       "book": "Book",
       "booking": "Booking…"
+    },
+    "move": {
+      "hint": "Drag to another time or stylist, or drag the bottom edge to change the length. Keyboard: Alt and the arrow keys move it, Alt+Shift+Up/Down changes the length.",
+      "moved": "Appointment moved",
+      "resized": "Length changed",
+      "taken": "That time is taken. Pick another time.",
+      "failed": "Couldn't move the appointment",
+      "askTitle": "Move it anyway?",
+      "keep": "Keep it where it was",
+      "anyway": "Move anyway",
+      "why": {
+        "hours": "{{name}} doesn't work then.",
+        "time_off": "{{name}} is off then.",
+        "closed": "The salon is closed then."
+      }
+    },
+    "colorBy": {
+      "label": "Colour by",
+      "status": "Colour: status",
+      "staff": "Colour: stylist",
+      "service": "Colour: service"
     }
   }
 }

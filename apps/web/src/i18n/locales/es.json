@@ -1023,6 +1023,27 @@
       "notes": "Nota para la visita",
       "book": "Reservar",
       "booking": "Reservando…"
+    },
+    "move": {
+      "hint": "Arrastra a otra hora o estilista, o arrastra el borde inferior para cambiar la duración. Teclado: Alt y las flechas la mueven, Alt+Mayús+Arriba/Abajo cambia la duración.",
+      "moved": "Cita movida",
+      "resized": "Duración cambiada",
+      "taken": "Esa hora ya está ocupada. Elige otra.",
+      "failed": "No se pudo mover la cita",
+      "askTitle": "¿Moverla de todos modos?",
+      "keep": "Dejarla donde estaba",
+      "anyway": "Mover de todos modos",
+      "why": {
+        "hours": "{{name}} no trabaja a esa hora.",
+        "time_off": "{{name}} tiene libre a esa hora.",
+        "closed": "El salón está cerrado a esa hora."
+      }
+    },
+    "colorBy": {
+      "label": "Colorear por",
+      "status": "Color: estado",
+      "staff": "Color: estilista",
+      "service": "Color: servicio"
     }
   }
 }

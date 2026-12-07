@@ -248,3 +248,30 @@ export function hourRange(appts: Appointment[], tz: string): [number, number] {
   }
   return [h0, Math.min(24, h1)]
 }
+
+/* ---------------- drag and drop ---------------- */
+
+/** Minutes a drag snaps to. */
+export const SNAP = 15
+/** Statuses that can still be dragged to another time or stylist (the API's rule). */
+export const canMove = (s: Status) => s === 'pending' || s === 'confirmed' || s === 'checked_in'
+/** Statuses whose length can still change: an appointment in progress may run over. */
+export const canResize = (s: Status) => canMove(s) || s === 'in_progress'
+
+/** A minute of the day moved by `dy` pixels (at `rowPx` an hour), snapped to the grid and kept within [lo, hi]. */
+export function snapMinute(min: number, dy: number, rowPx: number, lo: number, hi: number): number {
+  const raw = min + (dy / rowPx) * 60
+  return Math.max(lo, Math.min(hi, Math.round(raw / SNAP) * SNAP))
+}
+
+/** What the appointment blocks are coloured by. */
+export const COLOR_BY = ['status', 'staff', 'service'] as const
+export type ColorBy = (typeof COLOR_BY)[number]
+
+const FALLBACK = '#7c5cff'
+/** A block's colour: its status, its stylist's colour or its first service's colour. */
+export function blockColor(a: Appointment, by: ColorBy, staffId?: string): string {
+  if (by === 'status') return STATUS_COLOR[a.status]
+  const item = (staffId && a.items.find((i) => i.staffId === staffId)) || a.items[0]
+  return (by === 'staff' ? item?.staffColor : item?.color) || FALLBACK
+}

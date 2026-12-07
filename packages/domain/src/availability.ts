@@ -292,3 +292,32 @@ export function pickLeastBusy(
     );
   return [...options].sort((a, b) => load(a.staffId) - load(b.staffId))[0];
 }
+
+export type WorkProblem = "closed" | "time_off" | "hours" | "no_staff";
+
+/**
+ * Moving an appointment by hand (drag and drop): can this staff member work these times on the input's date? Says why
+ * not: the salon is closed, they are off, or it is outside their hours (shifts, breaks, opening hours). Other bookings
+ * are not checked here: the database refuses overlaps. `ranges` are the blocked times, buffers included.
+ */
+export function workProblem(
+  input: AvailabilityInput,
+  staffId: string,
+  ranges: Interval[],
+): WorkProblem | null {
+  const h = input.hours;
+  if (input.closed || !h || h.isClosed || !h.openTime || !h.closeTime) return "closed";
+  const s = input.staff.find((x) => x.id === staffId);
+  if (!s) return "no_staff";
+  if (ranges.some((r) => s.timeOff.some((o) => overlaps(o, r)))) return "time_off";
+  const open = dayRange(
+    input.date,
+    input.timezone,
+    h.openTime,
+    h.closeTime,
+    h.breakStart,
+    h.breakEnd,
+  );
+  const work = workingHours(s, input.date, input.timezone, open);
+  return ranges.every((r) => within(r, work)) ? null : "hours";
+}
