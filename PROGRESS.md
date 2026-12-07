@@ -90,6 +90,9 @@
   files use the local storage provider until then. This phase's tracker row doesn't depend on R2, so it is ticked.
 - Changes outside the phase, with reasons: the API now exposes `Content-Disposition` and `Retry-After` to the web app across origins
   (download names, rate-limit waits; test added); `exceljs` added as a root dev dependency for the E2E Excel check.
+- Push check: `git diff origin/main --stat` reviewed (77 files, all Phase 5 work). The secret scan's only new match is the 1×1 PNG test
+  image in `e2e/phase-5/clients.spec.ts` (its base64 contains "EAA…"; byte-identical to the one already pushed in `e2e/phase-4`); the other
+  matches ("task-", "mask-image", the scan rule itself) were already on origin. No keys, tokens or `.env` files.
 - Known issues: marking a pair as "not a duplicate" isn't possible yet (it would need a new table); such pairs keep showing until merged.
   No platform-specific column maps or export instructions were written for Fresha and the others, because I couldn't confirm them;
   column names are matched generically instead.
