@@ -924,7 +924,8 @@
         "loyalty": "Fedeltà",
         "wallet": "Portafoglio",
         "packages": "Pacchetti",
-        "memberships": "Abbonamenti"
+        "memberships": "Abbonamenti",
+        "marketing": "Marketing"
       }
     },
     "timeline": {
@@ -1230,6 +1231,27 @@
       "period": "{{from}} – {{to}}",
       "empty": "Ancora nessun abbonamento",
       "emptyBody": "Vendine uno alla cassa (Abbonamenti) dopo aver scelto il cliente."
+    },
+    "marketing": {
+      "history": "Cronologia del consenso marketing",
+      "granted": "Ha accettato: {{channel}}",
+      "withdrawn": "Ha interrotto: {{channel}}",
+      "unsubscribed": "Disiscritto il {{date}}",
+      "implied": "Nessuna iscrizione; un acquisto recente consente offerte fino al {{date}}",
+      "empty": "Ancora nessuna modifica al consenso marketing",
+      "channel": {
+        "marketing": "offerte e novità",
+        "email": "offerte via email",
+        "sms": "offerte via SMS",
+        "whatsapp": "offerte via WhatsApp"
+      },
+      "source": {
+        "staff": "Dal salone",
+        "booking_page": "Pagina di prenotazione",
+        "import": "Importazione",
+        "unsubscribe_link": "Link di disiscrizione",
+        "system": "Automatico"
+      }
     }
   },
   "calendar": {

@@ -208,5 +208,17 @@
     "where": "Dove siamo",
     "map": "Apri in Mappe",
     "call": "Chiama il {{phone}}"
+  },
+  "unsubscribe": {
+    "metaTitle": "Annulla l'iscrizione a {{salon}}",
+    "askTitle": "Non ricevere più offerte e novità da {{salon}}?",
+    "askBody": "Non riceverai più offerte, novità né auguri di compleanno da {{salon}}, via email, SMS o chat. I messaggi sui tuoi appuntamenti, come conferme e promemoria, continueranno.",
+    "go": "Annulla iscrizione",
+    "saving": "Annullamento…",
+    "doneTitle": "Iscrizione annullata",
+    "doneBody": "{{salon}} non ti invierà più offerte né novità. Puoi iscriverti di nuovo in qualsiasi momento in salone.",
+    "visit": "Vai a {{salon}}",
+    "missingTitle": "Non abbiamo trovato questo link",
+    "missingBody": "Il link potrebbe essere incompleto. Aprilo di nuovo dal messaggio ricevuto."
   }
 }

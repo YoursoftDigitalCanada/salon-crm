@@ -208,5 +208,17 @@
     "where": "Como chegar",
     "map": "Abrir no Mapas",
     "call": "Ligar para {{phone}}"
+  },
+  "unsubscribe": {
+    "metaTitle": "Cancelar inscrição em {{salon}}",
+    "askTitle": "Deixar de receber ofertas e novidades de {{salon}}?",
+    "askBody": "Você não receberá mais ofertas, novidades nem mensagens de aniversário de {{salon}}, por e-mail, SMS ou chat. As mensagens sobre seus agendamentos, como confirmações e lembretes, continuam.",
+    "go": "Cancelar inscrição",
+    "saving": "Cancelando…",
+    "doneTitle": "Inscrição cancelada",
+    "doneBody": "{{salon}} não enviará mais ofertas nem novidades. Você pode se inscrever de novo quando quiser no salão.",
+    "visit": "Ir para {{salon}}",
+    "missingTitle": "Não encontramos este link",
+    "missingBody": "O link pode estar incompleto. Abra-o de novo a partir da mensagem que recebeu."
   }
 }

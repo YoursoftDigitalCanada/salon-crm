@@ -924,7 +924,8 @@
         "loyalty": "Fidelidad",
         "wallet": "Monedero",
         "packages": "Bonos",
-        "memberships": "Membresías"
+        "memberships": "Membresías",
+        "marketing": "Marketing"
       }
     },
     "timeline": {
@@ -1230,6 +1231,27 @@
       "period": "{{from}} – {{to}}",
       "empty": "Aún no hay membresías",
       "emptyBody": "Vende una en caja (Membresías) tras elegir al cliente."
+    },
+    "marketing": {
+      "history": "Historial del consentimiento de marketing",
+      "granted": "Aceptó: {{channel}}",
+      "withdrawn": "Dejó: {{channel}}",
+      "unsubscribed": "Se dio de baja el {{date}}",
+      "implied": "Sin suscripción; una compra reciente permite ofertas hasta el {{date}}",
+      "empty": "Aún no hay cambios en el consentimiento de marketing",
+      "channel": {
+        "marketing": "ofertas y novedades",
+        "email": "ofertas por correo",
+        "sms": "ofertas por SMS",
+        "whatsapp": "ofertas por WhatsApp"
+      },
+      "source": {
+        "staff": "Por el salón",
+        "booking_page": "Página de reservas",
+        "import": "Importación",
+        "unsubscribe_link": "Enlace de baja",
+        "system": "Automático"
+      }
     }
   },
   "calendar": {

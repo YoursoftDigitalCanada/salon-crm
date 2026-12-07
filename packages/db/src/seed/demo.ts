@@ -230,7 +230,9 @@ async function seedTenantData(tx: Tx, spec: TenantSpec, ownerUserId: string): Pr
     data: { tenantId, appointmentId: appt.id, serviceId: serviceIds[0]!, staffId: staffIds[0]!, startsAt: start, endsAt: end, price: firstSvc.price, durationMin: firstSvc.duration },
   });
 
-  const invoiceNo = await TenantDb.nextInvoiceNo(tx, device.id, financialYear(new Date()));
+  // Numbered as the till numbers sales (SalesService.invoiceNo: the salon's `invoice` counter and invoice prefix), so the
+  // salon's first sale at the till is the next number, not this one again.
+  const invoiceNo = `${spec.devicePrefix}${String(await TenantDb.nextCounter(tx, "invoice")).padStart(6, "0")}`;
   const sale = await tx.sale.create({
     data: {
       tenantId,

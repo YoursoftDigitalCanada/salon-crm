@@ -1,5 +1,7 @@
 import {
   DEFAULT_TEMPLATES,
+  isMarketingEvent,
+  marketingFooter,
   MESSAGE_EVENT_KEYS,
   MESSAGE_EVENTS,
   MESSAGE_LOCALES,
@@ -50,5 +52,20 @@ describe("message templates", () => {
     expect(messageLocale(null, "hi")).toBe("hi");
     expect(messageLocale("de", undefined)).toBe("en");
     expect(messageLocale("de", "pt_BR")).toBe("pt");
+  });
+});
+
+describe("marketing footer", () => {
+  it("names the salon, how to reach it and the way out; leaves out what the salon hasn't filled in", () => {
+    const who = { name: "Glow Studio", address: "12 MG Road, Bengaluru", phone: "+918041234567", website: "https://book.test/b/glow" };
+    expect(marketingFooter("en", who, "https://book.test/unsubscribe/x.y")).toBe(
+      "Sent by Glow Studio · 12 MG Road, Bengaluru · +918041234567 · https://book.test/b/glow\nUnsubscribe: https://book.test/unsubscribe/x.y",
+    );
+    expect(marketingFooter("fr", { name: "Glow", address: null, phone: " ", website: null }, "u")).toBe("Envoyé par Glow\nSe désabonner: u");
+    for (const l of MESSAGE_LOCALES) expect(marketingFooter(l, { name: "S" }, "u")).toMatch(/S/);
+  });
+  it("knows which events are marketing", () => {
+    expect(MESSAGE_EVENT_KEYS.filter(isMarketingEvent)).toEqual(["reactivation", "birthday"]);
+    expect(isMarketingEvent("channel_test")).toBe(false);
   });
 });

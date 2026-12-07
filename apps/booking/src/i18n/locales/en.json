@@ -208,5 +208,17 @@
     "where": "Find us",
     "map": "Open in Maps",
     "call": "Call {{phone}}"
+  },
+  "unsubscribe": {
+    "metaTitle": "Unsubscribe from {{salon}}",
+    "askTitle": "Stop offers and news from {{salon}}?",
+    "askBody": "You won't get offers, news or birthday wishes from {{salon}} any more, by email, text or chat. Messages about your bookings, like confirmations and reminders, keep coming.",
+    "go": "Unsubscribe",
+    "saving": "Unsubscribing…",
+    "doneTitle": "You're unsubscribed",
+    "doneBody": "{{salon}} won't send you offers or news any more. You can opt in again any time at the salon.",
+    "visit": "Go to {{salon}}",
+    "missingTitle": "We couldn't find this link",
+    "missingBody": "The link may be incomplete. Open it again from the message you got."
   }
 }

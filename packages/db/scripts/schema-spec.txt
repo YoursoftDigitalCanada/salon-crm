@@ -416,6 +416,7 @@ model Client clients tenant file=crm
   opt_in_whatsapp bool default=false
   opt_in_sms bool default=false
   opt_in_email bool default=false
+  marketing_unsubscribed_at ts?
   telegram_chat_id text?
   viber_user_id text?
   visits_count int default=0
@@ -454,6 +455,15 @@ model ConsentForm consent_forms tenant file=crm
   name text
   body_html text
   is_active bool default=true
+
+model MarketingConsent marketing_consents tenant nosoft file=crm
+  client_id uuid -> Client cascade
+  channel text
+  granted bool
+  source text
+  wording text?
+  by_user_id uuid?
+  @@index([tenantId, clientId, createdAt])
 
 model ConsentSignature consent_signatures tenant nosoft file=crm
   form_id uuid -> ConsentForm restrict

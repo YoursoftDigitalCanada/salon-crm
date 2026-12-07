@@ -347,6 +347,33 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
 /** The words in the email's button, by language. */
 export const MESSAGE_BUTTON: Record<MessageLocale, string> = { en: "Open", fr: "Ouvrir", es: "Abrir", pt: "Abrir", it: "Apri", hi: "खोलें" };
 
+/** Is this event marketing (needs consent and the footer below), not a service message? Unknown events: no. */
+export const isMarketingEvent = (event: string) => Boolean((MESSAGE_EVENTS as Record<string, { marketing: boolean }>)[event]?.marketing);
+
+/** The footer's words by language: who sent it, and the way out (CASL s.6(2), s.11(1)). */
+export const MARKETING_FOOTER: Record<MessageLocale, { sentBy: string; unsubscribe: string }> = {
+  en: { sentBy: "Sent by {{salon}}", unsubscribe: "Unsubscribe" },
+  fr: { sentBy: "Envoyé par {{salon}}", unsubscribe: "Se désabonner" },
+  es: { sentBy: "Enviado por {{salon}}", unsubscribe: "Darse de baja" },
+  pt: { sentBy: "Enviado por {{salon}}", unsubscribe: "Cancelar inscrição" },
+  it: { sentBy: "Inviato da {{salon}}", unsubscribe: "Annulla iscrizione" },
+  hi: { sentBy: "{{salon}} द्वारा भेजा गया", unsubscribe: "सदस्यता छोड़ें" },
+};
+
+/**
+ * What every marketing message ends with: the salon's name and how to reach it, and its unsubscribe link. On lines of
+ * their own, after a blank line; the parts the salon hasn't filled in are left out.
+ */
+export function marketingFooter(
+  locale: MessageLocale,
+  who: { name: string; address?: string | null; phone?: string | null; website?: string | null },
+  unsubscribeUrl: string,
+): string {
+  const w = MARKETING_FOOTER[locale];
+  const reach = [who.address, who.phone, who.website].filter((x): x is string => Boolean(x && x.trim())).join(" · ");
+  return [renderTemplate(w.sentBy, { salon: who.name }) + (reach ? ` · ${reach}` : ""), `${w.unsubscribe}: ${unsubscribeUrl}`].join("\n");
+}
+
 const WORD = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
 /** The app's language for a client or salon setting ("fr-CA" → fr); English when it isn't one of ours. */

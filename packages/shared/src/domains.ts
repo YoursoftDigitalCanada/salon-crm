@@ -10,7 +10,7 @@ import { z } from "zod";
 export const RESERVED_SLUGS = [
   "www", "app", "api", "book", "booking", "admin", "dashboard", "mail", "email", "smtp", "status", "help", "support",
   "docs", "blog", "static", "assets", "cdn", "files", "media", "voice", "ws", "auth", "login", "id", "account",
-  "billing", "pay", "payments", "webhooks", "internal", "dev", "staging", "test", "demo", "ns1", "ns2",
+  "billing", "pay", "payments", "webhooks", "internal", "dev", "staging", "test", "demo", "ns1", "ns2", "unsubscribe",
 ] as const;
 export const isReservedSlug = (slug: string) => (RESERVED_SLUGS as readonly string[]).includes(slug.toLowerCase());
 

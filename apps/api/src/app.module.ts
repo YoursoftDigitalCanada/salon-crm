@@ -109,6 +109,8 @@ import { MessagingController, TemplatesController } from "./modules/messaging/me
 import { TemplatesService } from "./modules/messaging/templates.service";
 import { EventsService } from "./modules/messaging/events.service";
 import { NotifyService } from "./modules/messaging/notify.service";
+import { MarketingConsentService } from "./modules/messaging/marketing-consent.service";
+import { MarketingConsentController, UnsubscribeController } from "./modules/messaging/marketing-consent.controller";
 import { InventoryIoService } from "./modules/inventory/inventory-io.service";
 import { NotificationsController } from "./modules/me/notifications.controller";
 import { SetupController } from "./modules/setup/setup.controller";
@@ -170,6 +172,8 @@ export class AppModule {
         DevChannelsController,
         MessagingController,
         TemplatesController,
+        UnsubscribeController,
+        MarketingConsentController,
         PurchasingController,
         StocktakeController,
         NotificationsController,
@@ -254,6 +258,7 @@ export class AppModule {
         NotifyService,
         TemplatesService,
         EventsService,
+        MarketingConsentService,
       ],
     };
   }

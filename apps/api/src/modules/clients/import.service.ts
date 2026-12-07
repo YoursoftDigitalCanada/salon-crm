@@ -269,6 +269,8 @@ export class ClientImportService implements OnModuleInit, OnModuleDestroy {
 
   /** Saves up to 500 rows in one transaction. A phone that already belongs to a client is a duplicate (or fills that client in). */
   private async saveChunk(tx: Tx, tenantId: string, onExisting: Mapping["onExisting"], rows: { row: number; client: MappedClient }[]) {
+    // Opt-ins this import sets are kept as coming from the import (CASL record, PLAN.md review log #44).
+    await tx.$queryRaw`SELECT set_config('app.consent_source', 'import', true)`;
     const created: string[] = [];
     const duplicates: ReportLine[] = [];
     let updated = 0;

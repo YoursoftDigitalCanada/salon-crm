@@ -202,8 +202,14 @@ describe("counters and invoice numbers", () => {
     const nums = await Promise.all(
       Array.from({ length: 25 }, () => withTenant(h.app, A, (tx) => TenantDb.nextInvoiceNo(tx, h.ids.glow.deviceId, fy))),
     );
-    // The seed already used 000001.
-    expect(nums.sort()).toEqual(Array.from({ length: 25 }, (_, i) => `BLR1-${String(i + 2).padStart(6, "0")}`));
+    // The seed numbers its sale from the till's counter (below), so this series starts at 000001.
+    expect(nums.sort()).toEqual(Array.from({ length: 25 }, (_, i) => `BLR1-${String(i + 1).padStart(6, "0")}`));
+  });
+
+  it("numbers the demo sale from the till's invoice counter, so the salon's first sale at the till gets the next number", async () => {
+    const [sale] = await withTenant(h.app, A, (tx) => tx.sale.findMany({ select: { invoiceNo: true } }));
+    expect(sale!.invoiceNo).toBe("BLR1-000001");
+    expect(await withTenant(h.app, A, (tx) => TenantDb.nextCounter(tx, "invoice"))).toBe(2n);
   });
 
   it("returns null for a missing series and cannot use another tenant's device", async () => {

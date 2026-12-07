@@ -208,5 +208,17 @@
     "where": "Nous trouver",
     "map": "Ouvrir dans Plans",
     "call": "Appeler le {{phone}}"
+  },
+  "unsubscribe": {
+    "metaTitle": "Se désabonner de {{salon}}",
+    "askTitle": "Ne plus recevoir les offres et nouvelles de {{salon}} ?",
+    "askBody": "Vous ne recevrez plus d'offres, de nouvelles ni de vœux d'anniversaire de {{salon}}, par courriel, texto ou messagerie. Les messages sur vos rendez-vous, comme les confirmations et les rappels, continuent.",
+    "go": "Se désabonner",
+    "saving": "Désabonnement…",
+    "doneTitle": "Vous êtes désabonné",
+    "doneBody": "{{salon}} ne vous enverra plus d'offres ni de nouvelles. Vous pouvez vous réabonner à tout moment au salon.",
+    "visit": "Aller sur {{salon}}",
+    "missingTitle": "Nous n'avons pas trouvé ce lien",
+    "missingBody": "Le lien est peut-être incomplet. Ouvrez-le de nouveau depuis le message reçu."
   }
 }

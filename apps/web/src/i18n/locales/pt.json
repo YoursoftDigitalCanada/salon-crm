@@ -924,7 +924,8 @@
         "loyalty": "Fidelidade",
         "wallet": "Carteira",
         "packages": "Pacotes",
-        "memberships": "Assinaturas"
+        "memberships": "Assinaturas",
+        "marketing": "Marketing"
       }
     },
     "timeline": {
@@ -1230,6 +1231,27 @@
       "period": "{{from}} – {{to}}",
       "empty": "Ainda sem assinaturas",
       "emptyBody": "Venda uma no caixa (Assinaturas) depois de escolher o cliente."
+    },
+    "marketing": {
+      "history": "Histórico do consentimento de marketing",
+      "granted": "Aceitou: {{channel}}",
+      "withdrawn": "Parou: {{channel}}",
+      "unsubscribed": "Cancelou a inscrição em {{date}}",
+      "implied": "Sem inscrição; uma compra recente permite ofertas até {{date}}",
+      "empty": "Ainda não há mudanças no consentimento de marketing",
+      "channel": {
+        "marketing": "ofertas e novidades",
+        "email": "ofertas por e-mail",
+        "sms": "ofertas por SMS",
+        "whatsapp": "ofertas por WhatsApp"
+      },
+      "source": {
+        "staff": "Pelo salão",
+        "booking_page": "Página de agendamento",
+        "import": "Importação",
+        "unsubscribe_link": "Link de cancelamento",
+        "system": "Automático"
+      }
     }
   },
   "calendar": {

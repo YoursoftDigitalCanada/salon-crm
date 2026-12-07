@@ -14,10 +14,12 @@ import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
+import { isMarketingEvent } from "@salon/domain";
 import { ChannelsService } from "../channels/channels.service";
 import { MailService } from "../mail/mail.service";
 import { mails } from "../mail/templates";
 import { SmsService } from "../sms/sms.service";
+import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
 
 const QUEUE = "notifications";
 /** The waits before each automatic retry: 4 tries in all. */
@@ -65,6 +67,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     private readonly sms: SmsService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly consent: MarketingConsentService,
   ) {}
 
   onModuleInit() {
@@ -171,6 +174,11 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         let o: Outcome;
         let retryIn: number | null = null;
         try {
+          // Marketing waits in the queue; the client may have unsubscribed since it was written. Asked again at send.
+          if (isMarketingEvent(m.event)) {
+            const ok = m.clientId ? await this.consent.canMarket(tx, tenantId, m.clientId, m.channel as MarketingChannel) : { ok: false as const, reason: "Marketing goes to clients only" };
+            if (!ok.ok) throw new SendFailure(`Not sent: ${ok.reason}`, false);
+          }
           const r = await this.send(tx, tenantId, m);
           o = { status: "sent", error: null, providerId: r.providerId };
         } catch (err) {

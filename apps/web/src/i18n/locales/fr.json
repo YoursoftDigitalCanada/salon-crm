@@ -924,7 +924,8 @@
         "loyalty": "Fidélité",
         "wallet": "Portefeuille",
         "packages": "Forfaits",
-        "memberships": "Abonnements"
+        "memberships": "Abonnements",
+        "marketing": "Marketing"
       }
     },
     "timeline": {
@@ -1230,6 +1231,27 @@
       "period": "{{from}} – {{to}}",
       "empty": "Pas encore d'abonnement",
       "emptyBody": "Vendez-en un en caisse (Abonnements) une fois le client choisi."
+    },
+    "marketing": {
+      "history": "Historique du consentement marketing",
+      "granted": "A accepté : {{channel}}",
+      "withdrawn": "A arrêté : {{channel}}",
+      "unsubscribed": "Désabonné le {{date}}",
+      "implied": "Pas d'inscription ; un achat récent permet les offres jusqu'au {{date}}",
+      "empty": "Aucun changement du consentement marketing",
+      "channel": {
+        "marketing": "offres et nouvelles",
+        "email": "offres par courriel",
+        "sms": "offres par texto",
+        "whatsapp": "offres WhatsApp"
+      },
+      "source": {
+        "staff": "Par le salon",
+        "booking_page": "Page de réservation",
+        "import": "Importation",
+        "unsubscribe_link": "Lien de désabonnement",
+        "system": "Automatique"
+      }
     }
   },
   "calendar": {

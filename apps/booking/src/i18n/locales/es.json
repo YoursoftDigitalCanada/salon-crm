@@ -208,5 +208,17 @@
     "where": "Cómo llegar",
     "map": "Abrir en Mapas",
     "call": "Llamar al {{phone}}"
+  },
+  "unsubscribe": {
+    "metaTitle": "Darse de baja de {{salon}}",
+    "askTitle": "¿Dejar de recibir ofertas y novedades de {{salon}}?",
+    "askBody": "Ya no recibirás ofertas, novedades ni felicitaciones de cumpleaños de {{salon}}, por correo, SMS o chat. Los mensajes sobre tus citas, como confirmaciones y recordatorios, seguirán llegando.",
+    "go": "Darse de baja",
+    "saving": "Dando de baja…",
+    "doneTitle": "Te has dado de baja",
+    "doneBody": "{{salon}} ya no te enviará ofertas ni novedades. Puedes volver a suscribirte cuando quieras en el salón.",
+    "visit": "Ir a {{salon}}",
+    "missingTitle": "No encontramos este enlace",
+    "missingBody": "Puede que el enlace esté incompleto. Ábrelo de nuevo desde el mensaje que recibiste."
   }
 }

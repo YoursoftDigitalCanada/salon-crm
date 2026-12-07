@@ -924,7 +924,8 @@
         "loyalty": "Loyalty",
         "wallet": "Wallet",
         "packages": "Packages",
-        "memberships": "Memberships"
+        "memberships": "Memberships",
+        "marketing": "Marketing"
       }
     },
     "timeline": {
@@ -1230,6 +1231,27 @@
       "period": "{{from}} – {{to}}",
       "empty": "No memberships yet",
       "emptyBody": "Sell one at the till (Memberships) once the client is chosen."
+    },
+    "marketing": {
+      "history": "Marketing consent history",
+      "granted": "Agreed to {{channel}}",
+      "withdrawn": "Stopped {{channel}}",
+      "unsubscribed": "Unsubscribed {{date}}",
+      "implied": "No opt-in; a recent purchase allows offers until {{date}}",
+      "empty": "No changes to marketing consent yet",
+      "channel": {
+        "marketing": "offers and news",
+        "email": "email offers",
+        "sms": "text offers",
+        "whatsapp": "WhatsApp offers"
+      },
+      "source": {
+        "staff": "Set by the salon",
+        "booking_page": "Booking page",
+        "import": "Import",
+        "unsubscribe_link": "Unsubscribe link",
+        "system": "Automatic"
+      }
     }
   },
   "calendar": {

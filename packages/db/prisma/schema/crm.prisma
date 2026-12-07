@@ -38,6 +38,7 @@ model Client {
   optInWhatsapp             Boolean             @default(false) @map("opt_in_whatsapp")
   optInSms                  Boolean             @default(false) @map("opt_in_sms")
   optInEmail                Boolean             @default(false) @map("opt_in_email")
+  marketingUnsubscribedAt   DateTime?           @map("marketing_unsubscribed_at") @db.Timestamptz(3)
   telegramChatId            String?             @map("telegram_chat_id")
   viberUserId               String?             @map("viber_user_id")
   visitsCount               Int                 @default(0) @map("visits_count")
@@ -53,6 +54,7 @@ model Client {
   clientTags                ClientTag[]         @relation("ClientTag_clientId")
   clientNotes               ClientNote[]        @relation("ClientNote_clientId")
   clientFiles               ClientFile[]        @relation("ClientFile_clientId")
+  marketingConsents         MarketingConsent[]  @relation("MarketingConsent_clientId")
   consentSignatures         ConsentSignature[]  @relation("ConsentSignature_clientId")
   reviews                   Review[]            @relation("Review_clientId")
   leads                     Lead[]              @relation("Lead_clientId")
@@ -165,6 +167,25 @@ model ConsentForm {
   @@unique([tenantId, id])
   @@index([tenantId])
   @@map("consent_forms")
+}
+
+model MarketingConsent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  clientId  String   @map("client_id") @db.Uuid
+  client    Client   @relation("MarketingConsent_clientId", fields: [clientId], references: [id], onDelete: Cascade)
+  channel   String
+  granted   Boolean
+  source    String
+  wording   String?
+  byUserId  String?  @map("by_user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, clientId, createdAt])
+  @@map("marketing_consents")
 }
 
 model ConsentSignature {

@@ -924,7 +924,8 @@
         "loyalty": "लॉयल्टी",
         "wallet": "वॉलेट",
         "packages": "पैकेज",
-        "memberships": "मेंबरशिप"
+        "memberships": "मेंबरशिप",
+        "marketing": "मार्केटिंग"
       }
     },
     "timeline": {
@@ -1230,6 +1231,27 @@
       "period": "{{from}} – {{to}}",
       "empty": "अभी कोई मेंबरशिप नहीं",
       "emptyBody": "क्लाइंट चुनने के बाद काउंटर पर (मेंबरशिप) बेचें।"
+    },
+    "marketing": {
+      "history": "मार्केटिंग सहमति का इतिहास",
+      "granted": "{{channel}} के लिए सहमति दी",
+      "withdrawn": "{{channel}} बंद किए",
+      "unsubscribed": "{{date}} को सदस्यता छोड़ी",
+      "implied": "कोई सहमति नहीं; हाल की ख़रीद से {{date}} तक ऑफ़र भेजे जा सकते हैं",
+      "empty": "मार्केटिंग सहमति में अभी कोई बदलाव नहीं",
+      "channel": {
+        "marketing": "ऑफ़र और ख़बरें",
+        "email": "ईमेल ऑफ़र",
+        "sms": "SMS ऑफ़र",
+        "whatsapp": "WhatsApp ऑफ़र"
+      },
+      "source": {
+        "staff": "सैलून द्वारा",
+        "booking_page": "बुकिंग पेज",
+        "import": "इम्पोर्ट",
+        "unsubscribe_link": "सदस्यता छोड़ने का लिंक",
+        "system": "अपने आप"
+      }
     }
   },
   "calendar": {

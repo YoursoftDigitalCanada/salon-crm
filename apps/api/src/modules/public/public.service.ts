@@ -73,6 +73,9 @@ const OPEN = ["trial", "active", "past_due", "read_only"];
  * What anyone may see of a salon: no staff phone numbers or emails, no commission, no internal settings. Read-only salons
  * (an unpaid bill) still show their page; booking checks that separately.
  */
+/** The booking page's marketing tick box (apps/booking i18n `optIn`, shown in the client's language; English here). */
+const BOOKING_PAGE_OPT_IN = 'Booking page tick box: "Send me offers and news"';
+
 @Injectable()
 export class PublicService {
   constructor(
@@ -740,6 +743,11 @@ export class PublicService {
   }
 
   /** The client with this phone, or a new one. Two first-time bookings at once from one phone make one client. */
+  /** The booking page's tick box, as the client saw it (CASL record, PLAN.md review log #44). */
+  private async consentFromBookingPage(tx: Tx) {
+    await tx.$queryRaw`SELECT set_config('app.consent_source', 'booking_page', true), set_config('app.consent_wording', ${BOOKING_PAGE_OPT_IN}, true)`;
+  }
+
   private async clientFor(
     tenantId: string,
     phone: string,
@@ -757,6 +765,7 @@ export class PublicService {
     if (!c) {
       try {
         const made = await withTenant(this.prisma, tenantId, async (tx) => {
+          await this.consentFromBookingPage(tx);
           const row = await tx.client.create({
             data: {
               tenantId,
@@ -790,6 +799,7 @@ export class PublicService {
     const id = c.id;
     const known = c;
     await withTenant(this.prisma, tenantId, async (tx) => {
+      await this.consentFromBookingPage(tx);
       // An email another client already uses isn't copied over: the phone typed here may not be the caller's own.
       const emailFree =
         !known.email &&
