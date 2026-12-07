@@ -244,6 +244,8 @@ const serviceFields = {
     .optional(),
   /** Remind the client to rebook after this many days (colour touch-up at 42 …). */
   rebookIntervalDays: z.number().int().min(1).max(730).nullable().optional(),
+  /** Pays the stylist this amount each time instead of their service percent; null: their percent. */
+  commissionFixed: priceSchema.nullable().optional(),
   /** Rooms, chairs or machines the service needs. */
   resourceIds: z
     .array(uuid("resource"))

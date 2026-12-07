@@ -314,3 +314,23 @@ export const couponListSchema = z.object({
   status: z.enum(["active", "paused", "expired", "scheduled", "used_up"]).optional(),
 });
 export type CouponListQuery = z.infer<typeof couponListSchema>;
+
+/* ---------------- staff commissions (PLAN.md §2G "Staff commissions (per service/product %, or fixed) + commission report") ---------------- */
+
+/** A month of the salon, "2026-12". */
+export const periodSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "A month like 2026-12");
+
+/** GET /commissions/report: each stylist's sales and commission for a month. */
+export const commissionReportSchema = z.object({ period: periodSchema });
+export type CommissionReportQuery = z.infer<typeof commissionReportSchema>;
+
+/** GET /commissions: the lines behind one stylist's commission for a month. */
+export const commissionListSchema = z.object({ period: periodSchema, staffId: uuid("staff member") });
+export type CommissionListQuery = z.infer<typeof commissionListSchema>;
+
+/** POST /commissions/payout: a stylist's commission for a month is paid out (what isn't marked paid yet). */
+export const commissionPayoutSchema = z.object({ period: periodSchema, staffId: uuid("staff member") });
+export type CommissionPayoutInput = z.infer<typeof commissionPayoutSchema>;

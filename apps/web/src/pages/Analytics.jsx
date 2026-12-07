@@ -7,6 +7,10 @@ import { FUNNEL, HEATMAP, REVENUE } from '../data/config'
 import { compact, cx, num, sum, usd } from '../lib/format'
 import { downloadCsv } from '../lib/files'
 import { Leaderboard, Locked, ProChip } from './analytics/Parts'
+import { useTranslation } from 'react-i18next'
+import { useAuth } from '../app/auth'
+import { CommissionsPage } from './analytics/Commissions'
+import { useNav } from './clients/data'
 import '../styles/pages/analytics.css'
 
 const RANGES = [
@@ -30,7 +34,16 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const IND_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)']
 const k$ = (v) => `$${v >= 100 ? Math.round(v) : Math.round(v * 10) / 10}k`
 
-export default function Analytics() {
+/** /analytics/commissions: the commission report; /analytics: the overview. */
+export default function Analytics({ param }) {
+  if (param === 'commissions') return <CommissionsPage />
+  return <Overview />
+}
+
+function Overview() {
+  const { t } = useTranslation()
+  const { go } = useNav()
+  const { can } = useAuth()
   const { premium, deals, team, companyOf, openModal, toast } = useApp()
   const [range, setRange] = useState('30d')
   const [hideTarget, setHideTarget] = useState(false)
@@ -98,6 +111,11 @@ export default function Analytics() {
   return (
     <div className="analytics">
       <PageHead title="Analytics" eyebrow="Insights" sub="How revenue, conversion and your team are trending — and where the next quarter is heading.">
+        {can('reports.all') || can('reports.own') ? (
+          <button type="button" className="btn outline" onClick={() => go('analytics', 'commissions')}>
+            <Icon name="pie" size={17} /> {t('commissions.title')}
+          </button>
+        ) : null}
         <Segmented items={RANGES} value={range} onChange={setRange} label="Date range" />
         <button type="button" className="btn outline" onClick={exportReport}>
           <Icon name="download" size={17} /> Export report

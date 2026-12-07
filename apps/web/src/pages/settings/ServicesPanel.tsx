@@ -28,6 +28,8 @@ interface Service {
   sacCode: string | null
   rebookIntervalDays: number | null
   resourceIds: string[]
+  /** Only for people who manage settings. */
+  commissionFixed?: string | null
 }
 interface Category {
   id: string
@@ -207,6 +209,7 @@ interface ServiceForm {
   depositValue: string
   sacCode: string
   rebookIntervalDays: string
+  commissionFixed: string
   resourceIds: string[]
 }
 const n = (s: string) => (s.trim() === '' ? NaN : Number(s))
@@ -235,6 +238,7 @@ function ServiceForm({ service, categories, resources, tax, onClose }: { service
     depositValue: service?.depositOverride ? String(Number(service.depositOverride.value)) : '',
     sacCode: service?.sacCode ?? '',
     rebookIntervalDays: service?.rebookIntervalDays ? String(service.rebookIntervalDays) : '',
+    commissionFixed: service?.commissionFixed ?? '',
     resourceIds: service?.resourceIds ?? [],
   }))
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -269,6 +273,7 @@ function ServiceForm({ service, categories, resources, tax, onClose }: { service
       depositOverride: v.deposit === 'policy' ? null : { mode: v.deposit, value: v.deposit === 'percent' || v.deposit === 'fixed' ? v.depositValue : '0' },
       sacCode: v.sacCode,
       rebookIntervalDays: v.rebookIntervalDays.trim() === '' ? null : n(v.rebookIntervalDays),
+      commissionFixed: v.commissionFixed.trim() === '' ? null : v.commissionFixed,
       resourceIds: v.resourceIds,
     }
     const p = (service ? serviceUpdateSchema : serviceCreateSchema).safeParse(body)
@@ -329,6 +334,10 @@ function ServiceForm({ service, categories, resources, tax, onClose }: { service
         <div className="field-row">
           <TextField label={t('settings.services.capacity')} name="capacity" type="number" inputMode="numeric" min={1} max={100} value={v.capacity} onChange={(e) => set('capacity', e.target.value)} error={errors.capacity} hint={t('settings.services.capacityHint')} />
           <TextField label={t('settings.services.rebook')} name="rebookIntervalDays" type="number" inputMode="numeric" min={1} max={730} value={v.rebookIntervalDays} onChange={(e) => set('rebookIntervalDays', e.target.value)} error={errors.rebookIntervalDays} hint={t('settings.services.rebookHint')} />
+        </div>
+        <div className="field-row">
+          <TextField label={t('settings.services.commissionFixed')} name="commissionFixed" inputMode="decimal" value={v.commissionFixed} placeholder="0.00" onChange={(e) => set('commissionFixed', e.target.value)} error={errors.commissionFixed} hint={t('settings.services.commissionFixedHint')} />
+          <span />
         </div>
         <div className="field-row">
           <Pick label={t('settings.services.deposit')} value={v.deposit} onChange={(x) => set('deposit', x as DepositChoice)}>

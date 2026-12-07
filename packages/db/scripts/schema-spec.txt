@@ -374,6 +374,7 @@ model Service services tenant file=staff
   sort int default=0
   sac_code text?
   rebook_interval_days int?
+  commission_fixed money?
 
 model StaffService staff_services tenant nosoft file=staff
   staff_id uuid -> Staff cascade
@@ -742,10 +743,16 @@ model WalletEntry wallet_ledger tenant nosoft file=pos
 
 model Commission commissions tenant nosoft file=pos
   staff_id uuid -> Staff restrict
+  sale_id uuid -> Sale cascade
   sale_item_id uuid -> SaleItem cascade
   amount money
+  base money default=0
+  rate dec4?
+  reason text default="sale"
   period text
   paid_at ts?
+  @@index([tenantId, staffId, period])
+  @@index([tenantId, saleId])
 
 # ---------------------------------------------------------------- inventory
 model ProductCategory product_categories tenant file=inventory

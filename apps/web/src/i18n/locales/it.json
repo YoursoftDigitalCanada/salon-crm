@@ -456,7 +456,9 @@
       "description": "Descrizione",
       "online": "Prenotabile online",
       "active": "Nel listino",
-      "activeHint": "Disattivato lo nasconde senza cancellarlo"
+      "activeHint": "Disattivato lo nasconde senza cancellarlo",
+      "commissionFixed": "Commissione fissa",
+      "commissionFixedHint": "Lo stilista riceve questo importo ogni volta invece della sua percentuale; vuoto: la percentuale"
     },
     "categories": {
       "title": "Categorie",
@@ -1762,5 +1764,54 @@
       "deleteTitle": "Eliminare il coupon {{code}}?",
       "deleteBody": "Il codice smette subito di funzionare. Le vendite passate continuano a mostrarlo."
     }
+  },
+  "commissions": {
+    "title": "Commissioni",
+    "sub": "Quanto ha guadagnato ogni stilista questo mese su servizi e vendite, cosa è pagato e cosa è dovuto",
+    "subOwn": "Quanto hai guadagnato questo mese su servizi e vendite",
+    "back": "Torna ai report",
+    "month": "Mese",
+    "prev": "Mese precedente",
+    "next": "Mese successivo",
+    "table": "Commissioni di {{month}}",
+    "stylist": "Stilista",
+    "sales": "Vendite",
+    "services": "Servizi",
+    "products": "Prodotti",
+    "earned": "Guadagnato",
+    "paid": "Pagato",
+    "owed": "Dovuto",
+    "actions": "Azioni",
+    "rates": "{{service}} % servizi · {{product}} % prodotti",
+    "left": "Andato via",
+    "markPaid": "Segna pagato",
+    "allPaid": "Pagato",
+    "total": "Totale",
+    "none": "Ancora nessuno stilista",
+    "noneBody": "Aggiungi il tuo team in Impostazioni → Staff e imposta lì la commissione.",
+    "notLinked": "Niente da mostrare",
+    "notLinkedBody": "Il tuo accesso non è ancora collegato a un profilo stilista: chiedi al titolare di collegarlo in Impostazioni → Staff.",
+    "how": "Calcolata su ogni riga prima delle tasse, dopo gli sconti, quando la vendita è pagata. Rimborsi e annullamenti tolgono la loro parte nel mese in cui avvengono; le mance non sono incluse.",
+    "linesSub": "{{month}} · {{amount}} guadagnati",
+    "lines": "Righe di commissione",
+    "date": "Data",
+    "invoice": "Fattura",
+    "item": "Voce",
+    "base": "Su",
+    "rate": "Aliquota",
+    "amount": "Commissione",
+    "reason": {
+      "sale": "Vendita",
+      "refund": "Rimborso",
+      "void": "Annullamento"
+    },
+    "paidChip": "Pagato",
+    "fixed": "Fissa",
+    "noLines": "Niente questo mese",
+    "payTitle": "Segnare {{amount}} pagati a {{name}} per {{month}}?",
+    "payBody": "Tutto il dovuto di questo mese viene segnato come pagato. Ciò che arriva dopo resta dovuto.",
+    "payBackTitle": "Registrare {{amount}} restituiti da {{name}} per {{month}}?",
+    "payBackBody": "I rimborsi dopo l'ultimo pagamento hanno tolto più di quanto guadagnato da allora: questo registra che è stato saldato.",
+    "paidToast": "{{amount}} segnati come pagati a {{name}}"
   }
 }

@@ -456,7 +456,9 @@
       "description": "Descripción",
       "online": "Se puede reservar online",
       "active": "En la carta",
-      "activeHint": "Desactivado lo oculta sin borrarlo"
+      "activeHint": "Desactivado lo oculta sin borrarlo",
+      "commissionFixed": "Comisión fija",
+      "commissionFixedHint": "El estilista recibe esto cada vez en lugar de su porcentaje; vacío: su porcentaje"
     },
     "categories": {
       "title": "Categorías",
@@ -1762,5 +1764,54 @@
       "deleteTitle": "¿Eliminar el cupón {{code}}?",
       "deleteBody": "El código deja de funcionar al instante. Las ventas anteriores lo siguen mostrando."
     }
+  },
+  "commissions": {
+    "title": "Comisiones",
+    "sub": "Lo que cada estilista ganó este mes por lo que hizo y vendió, lo pagado y lo pendiente",
+    "subOwn": "Lo que ganaste este mes por lo que hiciste y vendiste",
+    "back": "Volver a informes",
+    "month": "Mes",
+    "prev": "Mes anterior",
+    "next": "Mes siguiente",
+    "table": "Comisiones de {{month}}",
+    "stylist": "Estilista",
+    "sales": "Ventas",
+    "services": "Servicios",
+    "products": "Productos",
+    "earned": "Ganado",
+    "paid": "Pagado",
+    "owed": "Pendiente",
+    "actions": "Acciones",
+    "rates": "{{service}} % servicios · {{product}} % productos",
+    "left": "Se fue",
+    "markPaid": "Marcar pagado",
+    "allPaid": "Pagado",
+    "total": "Total",
+    "none": "Aún no hay estilistas",
+    "noneBody": "Añade a tu equipo en Ajustes → Personal y fija allí su comisión.",
+    "notLinked": "Nada que mostrar",
+    "notLinkedBody": "Tu usuario aún no está vinculado a un perfil de estilista: pide al propietario que lo vincule en Ajustes → Personal.",
+    "how": "Se calcula en cada línea antes de impuestos, después de descuentos, cuando se paga la venta. Los reembolsos y anulaciones descuentan su parte en el mes en que ocurren; las propinas no se incluyen.",
+    "linesSub": "{{month}} · {{amount}} ganados",
+    "lines": "Líneas de comisión",
+    "date": "Fecha",
+    "invoice": "Factura",
+    "item": "Concepto",
+    "base": "Sobre",
+    "rate": "Tasa",
+    "amount": "Comisión",
+    "reason": {
+      "sale": "Venta",
+      "refund": "Reembolso",
+      "void": "Anulación"
+    },
+    "paidChip": "Pagado",
+    "fixed": "Fija",
+    "noLines": "Nada este mes",
+    "payTitle": "¿Marcar {{amount}} pagados a {{name}} por {{month}}?",
+    "payBody": "Todo lo pendiente de este mes se marca como pagado. Lo que llegue después queda pendiente.",
+    "payBackTitle": "¿Registrar {{amount}} devueltos por {{name}} por {{month}}?",
+    "payBackBody": "Los reembolsos tras el último pago descontaron más de lo ganado desde entonces: esto registra que se saldó.",
+    "paidToast": "{{amount}} marcados como pagados a {{name}}"
   }
 }

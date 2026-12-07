@@ -456,7 +456,9 @@
       "description": "Descrição",
       "online": "Pode ser agendado online",
       "active": "No cardápio",
-      "activeHint": "Desativado oculta sem apagar"
+      "activeHint": "Desativado oculta sem apagar",
+      "commissionFixed": "Comissão fixa",
+      "commissionFixedHint": "O profissional recebe este valor a cada vez em vez da sua porcentagem; vazio: a porcentagem"
     },
     "categories": {
       "title": "Categorias",
@@ -1762,5 +1764,54 @@
       "deleteTitle": "Excluir o cupom {{code}}?",
       "deleteBody": "O código para de valer na hora. As vendas anteriores continuam mostrando-o."
     }
+  },
+  "commissions": {
+    "title": "Comissões",
+    "sub": "Quanto cada profissional ganhou este mês pelo que fez e vendeu, o que foi pago e o que falta",
+    "subOwn": "Quanto você ganhou este mês pelo que fez e vendeu",
+    "back": "Voltar aos relatórios",
+    "month": "Mês",
+    "prev": "Mês anterior",
+    "next": "Próximo mês",
+    "table": "Comissões de {{month}}",
+    "stylist": "Profissional",
+    "sales": "Vendas",
+    "services": "Serviços",
+    "products": "Produtos",
+    "earned": "Ganho",
+    "paid": "Pago",
+    "owed": "A pagar",
+    "actions": "Ações",
+    "rates": "{{service}} % serviços · {{product}} % produtos",
+    "left": "Saiu",
+    "markPaid": "Marcar pago",
+    "allPaid": "Pago",
+    "total": "Total",
+    "none": "Nenhum profissional ainda",
+    "noneBody": "Adicione sua equipe em Configurações → Equipe e defina a comissão lá.",
+    "notLinked": "Nada para mostrar",
+    "notLinkedBody": "Seu login ainda não está ligado a um perfil de profissional: peça ao dono para ligá-lo em Configurações → Equipe.",
+    "how": "Calculada em cada linha antes dos impostos, depois dos descontos, quando a venda é paga. Reembolsos e cancelamentos tiram sua parte no mês em que acontecem; gorjetas não entram.",
+    "linesSub": "{{month}} · {{amount}} ganhos",
+    "lines": "Linhas de comissão",
+    "date": "Data",
+    "invoice": "Fatura",
+    "item": "Item",
+    "base": "Sobre",
+    "rate": "Taxa",
+    "amount": "Comissão",
+    "reason": {
+      "sale": "Venda",
+      "refund": "Reembolso",
+      "void": "Cancelamento"
+    },
+    "paidChip": "Pago",
+    "fixed": "Fixa",
+    "noLines": "Nada este mês",
+    "payTitle": "Marcar {{amount}} pagos a {{name}} referente a {{month}}?",
+    "payBody": "Tudo o que falta pagar neste mês é marcado como pago. O que vier depois continua a pagar.",
+    "payBackTitle": "Registrar {{amount}} devolvidos por {{name}} referente a {{month}}?",
+    "payBackBody": "Reembolsos após o último pagamento tiraram mais do que foi ganho desde então: isto registra que foi acertado.",
+    "paidToast": "{{amount}} marcados como pagos a {{name}}"
   }
 }

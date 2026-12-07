@@ -538,3 +538,62 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Commission report */
+.cm-month {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.cm-month .input {
+  width: auto;
+}
+.cm-scroll {
+  overflow-x: auto;
+}
+.cm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.cm-table th,
+.cm-table td {
+  padding: 10px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line, rgba(0, 0, 0, 0.08));
+  vertical-align: middle;
+}
+.cm-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, inherit);
+}
+.cm-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.cm-table tfoot th,
+.cm-table tfoot td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+.cm-name {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cm-name:hover strong {
+  text-decoration: underline;
+}
+.cm-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+}

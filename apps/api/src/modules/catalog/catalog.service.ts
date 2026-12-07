@@ -11,7 +11,8 @@ const notFound = (what: string, field?: string) =>
 
 const serviceInclude = { category: { select: { name: true } }, serviceResources: { select: { resourceId: true } } } as const;
 type ServiceRow = Prisma.ServiceGetPayload<{ include: typeof serviceInclude }>;
-const serviceOut = (s: ServiceRow) => ({
+/** What a service pays its stylist is only shown to people who manage settings (as staff pay). */
+const serviceOut = (s: ServiceRow, seePay = false) => ({
   id: s.id,
   name: s.name,
   description: s.description,
@@ -33,6 +34,7 @@ const serviceOut = (s: ServiceRow) => ({
   sacCode: s.sacCode,
   rebookIntervalDays: s.rebookIntervalDays,
   resourceIds: s.serviceResources.map((r) => r.resourceId).sort(),
+  ...(seePay ? { commissionFixed: s.commissionFixed?.toFixed(2) ?? null } : {}),
 });
 const categoryOut = (c: Prisma.ServiceCategoryGetPayload<object>) => ({ id: c.id, name: c.name, sort: c.sort });
 const resourceOut = (r: Prisma.ResourceGetPayload<object>) => ({ id: r.id, name: r.name, type: r.type, branchId: r.branchId });
@@ -140,12 +142,12 @@ export class CatalogService {
           include: serviceInclude,
           orderBy: [{ sort: "asc" }, { createdAt: "asc" }],
         })
-      ).map(serviceOut),
+      ).map((s) => serviceOut(s, a.perms.includes("settings.manage"))),
     }));
   }
 
   getService(a: TenantAuth, id: string) {
-    return this.tx(a, async (tx) => serviceOut(await this.service(tx, a.tenantId, id)));
+    return this.tx(a, async (tx) => serviceOut(await this.service(tx, a.tenantId, id), a.perms.includes("settings.manage")));
   }
 
   createService(a: TenantAuth, d: ServiceCreate) {
@@ -173,11 +175,12 @@ export class CatalogService {
           isActive: d.isActive ?? true,
           sacCode: d.sacCode ?? null,
           rebookIntervalDays: d.rebookIntervalDays ?? null,
+          commissionFixed: d.commissionFixed ? new Prisma.Decimal(d.commissionFixed) : null,
           sort: sort === null ? 0 : sort + 1,
         },
       });
       if (d.resourceIds) await this.setResources(tx, a.tenantId, s.id, d.resourceIds);
-      return { out: serviceOut(await this.service(tx, a.tenantId, s.id)), entityId: s.id };
+      return { out: serviceOut(await this.service(tx, a.tenantId, s.id), true), entityId: s.id };
     });
   }
 
@@ -205,10 +208,11 @@ export class CatalogService {
           ...(d.isActive !== undefined ? { isActive: d.isActive } : {}),
           ...(d.sacCode !== undefined ? { sacCode: d.sacCode } : {}),
           ...(d.rebookIntervalDays !== undefined ? { rebookIntervalDays: d.rebookIntervalDays } : {}),
+          ...(d.commissionFixed !== undefined ? { commissionFixed: d.commissionFixed ? new Prisma.Decimal(d.commissionFixed) : null } : {}),
         },
       });
       if (d.resourceIds) await this.setResources(tx, a.tenantId, s.id, d.resourceIds);
-      return { out: serviceOut(await this.service(tx, a.tenantId, s.id)), entityId: s.id, diff: d as Prisma.InputJsonValue };
+      return { out: serviceOut(await this.service(tx, a.tenantId, s.id), true), entityId: s.id, diff: d as Prisma.InputJsonValue };
     });
   }
 

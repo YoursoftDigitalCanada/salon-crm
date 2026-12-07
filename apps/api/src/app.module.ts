@@ -69,6 +69,8 @@ import { DomainsService } from "./modules/domains/domains.service";
 import { PaymentsService } from "./modules/payments/payments.service";
 import { PublicReceiptController, SalesController } from "./modules/sales/sales.controller";
 import { ReceiptPdf, ReceiptService } from "./modules/sales/receipt.service";
+import { CommissionsController } from "./modules/sales/commissions.controller";
+import { CommissionsService } from "./modules/sales/commissions.service";
 import { CouponsController } from "./modules/sales/coupons.controller";
 import { CouponsService } from "./modules/sales/coupons.service";
 import { ProductsController } from "./modules/sales/products.controller";
@@ -124,6 +126,7 @@ export class AppModule {
         RegisterController,
         ProductsController,
         CouponsController,
+        CommissionsController,
         TlsAskController,
         DevDnsController,
       ],
@@ -178,6 +181,7 @@ export class AppModule {
         DomainsService,
         SalesService,
         CouponsService,
+        CommissionsService,
         RegisterService,
         ReceiptPdf,
         ReceiptService,

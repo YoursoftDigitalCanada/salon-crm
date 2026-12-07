@@ -13,6 +13,7 @@ import { PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "../appointments/appointments.service";
 import { PaymentsService } from "../payments/payments.service";
 import { partsOf } from "../setup/setup.service";
+import { settleCommissions } from "./commissions.service";
 import { couponForCart } from "./coupons.service";
 import { RegisterService } from "./register.service";
 
@@ -436,6 +437,7 @@ export class SalesService {
           },
         });
         if (!paid) completeVisit = null;
+        else await settleCommissions(tx, a.tenantId, sale.id, "sale");
         return presentSale(await tx.sale.findUniqueOrThrow({ where: { id: sale.id }, include }));
       });
     } catch (err) {
@@ -501,6 +503,7 @@ export class SalesService {
         ip: a.ip,
         diff: { payments: settled.rows.map((r) => ({ method: r.method, amount: fromCents(r.cents) })), paid },
       });
+      if (paid) await settleCommissions(tx, a.tenantId, s.id, "sale");
       if (paid && s.appointmentId) {
         const appt = await tx.appointment.findFirst({ where: { tenantId: a.tenantId, id: s.appointmentId, deletedAt: null }, select: { status: true } });
         if (appt && COMPLETABLE.includes(appt.status)) completeVisit = s.appointmentId;
@@ -623,6 +626,8 @@ export class SalesService {
       const refundedAll = refunds.reduce((x, r) => x + cents(r.amount), 0) + refundedNow;
       const full = refundedAll >= cents(s.paidTotal);
       if (full) await tx.sale.update({ where: { id: s.id }, data: { status: "refunded" } });
+      // Money back takes back that share of the stylists' commission.
+      await settleCommissions(tx, a.tenantId, s.id, "refund");
       await this.audit.write(tx, {
         tenantId: a.tenantId,
         userId: a.userId || null,
@@ -661,6 +666,7 @@ export class SalesService {
       const back = till.reduce((x, p) => x + cents(p.amount), 0);
       if (back > 0) await this.giveBack(tx, a, s, [{ itemId: null, qty: 0, cents: back }], `Void: ${reason}`, false, deposit);
       await tx.sale.update({ where: { id: s.id }, data: { status: "void", closedAt: s.closedAt ?? new Date() } });
+      await settleCommissions(tx, a.tenantId, s.id, "void");
       // The coupon's use is given back (a sale rung up by mistake didn't use it).
       if (s.couponId) await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(used_count - 1, 0), updated_at = now() WHERE tenant_id = ${a.tenantId}::uuid AND id = ${s.couponId}::uuid`;
       await this.audit.write(tx, {

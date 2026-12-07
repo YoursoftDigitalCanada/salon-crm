@@ -456,7 +456,9 @@
       "description": "Description",
       "online": "Les clients peuvent le réserver en ligne",
       "active": "Au menu",
-      "activeHint": "Désactivé : il est masqué sans être supprimé"
+      "activeHint": "Désactivé : il est masqué sans être supprimé",
+      "commissionFixed": "Commission fixe",
+      "commissionFixedHint": "Le styliste reçoit ce montant à chaque fois au lieu de son pourcentage ; vide : son pourcentage"
     },
     "categories": {
       "title": "Catégories",
@@ -1762,5 +1764,54 @@
       "deleteTitle": "Supprimer le coupon {{code}} ?",
       "deleteBody": "Le code cesse de fonctionner tout de suite. Les ventes passées continuent de l'afficher."
     }
+  },
+  "commissions": {
+    "title": "Commissions",
+    "sub": "Ce que chaque styliste a gagné ce mois-ci sur ses services et ventes, ce qui est payé et ce qui est dû",
+    "subOwn": "Ce que vous avez gagné ce mois-ci sur vos services et ventes",
+    "back": "Retour aux rapports",
+    "month": "Mois",
+    "prev": "Mois précédent",
+    "next": "Mois suivant",
+    "table": "Commissions de {{month}}",
+    "stylist": "Styliste",
+    "sales": "Ventes",
+    "services": "Services",
+    "products": "Produits",
+    "earned": "Gagné",
+    "paid": "Payé",
+    "owed": "Dû",
+    "actions": "Actions",
+    "rates": "{{service}} % services · {{product}} % produits",
+    "left": "Parti",
+    "markPaid": "Marquer payé",
+    "allPaid": "Payé",
+    "total": "Total",
+    "none": "Aucun styliste pour l'instant",
+    "noneBody": "Ajoutez votre équipe dans Paramètres → Personnel et réglez leur commission là.",
+    "notLinked": "Rien à afficher",
+    "notLinkedBody": "Votre compte n'est pas encore lié à un profil de styliste : demandez au propriétaire de le lier dans Paramètres → Personnel.",
+    "how": "Calculée sur chaque ligne avant taxes, après rabais, quand la vente est payée. Les remboursements et annulations reprennent leur part le mois où ils ont lieu ; les pourboires ne sont pas inclus.",
+    "linesSub": "{{month}} · {{amount}} gagnés",
+    "lines": "Lignes de commission",
+    "date": "Date",
+    "invoice": "Facture",
+    "item": "Article",
+    "base": "Sur",
+    "rate": "Taux",
+    "amount": "Commission",
+    "reason": {
+      "sale": "Vente",
+      "refund": "Remboursement",
+      "void": "Annulation"
+    },
+    "paidChip": "Payé",
+    "fixed": "Fixe",
+    "noLines": "Rien ce mois-ci",
+    "payTitle": "Marquer {{amount}} payés à {{name}} pour {{month}} ?",
+    "payBody": "Tout ce qui est dû pour ce mois est marqué payé. Ce qui arrive ensuite reste dû.",
+    "payBackTitle": "Enregistrer {{amount}} remboursés par {{name}} pour {{month}} ?",
+    "payBackBody": "Des remboursements après le dernier paiement ont repris plus que ce qui a été gagné depuis : ceci enregistre le règlement.",
+    "paidToast": "{{amount}} marqués payés à {{name}}"
   }
 }

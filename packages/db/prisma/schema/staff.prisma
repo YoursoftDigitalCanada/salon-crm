@@ -146,6 +146,7 @@ model Service {
   sort               Int               @default(0)
   sacCode            String?           @map("sac_code")
   rebookIntervalDays Int?              @map("rebook_interval_days")
+  commissionFixed    Decimal?          @map("commission_fixed") @db.Decimal(12, 2)
   createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt          DateTime?         @map("deleted_at") @db.Timestamptz(3)

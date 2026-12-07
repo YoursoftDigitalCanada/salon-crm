@@ -46,7 +46,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('sales.changed', () => {
       void qc.invalidateQueries({ queryKey: ['sales'] })
       void qc.invalidateQueries({ queryKey: ['register'] })
+      void qc.invalidateQueries({ queryKey: ['commissions'] })
     })
+    s.on('commissions.changed', () => void qc.invalidateQueries({ queryKey: ['commissions'] }))
     s.on('register.changed', () => void qc.invalidateQueries({ queryKey: ['register'] }))
     // The waitlist: an offer made, taken, passed on or run out.
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))

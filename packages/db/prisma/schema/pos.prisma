@@ -90,6 +90,7 @@ model Sale {
   payments          Payment[]        @relation("Payment_saleId")
   clientPackages    ClientPackage[]  @relation("ClientPackage_saleId")
   giftCards         GiftCard[]       @relation("GiftCard_saleId")
+  commissions       Commission[]     @relation("Commission_saleId")
 
   @@unique([tenantId, id])
   @@unique([tenantId, invoiceNo])
@@ -329,9 +330,14 @@ model Commission {
   tenantId   String    @map("tenant_id") @db.Uuid
   staffId    String    @map("staff_id") @db.Uuid
   staff      Staff     @relation("Commission_staffId", fields: [staffId], references: [id], onDelete: NoAction)
+  saleId     String    @map("sale_id") @db.Uuid
+  sale       Sale      @relation("Commission_saleId", fields: [saleId], references: [id], onDelete: Cascade)
   saleItemId String    @map("sale_item_id") @db.Uuid
   saleItem   SaleItem  @relation("Commission_saleItemId", fields: [saleItemId], references: [id], onDelete: Cascade)
   amount     Decimal   @db.Decimal(12, 2)
+  base       Decimal   @default(0) @db.Decimal(12, 2)
+  rate       Decimal?  @db.Decimal(12, 4)
+  reason     String    @default("sale")
   period     String
   paidAt     DateTime? @map("paid_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -339,5 +345,7 @@ model Commission {
 
   @@unique([tenantId, id])
   @@index([tenantId])
+  @@index([tenantId, staffId, period])
+  @@index([tenantId, saleId])
   @@map("commissions")
 }

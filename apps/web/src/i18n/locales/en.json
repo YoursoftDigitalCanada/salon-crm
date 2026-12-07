@@ -456,7 +456,9 @@
       "description": "Description",
       "online": "Clients can book it online",
       "active": "On the menu",
-      "activeHint": "Off hides it without deleting it"
+      "activeHint": "Off hides it without deleting it",
+      "commissionFixed": "Fixed commission",
+      "commissionFixedHint": "Pays the stylist this each time instead of their service percent; empty: their percent"
     },
     "categories": {
       "title": "Categories",
@@ -1762,5 +1764,54 @@
       "deleteTitle": "Delete coupon {{code}}?",
       "deleteBody": "The code stops working at once. Past sales keep showing it."
     }
+  },
+  "commissions": {
+    "title": "Commissions",
+    "sub": "What each stylist earned this month on what they did and sold, what's paid out and what's owed",
+    "subOwn": "What you earned this month on what you did and sold",
+    "back": "Back to reports",
+    "month": "Month",
+    "prev": "Previous month",
+    "next": "Next month",
+    "table": "Commissions for {{month}}",
+    "stylist": "Stylist",
+    "sales": "Sales",
+    "services": "Services",
+    "products": "Products",
+    "earned": "Earned",
+    "paid": "Paid out",
+    "owed": "Owed",
+    "actions": "Actions",
+    "rates": "{{service}} % services · {{product}} % products",
+    "left": "Left",
+    "markPaid": "Mark paid",
+    "allPaid": "Paid",
+    "total": "Total",
+    "none": "No stylists yet",
+    "noneBody": "Add your team in Settings → Staff and set their commission there.",
+    "notLinked": "Nothing to show",
+    "notLinkedBody": "Your login isn't linked to a stylist profile yet: ask the owner to link it in Settings → Staff.",
+    "how": "Worked out on each line before tax, after discounts, when the sale is paid. Refunds and voids take back their share in the month they happen; tips are not included.",
+    "linesSub": "{{month}} · {{amount}} earned",
+    "lines": "Commission lines",
+    "date": "Date",
+    "invoice": "Invoice",
+    "item": "Item",
+    "base": "On",
+    "rate": "Rate",
+    "amount": "Commission",
+    "reason": {
+      "sale": "Sale",
+      "refund": "Refund",
+      "void": "Void"
+    },
+    "paidChip": "Paid out",
+    "fixed": "Fixed",
+    "noLines": "Nothing this month",
+    "payTitle": "Mark {{amount}} paid to {{name}} for {{month}}?",
+    "payBody": "Everything owed for this month is marked paid out. Anything that comes in later stays owed.",
+    "payBackTitle": "Record {{amount}} owed back by {{name}} for {{month}}?",
+    "payBackBody": "Refunds after the last payout took back more than was earned since: this records that it was settled.",
+    "paidToast": "{{amount}} marked paid to {{name}}"
   }
 }
