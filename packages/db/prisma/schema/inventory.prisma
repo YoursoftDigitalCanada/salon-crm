@@ -63,6 +63,7 @@ model Product {
   stockMovements     StockMovement[]     @relation("StockMovement_productId")
   purchaseOrderItems PurchaseOrderItem[] @relation("PurchaseOrderItem_productId")
   stocktakeItems     StocktakeItem[]     @relation("StocktakeItem_productId")
+  lowStockAlerts     LowStockAlert[]     @relation("LowStockAlert_productId")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -189,4 +190,23 @@ model StocktakeItem {
   @@unique([tenantId, id])
   @@index([tenantId])
   @@map("stocktake_items")
+}
+
+model LowStockAlert {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  productId String    @map("product_id") @db.Uuid
+  product   Product   @relation("LowStockAlert_productId", fields: [productId], references: [id], onDelete: Cascade)
+  branchId  String    @map("branch_id") @db.Uuid
+  branch    Branch    @relation("LowStockAlert_branchId", fields: [branchId], references: [id], onDelete: Cascade)
+  qty       Decimal   @db.Decimal(12, 4)
+  threshold Int
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, sentAt])
+  @@map("low_stock_alerts")
 }

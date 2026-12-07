@@ -31,6 +31,7 @@ model Branch {
   stockMovements   StockMovement[]   @relation("StockMovement_branchId")
   purchaseOrders   PurchaseOrder[]   @relation("PurchaseOrder_branchId")
   stocktakes       Stocktake[]       @relation("Stocktake_branchId")
+  lowStockAlerts   LowStockAlert[]   @relation("LowStockAlert_branchId")
 
   @@unique([tenantId, id])
   @@index([tenantId])

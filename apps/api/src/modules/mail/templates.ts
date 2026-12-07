@@ -13,7 +13,10 @@ export interface Mail {
 }
 
 const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+  );
 
 /** Pronto's `info()` table (lib/email.ts): label and value rows. */
 function info(rows: [string, string][]): string {
@@ -112,11 +115,19 @@ export const mails = {
     build("reset_password", to, app, link, {
       subject: `Reset your ${app} password`,
       title: "Reset your password",
-      intro: "We received a request to reset your password. Click the button below to choose a new one.",
+      intro:
+        "We received a request to reset your password. Click the button below to choose a new one.",
       button: "Reset password",
       note: "If you didn't request this, you can safely ignore this email — your password will not be changed. The link expires in 1 hour.",
     }),
-  invitation: (app: string, to: string, salon: string, inviter: string, role: string, link: string) =>
+  invitation: (
+    app: string,
+    to: string,
+    salon: string,
+    inviter: string,
+    role: string,
+    link: string,
+  ) =>
     build("invitation", to, app, link, {
       subject: `${inviter} invited you to ${salon}`,
       title: `Join ${salon}`,
@@ -176,7 +187,15 @@ export const mails = {
   depositReceived: (
     salon: string,
     to: string,
-    b: { firstName: string; amount: string; serviceName: string; date: string; time: string; ref: string; salonUrl: string },
+    b: {
+      firstName: string;
+      amount: string;
+      serviceName: string;
+      date: string;
+      time: string;
+      ref: string;
+      salonUrl: string;
+    },
   ) =>
     build("deposit_received", to, salon, b.salonUrl, {
       subject: `Deposit received — ${b.serviceName} on ${b.date}`,
@@ -193,7 +212,11 @@ export const mails = {
       note: "Keep this email as your receipt. To change your booking, use the link in your booking email.",
     }),
   /** The post-visit review request (PLAN.md §D, §11 "completed + 2h"): one button to the stars. */
-  reviewRequest: (salon: string, to: string, b: { firstName: string; services: string; date: string; link: string }) =>
+  reviewRequest: (
+    salon: string,
+    to: string,
+    b: { firstName: string; services: string; date: string; link: string },
+  ) =>
     build("review_request", to, salon, b.link, {
       subject: `How was your visit to ${salon}?`,
       title: "How was your visit?",
@@ -202,9 +225,22 @@ export const mails = {
       note: "Your answer goes to the salon. You can choose whether it's shown on their page.",
     }),
   /** The receipt of a sale, its PDF attached (PLAN.md §2G "Receipts … email"). */
-  receipt: (salon: string, to: string, b: { name: string | null; invoiceNo: string | null; date: string; total: string; link: string; pdf: { filename: string; content: string } }) => ({
+  receipt: (
+    salon: string,
+    to: string,
+    b: {
+      name: string | null;
+      invoiceNo: string | null;
+      date: string;
+      total: string;
+      link: string;
+      pdf: { filename: string; content: string };
+    },
+  ) => ({
     ...build("receipt", to, salon, b.link, {
-      subject: b.invoiceNo ? `Your receipt from ${salon} (${b.invoiceNo})` : `Your bill from ${salon}`,
+      subject: b.invoiceNo
+        ? `Your receipt from ${salon} (${b.invoiceNo})`
+        : `Your bill from ${salon}`,
       title: b.invoiceNo ? "Your receipt" : "Your bill",
       intro: `${b.name ? `Hi ${b.name}, thank` : "Thank"} you for visiting ${salon}. Your ${b.invoiceNo ? "receipt" : "bill"} is attached.`,
       rows: [
@@ -217,15 +253,47 @@ export const mails = {
     }),
     attachments: [b.pdf],
   }),
+  /** Products that went low (PLAN.md §2H "Low-stock alerts"): to the salon's owners and managers, one mail per batch. */
+  lowStock: (
+    app: string,
+    to: string,
+    b: {
+      name: string;
+      salon: string;
+      items: { product: string; left: string; branch: string }[];
+      link: string;
+    },
+  ) =>
+    build("low_stock", to, app, b.link, {
+      subject:
+        b.items.length === 1
+          ? `${b.items[0]!.product} is running low at ${b.salon}`
+          : `${b.items.length} products are running low at ${b.salon}`,
+      title: "Running low",
+      intro: `Hi ${b.name}, ${b.items.length === 1 ? "this product is" : "these products are"} at or below the level you set for ${b.salon}.`,
+      rows: b.items.map((i) => [i.product, `${i.left} left at ${i.branch}`] as [string, string]),
+      button: "Order more",
+      note: "You get this because you manage stock for the salon. Change a product's low-stock level on its page in Inventory; 0 turns its alert off.",
+    }),
 };
 
 /** Pronto's `formatEmailDate`: "Tuesday, 8 December" style, in the salon's zone. */
 export const emailDate = (iso: string, timezone: string) =>
-  new Date(iso).toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long", timeZone: timezone });
+  new Date(iso).toLocaleDateString("en-US", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: timezone,
+  });
 
 /** Pronto's `formatEmailTime`: 24-hour "14:30", in the salon's zone. */
 export const emailTime = (iso: string, timezone: string) =>
-  new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone });
+  new Date(iso).toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: timezone,
+  });
 
 /** "CA$12.00", "₹500.00": an amount in the salon's currency for emails. */
 export const emailMoney = (amount: string | number, currency: string) =>

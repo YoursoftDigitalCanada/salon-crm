@@ -857,6 +857,14 @@ model StocktakeItem stocktake_items tenant nosoft file=inventory
   expected_qty dec4
   counted_qty dec4?
 
+model LowStockAlert low_stock_alerts tenant nosoft file=inventory
+  product_id uuid -> Product cascade
+  branch_id uuid -> Branch cascade
+  qty dec4
+  threshold int
+  sent_at ts?
+  @@index([tenantId, sentAt])
+
 # ---------------------------------------------------------------- messaging / automations / tasks
 model ChannelAccount channel_accounts tenant file=messaging
   channel Enum:Channel

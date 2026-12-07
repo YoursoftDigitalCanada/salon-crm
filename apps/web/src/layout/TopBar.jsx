@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Icon from '../components/Icon'
 import { Kbd, MenuItem, Popover, Segmented } from '../components/ui'
 import { useApp } from '../app/store'
+import { useServerNotifications } from '../app/notifications'
 import { SEARCH_PROMPTS } from '../data/config'
 import { ago, cx, dateLong, usd } from '../lib/format'
 import { useNow } from '../lib/hooks'
@@ -38,15 +39,26 @@ function useTypewriter(ref) {
   }, [ref])
 }
 
-const KIND_ICON = { event: ['calendar', 'accent'], message: ['chat', 'blue'], deal: ['trophy', 'green'], mention: ['sparkle', 'accent'], task: ['clock', 'amber'] }
+const KIND_ICON = { stock: ['archive', 'amber'], event: ['calendar', 'accent'], message: ['chat', 'blue'], deal: ['trophy', 'green'], mention: ['sparkle', 'accent'], task: ['clock', 'amber'] }
 
 function Bell() {
-  const { notifications, setNotifications, go } = useApp()
+  const { notifications: local, setNotifications, go } = useApp()
+  const server = useServerNotifications()
   const now = useNow(30000)
   const [open, setOpen] = useState(false)
   const anchor = useRef(null)
   const close = useCallback(() => setOpen(false), [])
+  // The server's (low stock…) and this tab's own, newest first.
+  const notifications = [
+    ...server.items.map((n) => ({ id: n.id, kind: n.type === 'low_stock' ? 'stock' : 'server', server: true, title: n.title, sub: n.body ?? '', link: n.link, time: Date.parse(n.at), unread: !n.read })),
+    ...local,
+  ].sort((a, b) => b.time - a.time)
   const unread = notifications.filter((n) => n.unread).length
+  /** "/inventory/<id>" → the page and its param. */
+  const follow = (link) => {
+    const [, page, ...rest] = link.split('/')
+    if (page) go(page, rest.join('/'))
+  }
   return (
     <>
       <button
@@ -63,7 +75,7 @@ function Bell() {
       <Popover open={open} onClose={close} anchor={anchor} width={360}>
         <div className="pop-head">
           <strong>Notifications</strong>
-          <button type="button" className="link-btn" disabled={!unread} onClick={() => setNotifications((l) => l.map((x) => ({ ...x, unread: false })))}>
+          <button type="button" className="link-btn" disabled={!unread} onClick={() => (server.read(), setNotifications((l) => l.map((x) => ({ ...x, unread: false }))))}>
             Mark all as read
           </button>
         </div>
@@ -76,7 +88,11 @@ function Bell() {
                 type="button"
                 className={cx('notif', n.unread && 'unread')}
                 style={{ '--i': i }}
-                onClick={() => setNotifications((l) => l.map((x) => (x.id === n.id ? { ...x, unread: false } : x)))}
+                onClick={() => {
+                  if (!n.server) return setNotifications((l) => l.map((x) => (x.id === n.id ? { ...x, unread: false } : x)))
+                  if (n.unread) server.read([n.id])
+                  if (n.link) (close(), follow(n.link))
+                }}
               >
                 <span className={cx('notif-ic', tone)}>
                   <Icon name={icon} size={17} />

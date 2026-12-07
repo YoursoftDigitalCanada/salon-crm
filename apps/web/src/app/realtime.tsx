@@ -55,6 +55,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('register.changed', () => void qc.invalidateQueries({ queryKey: ['register'] }))
     // Stock: changed by hand, and by sales (products off the shelf, back on a refund or void).
     s.on('inventory.changed', () => void qc.invalidateQueries({ queryKey: ['inventory'] }))
+    // The bell: something new for someone in this salon (low stock).
+    s.on('notifications.changed', () => void qc.invalidateQueries({ queryKey: ['notifications'] }))
     // The waitlist: an offer made, taken, passed on or run out.
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
     s.on('walk_ins.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'walk-ins'] }))

@@ -230,3 +230,9 @@ export const stocktakeListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type StocktakeListQuery = z.infer<typeof stocktakeListSchema>;
+
+/* ---------------- the bell (in-app notifications; low stock is the first kind, Phase 9) ---------------- */
+
+/** POST /notifications/read: these (or, with none named, all of mine in this salon) are read. */
+export const notificationsReadSchema = z.object({ ids: z.array(uuid("notification")).max(200).optional() });
+export type NotificationsRead = z.infer<typeof notificationsReadSchema>;

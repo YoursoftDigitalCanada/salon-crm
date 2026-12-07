@@ -101,6 +101,8 @@ import { PurchasingController } from "./modules/inventory/purchasing.controller"
 import { PurchasingService } from "./modules/inventory/purchasing.service";
 import { StocktakeController } from "./modules/inventory/stocktake.controller";
 import { StocktakeService } from "./modules/inventory/stocktake.service";
+import { LowStockService } from "./modules/inventory/low-stock.service";
+import { NotificationsController } from "./modules/me/notifications.controller";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
@@ -156,6 +158,7 @@ export class AppModule {
         InventoryController,
         PurchasingController,
         StocktakeController,
+        NotificationsController,
         RegisterController,
         ProductsController,
         CouponsController,
@@ -231,6 +234,7 @@ export class AppModule {
         InventoryService,
         PurchasingService,
         StocktakeService,
+        LowStockService,
       ],
     };
   }
