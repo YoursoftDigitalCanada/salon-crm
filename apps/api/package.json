@@ -20,6 +20,7 @@
     "@nestjs/platform-fastify": "^11.1.26",
     "@node-rs/argon2": "^2.2.2",
     "@salon/db": "workspace:*",
+    "@salon/domain": "workspace:*",
     "@salon/server-kit": "workspace:*",
     "@salon/shared": "workspace:*",
     "@socket.io/redis-adapter": "^8.3.0",

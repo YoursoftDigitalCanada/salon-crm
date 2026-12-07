@@ -4,3 +4,4 @@ export * from "./presets";
 export * from "./onboarding";
 export * from "./setup";
 export * from "./clients";
+export * from "./appointments";

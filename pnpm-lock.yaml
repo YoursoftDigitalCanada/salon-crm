@@ -248,6 +248,9 @@ importers:
       '@salon/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@salon/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@salon/server-kit':
         specifier: workspace:*
         version: link:../../packages/server-kit

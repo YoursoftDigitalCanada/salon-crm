@@ -1,8 +1,15 @@
 import { type DynamicModule, Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { JwtModule } from "@nestjs/jwt";
-import { HEALTH_OPTIONS, HealthController, postgresCheck, redisCheck, type HealthCheck } from "@salon/server-kit";
+import {
+  HEALTH_OPTIONS,
+  HealthController,
+  postgresCheck,
+  redisCheck,
+  type HealthCheck,
+} from "@salon/server-kit";
 import { AuditService } from "./common/audit.service";
+import { IdempotencyService } from "./common/idempotency.service";
 import { AuthGuard } from "./common/auth.guard";
 import { BruteForceService } from "./common/brute-force.service";
 import { MembershipCache } from "./common/membership-cache";
@@ -15,6 +22,9 @@ import { AuthService } from "./modules/auth/auth.service";
 import { GoogleAuthService } from "./modules/auth/google.service";
 import { TokensService } from "./modules/auth/tokens.service";
 import { MailModule } from "./modules/mail/mail.service";
+import { AppointmentsController } from "./modules/appointments/appointments.controller";
+import { AppointmentsService } from "./modules/appointments/appointments.service";
+import { AvailabilityService } from "./modules/appointments/availability.service";
 import { MeController } from "./modules/me/me.controller";
 import { OnboardingController } from "./modules/onboarding/onboarding.controller";
 import { CatalogController } from "./modules/catalog/catalog.controller";
@@ -53,14 +63,33 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, StorageModule],
-      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController, ClientsController, ClientFilesController, ClientImportController, ClientExportController, ConsentController],
+      controllers: [
+        HealthController,
+        AuthController,
+        MeController,
+        TeamController,
+        OnboardingController,
+        SetupController,
+        CatalogController,
+        StaffController,
+        BusinessController,
+        ClientsController,
+        ClientFilesController,
+        ClientImportController,
+        ClientExportController,
+        ConsentController,
+        AppointmentsController,
+      ],
       providers: [
         {
           provide: HEALTH_OPTIONS,
           useValue: {
             service: SERVICE_NAME,
             version: VERSION,
-            checks: checks ?? { postgres: postgresCheck(env.DATABASE_URL), redis: redisCheck(env.REDIS_URL) },
+            checks: checks ?? {
+              postgres: postgresCheck(env.DATABASE_URL),
+              redis: redisCheck(env.REDIS_URL),
+            },
           },
         },
         { provide: APP_GUARD, useClass: AuthGuard },
@@ -86,6 +115,9 @@ export class AppModule {
         ClientTimelineService,
         BusinessService,
         RealtimeService,
+        IdempotencyService,
+        AvailabilityService,
+        AppointmentsService,
       ],
     };
   }
