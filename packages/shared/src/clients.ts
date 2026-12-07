@@ -139,3 +139,38 @@ export const clientBulkSchema = z
     if (b.action === "optOut" && !b.channel) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["channel"], message: "Pick a channel" });
   });
 export type ClientBulk = z.infer<typeof clientBulkSchema>;
+
+/* ---------------- duplicates and merge ---------------- */
+
+export const MERGE_MAX = 10;
+/**
+ * Merge clients into one: `keepId` stays, the others' history (appointments, sales, notes, files, tags, messages, …)
+ * moves to it, their blank-on-the-kept-record details fill in, and they are removed.
+ */
+export const clientMergeSchema = z
+  .object({
+    keepId: uuid("client"),
+    mergeIds: z.array(uuid("client")).min(1, "Pick at least one client to merge").max(MERGE_MAX, `At most ${MERGE_MAX} at once`),
+  })
+  .superRefine((m, ctx) => {
+    if (m.mergeIds.includes(m.keepId)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mergeIds"], message: "Can't merge a client into itself" });
+    if (new Set(m.mergeIds).size !== m.mergeIds.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mergeIds"], message: "Listed twice" });
+  });
+export type ClientMerge = z.infer<typeof clientMergeSchema>;
+
+/* ---------------- timeline ---------------- */
+
+export const TIMELINE_TYPES = ["created", "note", "file", "appointment", "sale", "review", "call", "consent", "message"] as const;
+export type TimelineType = (typeof TIMELINE_TYPES)[number];
+export const timelineQuerySchema = z.object({
+  /** Only these kinds of events (comma list). */
+  types: z
+    .union([z.array(z.string()), z.string()])
+    .transform((v) => (Array.isArray(v) ? v : v.split(",")).map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.enum(TIMELINE_TYPES)).min(1))
+    .optional(),
+  /** The `next` value from the previous page. */
+  before: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type TimelineQuery = z.infer<typeof timelineQuerySchema>;

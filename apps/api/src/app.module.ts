@@ -23,6 +23,8 @@ import { ClientFilesController } from "./modules/clients/client-files.controller
 import { ClientFilesService } from "./modules/clients/client-files.service";
 import { ClientsController } from "./modules/clients/clients.controller";
 import { ClientsService } from "./modules/clients/clients.service";
+import { ClientMergeService } from "./modules/clients/merge.service";
+import { ClientTimelineService } from "./modules/clients/timeline.service";
 import { StaffController } from "./modules/staff/staff.controller";
 import { StaffService } from "./modules/staff/staff.service";
 import { BusinessController } from "./modules/business/business.controller";
@@ -71,6 +73,8 @@ export class AppModule {
         StaffService,
         ClientsService,
         ClientFilesService,
+        ClientMergeService,
+        ClientTimelineService,
         BusinessService,
         RealtimeService,
       ],

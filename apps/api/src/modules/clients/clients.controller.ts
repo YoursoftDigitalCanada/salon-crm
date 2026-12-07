@@ -4,6 +4,8 @@ import {
   type ClientBulk,
   clientBulkSchema,
   type ClientCreate,
+  type ClientMerge,
+  clientMergeSchema,
   clientCreateSchema,
   type ClientListQuery,
   clientListQuerySchema,
@@ -18,6 +20,8 @@ import {
   type SegmentUpdate,
   segmentUpdateSchema,
   type TagCreate,
+  type TimelineQuery,
+  timelineQuerySchema,
   tagCreateSchema,
   type TagUpdate,
   tagUpdateSchema,
@@ -25,6 +29,8 @@ import {
 import { z } from "zod";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import { ClientsService } from "./clients.service";
+import { ClientMergeService } from "./merge.service";
+import { ClientTimelineService } from "./timeline.service";
 
 const id = new ParseUUIDPipe();
 const t = (a: AuthContext) => a as TenantAuth;
@@ -36,7 +42,16 @@ const tagBody = z.object({ tagId: z.string().uuid("Pick a tag") });
  */
 @Controller()
 export class ClientsController {
-  constructor(private readonly clients: ClientsService) {}
+  constructor(
+    private readonly clients: ClientsService,
+    private readonly merger: ClientMergeService,
+    private readonly history: ClientTimelineService,
+  ) {}
+
+  @Get("clients/:id/timeline")
+  timeline(@Auth() a: AuthContext, @Param("id", id) cid: string, @Query(new ZodPipe(timelineQuerySchema)) q: TimelineQuery) {
+    return this.history.timeline(t(a), cid, q);
+  }
 
   @Get("clients")
   list(@Auth() a: AuthContext, @Query(new ZodPipe(clientListQuerySchema)) q: ClientListQuery) {
@@ -48,6 +63,26 @@ export class ClientsController {
   @HttpCode(200)
   bulk(@Auth() a: AuthContext, @Body(new ZodPipe(clientBulkSchema)) body: ClientBulk) {
     return this.clients.bulk(t(a), body);
+  }
+
+  /** Possible duplicates across the salon: needs the whole client list, so `clients.view`. */
+  @RequirePerm("clients.view")
+  @Get("clients/duplicates")
+  duplicates(@Auth() a: AuthContext) {
+    return this.merger.duplicates(t(a));
+  }
+
+  @RequirePerm("clients.view")
+  @Get("clients/:id/duplicates")
+  duplicatesOf(@Auth() a: AuthContext, @Param("id", id) cid: string) {
+    return this.merger.duplicatesOf(t(a), cid);
+  }
+
+  @RequirePerm("clients.edit")
+  @Post("clients/merge")
+  @HttpCode(200)
+  merge(@Auth() a: AuthContext, @Body(new ZodPipe(clientMergeSchema)) body: ClientMerge) {
+    return this.merger.merge(t(a), body);
   }
 
   @Get("clients/:id")
