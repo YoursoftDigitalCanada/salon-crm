@@ -69,6 +69,31 @@
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
 
+## Phase 5 — APPROVED 2026-12-07 10:55
+- API: clients (list with filters, sorts and paging; saved segments; tags; bulk tag/untag/opt-out/delete over a selection or every
+  match, refused if the matching set changed), profile data (timeline of everything, notes with kinds and pins, private photos and
+  files through signed links, consent forms and drawn signatures with the text locked once signed), duplicates (same email, same phone
+  tail, similar name) and merge, import as a background job (CSV/XLSX; Fresha, Vagaro, Booksy, Mindbody, Square or generic; column
+  suggestions, date order, skip or fill existing; report of every row not imported), export as a job (Excel, CSV, JSON; every
+  download audited).
+- Web: Clients list (count tiles, quick views, search, segment and tag filters, sorts, bulk bar), client profile (header, tags, numbers,
+  Timeline, Notes, Photos & files, Consent with signing pad, Duplicates), add/edit forms, Import wizard with progress and report,
+  Duplicates review, Export dialog, Tags & segments manager, Settings → Consent forms. All strings in 5 languages.
+- Acceptance #10 passes end to end in the browser: 5,000-row Fresha-style CSV → duplicates flagged → merged → exported to Excel and the
+  workbook read back.
+- Tests: API 243, db 89, shared 154, server-kit 27, voice 13, worker 8, web 34 unit (568) + 108 E2E (12 new in `e2e/phase-5`).
+  Full `pnpm verify` green; Phase 5 E2E steady over 3 repeats.
+- Edge cases covered: cross-salon 404 on every route; receptionist/staff rights; 5,000-row import speed and resume; files and
+  signatures checked from their own bytes; signed links bound to their kind; CSV formula injection in reports and exports; old
+  .xls, empty, wrongly mapped and duplicate-column files refused before anything is saved.
+- MOCKED: R2 storage, the same mock as Phase 4 (needs an R2 bucket + keys): client photos, files, signatures, import files and export
+  files use the local storage provider until then. This phase's tracker row doesn't depend on R2, so it is ticked.
+- Changes outside the phase, with reasons: the API now exposes `Content-Disposition` and `Retry-After` to the web app across origins
+  (download names, rate-limit waits; test added); `exceljs` added as a root dev dependency for the E2E Excel check.
+- Known issues: marking a pair as "not a duplicate" isn't possible yet (it would need a new table); such pairs keep showing until merged.
+  No platform-specific column maps or export instructions were written for Fresha and the others, because I couldn't confirm them;
+  column names are matched generically instead.
+
 ## Phase 4 — APPROVED 2026-12-07 08:50
 - API: branches (one main branch, always open), weekly hours with breaks, holidays & closures (salon-wide or per branch), booking policy,
   tax rates (one default), service categories, services (buffers, from/free prices, group capacity, deposits, SAC code, rebook interval,
