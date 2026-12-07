@@ -105,6 +105,8 @@ import { LowStockService } from "./modules/inventory/low-stock.service";
 import { InventoryIoController } from "./modules/inventory/inventory-io.controller";
 import { ChannelHooksController, ChannelsController, DevChannelsController } from "./modules/channels/channels.controller";
 import { ChannelsService } from "./modules/channels/channels.service";
+import { DevWhatsAppController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
+import { WhatsAppService } from "./modules/whatsapp/whatsapp.service";
 import { CampaignsController, CampaignTrackingController, InboxController, MessagingController, TemplatesController, WorkflowsController } from "./modules/messaging/messaging.controller";
 import { CampaignsService } from "./modules/messaging/campaigns.service";
 import { InboxService } from "./modules/messaging/inbox.service";
@@ -173,6 +175,9 @@ export class AppModule {
         ChannelsController,
         ChannelHooksController,
         DevChannelsController,
+        WhatsAppController,
+        WhatsAppHooksController,
+        DevWhatsAppController,
         MessagingController,
         TemplatesController,
         WorkflowsController,
@@ -262,6 +267,7 @@ export class AppModule {
         LowStockService,
         InventoryIoService,
         ChannelsService,
+        WhatsAppService,
         NotifyService,
         TemplatesService,
         EventsService,

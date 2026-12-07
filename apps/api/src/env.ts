@@ -64,6 +64,17 @@ export const envSchema = baseEnvSchema.extend({
    */
   CHANNELS_MODE: z.enum(["fake", "live"]).optional(),
   /**
+   * The platform's Meta app, for WhatsApp (Phase 11, PLAN.md review log #54): salons connect their own WhatsApp number
+   * through Meta's Embedded Signup in Settings → Channels. App id and secret (App Dashboard → App settings → Basic),
+   * the Facebook Login for Business configuration id made from the "WhatsApp Embedded Signup" template, and the verify
+   * token typed into the app's WhatsApp webhook settings. All four, or WhatsApp can't be connected (with
+   * CHANNELS_MODE=fake a local stand-in plays Meta and none are needed).
+   */
+  META_APP_ID: z.string().regex(/^\d{5,32}$/, "META_APP_ID: digits").optional(),
+  META_APP_SECRET: z.string().min(16).optional(),
+  META_ES_CONFIG_ID: z.string().regex(/^\d{5,32}$/, "META_ES_CONFIG_ID: digits").optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().min(16).optional(),
+  /**
    * Salons' own domains (Settings → Online booking): ownership is checked with a DNS TXT record. fake = no network,
    * records come from POST /dev/dns; live = real DNS. Default: live in production, fake elsewhere.
    */

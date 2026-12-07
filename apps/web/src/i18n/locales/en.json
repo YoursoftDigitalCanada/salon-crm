@@ -728,7 +728,7 @@
       "example": "Spending {{spend}} earns {{points}} points, worth {{worth}} at the till (from {{min}} points at a time)."
     },
     "channels": {
-      "fake": "Test mode: nothing is sent to Telegram, Viber or Twilio from this server; what would be sent is kept for checking.",
+      "fake": "Test mode: nothing is sent to WhatsApp, Telegram, Viber, Twilio or MSG91 from this server; what would be sent is kept for checking.",
       "connected": "Connected",
       "connectedOn": "Connected on {{date}}",
       "disconnect": "Disconnect",
@@ -771,6 +771,17 @@
           "twilio": "Twilio",
           "msg91": "MSG91 (India)"
         }
+      },
+      "whatsapp": {
+        "title": "WhatsApp",
+        "sub": "Your own WhatsApp Business number, for reminders, receipts and chats with clients",
+        "how": "Connecting opens Meta's window: sign in with Facebook, choose or create your business, and add the phone number to use (it can't be in use in the WhatsApp app at the same time). Meta bills its WhatsApp messages to your business; add a payment method in WhatsApp Manager.",
+        "connect": "Connect WhatsApp",
+        "replace": "Connect another number",
+        "notSetUp": "WhatsApp isn't set up on this server yet (the platform's Meta app is missing).",
+        "cancelled": "Meta's window was closed before the end. Nothing was connected.",
+        "sdkFailed": "Meta's window couldn't load. Check your connection or ad blocker, then try again.",
+        "disconnectBody": "Messages stop going out by WhatsApp from this salon. The number stays yours in WhatsApp Manager, and you can connect it again."
       }
     }
   },

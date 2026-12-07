@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { WaAccountView, WaSignupInput } from '@salon/shared'
+import { Alert, useErrorText } from '../../auth/kit'
+import { Card, CardHead, Chip, Icon } from '../../components/typed'
+import { api } from '../../lib/api'
+import { Confirm } from './common'
+
+const KEY = ['settings', 'whatsapp'] as const
+
+/** Meta's JavaScript SDK, as the Embedded Signup docs load it (PLAN.md review log #54). */
+interface FB {
+  init(o: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }): void
+  login(cb: (r: { authResponse?: { code?: string } | null }) => void, o: Record<string, unknown>): void
+}
+declare global {
+  interface Window {
+    FB?: FB
+    fbAsyncInit?: () => void
+  }
+}
+
+let sdk: Promise<FB> | null = null
+function loadSdk(appId: string, version: string): Promise<FB> {
+  sdk ??= new Promise<FB>((resolve, reject) => {
+    window.fbAsyncInit = () => {
+      window.FB!.init({ appId, autoLogAppEvents: true, xfbml: true, version })
+      resolve(window.FB!)
+    }
+    const s = document.createElement('script')
+    s.src = 'https://connect.facebook.net/en_US/sdk.js'
+    s.async = true
+    s.defer = true
+    s.crossOrigin = 'anonymous'
+    s.onerror = () => {
+      sdk = null
+      reject(new Error('sdk'))
+    }
+    document.body.appendChild(s)
+  })
+  return sdk
+}
+
+/**
+ * Meta's popup: resolves with the code (login callback) and the new account's ids (the WA_EMBEDDED_SIGNUP message),
+ * which arrive separately; null when the salon closes it before the end.
+ */
+function metaSignup(fb: FB, configId: string): Promise<WaSignupInput | null> {
+  return new Promise((resolve) => {
+    let code: string | null | undefined
+    let ids: { wabaId: string; phoneNumberId: string } | null | undefined
+    const done = () => {
+      if (code === undefined || ids === undefined) return
+      window.removeEventListener('message', onMessage)
+      resolve(code && ids ? { code, ...ids } : null)
+    }
+    const onMessage = (event: MessageEvent) => {
+      if (!event.origin.endsWith('facebook.com')) return
+      try {
+        const data = JSON.parse(String(event.data)) as { type?: string; event?: string; data?: { waba_id?: string; phone_number_id?: string } }
+        if (data.type !== 'WA_EMBEDDED_SIGNUP') return
+        ids = data.event?.startsWith('FINISH') && data.data?.waba_id && data.data.phone_number_id ? { wabaId: data.data.waba_id, phoneNumberId: data.data.phone_number_id } : null
+        done()
+      } catch {
+        /* not Meta's signup message */
+      }
+    }
+    window.addEventListener('message', onMessage)
+    fb.login(
+      (r) => {
+        code = r.authResponse?.code ?? null
+        // Closed without finishing: no message will come.
+        if (!code) ids ??= null
+        done()
+      },
+      { config_id: configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } },
+    )
+  })
+}
+
+/**
+ * Settings → Channels → WhatsApp (Phase 11, PLAN.md review log #54): the salon connects its own WhatsApp number through
+ * Meta's Embedded Signup. With the local stand-in (CHANNELS_MODE=fake) the button plays Meta's popup.
+ */
+export default function WhatsAppCard() {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: KEY, queryFn: () => api<WaAccountView>('/whatsapp/account') })
+  const [removing, setRemoving] = useState(false)
+  const [cancelled, setCancelled] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => () => void (mounted.current = false), [])
+  const connect = useMutation({
+    mutationFn: async () => {
+      setCancelled(false)
+      const v = q.data!
+      let body: WaSignupInput | null
+      if (v.fake) body = await api<WaSignupInput>('/dev/whatsapp/signup', { method: 'POST', body: {} })
+      else body = await metaSignup(await loadSdk(v.signup!.appId, v.signup!.graphVersion), v.signup!.configId)
+      if (!body) {
+        if (mounted.current) setCancelled(true)
+        return null
+      }
+      return api<WaAccountView>('/whatsapp/embedded-signup', { method: 'POST', body: { code: body.code, wabaId: body.wabaId, phoneNumberId: body.phoneNumberId } })
+    },
+    onSuccess: (saved) => {
+      if (saved) qc.setQueryData(KEY, saved)
+    },
+  })
+  const v = q.data
+  const acct = v?.account
+  const sdkFailed = connect.error instanceof Error && connect.error.message === 'sdk'
+  return (
+    <Card className="st-card" d={60}>
+      <CardHead title={t('settings.channels.whatsapp.title')} sub={t('settings.channels.whatsapp.sub')} />
+      {q.error ? <Alert tone="error">{errorText(q.error)}</Alert> : null}
+      {acct ? (
+        <ul className="st-list" aria-label={t('settings.channels.whatsapp.title')}>
+          <li className="st-row" data-testid="channel-whatsapp">
+            <span className="st-row-ic">
+              <Icon name="chat" size={18} />
+            </span>
+            <div>
+              <strong>{acct.displayNumber}</strong>
+              <small>{t('settings.channels.connectedOn', { date: new Date(acct.connectedAt).toLocaleDateString() })}</small>
+            </div>
+            <Chip tone="green">{t('settings.channels.connected')}</Chip>
+            <div className="st-actions">
+              <button type="button" className="btn ghost sm" onClick={() => setRemoving(true)}>
+                {t('settings.channels.disconnect')}
+              </button>
+            </div>
+          </li>
+        </ul>
+      ) : null}
+      {v && !v.available ? <Alert>{t('settings.channels.whatsapp.notSetUp')}</Alert> : null}
+      {v?.available ? (
+        <div className="form st-fields">
+          {connect.isError ? <Alert tone="error">{sdkFailed ? t('settings.channels.whatsapp.sdkFailed') : errorText(connect.error)}</Alert> : null}
+          {cancelled ? <Alert>{t('settings.channels.whatsapp.cancelled')}</Alert> : null}
+          {connect.isSuccess && connect.data ? <Alert tone="success">{t('settings.channels.saved')}</Alert> : null}
+          <small className="field-hint">{t('settings.channels.whatsapp.how')}</small>
+          <div className="st-actions">
+            <button type="button" className="btn accent" disabled={connect.isPending} onClick={() => connect.mutate()}>
+              <Icon name="chat" size={16} /> {t(acct ? 'settings.channels.whatsapp.replace' : 'settings.channels.whatsapp.connect')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {removing ? (
+        <Confirm
+          title={t('settings.channels.disconnectTitle', { name: t('settings.channels.whatsapp.title') })}
+          body={t('settings.channels.whatsapp.disconnectBody')}
+          action={t('settings.channels.disconnect')}
+          run={() => api<WaAccountView>('/whatsapp/account', { method: 'DELETE' })}
+          onClose={() => setRemoving(false)}
+        />
+      ) : null}
+    </Card>
+  )
+}

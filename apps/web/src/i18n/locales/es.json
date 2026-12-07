@@ -728,7 +728,7 @@
       "example": "Gastar {{spend}} da {{points}} puntos, que valen {{worth}} en caja (desde {{min}} puntos a la vez)."
     },
     "channels": {
-      "fake": "Modo de prueba: este servidor no envía nada a Telegram, Viber ni Twilio; lo que se enviaría se guarda para comprobarlo.",
+      "fake": "Modo de prueba: este servidor no envía nada a WhatsApp, Telegram, Viber, Twilio ni MSG91; lo que se enviaría se guarda para comprobarlo.",
       "connected": "Conectado",
       "connectedOn": "Conectado el {{date}}",
       "disconnect": "Desconectar",
@@ -771,6 +771,17 @@
           "twilio": "Twilio",
           "msg91": "MSG91 (India)"
         }
+      },
+      "whatsapp": {
+        "title": "WhatsApp",
+        "sub": "Tu propio número de WhatsApp Business, para recordatorios, recibos y chats con clientes",
+        "how": "Al conectar se abre la ventana de Meta: inicia sesión con Facebook, elige o crea tu empresa y añade el número que usarás (no puede usarse a la vez en la app de WhatsApp). Meta factura sus mensajes de WhatsApp a tu empresa; añade un método de pago en WhatsApp Manager.",
+        "connect": "Conectar WhatsApp",
+        "replace": "Conectar otro número",
+        "notSetUp": "WhatsApp aún no está configurado en este servidor (falta la app de Meta de la plataforma).",
+        "cancelled": "La ventana de Meta se cerró antes de terminar. No se conectó nada.",
+        "sdkFailed": "La ventana de Meta no se pudo cargar. Revisa tu conexión o tu bloqueador de anuncios e inténtalo de nuevo.",
+        "disconnectBody": "Dejan de salir mensajes de WhatsApp de este salón. El número sigue siendo tuyo en WhatsApp Manager y puedes volver a conectarlo."
       }
     }
   },

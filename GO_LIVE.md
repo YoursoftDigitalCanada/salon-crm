@@ -32,7 +32,7 @@ Status: **built** = the code is there and the mock is in use today; **Phase N** 
 | 13 | **MSG91** (India) | SMS in India (DLT registered) | msg91.com → API key, DLT template ids | added with Phase 10 | Phase 10 |
 | 14 | **Telegram** | Telegram channel | @BotFather → new bot → token | added with Phase 10 | Phase 10 |
 | 15 | **Viber** | Viber channel | Viber partner / bot account → auth token | added with Phase 10 | Phase 10 |
-| 16 | **Meta WhatsApp Cloud API** | WhatsApp messages, templates, booking bot (India launch) | Meta Business verification → WhatsApp Tech Provider → app id/secret, system user token; templates approved | added with Phase 11 | Phase 11 |
+| 16 | **Meta WhatsApp Cloud API** | WhatsApp messages, templates, booking bot (India launch) | Meta Business verification → become a **Tech Provider** (developers.facebook.com → your app → WhatsApp); App settings → Basic (app id, secret); Facebook Login for Business → Configurations → create from the "WhatsApp Embedded Signup" template (configuration id); allowed domains for the JavaScript SDK = the web app's HTTPS host; subscribe the app's WhatsApp webhook (fields `messages`, `account_update`) with the URL below and a verify token you make up. **Each salon** then connects its own number in Settings → Channels → WhatsApp and adds its own payment method in WhatsApp Manager | `META_APP_ID`, `META_APP_SECRET`, `META_ES_CONFIG_ID`, `WHATSAPP_VERIFY_TOKEN` | built (Embedded Signup; sending in Phase 11) |
 | 17 | **OpenAI** | AI receptionist (Realtime), WhatsApp AI booking, call summaries | platform.openai.com → API keys | added with Phase 11–12 | Phase 11–13 |
 | 18 | **Exotel** (India) | Indian phone numbers for the AI receptionist | Exotel account + KYC + virtual number | added with Phase 12 | India launch |
 | 19 | **Sentry** | Error tracking | sentry.io → projects (api, voice, web, booking) → DSNs | added with Phase 17 | Phase 17 |
@@ -49,6 +49,8 @@ Status: **built** = the code is there and the mock is in use today; **Phase N** 
 | Cloudflare Turnstile | Hostnames: `book.yourcrm.com`, `*.yourcrm.com` (or "any hostname" for salons' own domains) | Bot check |
 | Stripe (each salon, in their own Stripe account) | `${API_PUBLIC_URL}/api/v1/webhooks/stripe/{tenantId}`: shown with a Copy button in Settings → Payments. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired` | Deposit paid / checkout expired |
 | Razorpay (each India salon) | `${API_PUBLIC_URL}/api/v1/webhooks/razorpay/{tenantId}` (shown in Settings → Payments). Events: `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled` | Deposit paid / link expired |
+| Meta app → WhatsApp → Configuration | Callback URL `${API_PUBLIC_URL}/api/v1/hooks/whatsapp`, verify token = `WHATSAPP_VERIFY_TOKEN`; fields `messages` and `account_update` | One URL for every salon's WhatsApp messages and delivery statuses (signed with the app secret) |
+| Meta app → Facebook Login for Business → Settings | Allowed domains for the JavaScript SDK: the web app's HTTPS host | Embedded Signup returns the salon's code and ids only to these pages |
 | Twilio, Meta, Telegram, Viber, Exotel | Webhook URLs are added here by the phase that builds each one | — |
 
 ## 3. DNS records (Cloudflare)

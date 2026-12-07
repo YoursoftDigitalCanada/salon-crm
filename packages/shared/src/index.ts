@@ -13,6 +13,7 @@ export * from "./payments";
 export * from "./pos";
 export * from "./inventory";
 export * from "./channels";
+export * from "./whatsapp";
 export * from "./workflows";
 export * from "./campaigns";
 export * from "./inbox";

@@ -3,10 +3,20 @@ import type { Fetch } from "@salon/channels";
 import type { Redis } from "ioredis";
 
 export const FAKE_BOX = "dev:channels";
+/** The stand-in's WhatsApp accounts, made by POST /dev/whatsapp/signup (what Meta's popup would create): code → ids. */
+export const FAKE_WA = "dev:wa:signup:";
+
+export interface FakeWaSignup {
+  code: string;
+  wabaId: string;
+  phoneNumberId: string;
+  displayNumber: string;
+  verifiedName: string;
+}
 
 /** What the stand-in kept: one call that would have gone to a provider. */
 export interface FakeCall {
-  provider: "telegram" | "viber" | "twilio" | "msg91";
+  provider: "telegram" | "viber" | "twilio" | "msg91" | "whatsapp";
   method: string;
   /** The bot or account it was for (the Telegram bot id, the Twilio account SID, the Viber token's last 4, the MSG91 template id). */
   account: string;
@@ -76,6 +86,44 @@ export function fakeChannels(redis: Redis): Fetch {
       if (/^0+$/.test(init?.headers?.authkey ?? "")) return answer(401, { type: "error", message: "Invalid authentication key" });
       await keep({ provider: "msg91", method: "flow", account: String(body.template_id ?? ""), body });
       return answer(200, { type: "success", message: randomUUID().replace(/-/g, "").slice(0, 24) });
+    }
+    if (u.hostname === "graph.facebook.com") {
+      // Meta's Graph API for WhatsApp, as its reference shows (PLAN.md review log #53-54). An error is Meta's shape.
+      const err = (status: number, code: number, message: string) => answer(status, { error: { message, type: "OAuthException", code, fbtrace_id: "fake" } });
+      const parts = u.pathname.split("/").slice(2); // drop "" and the version
+      const auth = (init?.headers?.authorization ?? "").replace(/^Bearer /, "");
+      if (parts[0] === "oauth" && parts[1] === "access_token") {
+        const code = u.searchParams.get("code") ?? "";
+        const raw = await redis.get(FAKE_WA + code);
+        // An unknown, used or expired code is refused as Meta does (it lives 5 minutes, once).
+        if (!raw) return err(400, 100, "Error validating verification code. Please make sure your redirect_uri is identical to the one you used in the OAuth dialog request");
+        await redis.del(FAKE_WA + code);
+        const s = JSON.parse(raw) as FakeWaSignup;
+        await redis.set(`${FAKE_WA}token:EAAfake${s.wabaId}`, raw, "EX", 86_400);
+        await keep({ provider: "whatsapp", method: "oauth/access_token", account: s.wabaId, body: { client_id: u.searchParams.get("client_id") } });
+        return answer(200, { access_token: `EAAfake${s.wabaId}`, token_type: "bearer" });
+      }
+      const known = auth ? await redis.get(`${FAKE_WA}token:${auth}`) : null;
+      if (!known) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
+      const s = JSON.parse(known) as FakeWaSignup;
+      const [id = "", edge = ""] = parts;
+      if (edge === "subscribed_apps" && id === s.wabaId && init?.method === "POST") {
+        await keep({ provider: "whatsapp", method: "subscribed_apps", account: id, body: {} });
+        return answer(200, { success: true });
+      }
+      if (edge === "phone_numbers" && id === s.wabaId)
+        return answer(200, { data: [{ id: s.phoneNumberId, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: "GREEN" }] });
+      if (edge === "register" && id === s.phoneNumberId) {
+        const body = json();
+        await keep({ provider: "whatsapp", method: "register", account: id, body: { messaging_product: body.messaging_product, pinLength: String(body.pin ?? "").length } });
+        return answer(200, { success: true });
+      }
+      if (edge === "messages" && id === s.phoneNumberId) {
+        const body = json();
+        await keep({ provider: "whatsapp", method: "messages", account: id, body });
+        return answer(200, { messaging_product: "whatsapp", contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: `wamid.${randomUUID().replace(/-/g, "")}` }] });
+      }
+      return err(400, 100, "Unsupported request");
     }
     return answer(404, {});
   };

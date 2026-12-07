@@ -13,7 +13,7 @@ test("connect a Telegram bot and Twilio, send a test text, disconnect", async ({
   await registerOwner(page, { timezone: "America/Toronto" });
   const id = String(Math.floor(10_000_000 + Math.random() * 89_999_999));
   await page.goto(`${WEB}/settings/channels`);
-  await expect(page.getByText("Test mode: nothing is sent to Telegram, Viber or Twilio")).toBeVisible();
+  await expect(page.getByText("Test mode: nothing is sent to WhatsApp, Telegram, Viber, Twilio or MSG91")).toBeVisible();
 
   const tg = page.getByRole("form", { name: "Connect Telegram" });
   await tg.getByLabel("Bot token").fill("not a token");

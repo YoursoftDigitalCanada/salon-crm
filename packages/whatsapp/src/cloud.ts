@@ -49,21 +49,34 @@ export interface ReplyButton {
   title: string;
 }
 
+/** Meta's error answer ({ error: { message, code, error_data: { details } } }) as a ChannelError, retryable by its code. */
+export function graphError(status: number, json: unknown): ChannelError {
+  const e = ((json ?? {}) as { error?: { message?: unknown; code?: unknown; error_data?: { details?: unknown } } }).error ?? {};
+  const code = typeof e.code === "number" ? e.code : undefined;
+  const details = typeof e.error_data?.details === "string" ? e.error_data.details : undefined;
+  const msg = typeof e.message === "string" && e.message ? e.message : `WhatsApp answered ${status}`;
+  const retryable = code !== undefined ? WHATSAPP_RETRYABLE_CODES.has(code) : retryableStatus(status);
+  return new ChannelError(details ? `${msg}: ${details} (WhatsApp)` : `${msg} (WhatsApp)`, retryable, code !== undefined ? String(code) : undefined);
+}
+
+/** One Graph API call with a token; returns the JSON of a 2xx answer, throws graphError otherwise. */
+export async function graph(fetchImpl: Fetch, token: string, method: "GET" | "POST" | "DELETE", path: string, body?: unknown, base = GRAPH_BASE): Promise<Record<string, unknown>> {
+  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const { status, json } = await call(fetchImpl, "WhatsApp", `${base}/${GRAPH_VERSION}/${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  if (status >= 400 || !json || typeof json !== "object") throw graphError(status, json);
+  return json as Record<string, unknown>;
+}
+
 async function send(fetchImpl: Fetch, acct: WhatsAppAccount, to: string, message: Record<string, unknown>, base: string): Promise<SendResult> {
   const { status, json } = await call(fetchImpl, "WhatsApp", `${base}/${GRAPH_VERSION}/${encodeURIComponent(acct.phoneNumberId)}/messages`, {
     method: "POST",
     headers: { authorization: `Bearer ${acct.accessToken}`, "content-type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: waRecipient(to), ...message }),
   });
-  const p = (json ?? {}) as { messages?: Array<{ id?: unknown }>; error?: { message?: unknown; code?: unknown; error_data?: { details?: unknown } } };
-  const id = p.messages?.[0]?.id;
+  const id = ((json ?? {}) as { messages?: Array<{ id?: unknown }> }).messages?.[0]?.id;
   if (status < 400 && typeof id === "string" && id) return { providerId: id, status: "queued" };
-  const e = p.error ?? {};
-  const code = typeof e.code === "number" ? e.code : undefined;
-  const details = typeof e.error_data?.details === "string" ? e.error_data.details : undefined;
-  const msg = typeof e.message === "string" && e.message ? e.message : `WhatsApp answered ${status}`;
-  const retryable = code !== undefined ? WHATSAPP_RETRYABLE_CODES.has(code) : retryableStatus(status);
-  throw new ChannelError(details ? `${msg}: ${details} (WhatsApp)` : `${msg} (WhatsApp)`, retryable, code !== undefined ? String(code) : undefined);
+  throw graphError(status, json);
 }
 
 /** A free-form text: only inside the 24 h after the client last wrote (otherwise Meta refuses it, code 131047). */

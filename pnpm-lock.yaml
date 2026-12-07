@@ -269,6 +269,9 @@ importers:
       '@salon/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@salon/whatsapp':
+        specifier: workspace:*
+        version: link:../../packages/whatsapp
       '@socket.io/redis-adapter':
         specifier: ^8.3.0
         version: 8.3.0(socket.io-adapter@2.5.9(supports-color@8.1.1))(supports-color@8.1.1)
