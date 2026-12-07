@@ -1,4 +1,4 @@
-import { bookingSettingsSchema, branchCreateSchema, closureCreateSchema, closureUpdateSchema, dateSchema, taxPercentSchema, taxRateCreateSchema } from "../src";
+import { bookingSettingsSchema, staffCreateSchema, staffServicesSchema, staffShiftsSchema, staffUpdateSchema, timeOffCreateSchema, timeOffUpdateSchema, branchCreateSchema, closureCreateSchema, closureUpdateSchema, dateSchema, taxPercentSchema, taxRateCreateSchema } from "../src";
 
 const booking = (over: Record<string, unknown> = {}) => ({
   slotIntervalMin: 15,
@@ -105,5 +105,65 @@ describe("reorder", () => {
     expect(reorderSchema.safeParse({ ids: [] }).success).toBe(false);
     expect(reorderSchema.safeParse({ ids: [id, id] }).success).toBe(false);
     expect(reorderSchema.safeParse({ ids: [id] }).success).toBe(true);
+  });
+});
+
+describe("staff", () => {
+  it("trims the name, lowercases the email, blank email is none", () => {
+    const r = staffCreateSchema.parse({ name: " Priya ", email: "A@B.Test", color: "#AABBCC" });
+    expect(r).toMatchObject({ name: "Priya", email: "a@b.test", color: "#AABBCC" });
+    expect(staffCreateSchema.parse({ name: "P", email: "" }).email).toBeNull();
+    expect(fieldsOf(staffCreateSchema.safeParse({ name: "", color: "purple", commissionServicePct: "100.01" }))).toEqual(["color", "commissionServicePct", "name"]);
+    expect(staffUpdateSchema.safeParse({}).success).toBe(false);
+    expect(staffUpdateSchema.safeParse({ memberId: null }).success).toBe(true);
+  });
+});
+
+describe("shifts", () => {
+  const s = (weekday: number, startTime: string, endTime: string, more: Record<string, unknown> = {}) => ({ weekday, startTime, endTime, ...more });
+  const check = (shifts: unknown[]) => fieldsOf(staffShiftsSchema.safeParse({ shifts }));
+  it("allows split shifts and touching ends, refuses overlaps", () => {
+    expect(check([s(1, "09:00", "13:00"), s(1, "13:00", "17:00"), s(2, "09:00", "13:00")])).toEqual([]);
+    expect(check([s(1, "09:00", "13:00"), s(1, "12:59", "17:00")])).toEqual(["shifts.1.startTime"]);
+  });
+  it("same hours in separate date ranges don't clash; open-ended ranges do", () => {
+    expect(check([s(6, "10:00", "16:00", { validTo: "2027-03-31" }), s(6, "10:00", "16:00", { validFrom: "2027-04-01" })])).toEqual([]);
+    expect(check([s(6, "10:00", "16:00", { validTo: "2027-04-01" }), s(6, "10:00", "16:00", { validFrom: "2027-04-01" })])).toEqual(["shifts.1.startTime"]);
+    expect(check([s(6, "10:00", "16:00"), s(6, "11:00", "12:00", { validFrom: "2030-01-01" })])).toEqual(["shifts.1.startTime"]);
+  });
+  it("times, breaks, weekdays and ranges", () => {
+    expect(check([s(0, "24:00", "25:00")])).toEqual(["shifts.0.endTime", "shifts.0.startTime"]);
+    expect(check([s(0, "10:00", "10:00")])).toEqual(["shifts.0.endTime"]);
+    expect(check([s(7, "10:00", "11:00")])).toEqual(["shifts.0.weekday"]);
+    expect(check([s(0, "10:00", "18:00", { breakStart: "13:00" })])).toEqual(["shifts.0.breakEnd"]);
+    expect(check([s(0, "10:00", "18:00", { breakStart: "10:00", breakEnd: "10:30" })])).toEqual(["shifts.0.breakStart"]);
+    expect(check([s(0, "10:00", "18:00", { breakStart: "13:00", breakEnd: "13:30" })])).toEqual([]);
+    expect(check([s(0, "10:00", "18:00", { validFrom: "2027-02-01", validTo: "2027-01-31" })])).toEqual(["shifts.0.validTo"]);
+    expect(check(Array.from({ length: 71 }, (_, i) => s(i % 7, "00:00", "00:01", { validFrom: `2027-01-${String((i % 28) + 1).padStart(2, "0")}`, validTo: `2027-01-${String((i % 28) + 1).padStart(2, "0")}` })))).toContain("shifts");
+  });
+});
+
+describe("time off", () => {
+  it("needs an offset, a positive span and at most 366 days", () => {
+    expect(timeOffCreateSchema.safeParse({ startsAt: "2027-01-01T00:00:00Z", endsAt: "2027-01-01T00:00:01Z" }).success).toBe(true);
+    expect(fieldsOf(timeOffCreateSchema.safeParse({ startsAt: "2027-01-01T00:00:00", endsAt: "2027-01-02T00:00:00Z" }))).toEqual(["startsAt"]);
+    expect(fieldsOf(timeOffCreateSchema.safeParse({ startsAt: "2027-01-01T10:00:00+05:30", endsAt: "2027-01-01T04:30:00Z" }))).toEqual(["endsAt"]);
+    expect(timeOffCreateSchema.safeParse({ startsAt: "2027-01-01T00:00:00Z", endsAt: "2028-01-02T00:00:00Z" }).success).toBe(true);
+    expect(fieldsOf(timeOffCreateSchema.safeParse({ startsAt: "2027-01-01T00:00:00Z", endsAt: "2028-01-02T00:00:01Z" }))).toEqual(["endsAt"]);
+  });
+  it("an update with one end is checked later against the stored other end", () => {
+    expect(timeOffUpdateSchema.safeParse({ endsAt: "2027-01-01T00:00:00Z" }).success).toBe(true);
+    expect(timeOffUpdateSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("staff services", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  it("each service once, overrides bounded", () => {
+    expect(staffServicesSchema.safeParse({ services: [] }).success).toBe(true);
+    expect(staffServicesSchema.safeParse({ services: [{ serviceId: id, priceOverride: "499", durationOverride: 45 }] }).success).toBe(true);
+    expect(fieldsOf(staffServicesSchema.safeParse({ services: [{ serviceId: id }, { serviceId: id }] }))).toEqual(["services"]);
+    expect(fieldsOf(staffServicesSchema.safeParse({ services: [{ serviceId: id, durationOverride: 4 }] }))).toEqual(["services.0.durationOverride"]);
+    expect(fieldsOf(staffServicesSchema.safeParse({ services: [{ serviceId: "nope" }] }))).toEqual(["services.0.serviceId"]);
   });
 });

@@ -63,11 +63,18 @@ export interface Res {
   headers: Record<string, string | string[] | undefined>;
 }
 
+/**
+ * Jest runs spec files in parallel worker processes that share one database and one Redis, so anything that must be
+ * unique across the run carries the worker's identity, not just a per-process counter.
+ */
+const WORKER = Number(process.env.JEST_WORKER_ID ?? 0) & 255;
+const RUN = `${process.pid.toString(36)}w${WORKER}`;
+
 let ipCounter = 1;
-/** A fresh client IP per call site, so rate limits don't bleed between tests. */
+/** A fresh client IP per call site, so rate limits don't bleed between tests (or between parallel workers). */
 export function freshIp(): string {
   ipCounter++;
-  return `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
+  return `10.${WORKER}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
 }
 
 export async function call(
@@ -127,7 +134,7 @@ export function tokenFromLink(link: string): string {
 let seq = 0;
 export function uniqueEmail(tag = "user"): string {
   seq++;
-  return `${tag}.${Date.now().toString(36)}.${seq}@example.test`;
+  return `${tag}.${Date.now().toString(36)}.${RUN}.${seq}@example.test`;
 }
 
 export async function register(h: Harness, over: Record<string, unknown> = {}) {

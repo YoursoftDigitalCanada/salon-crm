@@ -186,3 +186,102 @@ export const resourceCreateSchema = z.object({ name: name(120), type: optionalTe
 export const resourceUpdateSchema = resourceCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
 export type ResourceCreate = z.infer<typeof resourceCreateSchema>;
 export type ResourceUpdate = z.infer<typeof resourceUpdateSchema>;
+
+/* ---------------- staff (PLAN.md §6 "Staff") ---------------- */
+
+const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+export const staffCreateSchema = z.object({
+  name: name(100),
+  title: optionalText(80),
+  phone,
+  email: z.union([z.string().trim().toLowerCase().email("Enter a valid email address").max(254), z.literal("").transform(() => null)]).nullable().optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #7c5cff").nullable().optional(),
+  bio: optionalText(1000),
+  branchId: uuid("branch").nullable().optional(),
+  commissionServicePct: taxPercentSchema.optional(),
+  commissionProductPct: taxPercentSchema.optional(),
+  isBookable: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+  sort: z.number().int().min(0).max(10_000).optional(),
+  /** The team member (login) this person is; null: no login (many salons have staff who never sign in). */
+  memberId: uuid("team member").nullable().optional(),
+});
+export const staffUpdateSchema = staffCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type StaffCreate = z.infer<typeof staffCreateSchema>;
+export type StaffUpdate = z.infer<typeof staffUpdateSchema>;
+
+/** One working block on a weekday; several per day make a split shift. validFrom/validTo bound a seasonal rota. */
+export const shiftSchema = z
+  .object({
+    weekday: z.number().int().min(0).max(6),
+    startTime: clock,
+    endTime: clock,
+    breakStart: clock.nullable().optional(),
+    breakEnd: clock.nullable().optional(),
+    validFrom: dateSchema.nullable().optional(),
+    validTo: dateSchema.nullable().optional(),
+  })
+  .superRefine((s, ctx) => {
+    if (toMin(s.endTime) <= toMin(s.startTime)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["endTime"], message: "Ends before it starts" });
+    if (!!s.breakStart !== !!s.breakEnd) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [s.breakStart ? "breakEnd" : "breakStart"], message: "Give both break times" });
+    if (s.breakStart && s.breakEnd) {
+      const [b0, b1] = [toMin(s.breakStart), toMin(s.breakEnd)];
+      if (b1 <= b0 || b0 <= toMin(s.startTime) || b1 >= toMin(s.endTime)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["breakStart"], message: "The break must sit inside the shift" });
+    }
+    if (s.validFrom && s.validTo && s.validTo < s.validFrom) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["validTo"], message: "Ends before it starts" });
+  });
+
+/** Two shifts clash when they share a weekday, their times overlap and their date ranges overlap. */
+const datesOverlap = (a: { validFrom?: string | null; validTo?: string | null }, b: typeof a) => (a.validFrom ?? "0000") <= (b.validTo ?? "9999") && (b.validFrom ?? "0000") <= (a.validTo ?? "9999");
+
+export const staffShiftsSchema = z.object({
+  shifts: z
+    .array(shiftSchema)
+    .max(70, "At most 70 shifts")
+    .superRefine((list, ctx) => {
+      list.forEach((a, i) => {
+        for (let j = i + 1; j < list.length; j++) {
+          const b = list[j]!;
+          if (a.weekday === b.weekday && toMin(a.startTime) < toMin(b.endTime) && toMin(b.startTime) < toMin(a.endTime) && datesOverlap(a, b))
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: [j, "startTime"], message: "Overlaps another shift that day" });
+        }
+      });
+    }),
+});
+export type StaffShiftsInput = z.infer<typeof staffShiftsSchema>;
+
+/** Instants with an explicit offset ("2027-01-10T09:00:00+05:30" or "...Z"): never a bare local time. */
+export const instantSchema = z.string().datetime({ offset: true, message: "Use an ISO time with a time zone" });
+export const TIME_OFF_MAX_DAYS = 366;
+const timeOffFields = { startsAt: instantSchema, endsAt: instantSchema, reason: optionalText(200) };
+const timeOffOrder = <T extends { startsAt?: string; endsAt?: string }>(v: T, ctx: z.RefinementCtx) => {
+  if (!v.startsAt || !v.endsAt) return;
+  const ms = Date.parse(v.endsAt) - Date.parse(v.startsAt);
+  if (ms <= 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["endsAt"], message: "Ends before it starts" });
+  else if (ms > TIME_OFF_MAX_DAYS * 86_400_000) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["endsAt"], message: `At most ${TIME_OFF_MAX_DAYS} days` });
+};
+export const timeOffCreateSchema = z.object(timeOffFields).superRefine(timeOffOrder);
+export const timeOffUpdateSchema = z
+  .object(timeOffFields)
+  .partial()
+  .superRefine(timeOffOrder)
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type TimeOffCreate = z.infer<typeof timeOffCreateSchema>;
+export type TimeOffUpdate = z.infer<typeof timeOffUpdateSchema>;
+
+/** PUT /staff/:id/services: the full list of services this person does, with optional own price/duration. */
+export const staffServicesSchema = z.object({
+  services: z
+    .array(
+      z.object({
+        serviceId: uuid("service"),
+        priceOverride: priceSchema.nullable().optional(),
+        durationOverride: z.number().int().min(5, "At least 5 minutes").max(720, "At most 12 hours").nullable().optional(),
+      }),
+    )
+    .max(500)
+    .refine((l) => new Set(l.map((s) => s.serviceId)).size === l.length, "Listed twice"),
+});
+export type StaffServicesInput = z.infer<typeof staffServicesSchema>;
