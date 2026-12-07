@@ -65,7 +65,7 @@ function Progress({ job }: { job: ImportJob }) {
       {job.status === 'queued' || job.status === 'running' ? (
         <>
           <p>{job.status === 'queued' ? t('clients.import.queued') : t('clients.import.running', { done: x.processed, rows: x.rows })}</p>
-          <div className="cl-bar" role="progressbar" aria-label={t('clients.import.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <div className="cl-import-bar" role="progressbar" aria-label={t('clients.import.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <span style={{ width: `${pct}%` }} />
           </div>
         </>

@@ -102,7 +102,7 @@ function Row({
   const [confirm, setConfirm] = useState(false)
   const remove = useMutation({ mutationFn: onRemove })
   return (
-    <li className="cl-label">
+    <li className="cl-label-row">
       <span className="cl-label-ic" style={color ? { color } : undefined}>
         <Icon name={icon} size={16} />
       </span>

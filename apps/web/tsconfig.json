@@ -14,7 +14,7 @@
     "noEmit": true,
     "resolveJsonModule": true,
     "types": ["vite/client"],
-    "paths": { "@salon/shared": ["../../packages/shared/src/index.ts"] }
+    "paths": { "@salon/shared": ["../../packages/shared/src/index.ts"], "@salon/domain": ["../../packages/domain/src/index.ts"] }
   },
   "include": ["src"]
 }

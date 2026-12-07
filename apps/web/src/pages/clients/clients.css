@@ -30,7 +30,7 @@
   align-items: center;
   gap: 6px;
 }
-.cl-page {
+.cl-pageof {
   font-size: 13px;
   color: var(--muted);
   padding: 0 6px;
@@ -461,13 +461,13 @@
 .cl-import-run p {
   margin: 0;
 }
-.cl-bar {
+.cl-import-bar {
   height: 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   overflow: hidden;
 }
-.cl-bar span {
+.cl-import-bar span {
   display: block;
   height: 100%;
   background: var(--accent);
@@ -573,7 +573,7 @@
   display: grid;
   gap: 6px;
 }
-.cl-label {
+.cl-label-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -582,7 +582,7 @@
   border-radius: 10px;
   border: 1px solid var(--line, rgba(127, 127, 127, 0.15));
 }
-.cl-label .grow {
+.cl-label-row .grow {
   display: grid;
   min-width: 0;
 }

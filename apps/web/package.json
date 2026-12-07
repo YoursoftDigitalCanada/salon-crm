@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
+    "@salon/domain": "workspace:*",
     "@salon/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.5",
     "i18next": "^27.2.11",

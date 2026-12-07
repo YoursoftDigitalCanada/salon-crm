@@ -40,6 +40,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('team.changed', () => void qc.invalidateQueries({ queryKey: ['team'] }))
     // Clients, imports and exports: lists, counts, profiles and job progress refetch.
     for (const ev of ['clients.changed', 'imports.changed', 'exports.changed']) s.on(ev, () => void qc.invalidateQueries({ queryKey: ['clients'] }))
+    // Appointments booked or moved along anywhere: the calendar, open details and free times refetch.
+    s.on('appointments.changed', () => void qc.invalidateQueries({ queryKey: ['calendar'] }))
     s.on('membership.changed', refresh)
     s.on('session.ended', () => adoptSession(null, 'expired'))
     s.on('connect_error', (err: Error & { data?: { code?: string } }) => {

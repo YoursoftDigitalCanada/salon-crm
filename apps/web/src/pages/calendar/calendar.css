@@ -1,0 +1,282 @@
+/* Salon calendar: extends the theme's calendar page (styles/pages/calendar.css) with stylist columns, time off,
+   appointment details and the booking form. Colours come from the theme's tokens. */
+
+.cal-main {
+  display: grid;
+  gap: 14px;
+}
+.cal-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cal-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cal-jump {
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* ---------- time grid (day, staff, week) ---------- */
+.cal-grid-wrap {
+  overflow-x: auto;
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+.cal-ghead,
+.cal-gbody {
+  grid-template-columns: 58px repeat(var(--cols), minmax(120px, 1fr));
+}
+.cal-ghead {
+  display: grid;
+  margin-bottom: 6px;
+}
+.cal-gh {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 14px;
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--tc) 60%, transparent);
+}
+.cal-gh strong {
+  font-size: 13.5px;
+  font-weight: 750;
+  text-align: center;
+}
+.cal-gh small {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.cal-gh.today strong {
+  color: var(--accent);
+}
+.cal-gbody .cl-wcol {
+  cursor: copy;
+}
+.cal-ev {
+  cursor: pointer;
+  padding: 4px 8px;
+}
+.cal-ev.status-cancelled,
+.cal-ev.status-no_show {
+  opacity: 0.6;
+}
+.cal-ev.status-cancelled strong {
+  text-decoration: line-through;
+}
+.cal-off {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 4px 8px;
+  pointer-events: none;
+  background: repeating-linear-gradient(135deg, var(--soft-2) 0 6px, transparent 6px 12px);
+  border-top: 1px dashed var(--line);
+  border-bottom: 1px dashed var(--line);
+}
+.cal-off small {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+/* ---------- month ---------- */
+.cal-mday {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.cal-mchip {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.cal-trunc {
+  font-size: 12.5px;
+}
+
+/* ---------- list ---------- */
+.cal-row {
+  width: 100%;
+  text-align: left;
+  align-items: center;
+}
+
+/* ---------- status pill ---------- */
+.cal-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--tc) 70%, var(--ink));
+  background: color-mix(in srgb, var(--tc) 14%, var(--card));
+}
+.cal-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tc);
+}
+
+/* ---------- appointment details ---------- */
+.cal-detail {
+  display: grid;
+  gap: 14px;
+}
+.cal-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cal-items {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.cal-items li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.cal-items li + li {
+  border-top: 1px solid var(--line);
+}
+.cal-items .grow {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.cal-item-time {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 92px;
+}
+.cal-price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cal-total {
+  background: var(--soft);
+  font-weight: 650;
+}
+.cal-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  font-size: 13.5px;
+}
+.cal-note.internal {
+  color: var(--muted);
+}
+.cal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cal-cancel {
+  display: grid;
+  gap: 8px;
+}
+
+/* ---------- new appointment ---------- */
+.cal-new {
+  display: grid;
+  gap: 18px;
+}
+.cal-new h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 750;
+}
+.cal-new-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.cal-picked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.cal-pick-list,
+.cal-svc-list {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 8px 0;
+  list-style: none;
+}
+.cal-pick-list button {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.cal-pick-list button:hover {
+  background: var(--soft);
+}
+.cal-svc-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cal-svc-list li span {
+  color: var(--muted);
+  font-weight: 700;
+}
+.cal-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.cal-slot {
+  padding: 8px 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.cal-slot:hover {
+  background: var(--soft);
+}
+.cal-slot.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+@media (max-width: 640px) {
+  .cal-new-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -519,7 +519,7 @@ export default function ClientsPage() {
                 <button type="button" className="icon-btn sm" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label={t('clients.prev')}>
                   <Icon name="chevLeft" size={17} />
                 </button>
-                <span className="cl-page">{t('clients.pageOf', { page, pages })}</span>
+                <span className="cl-pageof">{t('clients.pageOf', { page, pages })}</span>
                 <button type="button" className="icon-btn sm" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label={t('clients.next')}>
                   <Icon name="chevRight" size={17} />
                 </button>

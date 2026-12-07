@@ -9,7 +9,10 @@ export default defineConfig({
   base: '/',
   resolve: {
     /* the shared schemas are TypeScript source: let Vite compile them with the app instead of the CommonJS build */
-    alias: { '@salon/shared': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)) },
+    alias: {
+      '@salon/shared': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)),
+      '@salon/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
+    },
   },
   build: {
     target: 'es2022',
