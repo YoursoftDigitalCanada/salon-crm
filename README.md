@@ -43,3 +43,5 @@ pnpm dev
 ## Checks
 
 `pnpm verify` runs lint, typecheck, unit + integration tests, the production build, and the full Playwright E2E suite.
+
+`pnpm test:live` checks each outside service (email, Google, R2, Turnstile; payments, SMS, WhatsApp and voice as their phases land) with the real keys in `.env`. Without keys every check is skipped. Going live, step by step: [GO_LIVE.md](GO_LIVE.md).

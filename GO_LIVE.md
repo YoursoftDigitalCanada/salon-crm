@@ -1,0 +1,86 @@
+# Go-live checklist
+
+Everything is built and tested first against local fakes (captured email and SMS, a fake Google, a local file folder,
+test keys). Going live means: create the accounts below, put their keys in `.env`, register the URLs and DNS records,
+then run every test suite again, including the live one. **No code changes are needed to switch a service from mock
+to real**: only `.env` (PLAN.md review log #26).
+
+`yourcrm.com` below stands for your real domain. `${API_PUBLIC_URL}` is `https://api.yourcrm.com`.
+
+This file grows with the build: each phase that adds a provider adds its rows here and its variables to `.env.example`.
+
+---
+
+## 1. Accounts and keys
+
+Status: **built** = the code is there and the mock is in use today; **Phase N** = arrives with that phase.
+
+| # | Service | Used for | Where to get the keys | `.env` | Status |
+|---|---|---|---|---|---|
+| 1 | Domain on **Cloudflare DNS** | All hostnames, salon subdomains | Buy the domain, add it to Cloudflare | (DNS, §3) | — |
+| 2 | **VPS** (Ubuntu, Docker) | Runs api, voice, worker, web, booking, Caddy | Any provider; 4 vCPU / 8 GB to start | (server) | Phase 17 |
+| 3 | **Postgres 16 + pgvector** | Database | On the VPS (Docker image `pgvector/pgvector:pg16`) or managed | `DATABASE_URL`, `DATABASE_ADMIN_URL`, `DATABASE_OWNER_URL` | built |
+| 4 | **Redis** | Queues, rate limits, live updates | On the VPS (Docker) or managed | `REDIS_URL` | built |
+| 5 | Secrets you generate | Sign-in tokens, encryption | `openssl rand -base64 48` (two), `openssl rand -base64 32` (one) | `JWT_ACCESS_SECRET`, `REFRESH_TOKEN_PEPPER`, `ENCRYPTION_KEY` | built |
+| 6 | **Resend** | All email (sign-up, invites, booking confirmations, review requests) | resend.com → API Keys; verify the sending domain | `MAIL_TRANSPORT=resend`, `RESEND_API_KEY`, `MAIL_FROM` | built |
+| 7 | **Google Cloud** OAuth client + Calendar API | Sign in with Google; stylists' calendar sync | console.cloud.google.com → Credentials → OAuth client ID (Web); enable Google Calendar API; publish the consent screen | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `VITE_GOOGLE_SIGNIN=true` | built |
+| 8 | **Cloudflare R2** (2 buckets) | Logos, photos, documents, import/export files | Cloudflare → R2 → buckets (one public with custom domain, one private) → API token | `STORAGE_DRIVER=r2`, `R2_*`, `STORAGE_PUBLIC_URL` | built |
+| 9 | **Cloudflare Turnstile** | Bot check on the booking page | Cloudflare → Turnstile → Add site | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | built |
+| 10 | **Stripe** (primary) | Booking deposits (P7), POS card payments (P8), SaaS billing (P16) | dashboard.stripe.com → Developers → API keys; Webhooks → add endpoint | added with Phase 7 | Phase 7 |
+| 11 | **Razorpay** (India) | Same as Stripe, for India salons | dashboard.razorpay.com → Settings → API Keys; Webhooks | added with Phase 7 | Phase 7 |
+| 12 | **Twilio** | SMS (main client channel in Canada) and booking codes; phone numbers for the AI receptionist | console.twilio.com → Account SID + Auth Token; buy a Canadian number; A2P/10DLC or toll-free verification for SMS | added with Phase 10 | Phase 10, 12–13 |
+| 13 | **MSG91** (India) | SMS in India (DLT registered) | msg91.com → API key, DLT template ids | added with Phase 10 | Phase 10 |
+| 14 | **Telegram** | Telegram channel | @BotFather → new bot → token | added with Phase 10 | Phase 10 |
+| 15 | **Viber** | Viber channel | Viber partner / bot account → auth token | added with Phase 10 | Phase 10 |
+| 16 | **Meta WhatsApp Cloud API** | WhatsApp messages, templates, booking bot (India launch) | Meta Business verification → WhatsApp Tech Provider → app id/secret, system user token; templates approved | added with Phase 11 | Phase 11 |
+| 17 | **OpenAI** | AI receptionist (Realtime), WhatsApp AI booking, call summaries | platform.openai.com → API keys | added with Phase 11–12 | Phase 11–13 |
+| 18 | **Exotel** (India) | Indian phone numbers for the AI receptionist | Exotel account + KYC + virtual number | added with Phase 12 | India launch |
+| 19 | **Sentry** | Error tracking | sentry.io → projects (api, voice, web, booking) → DSNs | added with Phase 17 | Phase 17 |
+| 20 | **Grafana / uptime monitor** | Metrics, alerts, uptime | Grafana Cloud (or self-hosted) + an uptime checker | added with Phase 17 | Phase 17 |
+
+## 2. URLs to register at each provider
+
+| Provider | Register this URL | Why |
+|---|---|---|
+| Google OAuth client | `${API_PUBLIC_URL}/api/v1/auth/google/callback` | Sign in with Google |
+| Google OAuth client | `${API_PUBLIC_URL}/api/v1/gcal/callback` | Connect a stylist's Google Calendar |
+| Google Calendar (automatic) | `${API_PUBLIC_URL}/api/v1/webhooks/gcal` | Change notices (needs public HTTPS) |
+| Google OAuth consent screen | Authorised domain `yourcrm.com` | Required by Google |
+| Cloudflare Turnstile | Hostnames: `book.yourcrm.com`, `*.yourcrm.com` (or "any hostname" for salons' own domains) | Bot check |
+| Stripe, Razorpay, Twilio, Meta, Telegram, Viber, Exotel | Webhook URLs are added here by the phase that builds each one | — |
+
+## 3. DNS records (Cloudflare)
+
+| Name | Type | Points to | For |
+|---|---|---|---|
+| `app` | A | VPS IP | Dashboard |
+| `api` | A | VPS IP | API |
+| `book` | A | VPS IP | Booking site (`book.yourcrm.com/b/{slug}`) |
+| `*` | A | VPS IP | Salon subdomains (`{slug}.yourcrm.com`); Caddy issues their certificates on demand |
+| `voice` | A | VPS IP | Voice service (phone providers' webhooks, media streams) |
+| `files` | CNAME (R2 custom domain) | set up from the R2 bucket page | Public files (logos) |
+| Resend records | TXT / MX / CNAME | exactly as Resend shows for your sending domain (SPF, DKIM, return path) | Email deliverability |
+| `_dmarc` | TXT | `v=DMARC1; p=none; rua=mailto:you@yourcrm.com` (tighten later) | Email deliverability |
+| A salon's own domain | CNAME (by the salon, at their DNS) | `book.yourcrm.com` | Custom booking domain; approved only after the salon verifies it in Settings |
+
+Proxy (orange cloud) off for `*` and `book` so Caddy can answer the certificate challenges.
+
+## 4. Switching on, in order
+
+1. Fill `.env` from `.env.example` with every key from §1 (keep the file only on the server; never commit it).
+2. Register the URLs in §2 and create the DNS records in §3.
+3. Run the database migrations: `pnpm --filter @salon/db migrate:deploy` (as `DATABASE_OWNER_URL`).
+4. Run everything again on a machine with the real `.env`:
+   ```bash
+   pnpm verify
+   ```
+   ```bash
+   pnpm test:live
+   ```
+   `pnpm test:live` reports each service as passed, failed or skipped (skipped = its keys or test target are missing). Every line must say passed before launch.
+5. **Live runs that only work on the real server** (Phase 17 builds and tests them locally first; PLAN.md review log #27):
+   - [ ] Production deploy on the VPS (deploy script + compose file), then the smoke test.
+   - [ ] Backup and restore drill on the real server.
+   - [ ] Sentry receives a test error from each app; Grafana dashboards and uptime alerts fire on a test outage.
+   - [ ] 50-call live voice soak on a real Twilio number, then VAD tuning for Canadian English and French.
+   - [ ] India launch only: the same soak on an Exotel number (Indian English, Hindi), WhatsApp template sends.
