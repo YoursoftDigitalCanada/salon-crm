@@ -175,7 +175,12 @@ function DetailsCard({ branch, canEdit, onRemoved }: { branch: Branch; canEdit: 
   const [saved, setSaved] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const zones = useMemo(() => timeZones(branch.timezone), [branch.timezone])
-  const patch = useMutation({ mutationFn: (body: unknown) => api<Branch>(`/branches/${branch.id}`, { method: 'PATCH', body }), onSuccess: invalidate })
+  const qc = useQueryClient()
+  const patch = useMutation({
+    mutationFn: (body: unknown) => api<Branch>(`/branches/${branch.id}`, { method: 'PATCH', body }),
+    // The saved branch shows at once instead of the old values until the list refetches.
+    onSuccess: (saved) => (qc.setQueryData<Branch[]>(KEYS.list, (old) => old?.map((b) => (b.id === saved.id ? { ...b, ...saved } : b))), invalidate()),
+  })
   const remove = useMutation({ mutationFn: () => api(`/branches/${branch.id}`, { method: 'DELETE' }), onSuccess: () => (invalidate(), onRemoved()) })
   const set = (k: keyof Form) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setSaved(false)

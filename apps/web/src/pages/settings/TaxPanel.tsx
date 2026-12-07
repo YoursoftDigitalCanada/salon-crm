@@ -102,8 +102,12 @@ function RateForm({ rate, onDone }: { rate?: TaxRate; onDone: () => void }) {
   const [v, setV] = useState(rate ? { name: rate.name, rate: pct(rate.rate), isInclusive: rate.isInclusive, isDefault: rate.isDefault } : empty)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const save = useMutation({
-    mutationFn: (body: unknown) => (rate ? api(`/tax-rates/${rate.id}`, { method: 'PATCH', body }) : api('/tax-rates', { body })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+    mutationFn: (body: unknown) => (rate ? api<TaxRate>(`/tax-rates/${rate.id}`, { method: 'PATCH', body }) : api<TaxRate>('/tax-rates', { body })),
+    onSuccess: (saved) => {
+      // Show the saved rate at once (the form closes now; the refetch also brings any default that moved).
+      qc.setQueryData<TaxRate[]>(KEY, (old) => (old ? (old.some((x) => x.id === saved.id) ? old.map((x) => (x.id === saved.id ? saved : x)) : [...old, saved]) : old))
+      void qc.invalidateQueries({ queryKey: KEY })
+    },
   })
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()

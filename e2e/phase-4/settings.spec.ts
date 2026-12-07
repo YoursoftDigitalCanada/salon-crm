@@ -381,3 +381,148 @@ test.describe("booking policy and tax are read-only for staff", () => {
     await staff.close();
   });
 });
+
+test.describe("Settings → Services", () => {
+  const openServices = async (page: Page) => {
+    await page.goto(`${WEB}/settings/services`);
+    await expect(page.getByRole("heading", { name: "Services", exact: true })).toBeVisible();
+  };
+  const authOf = (token: string) => ({ authorization: `Bearer ${token}`, origin: WEB });
+
+  test("add a service: errors on the fields, then it appears with its time and price; free services have no price", async ({ page }) => {
+    await registerOwner(page);
+    await openServices(page);
+    await page.getByRole("button", { name: "Add service" }).click();
+    const form = page.getByRole("form", { name: "Add service" });
+    await form.getByLabel("Duration (minutes)").fill("3");
+    await form.getByLabel("SAC code (GST)").fill("12345");
+    await form.getByRole("button", { name: "Add service" }).click();
+    await expect(form.getByText("Required")).toBeVisible();
+    await expect(form.getByText("At least 5 minutes")).toBeVisible();
+    await expect(form.getByText("6 digits")).toBeVisible();
+
+    await form.getByLabel("Service name").fill("Balayage");
+    await form.getByLabel("Duration (minutes)").fill("120");
+    await form.getByLabel(/^Price \(/).fill("4500");
+    await form.getByLabel("SAC code (GST)").fill("999721");
+    await form.getByRole("button", { name: "#ec4899" }).click();
+    await form.getByRole("button", { name: "Add service" }).click();
+    await expect(form).toHaveCount(0);
+    const row = page.getByTestId("service-row").filter({ hasText: "Balayage" });
+    await expect(row).toContainText("120 min");
+    await expect(row).toContainText("4,500");
+
+    await page.getByRole("button", { name: "Add service" }).click();
+    await form.getByLabel("Service name").fill("Consultation");
+    await form.getByLabel("Duration (minutes)").fill("15");
+    await form.getByLabel("Price", { exact: true }).selectOption("free");
+    await expect(form.getByLabel(/^Price \(/)).toHaveCount(0);
+    await form.getByRole("button", { name: "Add service" }).click();
+    await expect(page.getByTestId("service-row").filter({ hasText: "Consultation" })).toContainText("Free");
+  });
+
+  test("edit: a group class, in-salon only, then hidden; remove takes it off the menu", async ({ page }) => {
+    const owner = await registerOwner(page);
+    await page.request.post(`${API}/services`, { headers: authOf(owner.token), data: { name: "Yoga for hair", durationMin: 60, price: "500" } });
+    await openServices(page);
+    const row = page.getByTestId("service-row").filter({ hasText: "Yoga for hair" });
+    await row.getByRole("button", { name: "Edit Yoga for hair" }).click();
+    const form = page.getByRole("form", { name: "Edit Yoga for hair" });
+    await form.getByLabel("Clients per slot").fill("4");
+    await form.getByLabel("Clients can book it online").uncheck();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(row.getByText("Group of 4")).toBeVisible();
+    await expect(row.getByText("In salon only")).toBeVisible();
+
+    await row.getByRole("button", { name: "Edit Yoga for hair" }).click();
+    await form.getByLabel("On the menu").uncheck();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(row.getByText("Hidden")).toBeVisible();
+
+    await row.getByRole("button", { name: "Remove Yoga for hair" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove service" }).click();
+    await expect(row).toHaveCount(0);
+  });
+
+  test("reorder within a category survives a reload", async ({ page }) => {
+    const owner = await registerOwner(page);
+    const auth = authOf(owner.token);
+    const cat = await (await page.request.post(`${API}/service-categories`, { headers: auth, data: { name: "Colour lab" } })).json();
+    for (const name of ["Root touch-up", "Global colour", "Highlights"]) await page.request.post(`${API}/services`, { headers: auth, data: { name, durationMin: 60, price: "1000", categoryId: cat.id } });
+    await openServices(page);
+    const group = page.getByRole("region", { name: "Colour lab" });
+    const names = () => group.getByTestId("service-row").locator("strong").allTextContents();
+    await expect.poll(names).toEqual(["Root touch-up", "Global colour", "Highlights"]);
+    await expect(group.getByRole("button", { name: "Move Root touch-up up" })).toBeDisabled();
+    await group.getByRole("button", { name: "Move Highlights up" }).click();
+    await expect.poll(names).toEqual(["Root touch-up", "Highlights", "Global colour"]);
+    await page.reload();
+    await expect.poll(names).toEqual(["Root touch-up", "Highlights", "Global colour"]);
+  });
+
+  test("categories: duplicate names refused ignoring case, rename, remove keeps the services", async ({ page }) => {
+    const owner = await registerOwner(page);
+    const auth = authOf(owner.token);
+    const cat = await (await page.request.post(`${API}/service-categories`, { headers: auth, data: { name: "Bridal" } })).json();
+    await page.request.post(`${API}/services`, { headers: auth, data: { name: "Bridal makeup", durationMin: 120, price: "15000", categoryId: cat.id } });
+    await openServices(page);
+    const add = page.getByRole("form", { name: "New category" });
+    await add.getByLabel("New category").fill("bridal");
+    await add.getByRole("button", { name: "Add" }).click();
+    await expect(add.getByText("A category with this name already exists")).toBeVisible();
+
+    const cats = page.getByRole("list", { name: "Categories" });
+    await cats.getByRole("button", { name: "Rename Bridal" }).click();
+    const rename = page.getByRole("form", { name: "Rename Bridal" });
+    await rename.getByLabel("Rename Bridal").fill("Bridal & party");
+    await rename.getByRole("button", { name: "Save changes" }).click();
+    await expect(cats.getByText("Bridal & party")).toBeVisible();
+    await expect(cats.getByText("1 service")).toBeVisible();
+
+    await cats.getByRole("button", { name: "Remove Bridal & party" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove category" }).click();
+    await expect(cats.getByText("Bridal & party")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "No category" }).getByText("Bridal makeup")).toBeVisible();
+  });
+
+  test("rooms & equipment: add one for a branch, a service needs it, remove it", async ({ page }) => {
+    const owner = await registerOwner(page);
+    await page.request.post(`${API}/services`, { headers: authOf(owner.token), data: { name: "Hydrafacial", durationMin: 60, price: "3000" } });
+    await openServices(page);
+    await page.getByRole("button", { name: "Add resource" }).click();
+    const form = page.getByRole("form", { name: "Add resource" });
+    await form.getByRole("button", { name: "Add resource" }).click();
+    await expect(form.getByText("Required")).toBeVisible();
+    await form.getByLabel("Name").fill("Facial room 1");
+    await form.getByLabel("Type (optional)").fill("Room");
+    await form.getByLabel("Branch").selectOption({ label: "E2E Salon" });
+    await form.getByRole("button", { name: "Add resource" }).click();
+    const rooms = page.getByRole("list", { name: "Rooms & equipment" });
+    await expect(rooms.getByText("Room · E2E Salon")).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit Hydrafacial" }).click();
+    const svc = page.getByRole("form", { name: "Edit Hydrafacial" });
+    await svc.getByLabel("Facial room 1").check();
+    await svc.getByRole("button", { name: "Save changes" }).click();
+    await expect(svc).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit Hydrafacial" }).click();
+    await expect(svc.getByLabel("Facial room 1")).toBeChecked();
+    await svc.getByRole("button", { name: "Cancel" }).click();
+
+    await rooms.getByRole("button", { name: "Remove Facial room 1" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove resource" }).click();
+    await expect(page.getByText("No rooms or equipment yet.")).toBeVisible();
+  });
+
+  test("staff see the menu but can't change it", async ({ page, browser }) => {
+    const owner = await registerOwner(page);
+    await page.request.post(`${API}/services`, { headers: authOf(owner.token), data: { name: "Haircut", durationMin: 30, price: "400" } });
+    const staff = await joinAsStaff(page, browser, owner.token);
+    await staff.goto(`${WEB}/settings/services`);
+    await expect(staff.getByText("Only owners and managers can change these settings.")).toBeVisible();
+    await expect(staff.getByTestId("service-row").filter({ hasText: "Haircut" })).toBeVisible();
+    for (const name of ["Add service", "Add resource", "Edit Haircut", "Remove Haircut"]) await expect(staff.getByRole("button", { name })).toHaveCount(0);
+    await expect(staff.getByRole("form", { name: "New category" })).toHaveCount(0);
+    await staff.close();
+  });
+});
