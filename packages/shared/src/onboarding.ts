@@ -7,7 +7,7 @@ export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 /** tenants.onboarding_step counts finished steps; this value means the wizard is done. */
 export const ONBOARDING_DONE = ONBOARDING_STEPS.length;
 
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()

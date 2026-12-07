@@ -17,6 +17,8 @@ import { TokensService } from "./modules/auth/tokens.service";
 import { MailModule } from "./modules/mail/mail.service";
 import { MeController } from "./modules/me/me.controller";
 import { OnboardingController } from "./modules/onboarding/onboarding.controller";
+import { SetupController } from "./modules/setup/setup.controller";
+import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
 import { TeamController } from "./modules/team/team.controller";
 import { TeamService } from "./modules/team/team.service";
@@ -32,7 +34,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule],
-      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController],
+      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController],
       providers: [
         {
           provide: HEALTH_OPTIONS,
@@ -53,6 +55,7 @@ export class AppModule {
         TenantSetupService,
         TeamService,
         OnboardingService,
+        SetupService,
         RealtimeService,
       ],
     };
