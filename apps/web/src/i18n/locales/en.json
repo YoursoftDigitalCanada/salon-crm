@@ -2531,7 +2531,8 @@
       "low_stock": "Low stock (team)",
       "channel_test": "Test text",
       "campaign": "Campaign",
-      "inbox_reply": "Inbox reply"
+      "inbox_reply": "Inbox reply",
+      "whatsapp_reply": "WhatsApp answer"
     },
     "nextTry_one": "Trying again {{time}} (tried once)",
     "nextTry_other": "Trying again {{time}} (tried {{count}} times)",

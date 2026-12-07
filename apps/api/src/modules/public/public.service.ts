@@ -2,6 +2,7 @@
 //
 // The public booking page's data (PLAN.md §D, §7 "Public"): Pronto's `app/book/[slug]/page.tsx` loads the salon, its active
 // services, its staff and its hours by slug for the booking form; this is the same, through the tenant lookups (§4).
+import { createHmac } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -30,7 +31,7 @@ import type {
 import type { TenantAuth } from "../../common/auth-context";
 import { AuditService } from "../../common/audit.service";
 import { BruteForceService } from "../../common/brute-force.service";
-import { randomToken, sha256Hex } from "../../common/crypto";
+import { randomToken, safeEqual, sha256Hex } from "../../common/crypto";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "../appointments/appointments.service";
@@ -51,6 +52,15 @@ const notFound = (what: string) =>
 const noBooking = () =>
   new NotFoundException({ code: "NOT_FOUND", message: "We couldn't find that booking" });
 const HOUR = 3_600_000;
+
+/** A signed manage key from a message: `wa_<salon id, no dashes>_<expiry, base 36>_<HMAC>` (review log #56). */
+const MANAGE_KEY = /^wa_([0-9a-f]{32})_([0-9a-z]{7})_([A-Za-z0-9_-]{43})$/;
+function parseManageKey(token: string): { tenantId: string; exp: number; sig: string } | null {
+  const m = MANAGE_KEY.exec(token);
+  if (!m) return null;
+  const h = m[1]!;
+  return { tenantId: `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`, exp: parseInt(m[2]!, 36), sig: m[3]! };
+}
 /** What a client may still change themselves. */
 const CHANGEABLE = ["pending", "confirmed"];
 /** Nobody is signed in on the public pages: the audit row has no user, and `ip` says where it came from. */
@@ -434,7 +444,9 @@ export class PublicService {
   private async manageTarget(ref: string, token: string, ip: string) {
     await this.bf.consume("public-manage", ip, { max: 60, windowS: 600 });
     const hash = sha256Hex(token);
-    const tenantId = await tenantByManageToken(this.prisma, hash);
+    // A link sent in a message (review log #56) names its salon and is signed; the rest are the booking page's tokens.
+    const keyed = parseManageKey(token);
+    const tenantId = keyed ? (keyed.exp * 1000 > Date.now() ? keyed.tenantId : null) : await tenantByManageToken(this.prisma, hash);
     if (!tenantId) throw noBooking();
     const found = await withTenant(this.prisma, tenantId, async (tx) => {
       const t = await tx.tenant.findFirst({
@@ -442,7 +454,7 @@ export class PublicService {
         select: { name: true, slug: true, currency: true, status: true },
       });
       const a = await tx.appointment.findFirst({
-        where: { tenantId, manageTokenHash: hash, deletedAt: null },
+        where: keyed ? { tenantId, refCode: { equals: ref, mode: "insensitive" }, deletedAt: null } : { tenantId, manageTokenHash: hash, deletedAt: null },
         select: {
           id: true,
           refCode: true,
@@ -463,6 +475,7 @@ export class PublicService {
     const { t, a, settings } = found;
     if (!t || !OPEN.includes(t.status) || !a || a.refCode.toUpperCase() !== ref.toUpperCase())
       throw noBooking();
+    if (keyed && !safeEqual(keyed.sig, this.manageSig(tenantId, a.id, keyed.exp))) throw noBooking();
     return { tenantId, t, a, settings };
   }
 
@@ -581,19 +594,7 @@ export class PublicService {
     if (body.action === "cancel") {
       if (a.status === "cancelled") return this.present(tenantId, a.id, t, settings); // pressed twice
       if (!allowed.canCancel) throw tooLate("cancel");
-      // Unpaid: close the checkout first, so a payment can't land on a cancelled booking (one that does is refunded).
-      if (a.depositStatus === "pending") await this.payments.release(tenantId, a.id, "cancelled");
-      await this.appointments.setStatus(who, a.id, "cancel", {
-        reason: body.reason ?? null,
-        scope: "one",
-      });
-      // Cancelled in time: the deposit goes back (a late cancellation or a no-show keeps it; the salon decides).
-      if (a.depositStatus === "paid")
-        await this.payments.refundDeposit(
-          tenantId,
-          a.id,
-          "cancelled online within the salon's window",
-        );
+      await this.cancelAsClient(who, a, body.reason ?? null, "cancelled online within the salon's window");
       return this.present(tenantId, a.id, t, settings);
     }
     if (!allowed.canReschedule) throw tooLate("change this booking");
@@ -612,6 +613,65 @@ export class PublicService {
       { mode: "online" },
     );
     return this.present(tenantId, a.id, t, settings);
+  }
+
+  /** The client cancels in time: the same steps whether on the booking page or by a WhatsApp button. */
+  private async cancelAsClient(who: TenantAuth, a: { id: string; depositStatus: string | null }, reason: string | null, why: string) {
+    // Unpaid: close the checkout first, so a payment can't land on a cancelled booking (one that does is refunded).
+    if (a.depositStatus === "pending") await this.payments.release(who.tenantId, a.id, "cancelled");
+    await this.appointments.setStatus(who, a.id, "cancel", { reason, scope: "one" });
+    // Cancelled in time: the deposit goes back (a late cancellation or a no-show keeps it; the salon decides).
+    if (a.depositStatus === "paid") await this.payments.refundDeposit(who.tenantId, a.id, why);
+  }
+
+  /* ---------------- by message: a reminder's WhatsApp buttons (review log #56) ---------------- */
+
+  private manageSig(tenantId: string, appointmentId: string, exp: number) {
+    return createHmac("sha256", this.env.REFRESH_TOKEN_PEPPER).update(`manage:${tenantId}:${appointmentId}:${exp}`).digest("base64url");
+  }
+
+  /**
+   * A manage link for a message: signed for this salon and booking, good until the visit starts. The booking page's own
+   * token is kept only as a hash, so it can't be sent again; a new one would stop the client's emailed link working.
+   */
+  manageLinkFor(tenantId: string, a: { id: string; refCode: string; startsAt: Date }) {
+    const exp = Math.floor(a.startsAt.getTime() / 1000);
+    const token = `wa_${tenantId.replace(/-/g, "")}_${exp.toString(36).padStart(7, "0")}_${this.manageSig(tenantId, a.id, exp)}`;
+    return `${this.env.BOOKING_URL.replace(/\/$/, "")}/manage/${a.refCode}?token=${token}`;
+  }
+
+  /**
+   * A reminder's Cancel or Reschedule button: the booking page's rules (the salon's windows, a booking still pending
+   * or confirmed). Cancel cancels; Reschedule answers with a manage link to pick the new time.
+   */
+  async byMessage(tenantId: string, appointmentId: string, action: "cancel" | "reschedule") {
+    const r = await withTenant(this.prisma, tenantId, async (tx) => ({
+      t: await tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true } }),
+      a: await tx.appointment.findFirst({
+        where: { tenantId, id: appointmentId, deletedAt: null },
+        select: {
+          id: true,
+          refCode: true,
+          status: true,
+          startsAt: true,
+          depositStatus: true,
+          appointmentItems: { where: { deletedAt: null }, select: { staffId: true } },
+          classAttendees: { where: { deletedAt: null }, select: { id: true } },
+        },
+      }),
+      settings: await tx.bookingSettings.findFirst({ where: { tenantId } }),
+    }));
+    if (!r.t || !OPEN.includes(r.t.status) || !r.a) return { kind: "gone" as const };
+    const a = r.a;
+    if (a.status === "cancelled") return { kind: "alreadyCancelled" as const };
+    const allowed = this.rules(a, r.settings, r.t.status);
+    if (action === "cancel") {
+      if (!allowed.canCancel) return { kind: CHANGEABLE.includes(a.status) ? ("tooLateCancel" as const) : ("gone" as const) };
+      await this.cancelAsClient(publicCaller(tenantId, ""), a, "Cancelled by the client on WhatsApp", "cancelled on WhatsApp within the salon's window");
+      return { kind: "cancelled" as const };
+    }
+    if (!allowed.canReschedule) return { kind: CHANGEABLE.includes(a.status) && a.startsAt.getTime() > Date.now() ? ("tooLateReschedule" as const) : ("gone" as const) };
+    return { kind: "reschedule" as const, link: this.manageLinkFor(tenantId, a) };
   }
 
   /**

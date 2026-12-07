@@ -2531,7 +2531,8 @@
       "low_stock": "Stock bajo (equipo)",
       "channel_test": "SMS de prueba",
       "campaign": "Campaña",
-      "inbox_reply": "Respuesta de la bandeja"
+      "inbox_reply": "Respuesta de la bandeja",
+      "whatsapp_reply": "Respuesta de WhatsApp"
     },
     "nextTry_one": "Nuevo intento {{time}} (1 intento)",
     "nextTry_other": "Nuevo intento {{time}} ({{count}} intentos)",

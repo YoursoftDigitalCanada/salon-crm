@@ -2531,7 +2531,8 @@
       "low_stock": "स्टॉक कम (टीम)",
       "channel_test": "टेस्ट SMS",
       "campaign": "कैंपेन",
-      "inbox_reply": "इनबॉक्स जवाब"
+      "inbox_reply": "इनबॉक्स जवाब",
+      "whatsapp_reply": "WhatsApp जवाब"
     },
     "nextTry_one": "{{time}} फिर कोशिश (1 बार कोशिश हुई)",
     "nextTry_other": "{{time}} फिर कोशिश ({{count}} बार कोशिश हुई)",

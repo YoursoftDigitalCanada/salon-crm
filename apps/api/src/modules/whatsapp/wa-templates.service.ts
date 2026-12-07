@@ -286,6 +286,21 @@ export class WaTemplatesService {
     return { ...(await this.list(a, k)), changed };
   }
 
+  /**
+   * The salon's approved WhatsApp template for an event in a language, for sending (PLAN.md review log #56): its name,
+   * Meta's language, the word behind each slot and the salon's text. Null when WhatsApp isn't connected or the template
+   * isn't approved (then the message goes another way).
+   */
+  async approved(tx: Tx, tenantId: string, event: MessageEvent, locale: MessageLocale) {
+    const acct = await tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { id: true } });
+    if (!acct) return null;
+    const language = WA_LANGUAGE[locale];
+    const row = await tx.waTemplate.findFirst({ where: { tenantId, waAccountId: acct.id, eventKey: event, language, status: "approved", deletedAt: null } });
+    const st = row ? asStored(row.components) : null;
+    if (!row || !st?.params || st.text === null) return null;
+    return { name: row.name, language, params: st.params, text: st.text };
+  }
+
   /** Meta's message_template_status_update webhook: every salon on that account gets the new status. */
   async onStatus(e: WaTemplateEvent) {
     const status = waTemplateStatus(e.event);

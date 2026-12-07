@@ -14,7 +14,9 @@ import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
-import { CAMPAIGN_EVENT, isMarketingEvent } from "@salon/domain";
+import { CAMPAIGN_EVENT, isMarketingEvent, type WaPayload } from "@salon/domain";
+import { type TemplateComponent, waSendTemplate, waSendText } from "@salon/whatsapp";
+import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { campaignOfKey, openPixelFor } from "./campaign-links";
 import { ChannelsService } from "../channels/channels.service";
 import { MailService } from "../mail/mail.service";
@@ -44,6 +46,8 @@ export interface Notice {
   link?: string | null;
   clientId?: string | null;
   appointmentId?: string | null;
+  /** WhatsApp: the approved template to send (review log #56); none for a free-form reply. */
+  payload?: WaPayload | null;
 }
 type Job = { tenantId: string; id: string };
 type Outcome = { status: MessageStatus; error: string | null; providerId: string | null };
@@ -72,6 +76,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
     private readonly consent: MarketingConsentService,
+    private readonly wa: WhatsAppService,
   ) {}
 
   onModuleInit() {
@@ -97,9 +102,9 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   /** Puts a message in the log, inside the caller's transaction. Returns null when its dedupe key was used already. */
   async add(tx: Tx, tenantId: string, n: Notice): Promise<string | null> {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO notification_log (tenant_id, client_id, appointment_id, event, channel, recipient, dedupe_key, subject, body, link, updated_at)
+      INSERT INTO notification_log (tenant_id, client_id, appointment_id, event, channel, recipient, dedupe_key, subject, body, link, payload, updated_at)
       VALUES (${tenantId}::uuid, ${n.clientId ?? null}::uuid, ${n.appointmentId ?? null}::uuid, ${n.event}, ${n.channel}::"Channel",
-              ${n.recipient}, ${n.dedupeKey}, ${n.subject ?? null}, ${n.body}, ${n.link ?? null}, now())
+              ${n.recipient}, ${n.dedupeKey}, ${n.subject ?? null}, ${n.body}, ${n.link ?? null}, ${n.payload ? JSON.stringify(n.payload) : null}::jsonb, now())
       ON CONFLICT (tenant_id, dedupe_key) DO NOTHING
       RETURNING id`;
     return rows[0]?.id ?? null;
@@ -122,7 +127,11 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Where it goes and how: the salon's own channel, or the platform's sender. */
-  private async send(tx: Tx, tenantId: string, m: { channel: Channel; recipient: string; subject: string | null; body: string; link: string | null; event: string }): Promise<{ providerId: string | null }> {
+  private async send(
+    tx: Tx,
+    tenantId: string,
+    m: { channel: Channel; recipient: string; subject: string | null; body: string; link: string | null; event: string; payload: Prisma.JsonValue | null },
+  ): Promise<{ providerId: string | null }> {
     const f = this.channels.fetch;
     const failed = (err: unknown): never => {
       if (err instanceof ChannelError) throw new SendFailure(err.message, err.retryable);
@@ -155,8 +164,21 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         const salon = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } })).name;
         return viberSend(f, acct.cfg.authToken, m.recipient, m.link ? `${m.body}\n${m.link}` : m.body, salon).catch(failed);
       }
+      case "whatsapp": {
+        // The salon's own number (Embedded Signup). An approved template works any time; free text only in the 24 hours
+        // after the client last wrote (Meta refuses it otherwise, and says so).
+        const acct = await this.wa.account(tenantId);
+        if (!acct) throw new SendFailure("WhatsApp isn't connected (Settings → Channels)", false);
+        const to = { phoneNumberId: acct.phoneNumberId, accessToken: acct.accessToken };
+        const p = m.payload as WaPayload | null;
+        if (!p?.template) return waSendText(f, to, { to: m.recipient, body: m.link ? `${m.body}\n${m.link}` : m.body, previewUrl: Boolean(m.link) }).catch(failed);
+        const components: TemplateComponent[] = [];
+        if (p.params.length) components.push({ type: "body", parameters: p.params.map((text) => ({ type: "text", text })) });
+        p.buttons.forEach((payload, i) => components.push({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] }));
+        return waSendTemplate(f, to, { to: m.recipient, name: p.template, locale: p.language, components }).catch(failed);
+      }
       default:
-        throw new SendFailure(m.channel === "whatsapp" ? "WhatsApp isn't set up yet" : `Messages can't go by ${m.channel}`, false);
+        throw new SendFailure(`Messages can't go by ${m.channel}`, false);
     }
   }
 

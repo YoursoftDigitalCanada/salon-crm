@@ -50,3 +50,103 @@ export function toWaBody(event: MessageEvent, text: string): WaBody {
   if (/\}\}\s*\{\{/.test(out)) return { ok: false, error: "WhatsApp doesn't accept two words to fill in side by side: put some text between them" };
   return { ok: true, text: out, params };
 }
+
+/* ---------------- sending (PLAN.md review log #56) ---------------- */
+
+/** What a reminder's buttons do, in the order WA_REMINDER_BUTTONS shows them. */
+export const WA_BUTTON_ACTIONS = ["confirm", "reschedule", "cancel"] as const;
+export type WaButtonAction = (typeof WA_BUTTON_ACTIONS)[number];
+
+const PAYLOAD = /^appt:(confirm|reschedule|cancel):([0-9a-f-]{36})$/i;
+/** A reminder button's payload: comes back in the webhook when the client taps it (at most 256 characters). */
+export const waButtonPayload = (action: WaButtonAction, appointmentId: string) => `appt:${action}:${appointmentId}`;
+/** A tapped button's payload back, or null when it isn't one of ours. */
+export function parseWaButton(payload: string | null | undefined): { action: WaButtonAction; appointmentId: string } | null {
+  const m = payload ? PAYLOAD.exec(payload) : null;
+  return m ? { action: m[1]!.toLowerCase() as WaButtonAction, appointmentId: m[2]!.toLowerCase() } : null;
+}
+
+/**
+ * The value for each slot, in order. A slot can't be left out the way a word can in other channels (it is part of the
+ * approved text), so an empty value is sent as "-".
+ */
+export const waParams = (params: readonly string[], vars: Partial<Record<string, string | number | null | undefined>>) =>
+  params.map((p) => {
+    const v = vars[p];
+    return v === null || v === undefined || String(v).trim() === "" ? "-" : String(v);
+  });
+
+/** What a WhatsApp message in the log carries besides its text: an approved template, or nothing (a free-form reply). */
+export interface WaPayload {
+  template: string;
+  language: string;
+  params: string[];
+  buttons: string[];
+}
+
+/** Our answers to a reminder's buttons, sent as free text (the client has just written, so the 24 hours are open). */
+export interface WaReplies {
+  confirmed: string;
+  reschedule: string;
+  cancelled: string;
+  alreadyCancelled: string;
+  tooLateCancel: string;
+  tooLateReschedule: string;
+  gone: string;
+}
+export const WA_REPLIES: Record<MessageLocale, WaReplies> = {
+  en: {
+    confirmed: "Thank you, {{first_name}}! See you on {{date}} at {{time}}.",
+    reschedule: "Pick a new time here: {{link}}",
+    cancelled: "Your appointment on {{date}} at {{time}} is cancelled. We hope to see you another time.",
+    alreadyCancelled: "This appointment is already cancelled.",
+    tooLateCancel: "It's too late to cancel by message. Please call {{salon}}{{phone}}.",
+    tooLateReschedule: "It's too late to change this appointment by message. Please call {{salon}}{{phone}}.",
+    gone: "This appointment can no longer be changed here. Please contact {{salon}}{{phone}}.",
+  },
+  fr: {
+    confirmed: "Merci, {{first_name}} ! À {{date}} à {{time}}.",
+    reschedule: "Choisissez un nouvel horaire ici : {{link}}",
+    cancelled: "Votre rendez-vous du {{date}} à {{time}} est annulé. À une prochaine fois, nous l'espérons.",
+    alreadyCancelled: "Ce rendez-vous est déjà annulé.",
+    tooLateCancel: "Il est trop tard pour annuler par message. Merci d'appeler {{salon}}{{phone}}.",
+    tooLateReschedule: "Il est trop tard pour modifier ce rendez-vous par message. Merci d'appeler {{salon}}{{phone}}.",
+    gone: "Ce rendez-vous ne peut plus être modifié ici. Merci de contacter {{salon}}{{phone}}.",
+  },
+  es: {
+    confirmed: "¡Gracias, {{first_name}}! Te esperamos el {{date}} a las {{time}}.",
+    reschedule: "Elige una nueva hora aquí: {{link}}",
+    cancelled: "Tu cita del {{date}} a las {{time}} está cancelada. Esperamos verte en otra ocasión.",
+    alreadyCancelled: "Esta cita ya está cancelada.",
+    tooLateCancel: "Ya es tarde para cancelar por mensaje. Llama a {{salon}}{{phone}}.",
+    tooLateReschedule: "Ya es tarde para cambiar esta cita por mensaje. Llama a {{salon}}{{phone}}.",
+    gone: "Esta cita ya no se puede cambiar aquí. Contacta con {{salon}}{{phone}}.",
+  },
+  pt: {
+    confirmed: "Obrigado, {{first_name}}! Até {{date}} às {{time}}.",
+    reschedule: "Escolha um novo horário aqui: {{link}}",
+    cancelled: "Seu horário de {{date}} às {{time}} foi cancelado. Esperamos ver você em outra ocasião.",
+    alreadyCancelled: "Este horário já está cancelado.",
+    tooLateCancel: "Já é tarde para cancelar por mensagem. Ligue para {{salon}}{{phone}}.",
+    tooLateReschedule: "Já é tarde para mudar este horário por mensagem. Ligue para {{salon}}{{phone}}.",
+    gone: "Este horário não pode mais ser alterado aqui. Fale com {{salon}}{{phone}}.",
+  },
+  it: {
+    confirmed: "Grazie, {{first_name}}! Ti aspettiamo {{date}} alle {{time}}.",
+    reschedule: "Scegli un nuovo orario qui: {{link}}",
+    cancelled: "Il tuo appuntamento di {{date}} alle {{time}} è annullato. Speriamo di rivederti presto.",
+    alreadyCancelled: "Questo appuntamento è già annullato.",
+    tooLateCancel: "È troppo tardi per annullare con un messaggio. Chiama {{salon}}{{phone}}.",
+    tooLateReschedule: "È troppo tardi per cambiare questo appuntamento con un messaggio. Chiama {{salon}}{{phone}}.",
+    gone: "Questo appuntamento non si può più cambiare qui. Contatta {{salon}}{{phone}}.",
+  },
+  hi: {
+    confirmed: "धन्यवाद, {{first_name}}! {{date}} को {{time}} बजे मिलते हैं।",
+    reschedule: "नया समय यहाँ चुनें: {{link}}",
+    cancelled: "{{date}} को {{time}} बजे का आपका अपॉइंटमेंट रद्द हो गया है। फिर मिलेंगे।",
+    alreadyCancelled: "यह अपॉइंटमेंट पहले ही रद्द हो चुका है।",
+    tooLateCancel: "मैसेज से रद्द करने में अब देर हो गई है। कृपया {{salon}}{{phone}} पर कॉल करें।",
+    tooLateReschedule: "मैसेज से यह अपॉइंटमेंट बदलने में अब देर हो गई है। कृपया {{salon}}{{phone}} पर कॉल करें।",
+    gone: "यह अपॉइंटमेंट अब यहाँ नहीं बदला जा सकता। कृपया {{salon}}{{phone}} से संपर्क करें।",
+  },
+};

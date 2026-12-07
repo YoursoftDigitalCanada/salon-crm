@@ -106,7 +106,8 @@ describe("notification log", () => {
     expect(calls[0]!.body.text).toBe("Fish &amp; chips &lt;b&gt;");
 
     const wa = await add(o.tenantId, { channel: "whatsapp", recipient: "+14165550113" });
-    expect((await notify.attempt(o.tenantId, wa!))?.error).toBe("WhatsApp isn't set up yet");
+    // WhatsApp not connected: fails at once (Phase 11 sends through the salon's own number).
+    expect(await notify.attempt(o.tenantId, wa!)).toMatchObject({ status: "failed", error: "WhatsApp isn't connected (Settings → Channels)" });
   });
 
   it("the log lists them newest first with counts and filters; a failed one is sent again by hand and audited", async () => {

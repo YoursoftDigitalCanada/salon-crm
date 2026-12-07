@@ -2531,7 +2531,8 @@
       "low_stock": "Estoque baixo (equipe)",
       "channel_test": "SMS de teste",
       "campaign": "Campanha",
-      "inbox_reply": "Resposta da caixa de entrada"
+      "inbox_reply": "Resposta da caixa de entrada",
+      "whatsapp_reply": "Resposta do WhatsApp"
     },
     "nextTry_one": "Nova tentativa {{time}} (1 tentativa)",
     "nextTry_other": "Nova tentativa {{time}} ({{count}} tentativas)",

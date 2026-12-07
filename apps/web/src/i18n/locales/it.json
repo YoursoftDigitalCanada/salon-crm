@@ -2531,7 +2531,8 @@
       "low_stock": "Scorte basse (team)",
       "channel_test": "SMS di prova",
       "campaign": "Campagna",
-      "inbox_reply": "Risposta dalla posta in arrivo"
+      "inbox_reply": "Risposta dalla posta in arrivo",
+      "whatsapp_reply": "Risposta WhatsApp"
     },
     "nextTry_one": "Nuovo tentativo {{time}} (1 tentativo)",
     "nextTry_other": "Nuovo tentativo {{time}} ({{count}} tentativi)",

@@ -4,17 +4,29 @@
 // channel (the log's dedupe key): a move to a new time is a new message, a second save of the same time isn't.
 //
 // Which channels: email when the client has an address, plus one chat channel: the client's Telegram or Viber when
-// they are linked and the salon's bot is connected, else a text when they have a mobile number. Online bookings already
+// they are linked and the salon's bot is connected, else WhatsApp when they opted in to it and the salon's template is
+// approved (review log #56), else a text when they have a mobile number. Online bookings already
 // get the booking page's own confirmation email (with the manage link and any deposit), so their confirmation skips
 // email. These are service messages, not marketing, so they don't wait for marketing consent (CASL, PLAN.md §2I).
 // New online bookings also tell the salon's owners by email (new_booking).
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { type MessageEvent, messageLocale, type MessageLocale, type TemplateChannel } from "@salon/domain";
+import {
+  type MessageEvent,
+  messageLocale,
+  type MessageLocale,
+  renderTemplate,
+  type TemplateChannel,
+  WA_BUTTON_ACTIONS,
+  WA_BUTTON_EVENTS,
+  waButtonPayload,
+  waParams,
+} from "@salon/domain";
 import { type PrismaClient, type Tx, withTenant } from "@salon/db";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { ChannelsService } from "../channels/channels.service";
+import { WaTemplatesService } from "../whatsapp/wa-templates.service";
 import { NotifyService } from "./notify.service";
 import { TemplatesService } from "./templates.service";
 
@@ -65,6 +77,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     private readonly notify: NotifyService,
     private readonly templates: TemplatesService,
     private readonly channels: ChannelsService,
+    private readonly waTemplates: WaTemplatesService,
   ) {}
 
   async onModuleInit() {
@@ -115,7 +128,9 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       where: { tenantId, id: appointmentId },
       include: {
         appointmentItems: { where: { deletedAt: null }, orderBy: { startsAt: "asc" }, include: { service: { select: { name: true } }, staff: { select: { name: true } } } },
-        client: { select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, deletedAt: true } },
+        client: {
+          select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, deletedAt: true },
+        },
         branch: { select: { timezone: true, address: true, city: true } },
       },
     });
@@ -137,12 +152,36 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
     };
 
-    const to = await clientChannels(tx, this.channels, tenantId, c, { email: !(event === "booking_confirmed" && opts.online) });
+    const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c, { email: !(event === "booking_confirmed" && opts.online) });
+    // WhatsApp instead of a text (review log #56): the client said yes to WhatsApp (Meta requires their opt-in), and the
+    // salon's template for this event and language is approved. A client on Telegram or Viber stays there.
+    const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
+    if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
 
     // A move is a new message for each new time; the rest once per booking.
     const key = event === "booking_rescheduled" ? `${event}:${a.id}:${a.startsAt.getTime()}` : `${event}:${a.id}`;
     const ids: string[] = [];
     for (const t of to) {
+      if (t.channel === "whatsapp" && wa) {
+        const id = await this.notify.add(tx, tenantId, {
+          event,
+          channel: "whatsapp",
+          recipient: t.recipient,
+          dedupeKey: `${key}:whatsapp`,
+          body: renderTemplate(wa.text, vars),
+          clientId: c.id,
+          appointmentId: a.id,
+          payload: {
+            template: wa.name,
+            language: wa.language,
+            params: waParams(wa.params, vars),
+            buttons: WA_BUTTON_EVENTS.includes(event) ? WA_BUTTON_ACTIONS.map((x) => waButtonPayload(x, a.id)) : [],
+          },
+        });
+        if (id) ids.push(id);
+        continue;
+      }
+      if (t.channel === "whatsapp") continue;
       const text = await this.templates.compose(tx, tenantId, event, t.channel, locale, vars);
       const id = await this.notify.add(tx, tenantId, {
         event,

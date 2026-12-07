@@ -1,4 +1,18 @@
-import { DEFAULT_TEMPLATES, MESSAGE_EVENT_KEYS, MESSAGE_LOCALES, toWaBody, WA_REMINDER_BUTTONS, waCategory, waTemplateName } from "../src";
+import {
+  DEFAULT_TEMPLATES,
+  MESSAGE_EVENT_KEYS,
+  MESSAGE_LOCALES,
+  parseWaButton,
+  renderTemplate,
+  toWaBody,
+  WA_BUTTON_ACTIONS,
+  WA_REMINDER_BUTTONS,
+  WA_REPLIES,
+  waButtonPayload,
+  waCategory,
+  waParams,
+  waTemplateName,
+} from "../src";
 
 describe("WhatsApp templates from the salon's words", () => {
   it("turns words into positional slots, in order, keeping which word fills each", () => {
@@ -34,5 +48,28 @@ describe("WhatsApp templates from the salon's words", () => {
       expect(b.every((x) => x.length >= 1 && x.length <= 25)).toBe(true);
       expect(new Set(b).size).toBe(3);
     }
+  });
+
+  it("reminder buttons carry the appointment and come back as the same action", () => {
+    const id = "5f0c7c1e-2b7a-4c55-9a51-0e7f5d1e9a10";
+    for (const a of WA_BUTTON_ACTIONS) {
+      const p = waButtonPayload(a, id);
+      expect(p.length).toBeLessThanOrEqual(256);
+      expect(parseWaButton(p)).toEqual({ action: a, appointmentId: id });
+    }
+    for (const bad of [null, "", "appt:confirm:not-a-uuid", `appt:delete:${id}`, `x${waButtonPayload("cancel", id)}`]) expect(parseWaButton(bad)).toBeNull();
+  });
+
+  it("fills every slot in order, with a dash for an empty value", () => {
+    expect(waParams(["first_name", "address", "time"], { first_name: "Asha", address: " ", time: "10:00" })).toEqual(["Asha", "-", "10:00"]);
+  });
+
+  it("every reply, in every language, fills all its words", () => {
+    const vars = { first_name: "Asha", date: "Friday 12 December", time: "10:00", salon: "Glow", phone: " (+1 416-555-0142)", link: "https://book.example/m" };
+    for (const l of MESSAGE_LOCALES)
+      for (const [k, text] of Object.entries(WA_REPLIES[l])) {
+        const out = renderTemplate(text, vars);
+        expect([l, k, /\{\{/.test(out)]).toEqual([l, k, false]);
+      }
   });
 });

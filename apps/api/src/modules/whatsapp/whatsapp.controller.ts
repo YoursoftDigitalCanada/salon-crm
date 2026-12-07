@@ -10,6 +10,7 @@ import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } f
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { FAKE_WA } from "../channels/fake";
+import { WaInboundService } from "./wa-inbound.service";
 import { WaTemplatesService } from "./wa-templates.service";
 import { WhatsAppService } from "./whatsapp.service";
 
@@ -85,6 +86,7 @@ export class WhatsAppHooksController {
   constructor(
     private readonly wa: WhatsAppService,
     private readonly templates: WaTemplatesService,
+    private readonly inbound: WaInboundService,
   ) {}
 
   /** Meta wants the challenge back as the whole body. */
@@ -98,10 +100,11 @@ export class WhatsAppHooksController {
   @Post()
   @HttpCode(200)
   async hook(@Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature?: string) {
-    // Messages and statuses reach the salon's Inbox and message log with the next steps of Phase 11; for now they are
-    // let in (or refused) and acknowledged, so Meta doesn't retry.
+    // Let in (or refused), then handled: template reviews, delivery statuses and reminder buttons (review log #55-56).
+    // Other messages reach the Inbox with its WhatsApp step. Acknowledged either way, so Meta doesn't retry.
     const { routed, templates } = await this.wa.hook(req.rawBody, signature, body);
     for (const e of templates) await this.templates.onStatus(e);
+    await this.inbound.handle(routed);
     return { ok: true, routed: routed.length };
   }
 }
