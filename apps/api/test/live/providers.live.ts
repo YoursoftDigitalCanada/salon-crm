@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 import type { Env } from "../../src/env";
 import { MailService } from "../../src/modules/mail/mail.service";
 import { S3StorageProvider } from "../../src/modules/storage/s3-storage.provider";
+import Stripe from "stripe";
+import { RazorpayDeposits, StripeDeposits } from "../../src/modules/payments/providers";
 
 const ENV_FILE = resolve(__dirname, "../../../../.env");
 if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
@@ -155,12 +157,74 @@ describe("Bot check (Cloudflare Turnstile)", () => {
   );
 });
 
-// Arrive with their phases; each becomes a real check like the ones above when its provider is built.
-describe("Payments", () => {
-  it.todo("Stripe: a test payment for a booking deposit, its webhook, and a refund (Phase 7–8)");
-  it.todo("Stripe: a subscription checkout and its webhook (Phase 16)");
-  it.todo("Razorpay (India): a test payment, webhook and refund (Phase 7–8)");
+// Test-mode keys only: these checks make real API calls but move no real money.
+const stripeTest =
+  has("LIVE_TEST_STRIPE_SECRET_KEY") && /^(sk|rk)_test_/.test(e.LIVE_TEST_STRIPE_SECRET_KEY ?? "");
+const razorpayTest =
+  has("LIVE_TEST_RAZORPAY_KEY_ID", "LIVE_TEST_RAZORPAY_KEY_SECRET") &&
+  /^rzp_test_/.test(e.LIVE_TEST_RAZORPAY_KEY_ID ?? "");
+const checkout = (ref: string, currency: string) => ({
+  amountCents: 100,
+  currency,
+  description: `Live test deposit ${ref}`,
+  reference: ref,
+  tenantId: "live-test",
+  appointmentId: "00000000-0000-4000-8000-000000000000",
+  customer: { name: "Live Test", email: null, phone: null },
+  successUrl: "https://example.com/paid",
+  cancelUrl: "https://example.com/cancelled",
+  expiresAt: new Date(Date.now() + 31 * 60_000),
 });
+
+describe("Payments", () => {
+  when(stripeTest)(
+    "Stripe (test mode): the key works, a deposit checkout opens and closes, a test card payment is refunded",
+    async () => {
+      const cfg = { secretKey: e.LIVE_TEST_STRIPE_SECRET_KEY!, webhookSecret: "whsec_unused_here" };
+      const stripe = new StripeDeposits();
+      await stripe.check(cfg);
+      const ref = `LT${stamp().slice(-6)}`;
+      const c = await stripe.createCheckout(cfg, {
+        ...checkout(ref, "CAD"),
+        appointmentId: crypto.randomUUID(),
+      });
+      expect(c.url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+      await stripe.cancelCheckout(cfg, c.id);
+      // A payment with Stripe's published test card, then the refund the deposit code would make.
+      const client = new Stripe(cfg.secretKey);
+      const pi = await client.paymentIntents.create({
+        amount: 100,
+        currency: "cad",
+        payment_method: "pm_card_visa",
+        payment_method_types: ["card"],
+        confirm: true,
+      });
+      expect(pi.status).toBe("succeeded");
+      const r = await stripe.refund(cfg, pi.id, 100, "CAD");
+      expect(["succeeded", "pending"]).toContain(r.status);
+    },
+  );
+  when(razorpayTest)(
+    "Razorpay (test mode): the keys work, a payment link opens and is cancelled",
+    async () => {
+      const cfg = {
+        keyId: e.LIVE_TEST_RAZORPAY_KEY_ID!,
+        keySecret: e.LIVE_TEST_RAZORPAY_KEY_SECRET!,
+        webhookSecret: "unused",
+      };
+      const rz = new RazorpayDeposits();
+      await rz.check(cfg);
+      const c = await rz.createCheckout(cfg, {
+        ...checkout(`LT${stamp().slice(-6)}`, "INR"),
+        appointmentId: crypto.randomUUID(),
+      });
+      expect(c.url).toMatch(/^https:\/\/rzp\.io\//);
+      await rz.cancelCheckout(cfg, c.id);
+    },
+  );
+  it.todo("Stripe: a subscription checkout and its webhook (Phase 16)");
+});
+// Arrive with their phases; each becomes a real check like the ones above when its provider is built.
 describe("Messaging", () => {
   it.todo("Twilio SMS: a real text to LIVE_TEST_PHONE and its delivery status callback (Phase 10)");
   it.todo("MSG91 (India): a DLT template text to LIVE_TEST_PHONE (Phase 10)");

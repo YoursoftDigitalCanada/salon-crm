@@ -341,6 +341,36 @@
       "removeTitle": "¿Eliminar {{name}}?",
       "removeBody": "Los servicios y productos que lo usan quedarán sin impuesto hasta que elijas otro. Las ventas pasadas conservan el impuesto cobrado."
     },
+    "payments": {
+      "title": "Pagos en línea",
+      "sub": "Cobra depósitos de reservas en tu propia cuenta de Stripe o Razorpay. El dinero te llega directamente.",
+      "none": "Sin conectar. Los depósitos de tu política de reservas solo se piden cuando hay una cuenta de pago conectada.",
+      "connectedOn": "Conectado el {{date}}",
+      "live": "En vivo",
+      "test": "Claves de prueba",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar los pagos en línea?",
+      "disconnectBody": "Las nuevas reservas en línea no pedirán depósito hasta que vuelvas a conectar. Los depósitos ya pagados siguen pagados.",
+      "connect": "Conectar una cuenta de pago",
+      "replace": "Cambiar la cuenta de pago",
+      "connectSub": "Stripe para Canadá y la mayoría de países, Razorpay para India. Pega las claves del panel de tu proveedor.",
+      "provider": "Proveedor",
+      "stripe": "Stripe",
+      "razorpay": "Razorpay (India)",
+      "webhookUrl": "URL del webhook: añádela en el panel de tu proveedor",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "events": "Envía estos eventos: {{events}}",
+      "secretKey": "Clave secreta",
+      "signingSecret": "Secreto de firma del webhook",
+      "keyId": "ID de clave",
+      "keySecret": "Secreto de clave",
+      "webhookSecret": "Secreto del webhook",
+      "keysHint": "Las claves se guardan cifradas y no se vuelven a mostrar.",
+      "save": "Guardar y conectar",
+      "saved": "Cuenta de pago conectada",
+      "fake": "Modo de prueba: no se mueve dinero real. El pago abre una página de prueba en este servidor."
+    },
     "services": {
       "title": "Servicios",
       "sub": "Tu carta: qué pueden reservar los clientes, cuánto dura y cuánto cuesta",
@@ -1236,6 +1266,13 @@
       "title": "Calendario",
       "google": "Añadir a Google Calendar",
       "ics": "Descargar .ics"
+    },
+    "deposit": {
+      "pending": "Depósito pendiente",
+      "paid": "Depósito pagado",
+      "expired": "Depósito no pagado",
+      "refunded": "Depósito reembolsado",
+      "refund_failed": "Falló el reembolso del depósito: reembólsalo a mano"
     }
   }
 }

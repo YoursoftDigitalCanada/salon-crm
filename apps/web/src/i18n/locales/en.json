@@ -341,6 +341,36 @@
       "removeTitle": "Remove {{name}}?",
       "removeBody": "Services and products that use it will have no tax set until you pick another rate. Past sales keep the tax they were charged."
     },
+    "payments": {
+      "title": "Online payments",
+      "sub": "Take booking deposits on your own Stripe or Razorpay account. The money goes straight to you.",
+      "none": "Not connected. Deposits in your booking policy are only asked for once a payment account is connected.",
+      "connectedOn": "Connected on {{date}}",
+      "live": "Live",
+      "test": "Test keys",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect online payments?",
+      "disconnectBody": "New online bookings won't ask for a deposit until you connect again. Deposits already paid stay paid.",
+      "connect": "Connect a payment account",
+      "replace": "Change the payment account",
+      "connectSub": "Stripe for Canada and most countries, Razorpay for India. Paste the keys from your provider's dashboard.",
+      "provider": "Provider",
+      "stripe": "Stripe",
+      "razorpay": "Razorpay (India)",
+      "webhookUrl": "Webhook URL: add it in your provider's dashboard",
+      "copy": "Copy",
+      "copied": "Copied",
+      "events": "Send these events: {{events}}",
+      "secretKey": "Secret key",
+      "signingSecret": "Webhook signing secret",
+      "keyId": "Key ID",
+      "keySecret": "Key secret",
+      "webhookSecret": "Webhook secret",
+      "keysHint": "Keys are stored encrypted and never shown again.",
+      "save": "Save and connect",
+      "saved": "Payment account connected",
+      "fake": "Test mode: no real money moves. Checkout opens a test page on this server."
+    },
     "services": {
       "title": "Services",
       "sub": "Your menu: what clients can book, for how long and at what price",
@@ -1236,6 +1266,13 @@
       "title": "Calendar",
       "google": "Add to Google Calendar",
       "ics": "Download .ics"
+    },
+    "deposit": {
+      "pending": "Deposit due",
+      "paid": "Deposit paid",
+      "expired": "Deposit not paid",
+      "refunded": "Deposit refunded",
+      "refund_failed": "Deposit refund failed: refund it by hand"
     }
   }
 }

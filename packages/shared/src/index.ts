@@ -8,3 +8,4 @@ export * from "./clients";
 export * from "./appointments";
 export * from "./public-booking";
 export * from "./reviews";
+export * from "./payments";

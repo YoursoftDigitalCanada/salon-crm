@@ -51,6 +51,12 @@ export const envSchema = baseEnvSchema.extend({
     .string()
     .url()
     .default("https://challenges.cloudflare.com/turnstile/v0/siteverify"),
+  /**
+   * Online payments (booking deposits now; POS links later). Each salon connects its own Stripe or Razorpay account in
+   * Settings → Payments. fake = no network: checkout opens a local test page (GET /dev/pay/:id) that signs the webhook
+   * the way the provider does; live = the providers' APIs. Default: live in production, fake elsewhere.
+   */
+  PAYMENTS_MODE: z.enum(["fake", "live"]).optional(),
   /** Redis key prefix for BullMQ queues; every process that shares the queues must share the database and storage. */
   QUEUE_PREFIX: z
     .string()
@@ -72,7 +78,10 @@ export const envSchema = baseEnvSchema.extend({
   R2_SECRET_ACCESS_KEY: z.string().optional(),
 });
 
-export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };
+export type Env = z.infer<typeof envSchema> & {
+  COOKIE_SECURE: boolean;
+  PAYMENTS_MODE: "fake" | "live";
+};
 
 export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
   const env = loadEnv(envSchema, source);
@@ -92,5 +101,12 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     ).filter((k) => !env[k]);
     if (missing.length) throw new Error(`${missing.join(", ")} required when STORAGE_DRIVER=r2`);
   }
-  return { ...env, COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === "production" };
+  const production = env.NODE_ENV === "production";
+  if (production && env.PAYMENTS_MODE === "fake")
+    throw new Error("PAYMENTS_MODE=fake is for development and tests only");
+  return {
+    ...env,
+    COOKIE_SECURE: env.COOKIE_SECURE ?? production,
+    PAYMENTS_MODE: env.PAYMENTS_MODE ?? (production ? "live" : "fake"),
+  };
 };

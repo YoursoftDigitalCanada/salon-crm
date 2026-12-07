@@ -85,6 +85,8 @@ export interface Salon {
     priceType: 'fixed' | 'from' | 'free'
     capacity: number | null
     imageUrl: string | null
+    /** The service's own deposit rule; null follows the salon's policy. */
+    deposit: { mode: 'none' | 'percent' | 'fixed' | 'full'; value: string } | null
     staff: { id: string; price: string; durationMin: number }[]
   }[]
   staff: { id: string; name: string; title: string | null; bio: string | null; avatarUrl: string | null; color: string | null; branchId: string | null }[]
@@ -95,7 +97,10 @@ export interface Salon {
     maxAdvanceDays: number
     cancelWindowH: number
     rescheduleWindowH: number
-    depositMode: string
+    depositMode: 'none' | 'percent' | 'fixed' | 'full'
+    depositValue: string
+    /** Deposits are taken only once the salon has connected online payments. */
+    deposits: boolean
     waitlistEnabled: boolean
     termsText: string | null
     turnstileSiteKey: string | null
@@ -119,6 +124,17 @@ export interface Booked {
   total: string
   currency: string
   manageUrl: string
+  deposit: Deposit | null
+}
+
+/** A deposit asked for online: pay it at `payUrl` by `dueAt`, or the booking is released. */
+export interface Deposit {
+  amount: string
+  currency: string
+  status: 'pending' | 'paid' | 'expired' | 'refunded' | 'refund_failed'
+  dueAt: string | null
+  paidAt: string | null
+  payUrl: string | null
 }
 
 export interface Managed {
@@ -132,6 +148,7 @@ export interface Managed {
   items: { serviceId: string; serviceName: string; staffName: string; startsAt: string; endsAt: string; price: string }[]
   total: string
   staffId: string | null
+  deposit: Deposit | null
   canCancel: boolean
   canReschedule: boolean
   cancelBefore: string

@@ -126,7 +126,8 @@
       "in_progress": "En cours",
       "completed": "Terminée",
       "cancelled": "Annulée",
-      "no_show": "Manquée"
+      "no_show": "Manquée",
+      "awaitingDeposit": "En attente de votre acompte"
     },
     "move": "Changer l'heure",
     "cancel": "Annuler la réservation",
@@ -176,5 +177,19 @@
       "4": "Bonne",
       "5": "Excellente"
     }
+  },
+  "deposit": {
+    "due": "Acompte à payer maintenant",
+    "dueHint": "Vous le paierez à la page suivante. Le reste se paie au salon.",
+    "payAndBook": "Réserver et payer l'acompte",
+    "redirecting": "Redirection vers la page de paiement…",
+    "pay": "Payer l'acompte",
+    "heldUntil": "Payez l'acompte de {{amount}} avant {{time}} pour garder cette réservation.",
+    "confirming": "Merci! Nous confirmons votre paiement…",
+    "paid": "Acompte payé : {{amount}}",
+    "refunded": "Acompte remboursé : {{amount}}",
+    "refundFailed": "Le salon vous remboursera votre acompte de {{amount}}.",
+    "expired": "L'acompte n'a pas été payé à temps : cette réservation a été annulée.",
+    "notPaid": "Le paiement n'a pas été effectué. Vous pouvez réessayer jusqu'à {{time}}."
   }
 }

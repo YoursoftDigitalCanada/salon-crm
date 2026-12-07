@@ -126,7 +126,8 @@
       "in_progress": "En curso",
       "completed": "Completada",
       "cancelled": "Cancelada",
-      "no_show": "No asistió"
+      "no_show": "No asistió",
+      "awaitingDeposit": "Esperando tu depósito"
     },
     "move": "Cambiar hora",
     "cancel": "Cancelar reserva",
@@ -176,5 +177,19 @@
       "4": "Buena",
       "5": "Excelente"
     }
+  },
+  "deposit": {
+    "due": "Depósito a pagar ahora",
+    "dueHint": "Lo pagarás en la página siguiente. El resto se paga en el salón.",
+    "payAndBook": "Reservar y pagar el depósito",
+    "redirecting": "Te llevamos a la página de pago…",
+    "pay": "Pagar depósito",
+    "heldUntil": "Paga el depósito de {{amount}} antes de las {{time}} para mantener esta reserva.",
+    "confirming": "¡Gracias! Estamos confirmando tu pago…",
+    "paid": "Depósito pagado: {{amount}}",
+    "refunded": "Depósito reembolsado: {{amount}}",
+    "refundFailed": "El salón te reembolsará el depósito de {{amount}}.",
+    "expired": "El depósito no se pagó a tiempo, así que la reserva se liberó.",
+    "notPaid": "El pago no se completó. Puedes intentarlo de nuevo hasta las {{time}}."
   }
 }

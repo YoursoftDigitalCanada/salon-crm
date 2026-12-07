@@ -511,6 +511,12 @@ model Appointment appointments tenant file=appointments
   sale_id uuid?
   deposit_amount money default=0
   deposit_status text?
+  deposit_due_at ts?
+  deposit_provider text?
+  deposit_checkout_id text?
+  deposit_checkout_url text?
+  deposit_payment_id text?
+  deposit_paid_at ts?
   manage_token_hash text?
   review_requested_at ts?
   created_by uuid? -> User setnull

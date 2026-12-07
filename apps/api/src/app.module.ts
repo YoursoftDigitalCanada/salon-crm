@@ -63,6 +63,8 @@ import { StaffService } from "./modules/staff/staff.service";
 import { BusinessController } from "./modules/business/business.controller";
 import { BusinessService } from "./modules/business/business.service";
 import { StorageModule } from "./modules/storage/storage.module";
+import { DevPayController, PaymentsController, PaymentWebhooksController } from "./modules/payments/payments.controller";
+import { PaymentsService } from "./modules/payments/payments.service";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
@@ -103,6 +105,9 @@ export class AppModule {
         GcalController,
         PublicController,
         ReviewsController,
+        PaymentsController,
+        PaymentWebhooksController,
+        DevPayController,
       ],
       providers: [
         {
@@ -151,6 +156,7 @@ export class AppModule {
         PublicService,
         VerificationService,
         ReviewsService,
+        PaymentsService,
       ],
     };
   }

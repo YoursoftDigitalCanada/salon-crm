@@ -39,7 +39,8 @@ import { CalendarFeedService } from "../appointments/calendar-feed.service";
 import { WaitlistService } from "../appointments/waitlist.service";
 import { googleCalendarUrl } from "@salon/domain";
 import { MailService } from "../mail/mail.service";
-import { emailDate, emailTime, mails } from "../mail/templates";
+import { emailDate, emailMoney, emailTime, mails } from "../mail/templates";
+import { type DepositView, depositView, PaymentsService } from "../payments/payments.service";
 import { normalisePhone } from "../clients/import-format";
 import { VerificationService } from "./verification.service";
 
@@ -85,6 +86,7 @@ export class PublicService {
     private readonly mail: MailService,
     private readonly feeds: CalendarFeedService,
     private readonly waitlist: WaitlistService,
+    private readonly payments: PaymentsService,
   ) {}
 
   /** The salon behind a slug ("glow-studio") or a verified custom domain, if it takes bookings online. */
@@ -122,6 +124,7 @@ export class PublicService {
         },
       });
       const settings = await tx.bookingSettings.findFirst({ where: { tenantId } });
+      const payments = await this.payments.active(tx, tenantId);
       const branches = await tx.branch.findMany({
         where: { tenantId, deletedAt: null, isActive: true },
         orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
@@ -217,6 +220,8 @@ export class PublicService {
             ...s,
             price: s.price.toString(),
             hasDepositOverride: depositOverride != null,
+            /** The service's own deposit rule ({ mode, value }), or null to follow the salon's policy. */
+            deposit: depositOverride ?? null,
             staff: offered
               .filter((o) => o.serviceId === s.id && shown.has(o.staffId))
               .map((o) => ({
@@ -236,6 +241,8 @@ export class PublicService {
           rescheduleWindowH: settings?.rescheduleWindowH ?? 4,
           depositMode: settings?.depositMode ?? "none",
           depositValue: (settings?.depositValue ?? 0).toString(),
+          /** Deposits are taken only once the salon has connected Stripe or Razorpay. */
+          deposits: payments != null,
           waitlistEnabled: settings?.waitlistEnabled ?? true,
           termsText: settings?.termsText ?? null,
           /** For the Turnstile widget; null when the check is off. */
@@ -343,6 +350,8 @@ export class PublicService {
     if (settings?.requireOtp) await this.verification.check(tenantId, phone, body.otpCode);
 
     const clientId = await this.clientFor(tenantId, phone, body, ip);
+    // A deposit to pay: the booking is held as pending until it's paid (PaymentsService).
+    const needsDeposit = await this.payments.wouldNeedDeposit(tenantId, body.serviceIds);
     const token = randomToken(32);
     const appt = await this.appointments.create(
       { ...publicCaller(tenantId, ip), perms: [] } as TenantAuth,
@@ -357,15 +366,46 @@ export class PublicService {
       },
       {
         mode: "online",
-        status: settings && !settings.autoConfirm ? "pending" : "confirmed",
+        status: needsDeposit || (settings && !settings.autoConfirm) ? "pending" : "confirmed",
         manageTokenHash: sha256Hex(token),
       },
     );
-    const manageUrl = `${this.env.BOOKING_URL.replace(/\/$/, "")}/manage/${appt.refCode}?token=${token}`;
-    await this.confirmByEmail(tenantId, t.name, appt, clientId, body, manageUrl);
+    const manageBase = this.env.BOOKING_URL.replace(/\/$/, "");
+    const manageUrl = `${manageBase}/manage/${appt.refCode}?token=${token}`;
+    const deposit = needsDeposit
+      ? await this.payments.startDeposit(tenantId, appt.id, {
+          reference: appt.refCode,
+          salonName: t.name,
+          currency: t.currency,
+          services: appt.items.map((i) => i.serviceName).join(", "),
+          customer: {
+            name: [body.firstName, body.lastName].filter(Boolean).join(" "),
+            email: body.email || null,
+            phone,
+          },
+          manageBase,
+        })
+      : null;
+    // Nothing to pay after all (a free service): confirmed now, unless the salon accepts bookings by hand.
+    const nowStatus =
+      needsDeposit && !deposit
+        ? settings && !settings.autoConfirm
+          ? "pending"
+          : "confirmed"
+        : appt.status;
+    await this.confirmByEmail(
+      tenantId,
+      t.name,
+      { ...appt, status: nowStatus },
+      clientId,
+      body,
+      manageUrl,
+      deposit,
+      t.currency,
+    );
     return {
       ref: appt.refCode,
-      status: appt.status,
+      status: nowStatus,
       startsAt: appt.startsAt,
       endsAt: appt.endsAt,
       items: appt.items.map((i) => ({
@@ -378,6 +418,8 @@ export class PublicService {
       total: appt.total,
       currency: t.currency,
       manageUrl,
+      /** Due now at `payUrl` (the provider's checkout), or the booking is released at `dueAt`. */
+      deposit,
     };
   }
 
@@ -404,6 +446,7 @@ export class PublicService {
           branchId: true,
           status: true,
           startsAt: true,
+          depositStatus: true,
           appointmentItems: {
             where: { deletedAt: null },
             select: { staffId: true, serviceId: true },
@@ -428,6 +471,7 @@ export class PublicService {
     a: {
       status: string;
       startsAt: Date;
+      depositStatus: string | null;
       classAttendees: unknown[];
       appointmentItems: { staffId: string }[];
     },
@@ -441,8 +485,10 @@ export class PublicService {
     const now = Date.now();
     return {
       canCancel: open && now <= cancelBefore,
+      // A booking still waiting for its deposit is paid (or released) first.
       canReschedule:
         open &&
+        a.depositStatus !== "pending" &&
         now <= rescheduleBefore &&
         a.classAttendees.length === 0 &&
         new Set(a.appointmentItems.map((i) => i.staffId)).size === 1 &&
@@ -510,6 +556,7 @@ export class PublicService {
       total: r.appointmentItems.reduce((n, i) => n + Number(i.price.toString()), 0).toFixed(2),
       /** The one stylist doing everything, for picking a new time with them; null when several share it. */
       staffId: stylists.length === 1 ? stylists[0]! : null,
+      deposit: depositView(r, t.currency),
       ...this.rules(r, settings, t.status),
     };
   }
@@ -531,10 +578,19 @@ export class PublicService {
     if (body.action === "cancel") {
       if (a.status === "cancelled") return this.present(tenantId, a.id, t, settings); // pressed twice
       if (!allowed.canCancel) throw tooLate("cancel");
+      // Unpaid: close the checkout first, so a payment can't land on a cancelled booking (one that does is refunded).
+      if (a.depositStatus === "pending") await this.payments.release(tenantId, a.id, "cancelled");
       await this.appointments.setStatus(who, a.id, "cancel", {
         reason: body.reason ?? null,
         scope: "one",
       });
+      // Cancelled in time: the deposit goes back (a late cancellation or a no-show keeps it; the salon decides).
+      if (a.depositStatus === "paid")
+        await this.payments.refundDeposit(
+          tenantId,
+          a.id,
+          "cancelled online within the salon's window",
+        );
       return this.present(tenantId, a.id, t, settings);
     }
     if (!allowed.canReschedule) throw tooLate("change this booking");
@@ -636,6 +692,8 @@ export class PublicService {
     clientId: string,
     body: PublicBooking,
     manageUrl: string,
+    deposit: DepositView | null,
+    currency: string,
   ) {
     const { branch, client } = await withTenant(this.prisma, tenantId, async (tx) => ({
       branch: await tx.branch.findUniqueOrThrow({
@@ -664,6 +722,9 @@ export class PublicService {
         ref: appt.refCode,
         pending: appt.status === "pending",
         manageUrl,
+        deposit: deposit?.dueAt
+          ? { amount: emailMoney(deposit.amount, currency), by: emailTime(deposit.dueAt, tz) }
+          : null,
         calendarUrl: googleCalendarUrl({
           businessName: salonName,
           serviceName,

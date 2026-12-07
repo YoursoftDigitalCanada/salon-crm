@@ -126,7 +126,8 @@
       "in_progress": "In corso",
       "completed": "Completata",
       "cancelled": "Annullata",
-      "no_show": "Non presentato"
+      "no_show": "Non presentato",
+      "awaitingDeposit": "In attesa del tuo acconto"
     },
     "move": "Cambia orario",
     "cancel": "Annulla prenotazione",
@@ -176,5 +177,19 @@
       "4": "Buona",
       "5": "Eccellente"
     }
+  },
+  "deposit": {
+    "due": "Acconto da pagare ora",
+    "dueHint": "Lo paghi nella pagina successiva. Il resto si paga in salone.",
+    "payAndBook": "Prenota e paga l'acconto",
+    "redirecting": "Ti portiamo alla pagina di pagamento…",
+    "pay": "Paga l'acconto",
+    "heldUntil": "Paga l'acconto di {{amount}} entro le {{time}} per mantenere la prenotazione.",
+    "confirming": "Grazie! Stiamo confermando il pagamento…",
+    "paid": "Acconto pagato: {{amount}}",
+    "refunded": "Acconto rimborsato: {{amount}}",
+    "refundFailed": "Il salone ti rimborserà l'acconto di {{amount}}.",
+    "expired": "L'acconto non è stato pagato in tempo, quindi la prenotazione è stata annullata.",
+    "notPaid": "Il pagamento non è stato completato. Puoi riprovare fino alle {{time}}."
   }
 }

@@ -126,7 +126,8 @@
       "in_progress": "Em andamento",
       "completed": "Concluído",
       "cancelled": "Cancelado",
-      "no_show": "Não compareceu"
+      "no_show": "Não compareceu",
+      "awaitingDeposit": "Aguardando seu sinal"
     },
     "move": "Mudar horário",
     "cancel": "Cancelar agendamento",
@@ -176,5 +177,19 @@
       "4": "Boa",
       "5": "Excelente"
     }
+  },
+  "deposit": {
+    "due": "Sinal a pagar agora",
+    "dueHint": "Você paga na próxima página. O restante é pago no salão.",
+    "payAndBook": "Reservar e pagar o sinal",
+    "redirecting": "Levando você à página de pagamento…",
+    "pay": "Pagar sinal",
+    "heldUntil": "Pague o sinal de {{amount}} até {{time}} para manter esta reserva.",
+    "confirming": "Obrigado! Estamos confirmando seu pagamento…",
+    "paid": "Sinal pago: {{amount}}",
+    "refunded": "Sinal reembolsado: {{amount}}",
+    "refundFailed": "O salão vai reembolsar seu sinal de {{amount}}.",
+    "expired": "O sinal não foi pago a tempo, então esta reserva foi liberada.",
+    "notPaid": "O pagamento não foi concluído. Você pode tentar de novo até {{time}}."
   }
 }

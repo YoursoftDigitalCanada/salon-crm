@@ -341,6 +341,36 @@
       "removeTitle": "Rimuovere {{name}}?",
       "removeBody": "Servizi e prodotti che la usano resteranno senza imposta finché non ne scegli un’altra. Le vendite passate mantengono l’imposta applicata."
     },
+    "payments": {
+      "title": "Pagamenti online",
+      "sub": "Incassa gli acconti delle prenotazioni sul tuo account Stripe o Razorpay. I soldi arrivano direttamente a te.",
+      "none": "Non collegato. Gli acconti della tua politica di prenotazione vengono chiesti solo dopo aver collegato un account di pagamento.",
+      "connectedOn": "Collegato il {{date}}",
+      "live": "Live",
+      "test": "Chiavi di test",
+      "disconnect": "Scollega",
+      "disconnectTitle": "Scollegare i pagamenti online?",
+      "disconnectBody": "Le nuove prenotazioni online non chiederanno l'acconto finché non ricolleghi. Gli acconti già pagati restano pagati.",
+      "connect": "Collega un account di pagamento",
+      "replace": "Cambia account di pagamento",
+      "connectSub": "Stripe per il Canada e la maggior parte dei paesi, Razorpay per l'India. Incolla le chiavi dalla dashboard del tuo fornitore.",
+      "provider": "Fornitore",
+      "stripe": "Stripe",
+      "razorpay": "Razorpay (India)",
+      "webhookUrl": "URL del webhook: aggiungilo nella dashboard del tuo fornitore",
+      "copy": "Copia",
+      "copied": "Copiato",
+      "events": "Invia questi eventi: {{events}}",
+      "secretKey": "Chiave segreta",
+      "signingSecret": "Segreto di firma del webhook",
+      "keyId": "ID chiave",
+      "keySecret": "Segreto della chiave",
+      "webhookSecret": "Segreto del webhook",
+      "keysHint": "Le chiavi sono salvate cifrate e non vengono più mostrate.",
+      "save": "Salva e collega",
+      "saved": "Account di pagamento collegato",
+      "fake": "Modalità test: non si muove denaro reale. Il pagamento apre una pagina di test su questo server."
+    },
     "services": {
       "title": "Servizi",
       "sub": "Il tuo listino: cosa possono prenotare i clienti, quanto dura e quanto costa",
@@ -1236,6 +1266,13 @@
       "title": "Calendario",
       "google": "Aggiungi a Google Calendar",
       "ics": "Scarica .ics"
+    },
+    "deposit": {
+      "pending": "Acconto da pagare",
+      "paid": "Acconto pagato",
+      "expired": "Acconto non pagato",
+      "refunded": "Acconto rimborsato",
+      "refund_failed": "Rimborso dell'acconto non riuscito: rimborsalo a mano"
     }
   }
 }

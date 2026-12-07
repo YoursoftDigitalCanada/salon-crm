@@ -26,8 +26,8 @@ Status: **built** = the code is there and the mock is in use today; **Phase N** 
 | 7 | **Google Cloud** OAuth client + Calendar API | Sign in with Google; stylists' calendar sync | console.cloud.google.com → Credentials → OAuth client ID (Web); enable Google Calendar API; publish the consent screen | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `VITE_GOOGLE_SIGNIN=true` | built |
 | 8 | **Cloudflare R2** (2 buckets) | Logos, photos, documents, import/export files | Cloudflare → R2 → buckets (one public with custom domain, one private) → API token | `STORAGE_DRIVER=r2`, `R2_*`, `STORAGE_PUBLIC_URL` | built |
 | 9 | **Cloudflare Turnstile** | Bot check on the booking page | Cloudflare → Turnstile → Add site | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | built |
-| 10 | **Stripe** (primary) | Booking deposits (P7), POS card payments (P8), SaaS billing (P16) | dashboard.stripe.com → Developers → API keys; Webhooks → add endpoint | added with Phase 7 | Phase 7 |
-| 11 | **Razorpay** (India) | Same as Stripe, for India salons | dashboard.razorpay.com → Settings → API Keys; Webhooks | added with Phase 7 | Phase 7 |
+| 10 | **Stripe** (primary) | Booking deposits (P7), POS card payments (P8), SaaS billing (P16) | Deposits: **each salon** pastes its own secret key and webhook signing secret in Settings → Payments (dashboard.stripe.com → Developers → API keys; Webhooks → add endpoint). For the live check: a test-mode key of your own | `PAYMENTS_MODE=live` (default in production); `LIVE_TEST_STRIPE_SECRET_KEY` (test mode) for `pnpm test:live`; SaaS billing keys come with Phase 16 | deposits built |
+| 11 | **Razorpay** (India) | Same as Stripe, for India salons | Each salon: dashboard.razorpay.com → Account & Settings → API keys; Webhooks → add the URL from Settings → Payments with a secret | `LIVE_TEST_RAZORPAY_KEY_ID`, `LIVE_TEST_RAZORPAY_KEY_SECRET` (test mode) for `pnpm test:live` | deposits built |
 | 12 | **Twilio** | SMS (main client channel in Canada) and booking codes; phone numbers for the AI receptionist | console.twilio.com → Account SID + Auth Token; buy a Canadian number; A2P/10DLC or toll-free verification for SMS | added with Phase 10 | Phase 10, 12–13 |
 | 13 | **MSG91** (India) | SMS in India (DLT registered) | msg91.com → API key, DLT template ids | added with Phase 10 | Phase 10 |
 | 14 | **Telegram** | Telegram channel | @BotFather → new bot → token | added with Phase 10 | Phase 10 |
@@ -47,7 +47,9 @@ Status: **built** = the code is there and the mock is in use today; **Phase N** 
 | Google Calendar (automatic) | `${API_PUBLIC_URL}/api/v1/webhooks/gcal` | Change notices (needs public HTTPS) |
 | Google OAuth consent screen | Authorised domain `yourcrm.com` | Required by Google |
 | Cloudflare Turnstile | Hostnames: `book.yourcrm.com`, `*.yourcrm.com` (or "any hostname" for salons' own domains) | Bot check |
-| Stripe, Razorpay, Twilio, Meta, Telegram, Viber, Exotel | Webhook URLs are added here by the phase that builds each one | — |
+| Stripe (each salon, in their own Stripe account) | `${API_PUBLIC_URL}/api/v1/webhooks/stripe/{tenantId}`: shown with a Copy button in Settings → Payments. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired` | Deposit paid / checkout expired |
+| Razorpay (each India salon) | `${API_PUBLIC_URL}/api/v1/webhooks/razorpay/{tenantId}` (shown in Settings → Payments). Events: `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled` | Deposit paid / link expired |
+| Twilio, Meta, Telegram, Viber, Exotel | Webhook URLs are added here by the phase that builds each one | — |
 
 ## 3. DNS records (Cloudflare)
 

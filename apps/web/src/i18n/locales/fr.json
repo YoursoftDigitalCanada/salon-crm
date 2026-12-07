@@ -341,6 +341,36 @@
       "removeTitle": "Retirer {{name}}?",
       "removeBody": "Les services et produits qui l’utilisent n’auront plus de taxe tant que vous n’aurez pas choisi un autre taux. Les ventes passées gardent la taxe facturée."
     },
+    "payments": {
+      "title": "Paiements en ligne",
+      "sub": "Encaissez les acomptes sur votre propre compte Stripe ou Razorpay. L’argent vous est versé directement.",
+      "none": "Non connecté. Les acomptes de votre politique de réservation ne sont demandés qu’une fois un compte de paiement connecté.",
+      "connectedOn": "Connecté le {{date}}",
+      "live": "En production",
+      "test": "Clés de test",
+      "disconnect": "Déconnecter",
+      "disconnectTitle": "Déconnecter les paiements en ligne?",
+      "disconnectBody": "Les nouvelles réservations en ligne ne demanderont plus d’acompte tant que vous ne vous reconnecterez pas. Les acomptes déjà payés restent payés.",
+      "connect": "Connecter un compte de paiement",
+      "replace": "Changer de compte de paiement",
+      "connectSub": "Stripe pour le Canada et la plupart des pays, Razorpay pour l’Inde. Collez les clés de votre tableau de bord.",
+      "provider": "Fournisseur",
+      "stripe": "Stripe",
+      "razorpay": "Razorpay (Inde)",
+      "webhookUrl": "URL du webhook : ajoutez-la dans le tableau de bord de votre fournisseur",
+      "copy": "Copier",
+      "copied": "Copié",
+      "events": "Envoyez ces événements : {{events}}",
+      "secretKey": "Clé secrète",
+      "signingSecret": "Secret de signature du webhook",
+      "keyId": "ID de clé",
+      "keySecret": "Secret de clé",
+      "webhookSecret": "Secret du webhook",
+      "keysHint": "Les clés sont chiffrées et ne sont plus jamais affichées.",
+      "save": "Enregistrer et connecter",
+      "saved": "Compte de paiement connecté",
+      "fake": "Mode test : aucun argent réel ne circule. Le paiement ouvre une page de test sur ce serveur."
+    },
     "services": {
       "title": "Services",
       "sub": "Votre menu : ce que les clients peuvent réserver, pour combien de temps et à quel prix",
@@ -1236,6 +1266,13 @@
       "title": "Calendrier",
       "google": "Ajouter à Google Agenda",
       "ics": "Télécharger le .ics"
+    },
+    "deposit": {
+      "pending": "Acompte à payer",
+      "paid": "Acompte payé",
+      "expired": "Acompte non payé",
+      "refunded": "Acompte remboursé",
+      "refund_failed": "Échec du remboursement de l’acompte : remboursez-le manuellement"
     }
   }
 }

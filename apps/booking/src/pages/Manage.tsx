@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router'
 import { googleCalendarUrl } from '@salon/domain'
-import { api, API_URL, ApiError, type Managed, NetworkError, type Slots } from '../lib/api'
+import { api, API_URL, ApiError, type Deposit, type Managed, NetworkError, type Slots } from '../lib/api'
 import { addDays, clock, dayParts, formatLocale, longDate, money, time, todayIn } from '../lib/format'
 import { Frame } from './Frame'
 
@@ -15,7 +15,9 @@ export function ManagePage() {
   const lang = formatLocale(i18n.language)
   const { ref = '' } = useParams()
   const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  // Back from the deposit checkout, the link has no key: the booking page left it in this tab's storage.
+  const token = params.get('token') ?? storedKey(ref)
+  const backFromPay = params.get('paid')
   const [b, setB] = useState<Managed | null>(null)
   const [state, setState] = useState<'loading' | 'missing' | 'failed' | 'ready'>(token ? 'loading' : 'missing')
   const [mode, setMode] = useState<'view' | 'cancel' | 'move'>('view')
@@ -36,8 +38,21 @@ export function ManagePage() {
       if (e instanceof ApiError && e.status < 500) return setMessage(e.message)
       setMessage(t('errors.server'))
     },
-    [t],
+    [t, setMessage],
   )
+
+  // Back from paying, the provider's webhook may still be on its way: look again for a little while.
+  const [polls, setPolls] = useState(0)
+  useEffect(() => {
+    if (backFromPay !== '1' || b?.deposit?.status !== 'pending' || polls >= 15) return
+    const id = setTimeout(() => {
+      api<Managed>(path)
+        .then((r) => setB(r))
+        .catch(() => undefined)
+        .finally(() => setPolls((n) => n + 1))
+    }, 2000)
+    return () => clearTimeout(id)
+  }, [backFromPay, b, polls, path])
 
   useEffect(() => {
     if (!token) return
@@ -132,7 +147,7 @@ export function ManagePage() {
 
       <section className="bk-card" data-testid="manage-card">
         <span className={`bk-status s-${b.status}`} data-testid="manage-status">
-          {t(`manage.status.${b.status}`, { defaultValue: b.status })}
+          {b.deposit?.status === 'pending' && b.status === 'pending' ? t('manage.status.awaitingDeposit') : t(`manage.status.${b.status}`, { defaultValue: b.status })}
         </span>
         <h2 className="bk-h2">{b.firstName ? t('manage.hello', { name: b.firstName }) : t('manage.heading')}</h2>
         <dl className="bk-dl">
@@ -159,6 +174,8 @@ export function ManagePage() {
             </>
           )}
         </dl>
+
+        {b.deposit && <DepositNote d={b.deposit} back={backFromPay} tz={tz} lang={lang} />}
 
         {message && (
           <div className="bk-alert" role="alert" data-testid="error">
@@ -306,5 +323,49 @@ export function ManagePage() {
         )}
       </section>
     </Frame>
+  )
+}
+
+function storedKey(ref: string): string {
+  try {
+    return sessionStorage.getItem(`bk-manage:${ref.toUpperCase()}`) ?? sessionStorage.getItem(`bk-manage:${ref}`) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** Where the booking's deposit stands: due (with the pay button), being confirmed, paid, released, refunded. */
+function DepositNote({ d, back, tz, lang }: { d: Deposit; back: string | null; tz: string; lang: string }) {
+  const { t } = useTranslation()
+  const amount = money(d.amount, d.currency, lang)
+  if (d.status === 'pending')
+    return (
+      <div className="bk-deposit" data-testid="deposit" data-status={back === '1' ? 'confirming' : 'pending'}>
+        {back === '1' ? (
+          <p role="status">{t('deposit.confirming')}</p>
+        ) : (
+          <>
+            <p>{back === '0' ? t('deposit.notPaid', { time: time(d.dueAt ?? '', tz, lang) }) : t('deposit.heldUntil', { amount, time: time(d.dueAt ?? '', tz, lang) })}</p>
+            {d.payUrl && (
+              <a className="btn accent block" href={d.payUrl} data-testid="pay-deposit">
+                {t('deposit.pay')}
+              </a>
+            )}
+          </>
+        )}
+      </div>
+    )
+  const text =
+    d.status === 'paid'
+      ? t('deposit.paid', { amount })
+      : d.status === 'refunded'
+        ? t('deposit.refunded', { amount })
+        : d.status === 'refund_failed'
+          ? t('deposit.refundFailed', { amount })
+          : t('deposit.expired')
+  return (
+    <p className="bk-deposit muted" data-testid="deposit" data-status={d.status}>
+      {text}
+    </p>
   )
 }

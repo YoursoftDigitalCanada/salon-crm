@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { googleCalendarUrl } from '@salon/domain'
+import { depositCents, fromCents, googleCalendarUrl } from '@salon/domain'
 import { api, API_URL, ApiError, type Booked, NetworkError, newKey, type Salon, type Slots } from '../lib/api'
 import { addDays, clock, dayParts, formatLocale, longDate, money, time, todayIn } from '../lib/format'
 import { Turnstile } from '../lib/turnstile'
@@ -92,6 +92,14 @@ export function BookPage({ slug }: { slug: string }) {
     },
     { price: 0, from: false, minutes: 0 },
   )
+  // What the client pays online now (PLAN.md §0 "Booking deposits"); the server works out the real amount.
+  const depositDue =
+    data?.booking.deposits && picked.length
+      ? depositCents(
+          picked.map((s) => ({ price: priceOf(s).price, override: s.deposit })),
+          { mode: data.booking.depositMode, value: data.booking.depositValue },
+        )
+      : 0
 
   const today = todayIn(tz)
   const lastDay = addDays(today, Math.max(0, (data?.booking.maxAdvanceDays ?? 60) - 1))
@@ -207,6 +215,15 @@ export function BookPage({ slug }: { slug: string }) {
       })
       setBooked(r)
       setStep('done')
+      if (r.deposit?.payUrl) {
+        // Off to the provider's checkout; it comes back to the manage page, which finds the key here.
+        try {
+          sessionStorage.setItem(`bk-manage:${r.ref}`, new URL(r.manageUrl).searchParams.get('token') ?? '')
+        } catch {
+          /* private mode: the emailed link still works */
+        }
+        window.location.assign(r.deposit.payUrl)
+      }
     } catch (err) {
       setKey(newKey())
       setCaptchaReset((n) => n + 1)
@@ -569,16 +586,38 @@ export function BookPage({ slug }: { slug: string }) {
           {summary}
           <ContactFields value={contact} onChange={setContact} errors={errors} />
           {codeStep}
+          {depositDue > 0 && (
+            <div className="bk-deposit" data-testid="deposit-due">
+              <strong>
+                {t('deposit.due')}: {money(fromCents(depositDue), data.salon.currency, lang)}
+              </strong>
+              <p className="muted bk-small">{t('deposit.dueHint')}</p>
+            </div>
+          )}
           {data.booking.termsText && <p className="bk-terms muted">{data.booking.termsText}</p>}
           <Turnstile siteKey={data.booking.turnstileSiteKey} onToken={setCaptcha} resetKey={captchaReset} />
           {alert}
           <button className="btn accent lg block" type="submit" disabled={saving || (otpNeeded && code.length !== 6)} data-testid="confirm">
-            {saving ? t('details.booking') : t('details.confirm')}
+            {saving ? t('details.booking') : depositDue > 0 ? t('deposit.payAndBook') : t('details.confirm')}
           </button>
         </form>
       )}
 
-      {step === 'done' && booked && (
+      {step === 'done' && booked?.deposit?.payUrl && (
+        <section className="bk-card bk-center" data-testid="deposit-redirect">
+          <h2 className="bk-h2">{t('deposit.redirecting')}</h2>
+          <p className="muted">
+            {t('deposit.heldUntil', { amount: money(booked.deposit.amount, booked.deposit.currency, lang), time: time(booked.deposit.dueAt ?? booked.startsAt, tz, lang) })}
+          </p>
+          <div className="bk-stack">
+            <a className="btn accent block" href={booked.deposit.payUrl} data-testid="pay-deposit">
+              {t('deposit.pay')}
+            </a>
+          </div>
+        </section>
+      )}
+
+      {step === 'done' && booked && !booked.deposit?.payUrl && (
         <section className="bk-card bk-center" data-testid="done">
           <svg width="56" height="56" viewBox="0 0 56 56" fill="none" className="bk-tick" aria-hidden="true">
             <circle cx="28" cy="28" r="27" stroke="var(--accent)" strokeWidth="2" fill="var(--accent-soft)" />

@@ -87,6 +87,12 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
             <span className="grow">{t('calendar.total')}</span>
             <strong className="cal-price">{money.format(Number(a.total))}</strong>
           </li>
+          {a.deposit ? (
+            <li className="cal-total" data-testid="deposit">
+              <span className="grow">{t(`calendar.deposit.${a.deposit.status}`)}</span>
+              <span className="cal-price">{money.format(Number(a.deposit.amount))}</span>
+            </li>
+          ) : null}
         </ul>
         {a.notes ? (
           <p className="cal-note">

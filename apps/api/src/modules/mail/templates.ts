@@ -141,14 +141,22 @@ export const mails = {
       pending: boolean;
       manageUrl: string;
       calendarUrl: string;
+      /** A deposit is due online: the booking is held until `by`, then released. */
+      deposit?: { amount: string; by: string } | null;
     },
   ) =>
     build("booking_confirmation", to, salon, b.manageUrl, {
-      subject: b.pending ? `Booking request — ${b.serviceName} at ${b.time}` : `Booking confirmed — ${b.serviceName} at ${b.time}`,
-      title: b.pending ? "Booking received" : "Booking confirmed!",
-      intro: b.pending
-        ? `Hi ${b.firstName}, we've got your booking. ${salon} will confirm it shortly.`
-        : `Hi ${b.firstName}, your appointment is confirmed.`,
+      subject: b.deposit
+        ? `Pay your deposit to keep your booking — ${b.serviceName} at ${b.time}`
+        : b.pending
+          ? `Booking request — ${b.serviceName} at ${b.time}`
+          : `Booking confirmed — ${b.serviceName} at ${b.time}`,
+      title: b.deposit ? "Pay your deposit" : b.pending ? "Booking received" : "Booking confirmed!",
+      intro: b.deposit
+        ? `Hi ${b.firstName}, we're holding this time for you. Pay the ${b.deposit.amount} deposit by ${b.deposit.by} to keep it; after that the time is released.`
+        : b.pending
+          ? `Hi ${b.firstName}, we've got your booking. ${salon} will confirm it shortly.`
+          : `Hi ${b.firstName}, your appointment is confirmed.`,
       rows: [
         ["Service", b.serviceName],
         ["Date", b.date],
@@ -156,10 +164,31 @@ export const mails = {
         ...(b.staffName ? [["Stylist", b.staffName] as [string, string]] : []),
         ...(b.address ? [["Address", b.address] as [string, string]] : []),
         ["Booking", b.ref],
+        ...(b.deposit ? [["Deposit due", b.deposit.amount] as [string, string]] : []),
       ],
-      button: "Manage booking",
+      button: b.deposit ? "Pay deposit" : "Manage booking",
       extra: { label: "Add to Google Calendar", href: b.calendarUrl },
       note: "See you soon! Use the button to cancel or change your booking online. Keep this email: the link is your access.",
+    }),
+  /** The client's receipt for a booking deposit paid online. */
+  depositReceived: (
+    salon: string,
+    to: string,
+    b: { firstName: string; amount: string; serviceName: string; date: string; time: string; ref: string; salonUrl: string },
+  ) =>
+    build("deposit_received", to, salon, b.salonUrl, {
+      subject: `Deposit received — ${b.serviceName} on ${b.date}`,
+      title: "Deposit received",
+      intro: `Hi ${b.firstName}, thank you: we've received your ${b.amount} deposit. It comes off the price of your visit.`,
+      rows: [
+        ["Service", b.serviceName],
+        ["Date", b.date],
+        ["Time", b.time],
+        ["Booking", b.ref],
+        ["Paid", b.amount],
+      ],
+      button: `Visit ${salon}`,
+      note: "Keep this email as your receipt. To change your booking, use the link in your booking email.",
     }),
   /** The post-visit review request (PLAN.md §D, §11 "completed + 2h"): one button to the stars. */
   reviewRequest: (salon: string, to: string, b: { firstName: string; services: string; date: string; link: string }) =>
@@ -179,3 +208,7 @@ export const emailDate = (iso: string, timezone: string) =>
 /** Pronto's `formatEmailTime`: 24-hour "14:30", in the salon's zone. */
 export const emailTime = (iso: string, timezone: string) =>
   new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone });
+
+/** "CA$12.00", "₹500.00": an amount in the salon's currency for emails. */
+export const emailMoney = (amount: string | number, currency: string) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(amount));

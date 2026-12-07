@@ -126,7 +126,8 @@
       "in_progress": "In progress",
       "completed": "Completed",
       "cancelled": "Cancelled",
-      "no_show": "Missed"
+      "no_show": "Missed",
+      "awaitingDeposit": "Waiting for your deposit"
     },
     "move": "Change time",
     "cancel": "Cancel booking",
@@ -176,5 +177,19 @@
       "4": "Good",
       "5": "Excellent"
     }
+  },
+  "deposit": {
+    "due": "Deposit due now",
+    "dueHint": "You'll pay it on the next page. The rest is paid at the salon.",
+    "payAndBook": "Book and pay deposit",
+    "redirecting": "Taking you to the payment page…",
+    "pay": "Pay deposit",
+    "heldUntil": "Pay the {{amount}} deposit by {{time}} to keep this booking.",
+    "confirming": "Thank you! We're confirming your payment…",
+    "paid": "Deposit paid: {{amount}}",
+    "refunded": "Deposit refunded: {{amount}}",
+    "refundFailed": "The salon will refund your {{amount}} deposit.",
+    "expired": "The deposit wasn't paid in time, so this booking was released.",
+    "notPaid": "The payment wasn't completed. You can try again until {{time}}."
   }
 }

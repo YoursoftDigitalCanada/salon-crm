@@ -330,6 +330,17 @@ body {
   font-size: 12px;
   white-space: pre-line;
 }
+/* A deposit due online, or where it stands. */
+.bk-deposit {
+  background: var(--accent-soft);
+  border-radius: 12px;
+  padding: 11px 13px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.bk-deposit p {
+  margin: 4px 0 8px;
+}
 .bk-turnstile {
   margin: 10px 0;
 }

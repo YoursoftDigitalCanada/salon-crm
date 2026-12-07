@@ -124,6 +124,15 @@ export function presentAppointment(r: Row) {
     recurrenceId: r.recurrenceId,
     /** A place in this class (the calendar draws the class, not each place). */
     classId: r.classAttendees?.[0]?.sessionId ?? null,
+    /** A deposit asked for online (PaymentsService), in the salon's currency; null when none was. */
+    deposit: r.depositStatus
+      ? {
+          amount: r.depositAmount.toFixed(2),
+          status: r.depositStatus,
+          dueAt: r.depositStatus === "pending" ? (r.depositDueAt?.toISOString() ?? null) : null,
+          paidAt: r.depositPaidAt?.toISOString() ?? null,
+        }
+      : null,
     createdAt: r.createdAt.toISOString(),
     items: r.appointmentItems.map((i) => ({
       id: i.id,

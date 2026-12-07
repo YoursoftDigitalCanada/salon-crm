@@ -37,6 +37,8 @@ export interface Appointment {
   createdAt: string
   items: Item[]
   total: string
+  /** A deposit asked for online, in the salon's currency (PaymentsService). */
+  deposit?: { amount: string; status: 'pending' | 'paid' | 'expired' | 'refunded' | 'refund_failed'; dueAt: string | null; paidAt: string | null } | null
   /** Only in the answer to a booking that repeats. */
   series?: SeriesResult
 }

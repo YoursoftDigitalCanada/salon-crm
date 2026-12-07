@@ -341,6 +341,36 @@
       "removeTitle": "Remover {{name}}?",
       "removeBody": "Serviços e produtos que o usam ficarão sem imposto até você escolher outro. Vendas passadas mantêm o imposto cobrado."
     },
+    "payments": {
+      "title": "Pagamentos online",
+      "sub": "Receba sinais de reserva na sua própria conta Stripe ou Razorpay. O dinheiro vai direto para você.",
+      "none": "Não conectado. Os sinais da sua política de reservas só são pedidos depois que uma conta de pagamento é conectada.",
+      "connectedOn": "Conectado em {{date}}",
+      "live": "Ao vivo",
+      "test": "Chaves de teste",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "Desconectar os pagamentos online?",
+      "disconnectBody": "Novas reservas online não pedirão sinal até você conectar de novo. Sinais já pagos continuam pagos.",
+      "connect": "Conectar uma conta de pagamento",
+      "replace": "Trocar a conta de pagamento",
+      "connectSub": "Stripe para o Canadá e a maioria dos países, Razorpay para a Índia. Cole as chaves do painel do seu provedor.",
+      "provider": "Provedor",
+      "stripe": "Stripe",
+      "razorpay": "Razorpay (Índia)",
+      "webhookUrl": "URL do webhook: adicione no painel do seu provedor",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "events": "Envie estes eventos: {{events}}",
+      "secretKey": "Chave secreta",
+      "signingSecret": "Segredo de assinatura do webhook",
+      "keyId": "ID da chave",
+      "keySecret": "Segredo da chave",
+      "webhookSecret": "Segredo do webhook",
+      "keysHint": "As chaves são guardadas criptografadas e nunca mais são mostradas.",
+      "save": "Salvar e conectar",
+      "saved": "Conta de pagamento conectada",
+      "fake": "Modo de teste: nenhum dinheiro real é movimentado. O pagamento abre uma página de teste neste servidor."
+    },
     "services": {
       "title": "Serviços",
       "sub": "Seu cardápio: o que os clientes podem agendar, quanto dura e quanto custa",
@@ -1236,6 +1266,13 @@
       "title": "Calendário",
       "google": "Adicionar ao Google Agenda",
       "ics": "Baixar .ics"
+    },
+    "deposit": {
+      "pending": "Sinal pendente",
+      "paid": "Sinal pago",
+      "expired": "Sinal não pago",
+      "refunded": "Sinal reembolsado",
+      "refund_failed": "O reembolso do sinal falhou: reembolse manualmente"
     }
   }
 }
