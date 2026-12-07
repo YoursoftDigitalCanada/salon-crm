@@ -1,10 +1,24 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import {
   type AvailabilityQuery,
   availabilityQuerySchema,
   type PublicBooking,
+  type PublicManage,
   publicBookingSchema,
+  publicManageQuerySchema,
+  publicManageSchema,
   type PublicOtp,
   publicOtpSchema,
 } from "@salon/shared";
@@ -20,6 +34,27 @@ export class PublicController {
     private readonly pub: PublicService,
     private readonly idem: IdempotencyService,
   ) {}
+
+  /** The client's manage link (from their confirmation): see the booking and what may still change. */
+  @Get("bookings/:ref")
+  manageView(
+    @Param("ref") ref: string,
+    @Query(new ZodPipe(publicManageQuerySchema)) q: { token: string },
+    @Req() req: FastifyRequest,
+  ) {
+    return this.pub.manageView(ref, q.token, req.ip);
+  }
+
+  /** Cancel, or move to another time, within the salon's windows. */
+  @Patch("bookings/:ref")
+  manage(
+    @Param("ref") ref: string,
+    @Query(new ZodPipe(publicManageQuerySchema)) q: { token: string },
+    @Body(new ZodPipe(publicManageSchema)) body: PublicManage,
+    @Req() req: FastifyRequest,
+  ) {
+    return this.pub.manage(ref, q.token, body, req.ip);
+  }
 
   @Get(":slug")
   page(@Param("slug") slug: string) {

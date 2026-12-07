@@ -13,7 +13,34 @@ export interface Mail {
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function layout(o: { app: string; title: string; intro: string; button: string; link: string; note: string }): string {
+/** Pronto's `info()` table (lib/email.ts): label and value rows. */
+function info(rows: [string, string][]): string {
+  if (!rows.length) return "";
+  const cells = rows
+    .map(
+      ([label, value]) => `
+    <tr>
+      <td style="padding:8px 12px;font-size:14px;color:#6b7280;width:140px;border-bottom:1px solid #f3f4f6;">${esc(label)}</td>
+      <td style="padding:8px 12px;font-size:14px;color:#111827;font-weight:500;border-bottom:1px solid #f3f4f6;">${esc(value)}</td>
+    </tr>`,
+    )
+    .join("");
+  return `<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">${cells}</table>`;
+}
+
+interface Body {
+  subject: string;
+  title: string;
+  intro: string;
+  button: string;
+  note: string;
+  /** Detail rows under the intro (a booking's service, date, time…). */
+  rows?: [string, string][];
+  /** A second, plain link under the button ("Add to Google Calendar"). */
+  extra?: { label: string; href: string };
+}
+
+function layout(o: { app: string; link: string } & Body): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,10 +62,12 @@ function layout(o: { app: string; title: string; intro: string; button: string; 
             <td style="padding:32px;">
               <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;color:#111827;">${esc(o.title)}</h1>
               <p style="margin:8px 0 24px;font-size:15px;color:#374151;line-height:1.6;">${esc(o.intro)}</p>
+              ${info(o.rows ?? [])}
               <a href="${esc(o.link)}"
                  style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;">
                 ${esc(o.button)}
               </a>
+              ${o.extra ? `<p style="margin:16px 0 0;font-size:14px;"><a href="${esc(o.extra.href)}" style="color:#2563eb;">${esc(o.extra.label)}</a></p>` : ""}
               <p style="margin:24px 0 0;font-size:13px;color:#6b7280;line-height:1.6;">${esc(o.note)}</p>
             </td>
           </tr>
@@ -55,14 +84,16 @@ function layout(o: { app: string; title: string; intro: string; button: string; 
 </html>`;
 }
 
-function build(kind: string, to: string, app: string, link: string, t: { subject: string; title: string; intro: string; button: string; note: string }): Mail {
+function build(kind: string, to: string, app: string, link: string, t: Body): Mail {
+  const rows = (t.rows ?? []).map(([k, v]) => `${k}: ${v}\n`).join("");
+  const extra = t.extra ? `${t.extra.label}: ${t.extra.href}\n\n` : "";
   return {
     to,
     kind,
     link,
     subject: t.subject,
     html: layout({ app, link, ...t }),
-    text: `${t.title}\n\n${t.intro}\n\n${t.button}: ${link}\n\n${t.note}\n`,
+    text: `${t.title}\n\n${t.intro}\n\n${rows ? `${rows}\n` : ""}${t.button}: ${link}\n\n${extra}${t.note}\n`,
   };
 }
 
@@ -91,4 +122,51 @@ export const mails = {
       button: "Accept invitation",
       note: "If you weren't expecting this, you can ignore this email. The invitation expires in 7 days.",
     }),
+  /**
+   * Pronto's `sendBookingConfirmation`: "Booking confirmed!", the service, date, time, stylist and address, an "Add to
+   * Google Calendar" link; ours also carries the manage link (cancel or change online), and says so when the salon
+   * still has to confirm.
+   */
+  bookingConfirmation: (
+    salon: string,
+    to: string,
+    b: {
+      firstName: string;
+      serviceName: string;
+      date: string;
+      time: string;
+      staffName?: string | null;
+      address?: string | null;
+      ref: string;
+      pending: boolean;
+      manageUrl: string;
+      calendarUrl: string;
+    },
+  ) =>
+    build("booking_confirmation", to, salon, b.manageUrl, {
+      subject: b.pending ? `Booking request — ${b.serviceName} at ${b.time}` : `Booking confirmed — ${b.serviceName} at ${b.time}`,
+      title: b.pending ? "Booking received" : "Booking confirmed!",
+      intro: b.pending
+        ? `Hi ${b.firstName}, we've got your booking. ${salon} will confirm it shortly.`
+        : `Hi ${b.firstName}, your appointment is confirmed.`,
+      rows: [
+        ["Service", b.serviceName],
+        ["Date", b.date],
+        ["Time", b.time],
+        ...(b.staffName ? [["Stylist", b.staffName] as [string, string]] : []),
+        ...(b.address ? [["Address", b.address] as [string, string]] : []),
+        ["Booking", b.ref],
+      ],
+      button: "Manage booking",
+      extra: { label: "Add to Google Calendar", href: b.calendarUrl },
+      note: "See you soon! Use the button to cancel or change your booking online. Keep this email: the link is your access.",
+    }),
 };
+
+/** Pronto's `formatEmailDate`: "Tuesday, 8 December" style, in the salon's zone. */
+export const emailDate = (iso: string, timezone: string) =>
+  new Date(iso).toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long", timeZone: timezone });
+
+/** Pronto's `formatEmailTime`: 24-hour "14:30", in the salon's zone. */
+export const emailTime = (iso: string, timezone: string) =>
+  new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone });

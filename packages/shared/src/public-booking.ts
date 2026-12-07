@@ -52,3 +52,24 @@ export const publicBookingSchema = z.object({
   optInMarketing: z.boolean().default(false),
 });
 export type PublicBooking = z.infer<typeof publicBookingSchema>;
+
+/**
+ * PATCH /public/bookings/:ref?token=: the client's own change from the manage link in their confirmation, within the
+ * salon's cancel and reschedule windows.
+ */
+export const publicManageSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("cancel"), reason: optionalText(500) }),
+  z.object({
+    action: z.literal("reschedule"),
+    /** The new slot's instant, as availability returned it. */
+    startsAt: z.string().datetime({ offset: true, message: "Pick a time" }),
+    /** Another stylist (only when one stylist does the whole booking). */
+    staffId: uuid("staff member").optional(),
+  }),
+]);
+export type PublicManage = z.infer<typeof publicManageSchema>;
+
+/** GET /public/bookings/:ref?token=: the manage link's token. */
+export const publicManageQuerySchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, "This link isn't valid"),
+});

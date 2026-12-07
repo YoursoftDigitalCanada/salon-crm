@@ -4,6 +4,7 @@
 // services, its staff and its hours by slug for the booking form; this is the same, through the tenant lookups (§4).
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -15,10 +16,11 @@ import {
   type PrismaClient,
   type Tx,
   tenantByHost,
+  tenantByManageToken,
   tenantBySlug,
   withTenant,
 } from "@salon/db";
-import type { AvailabilityQuery, PublicBooking, PublicOtp } from "@salon/shared";
+import type { AvailabilityQuery, PublicBooking, PublicManage, PublicOtp } from "@salon/shared";
 import type { TenantAuth } from "../../common/auth-context";
 import { AuditService } from "../../common/audit.service";
 import { BruteForceService } from "../../common/brute-force.service";
@@ -27,6 +29,9 @@ import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "../appointments/appointments.service";
 import { AvailabilityService } from "../appointments/availability.service";
+import { googleCalendarUrl } from "@salon/domain";
+import { MailService } from "../mail/mail.service";
+import { emailDate, emailTime, mails } from "../mail/templates";
 import { normalisePhone } from "../clients/import-format";
 import { VerificationService } from "./verification.service";
 
@@ -34,6 +39,24 @@ const gone = () =>
   new NotFoundException({ code: "NOT_FOUND", message: "This booking page doesn't exist" });
 const notFound = (what: string) =>
   new NotFoundException({ code: "NOT_FOUND", message: `${what} not found` });
+const noBooking = () =>
+  new NotFoundException({ code: "NOT_FOUND", message: "We couldn't find that booking" });
+const HOUR = 3_600_000;
+/** What a client may still change themselves. */
+const CHANGEABLE = ["pending", "confirmed"];
+/** Nobody is signed in on the public pages: the audit row has no user, and `ip` says where it came from. */
+const publicCaller = (tenantId: string, ip: string) =>
+  ({
+    userId: "",
+    sessionId: "",
+    tenantId,
+    membershipId: "",
+    role: "staff",
+    perms: ["appointments.all"],
+    staffId: null,
+    modules: [],
+    ip,
+  }) as unknown as TenantAuth;
 /** Salons that may take bookings online: not suspended or cancelled, with the bookings module on. */
 const OPEN = ["trial", "active", "past_due", "read_only"];
 
@@ -51,6 +74,7 @@ export class PublicService {
     private readonly verification: VerificationService,
     private readonly bf: BruteForceService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   /** The salon behind a slug ("glow-studio") or a verified custom domain, if it takes bookings online. */
@@ -310,20 +334,8 @@ export class PublicService {
 
     const clientId = await this.clientFor(tenantId, phone, body, ip);
     const token = randomToken(32);
-    // Nobody is signed in: the audit row has no user, and `ip` says where it came from.
-    const who = {
-      userId: "",
-      sessionId: "",
-      tenantId,
-      membershipId: "",
-      role: "staff",
-      perms: [],
-      staffId: null,
-      modules: [],
-      ip,
-    } as unknown as TenantAuth;
     const appt = await this.appointments.create(
-      who,
+      { ...publicCaller(tenantId, ip), perms: [] } as TenantAuth,
       {
         branchId: body.branchId,
         clientId,
@@ -339,6 +351,8 @@ export class PublicService {
         manageTokenHash: sha256Hex(token),
       },
     );
+    const manageUrl = `${this.env.BOOKING_URL.replace(/\/$/, "")}/manage/${appt.refCode}?token=${token}`;
+    await this.confirmByEmail(tenantId, t.name, appt, clientId, body, manageUrl);
     return {
       ref: appt.refCode,
       status: appt.status,
@@ -353,8 +367,242 @@ export class PublicService {
       })),
       total: appt.total,
       currency: t.currency,
-      manageUrl: `${this.env.BOOKING_URL.replace(/\/$/, "")}/manage/${appt.refCode}?token=${token}`,
+      manageUrl,
     };
+  }
+
+  /**
+   * The booking behind a manage link: the token's hash finds the salon (a SECURITY DEFINER lookup, §4), then the
+   * appointment, and the ref in the link must match it. Anything wrong is the same 404. Capped per address, so links
+   * can't be guessed in bulk.
+   */
+  private async manageTarget(ref: string, token: string, ip: string) {
+    await this.bf.consume("public-manage", ip, { max: 60, windowS: 600 });
+    const hash = sha256Hex(token);
+    const tenantId = await tenantByManageToken(this.prisma, hash);
+    if (!tenantId) throw noBooking();
+    const found = await withTenant(this.prisma, tenantId, async (tx) => {
+      const t = await tx.tenant.findFirst({
+        where: { id: tenantId, deletedAt: null },
+        select: { name: true, slug: true, currency: true, status: true },
+      });
+      const a = await tx.appointment.findFirst({
+        where: { tenantId, manageTokenHash: hash, deletedAt: null },
+        select: {
+          id: true,
+          refCode: true,
+          branchId: true,
+          status: true,
+          startsAt: true,
+          appointmentItems: {
+            where: { deletedAt: null },
+            select: { staffId: true, serviceId: true },
+          },
+          classAttendees: { where: { deletedAt: null }, select: { id: true } },
+        },
+      });
+      const settings = await tx.bookingSettings.findFirst({ where: { tenantId } });
+      return { t, a, settings };
+    });
+    const { t, a, settings } = found;
+    if (!t || !OPEN.includes(t.status) || !a || a.refCode.toUpperCase() !== ref.toUpperCase())
+      throw noBooking();
+    return { tenantId, t, a, settings };
+  }
+
+  /**
+   * What the client may still do: before the salon's windows, only a pending or confirmed booking. A place in a class or
+   * a booking several stylists share is changed by the salon, not online.
+   */
+  private rules(
+    a: {
+      status: string;
+      startsAt: Date;
+      classAttendees: unknown[];
+      appointmentItems: { staffId: string }[];
+    },
+    settings: { cancelWindowH: number; rescheduleWindowH: number } | null,
+    tStatus: string,
+  ) {
+    const start = a.startsAt.getTime();
+    const cancelBefore = start - (settings?.cancelWindowH ?? 4) * HOUR;
+    const rescheduleBefore = start - (settings?.rescheduleWindowH ?? 4) * HOUR;
+    const open = CHANGEABLE.includes(a.status);
+    const now = Date.now();
+    return {
+      canCancel: open && now <= cancelBefore,
+      canReschedule:
+        open &&
+        now <= rescheduleBefore &&
+        a.classAttendees.length === 0 &&
+        new Set(a.appointmentItems.map((i) => i.staffId)).size === 1 &&
+        tStatus !== "read_only",
+      cancelBefore: new Date(cancelBefore).toISOString(),
+      rescheduleBefore: new Date(rescheduleBefore).toISOString(),
+    };
+  }
+
+  /** GET /public/bookings/:ref?token=: the booking, as its client sees it, and what they may still change. */
+  async manageView(ref: string, token: string, ip: string) {
+    const { tenantId, t, a, settings } = await this.manageTarget(ref, token, ip);
+    return this.present(tenantId, a.id, t, settings);
+  }
+
+  private async present(
+    tenantId: string,
+    id: string,
+    t: { name: string; slug: string; currency: string; status: string },
+    settings: { cancelWindowH: number; rescheduleWindowH: number } | null,
+  ) {
+    const r = await withTenant(this.prisma, tenantId, (tx) =>
+      tx.appointment.findFirstOrThrow({
+        where: { tenantId, id },
+        include: {
+          branch: {
+            select: { name: true, address: true, city: true, phone: true, timezone: true },
+          },
+          client: { select: { firstName: true } },
+          classAttendees: { where: { deletedAt: null }, select: { id: true } },
+          appointmentItems: {
+            where: { deletedAt: null },
+            orderBy: { startsAt: "asc" },
+            include: {
+              service: { select: { name: true } },
+              staff: { select: { name: true } },
+            },
+          },
+        },
+      }),
+    );
+    const stylists = [...new Set(r.appointmentItems.map((i) => i.staffId))];
+    return {
+      ref: r.refCode,
+      status: r.status,
+      startsAt: r.startsAt.toISOString(),
+      endsAt: r.endsAt.toISOString(),
+      firstName: r.client?.firstName ?? null,
+      salon: { name: t.name, slug: t.slug, currency: t.currency },
+      branch: {
+        id: r.branchId,
+        name: r.branch.name,
+        address: [r.branch.address, r.branch.city].filter(Boolean).join(", ") || null,
+        phone: r.branch.phone,
+        timezone: r.branch.timezone,
+      },
+      items: r.appointmentItems.map((i) => ({
+        serviceId: i.serviceId,
+        serviceName: i.service.name,
+        staffName: i.staff.name,
+        startsAt: i.startsAt.toISOString(),
+        endsAt: i.endsAt.toISOString(),
+        price: i.price.toString(),
+      })),
+      total: r.appointmentItems.reduce((n, i) => n + Number(i.price.toString()), 0).toFixed(2),
+      /** The one stylist doing everything, for picking a new time with them; null when several share it. */
+      staffId: stylists.length === 1 ? stylists[0]! : null,
+      ...this.rules(r, settings, t.status),
+    };
+  }
+
+  /**
+   * PATCH /public/bookings/:ref?token=: cancel, or move to another time (and stylist), with the calendar's own code.
+   * Outside the salon's windows it's 409 TOO_LATE ("call the salon"); a new time must be one the booking page offers
+   * (else 409 SLOT_TAKEN, as when booking), with a stylist who takes online bookings.
+   */
+  async manage(ref: string, token: string, body: PublicManage, ip: string) {
+    const { tenantId, t, a, settings } = await this.manageTarget(ref, token, ip);
+    const who = publicCaller(tenantId, ip);
+    const allowed = this.rules(a, settings, t.status);
+    const tooLate = (what: string) =>
+      new ConflictException({
+        code: "TOO_LATE",
+        message: `It's too late to ${what} online: please call the salon`,
+      });
+    if (body.action === "cancel") {
+      if (a.status === "cancelled") return this.present(tenantId, a.id, t, settings); // pressed twice
+      if (!allowed.canCancel) throw tooLate("cancel");
+      await this.appointments.setStatus(who, a.id, "cancel", {
+        reason: body.reason ?? null,
+        scope: "one",
+      });
+      return this.present(tenantId, a.id, t, settings);
+    }
+    if (!allowed.canReschedule) throw tooLate("change this booking");
+    // One stylist does it all (canReschedule says so): a new one must take online bookings and offer the services
+    // (move checks that); the time must be one the booking page offers (move's online check).
+    const current = a.appointmentItems[0]!.staffId;
+    const staffId = body.staffId && body.staffId !== current ? body.staffId : undefined;
+    if (staffId)
+      await withTenant(this.prisma, tenantId, (tx) =>
+        this.checkChoice(tx, tenantId, { serviceIds: [], staffId }),
+      );
+    await this.appointments.move(
+      who,
+      a.id,
+      { startsAt: body.startsAt, staffId, force: false },
+      { mode: "online" },
+    );
+    return this.present(tenantId, a.id, t, settings);
+  }
+
+  /**
+   * The confirmation email (Pronto's `app/api/email/confirm` → `sendBookingConfirmation`): to the email typed in the
+   * form, else the client's own. It never holds up or fails the booking. The SMS/WhatsApp copy comes with messaging.
+   */
+  private async confirmByEmail(
+    tenantId: string,
+    salonName: string,
+    appt: {
+      refCode: string;
+      status: string;
+      branchId: string;
+      startsAt: string;
+      endsAt: string;
+      items: { serviceName: string; staffName: string }[];
+    },
+    clientId: string,
+    body: PublicBooking,
+    manageUrl: string,
+  ) {
+    const { branch, client } = await withTenant(this.prisma, tenantId, async (tx) => ({
+      branch: await tx.branch.findUniqueOrThrow({
+        where: { id: appt.branchId },
+        select: { timezone: true, address: true, city: true },
+      }),
+      client: await tx.client.findFirst({
+        where: { tenantId, id: clientId },
+        select: { email: true },
+      }),
+    }));
+    const to = body.email || client?.email;
+    if (!to) return;
+    const tz = branch.timezone;
+    const address = [branch.address, branch.city].filter(Boolean).join(", ") || null;
+    const serviceName = appt.items.map((i) => i.serviceName).join(", ");
+    const staff = [...new Set(appt.items.map((i) => i.staffName))].join(", ");
+    this.mail.sendInBackground(
+      mails.bookingConfirmation(salonName, to, {
+        firstName: body.firstName,
+        serviceName,
+        date: emailDate(appt.startsAt, tz),
+        time: emailTime(appt.startsAt, tz),
+        staffName: staff || null,
+        address,
+        ref: appt.refCode,
+        pending: appt.status === "pending",
+        manageUrl,
+        calendarUrl: googleCalendarUrl({
+          businessName: salonName,
+          serviceName,
+          staffName: staff || null,
+          startsAt: Date.parse(appt.startsAt),
+          endsAt: Date.parse(appt.endsAt),
+          timezone: tz,
+          address,
+          reference: appt.refCode,
+        }),
+      }),
+    );
   }
 
   /** The client with this phone, or a new one. Two first-time bookings at once from one phone make one client. */

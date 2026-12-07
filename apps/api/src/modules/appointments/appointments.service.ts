@@ -648,7 +648,9 @@ export class AppointmentsService {
             where: { id: t.id },
             data: {
               status: rule.to,
-              ...(cancel ? { cancelReason: body.reason ?? null, cancelledBy: a.userId } : {}),
+              ...(cancel
+                ? { cancelReason: body.reason ?? null, cancelledBy: a.userId || null }
+                : {}),
             },
           });
           await tx.appointmentItem.updateMany({
@@ -662,7 +664,7 @@ export class AppointmentsService {
           });
           await this.audit.write(tx, {
             tenantId: a.tenantId,
-            userId: a.userId,
+            userId: a.userId || null,
             action: `appointment.${action}`,
             entity: "appointment",
             entityId: t.id,
@@ -690,7 +692,7 @@ export class AppointmentsService {
           ? { ...shown, alsoCancelled: targets.filter((t) => t.id !== id).map((t) => t.id) }
           : shown;
       },
-      { userId: a.userId },
+      a.userId ? { userId: a.userId } : {},
     );
     if (changed) await this.changed(a.tenantId, changed, id);
     return out;
@@ -703,7 +705,8 @@ export class AppointmentsService {
    * The new stylist must offer the service. Outside their hours, on their time off or on a closed day the move is
    * refused unless `force` is set (the receptionist confirmed); another booking in the way is always refused.
    */
-  async move(a: TenantAuth, id: string, d: AppointmentMove) {
+  async move(a: TenantAuth, id: string, d: AppointmentMove, opts: { mode?: BookingMode } = {}) {
+    const online = opts.mode === "online";
     const own = ownStaff(a);
     if (own && d.staffId && d.staffId !== own)
       throw new ForbiddenException({
@@ -821,7 +824,8 @@ export class AppointmentsService {
             where: { id: r.branchId },
             select: { timezone: true },
           });
-          if (!d.force) {
+          // (A client moving their own booking gets the booking page's check below instead.)
+          if (!d.force && !online) {
             const date = localDate(plan[0]!.startsAt, branch.timezone);
             const l = await this.availability.load(tx, a.tenantId, {
               branchId: r.branchId,
@@ -886,6 +890,20 @@ export class AppointmentsService {
             where: { tenantId: a.tenantId, appointmentId: id, deletedAt: null },
             data: { deletedAt: new Date() },
           });
+          // A client moving their own booking (the manage link) may only pick a time the booking page would offer
+          // them: on the grid, with notice, not too far ahead, the stylist free (their old time no longer counts).
+          if (online) {
+            const l = await this.availability.load(tx, a.tenantId, {
+              branchId: r.branchId,
+              date: localDate(plan[0]!.startsAt, branch.timezone),
+              serviceIds: plan.map((p) => p.serviceId),
+              staffId: plan[0]!.staffId,
+              now: Date.now(),
+              mode: "online",
+            });
+            if (!availableSlots(l.input).slots.some((x) => x.startsAt === plan[0]!.startsAt))
+              throw slotTaken();
+          }
           for (const p of plan)
             await tx.appointmentItem.update({
               where: { id: p.id },
@@ -903,7 +921,7 @@ export class AppointmentsService {
           });
           await this.audit.write(tx, {
             tenantId: a.tenantId,
-            userId: a.userId,
+            userId: a.userId || null,
             action: "appointment.move",
             entity: "appointment",
             entityId: id,
@@ -927,7 +945,7 @@ export class AppointmentsService {
             (await tx.appointment.findFirstOrThrow({ where: { id }, include })) as Row,
           );
         },
-        { userId: a.userId },
+        a.userId ? { userId: a.userId } : {},
       );
       if (changed) await this.changed(a.tenantId, changed, id);
       return out;
