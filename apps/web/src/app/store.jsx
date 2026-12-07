@@ -1,20 +1,16 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation, useNavigate } from 'react-router'
 import * as seed from '../data/seed'
-import { PAGE_IDS } from './nav'
+import { useAuth } from './auth'
+import { NAV, PAGE_IDS, allowed } from './nav'
 import { confetti } from '../lib/confetti'
-import { isoDay, uid, usd } from '../lib/format'
+import { hueOf, isoDay, uid, usd } from '../lib/format'
 import { BOOT_MS, prefersReduced } from '../lib/motion'
 
 const AppContext = createContext(null)
 export const useApp = () => useContext(AppContext)
-
-/* "#/deals/D-1042" → { view: 'deals', param: 'D-1042' } */
-const readHash = () => {
-  const [view, ...rest] = window.location.hash.replace(/^#\/?/, '').split('/')
-  const param = decodeURIComponent(rest.join('/'))
-  return PAGE_IDS.includes(view) ? { view, param } : { view: 'dashboard', param: '' }
-}
 
 const PREFS_KEY = 'planora:prefs'
 const DEFAULT_PREFS = { theme: 'light', accent: 'violet', reduced: false, live: true, compact: false }
@@ -29,22 +25,30 @@ const loadPrefs = () => {
 const patchById = (list, id, p) => list.map((x) => (x.id === id ? { ...x, ...(typeof p === 'function' ? p(x) : p) } : x))
 
 export function AppProvider({ children }) {
-  /* ---------- routing (hash based, so every page is linkable) ---------- */
-  const [route, setRoute] = useState(readHash)
-  const go = useCallback((view, param = '') => {
-    setRoute({ view, param })
-    const hash = `#/${view}${param ? `/${encodeURIComponent(param)}` : ''}`
-    if (window.location.hash !== hash) window.history.pushState(null, '', hash)
-  }, [])
-  useEffect(() => {
-    const onPop = () => setRoute(readHash())
-    window.addEventListener('popstate', onPop)
-    window.addEventListener('hashchange', onPop)
-    return () => {
-      window.removeEventListener('popstate', onPop)
-      window.removeEventListener('hashchange', onPop)
+  /* ---------- routing: /:page/:param (React Router), so every page is linkable ---------- */
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const route = useMemo(() => {
+    const [page = '', ...rest] = pathname.replace(/^\/+/, '').split('/')
+    if (!PAGE_IDS.includes(page)) return { view: 'dashboard', param: '' }
+    let param = rest.join('/')
+    try {
+      param = decodeURIComponent(param)
+    } catch {
+      /* malformed escape: use it as typed */
     }
-  }, [])
+    return { view: page, param }
+  }, [pathname])
+  const go = useCallback((view, param = '') => navigate(`/${view}${param ? `/${encodeURIComponent(param)}` : ''}`), [navigate])
+
+  /* ---------- who is signed in, and what they may open ---------- */
+  const auth = useAuth()
+  const tenant = auth.session?.tenant
+  const { t } = useTranslation()
+  const nav = useMemo(
+    () => NAV.filter((n) => allowed(n, auth.can, auth.hasModule)).map((n) => ({ ...n, label: t(`nav.${n.id}`, { defaultValue: n.label }) })),
+    [auth, t],
+  )
 
   /* ---------- intro: first load plays a longer, staggered entrance ---------- */
   const [bootKey, setBootKey] = useState(0)
@@ -76,7 +80,11 @@ export function AppProvider({ children }) {
   useLayoutEffect(() => {
     const root = document.documentElement
     root.dataset.theme = theme
-    root.dataset.accent = prefs.accent
+    /* the salon's brand colour wins over the default accent; a colour the member picked themselves wins over both */
+    const brand = tenant?.brandColor
+    if (brand) root.style.setProperty('--brand', brand)
+    else root.style.removeProperty('--brand')
+    root.dataset.accent = brand && prefs.accent === DEFAULT_PREFS.accent ? 'brand' : prefs.accent
     root.dataset.motion = prefs.reduced ? 'reduced' : 'full'
     root.dataset.density = prefs.compact ? 'compact' : 'comfy'
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#07081a' : '#e7e8f3')
@@ -85,12 +93,29 @@ export function AppProvider({ children }) {
     } catch {
       /* storage unavailable — preferences just won't persist */
     }
-  }, [prefs, theme])
+  }, [prefs, theme, tenant?.brandColor])
 
-  /* ---------- session ---------- */
-  const [user, setUser] = useState(seed.USER)
+  /* ---------- session: the signed-in person (local edits from the profile panel layer on top until it saves to the API) ---------- */
+  const sessionUser = auth.session?.user
+  const [userEdits, setUserEdits] = useState({})
+  const user = useMemo(() => {
+    const name = sessionUser?.name ?? ''
+    return {
+      id: 'me',
+      name,
+      first: name.split(/\s+/)[0] ?? '',
+      email: sessionUser?.email ?? '',
+      phone: sessionUser?.phone ?? '',
+      role: tenant ? t(`roles.${tenant.role}`, { defaultValue: tenant.role }) : '',
+      company: tenant?.name ?? '',
+      location: '',
+      hue: hueOf(sessionUser?.email ?? name),
+      ...userEdits,
+    }
+  }, [sessionUser, tenant, t, userEdits])
+  const setUser = useCallback((next) => setUserEdits((cur) => ({ ...cur, ...(typeof next === 'function' ? next(user) : next) })), [user])
   const [premium, setPremium] = useState(false)
-  const [signedOut, setSignedOut] = useState(false)
+  const signedOut = false
 
   /* ---------- overlays ---------- */
   const [modal, setModal] = useState({ id: 0, type: null, open: false, props: {} })
@@ -239,14 +264,13 @@ export function AppProvider({ children }) {
     [notify, toast],
   )
 
+  /* the router sends a signed-out browser to /login */
+  const { logout } = auth
   const signOut = useCallback(() => {
     closeModal()
-    setSignedOut(true)
-  }, [closeModal])
-  const signIn = useCallback(() => {
-    setSignedOut(false)
-    replayIntro()
-  }, [replayIntro])
+    void logout()
+  }, [closeModal, logout])
+  const signIn = replayIntro
 
   /* ----- keyboard: ⌘K palette, ? shortcuts ----- */
   useEffect(() => {
@@ -274,6 +298,7 @@ export function AppProvider({ children }) {
       view: route.view,
       param: route.param,
       go,
+      nav,
       booting,
       bootKey,
       replayIntro,
@@ -349,7 +374,7 @@ export function AppProvider({ children }) {
       removeBoard,
     }),
     [
-      route, go, booting, bootKey, replayIntro, prefs, updatePrefs, theme, user, premium, upgrade, signedOut, signOut, signIn,
+      route, go, nav, booting, bootKey, replayIntro, prefs, updatePrefs, theme, user, setUser, premium, upgrade, signedOut, signOut, signIn,
       modal, openModal, closeModal, palette, toasts, toast, dismissToast, team, ownerOf, companies, companyOf, contacts, contactOf,
       addContact, updateContact, removeContacts, deals, addDeal, updateDeal, moveDeal, removeDeals, restoreDeals, addDealNote, tasks,
       addTask, updateTask, removeTasks, restoreTasks, assignments, addAssignment, updateAssignment, removeAssignment, events, addEvent,

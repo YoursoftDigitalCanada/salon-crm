@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { registerOwner } from "../support/session";
 
 const PAGES = ["dashboard", "deals", "contacts", "analytics", "activity", "calendar", "inbox", "tasks", "messages", "workflows", "integrations", "settings"];
 
@@ -15,6 +16,8 @@ function trackErrors(page: Page) {
 test.beforeEach(async ({ page }) => {
   // Reduced motion skips the 3-second intro so tests are fast and deterministic.
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Since Phase 3 the dashboard is behind sign-in: every test starts as a freshly set-up salon owner.
+  await registerOwner(page);
 });
 
 test("dashboard loads with no errors", async ({ page }) => {
@@ -25,9 +28,9 @@ test("dashboard loads with no errors", async ({ page }) => {
 });
 
 for (const id of PAGES) {
-  test(`deep link #/${id} renders that page`, async ({ page }) => {
+  test(`deep link /${id} renders that page`, async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto(`http://localhost:4173/#/${id}`);
+    await page.goto(`http://localhost:4173/${id}`);
     await expect(page.locator(`main[data-view="${id}"]`)).toBeVisible();
     await expect(page.locator(`main[data-view="${id}"]`)).not.toBeEmpty();
     expect(errors).toEqual([]);
@@ -35,13 +38,14 @@ for (const id of PAGES) {
 }
 
 test("unknown route falls back to the dashboard", async ({ page }) => {
-  await page.goto("http://localhost:4173/#/this-page-does-not-exist");
+  await page.goto("http://localhost:4173/this-page-does-not-exist");
+  await expect(page).toHaveURL("http://localhost:4173/");
   await expect(page.locator('main[data-view="dashboard"]')).toBeVisible();
 });
 
 test("back and forward buttons move between pages", async ({ page }) => {
-  await page.goto("http://localhost:4173/#/dashboard");
-  await page.goto("http://localhost:4173/#/contacts");
+  await page.goto("http://localhost:4173/dashboard");
+  await page.goto("http://localhost:4173/contacts");
   await expect(page.locator('main[data-view="contacts"]')).toBeVisible();
   await page.goBack();
   await expect(page.locator('main[data-view="dashboard"]')).toBeVisible();

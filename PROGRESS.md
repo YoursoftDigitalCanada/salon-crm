@@ -27,6 +27,7 @@
 - 2026-12-07: Supervisor set up (every 15 min). Phase 0 started.
 - 2026-12-07: Phase 2 (Auth & tenancy) approved; Phase 3 (Web foundation) started.
 - 2026-12-07: Phase 3 checkpoint (local commit, not pushed): `GET/PATCH /onboarding`, Socket.IO server with Redis adapter, session carries salon settings. 112 API + 103 shared tests green.
+- 2026-12-07: Phase 3 checkpoint (local commit, not pushed): web app on path routing (React Router 7) behind sign-in. Auth pages, salon/onboarding gates, setup wizard, i18n in 5 languages, TanStack Query, Socket.IO client, permission- and module-aware nav, TS lint for web. Phase 0 browser tests now sign in first and use path URLs (`/contacts`, not `#/contacts`), because the dashboard is no longer public; old `#/` links still redirect. A fast reload could lose the rotated refresh cookie and sign the user out: refresh now uses `keepalive` and retries the API's 409 race answer with back-off. Still to do: seed data removal, Phase 3 E2E, SPA fallback in Caddy.
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.

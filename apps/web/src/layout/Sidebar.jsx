@@ -2,7 +2,6 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import Icon from '../components/Icon'
 import { Avatar, MenuItem, Popover } from '../components/ui'
 import { useApp } from '../app/store'
-import { NAV } from '../app/nav'
 import { cx } from '../lib/format'
 import { useDockMagnify } from '../lib/dock'
 import { preloadPage } from '../pages'
@@ -28,8 +27,6 @@ export function BrandMark({ size = 48, bare = false }) {
     </svg>
   )
 }
-
-const ITEMS = NAV.filter((n) => n.rail)
 
 function UserMenu() {
   const { user, go, openModal, replayIntro } = useApp()
@@ -71,7 +68,8 @@ function UserMenu() {
 }
 
 export default function Sidebar() {
-  const { view, go, emails, premium } = useApp()
+  const { view, go, emails, premium, nav } = useApp()
+  const ITEMS = nav.filter((n) => n.rail)
   const body = useRef(null)
   const ind = useRef(null)
   const unread = emails.some((e) => e.folder === 'inbox' && e.unread)
@@ -94,7 +92,7 @@ export default function Sidebar() {
     const ro = new ResizeObserver(place)
     ro.observe(body.current)
     return () => ro.disconnect()
-  }, [view])
+  }, [view, ITEMS.length])
 
   return (
     <aside className="rail">

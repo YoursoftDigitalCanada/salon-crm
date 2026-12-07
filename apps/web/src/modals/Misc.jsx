@@ -131,8 +131,8 @@ export function LogoutModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Log out of Planora?"
-      sub="You’ll need to sign in again to see your pipeline."
+      title="Log out?"
+      sub="You’ll need to sign in again to see your salon."
       icon="logout"
       width={420}
       footer={

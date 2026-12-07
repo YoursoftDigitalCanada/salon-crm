@@ -1,19 +1,23 @@
-/* Every page in the app. `rail` pages sit in the purple side band,
-   `top` pages in the tab row of the top bar. */
+/* Every page in the app. `rail` pages sit in the purple side band, `top` pages in the tab row of the top bar.
+   `module`: the salon must have it switched on. `perms`: the member needs at least one of them (PLAN.md §7, §10).
+   Labels come from the i18n catalogue (nav.<id>); `label` here is the English fallback. */
 export const NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: 'grid', rail: true, top: true, hint: 'Your day at a glance' },
-  { id: 'deals', label: 'Deals', icon: 'board', rail: true, hint: 'Pipeline board and list' },
-  { id: 'contacts', label: 'Contacts', icon: 'user', rail: true, hint: 'People and companies' },
-  { id: 'analytics', label: 'Analytics', icon: 'pie', rail: true, badge: 'PRO', hint: 'Revenue, funnel and team' },
+  { id: 'deals', label: 'Leads', icon: 'board', rail: true, hint: 'Lead pipeline', module: 'crm', perms: ['clients.view', 'clients.edit'] },
+  { id: 'contacts', label: 'Clients', icon: 'user', rail: true, hint: 'Clients and staff', module: 'crm', perms: ['clients.view', 'clients.own'] },
+  { id: 'analytics', label: 'Reports', icon: 'pie', rail: true, hint: 'Revenue, bookings and team', perms: ['reports.all', 'reports.own'] },
   { id: 'activity', label: 'Activity', icon: 'bell', rail: true, hint: 'Everything that happened' },
-  { id: 'calendar', label: 'Calendar', icon: 'calendar', rail: true, hint: 'Meetings and events' },
-  { id: 'inbox', label: 'Inbox', icon: 'mail', rail: true, hint: 'Customer email' },
-  { id: 'tasks', label: 'Tasks', icon: 'note', rail: true, hint: 'To-dos and follow-ups' },
-  { id: 'messages', label: 'Messages', icon: 'chat', rail: true, hint: 'Team chat' },
-  { id: 'workflows', label: 'Workflows', icon: 'workflow', top: true, hint: 'Automations' },
-  { id: 'integrations', label: 'Integrations', icon: 'plug', top: true, hint: 'Connected apps' },
-  { id: 'settings', label: 'Settings', icon: 'gear', hint: 'Profile, appearance, billing' },
+  { id: 'calendar', label: 'Calendar', icon: 'calendar', rail: true, hint: 'Appointments', module: 'bookings', perms: ['appointments.all', 'appointments.own'] },
+  { id: 'inbox', label: 'Inbox', icon: 'mail', rail: true, hint: 'Client messages', perms: ['inbox.use'] },
+  { id: 'tasks', label: 'Tasks', icon: 'note', rail: true, hint: 'To-dos and follow-ups', perms: ['tasks.use'] },
+  { id: 'messages', label: 'Team chat', icon: 'chat', rail: true, hint: 'Team chat', perms: ['chat.use'] },
+  { id: 'workflows', label: 'Automations', icon: 'workflow', top: true, hint: 'Automations', module: 'notifications', perms: ['workflows.manage'] },
+  { id: 'integrations', label: 'Integrations', icon: 'plug', top: true, hint: 'Connected apps', perms: ['integrations.manage'] },
+  { id: 'settings', label: 'Settings', icon: 'gear', hint: 'Profile, appearance, salon' },
 ]
 
 export const PAGE_IDS = NAV.map((n) => n.id)
 export const navOf = (id) => NAV.find((n) => n.id === id) ?? NAV[0]
+
+/** May this member open this page? `can(perm)` / `hasModule(m)` come from the session. */
+export const allowed = (item, can, hasModule) => (!item.module || hasModule(item.module)) && (!item.perms || item.perms.some((p) => can(p)))

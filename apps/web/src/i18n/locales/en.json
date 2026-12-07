@@ -1,0 +1,215 @@
+{
+  "common": {
+    "appName": "Salon CRM",
+    "continue": "Continue",
+    "back": "Back",
+    "skip": "Skip for now",
+    "save": "Save",
+    "loading": "Loading…",
+    "language": "Language",
+    "or": "or",
+    "tryAgain": "Try again",
+    "networkError": "Can’t reach the server. Check your connection and try again.",
+    "genericError": "Something went wrong. Please try again.",
+    "rateLimited": "Too many attempts. Try again in {{minutes}} min.",
+    "required": "Required"
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Password",
+    "newPassword": "New password",
+    "confirmPassword": "Repeat the password",
+    "passwordHint": "At least 8 characters",
+    "passwordsDiffer": "The passwords don’t match",
+    "yourName": "Your name",
+    "businessName": "Salon name",
+    "businessType": "Type of business",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "google": "Continue with Google",
+    "login": {
+      "title": "Welcome back",
+      "sub": "Sign in to your salon",
+      "submit": "Sign in",
+      "forgot": "Forgot password?",
+      "noAccount": "New here?",
+      "register": "Create a salon account",
+      "invalid": "Email or password is incorrect",
+      "expired": "Your session ended. Please sign in again.",
+      "signedOut": "You’re signed out."
+    },
+    "mfa": {
+      "title": "Two-step verification",
+      "sub": "Enter the 6-digit code from your authenticator app",
+      "code": "Code",
+      "submit": "Verify",
+      "invalid": "That code didn’t work. Check the time on your phone and try again.",
+      "expired": "This sign-in took too long. Please start again.",
+      "restart": "Use a different account"
+    },
+    "register": {
+      "title": "Create your salon account",
+      "sub": "Free for 14 days. No card needed.",
+      "submit": "Create account",
+      "haveAccount": "Already have an account?",
+      "login": "Sign in",
+      "emailTaken": "An account with this email already exists",
+      "terms": "By creating an account you agree to the terms of service and privacy policy."
+    },
+    "forgot": {
+      "title": "Reset your password",
+      "sub": "We’ll email you a link to choose a new one",
+      "submit": "Send reset link",
+      "sent": "If an account exists for {{email}}, a reset link is on its way. It works for 1 hour.",
+      "back": "Back to sign in"
+    },
+    "reset": {
+      "title": "Choose a new password",
+      "sub": "You’ll be signed out on every other device",
+      "submit": "Set password",
+      "done": "Password changed. Sign in with your new password.",
+      "invalid": "This link is invalid or has expired. Ask for a new one.",
+      "again": "Send a new link"
+    },
+    "verify": {
+      "title": "Confirm your email",
+      "working": "Confirming…",
+      "done": "Your email is confirmed.",
+      "invalid": "This link is invalid or has expired.",
+      "resend": "Send a new link",
+      "resent": "A new link is on its way.",
+      "open": "Open the dashboard"
+    },
+    "invite": {
+      "title": "Join {{salon}}",
+      "sub": "{{inviter}} invited you as {{role}}",
+      "subNoInviter": "You’re invited as {{role}}",
+      "accept": "Accept and join",
+      "create": "Create your account to join",
+      "signInFirst": "You already have an account. Sign in as {{email}} to accept.",
+      "wrongUser": "This invitation is for {{email}}. You’re signed in as {{current}}.",
+      "switchUser": "Sign out and switch account",
+      "invalid": "This invitation is invalid, used or expired. Ask the salon for a new one."
+    },
+    "callback": {
+      "working": "Signing you in…",
+      "failed": "Google sign-in didn’t work. Please try again."
+    },
+    "errors": {
+      "OAUTH_EMAIL_UNVERIFIED": "Your Google email isn’t verified, so we can’t use it to sign in.",
+      "OAUTH_STATE": "The sign-in took too long or was opened twice. Please try again.",
+      "OAUTH_FAILED": "Google sign-in didn’t work. Please try again."
+    }
+  },
+  "roles": {
+    "owner": "Owner",
+    "manager": "Manager",
+    "receptionist": "Receptionist",
+    "staff": "Staff"
+  },
+  "businessTypes": {
+    "salon": "Hair & beauty salon",
+    "barbershop": "Barbershop",
+    "spa": "Spa & massage",
+    "nail_studio": "Nail studio",
+    "beauty_clinic": "Beauty clinic",
+    "other": "Other"
+  },
+  "onboarding": {
+    "title": "Set up {{salon}}",
+    "sub": "Five quick steps. You can change everything later in Settings.",
+    "stepOf": "Step {{n}} of {{total}}",
+    "steps": {
+      "business": "Business",
+      "hours": "Opening hours",
+      "services": "Services & prices",
+      "team": "Team",
+      "branding": "Branding"
+    },
+    "business": {
+      "heading": "Tell us about your salon",
+      "phone": "Phone (with country code)",
+      "address": "Address",
+      "city": "City",
+      "country": "Country",
+      "currency": "Currency",
+      "timezone": "Time zone",
+      "locale": "Language for clients",
+      "bookingLink": "Your booking page"
+    },
+    "hours": {
+      "heading": "When are you open?",
+      "closed": "Closed",
+      "open": "Open",
+      "from": "Opens",
+      "to": "Closes",
+      "break": "Break",
+      "addBreak": "Add a break",
+      "removeBreak": "Remove break",
+      "copyAll": "Copy Monday to all open days"
+    },
+    "services": {
+      "heading": "Your services and prices",
+      "sub": "We added common services for your type of business. Set your prices, or remove what you don’t offer.",
+      "name": "Service",
+      "duration": "Minutes",
+      "price": "Price ({{currency}})",
+      "add": "Add a service",
+      "remove": "Remove {{name}}",
+      "empty": "No services yet. Add the ones you offer.",
+      "zeroWarning": "{{count}} services still cost 0"
+    },
+    "team": {
+      "heading": "Invite your team",
+      "sub": "They get an email with a link to join. You can do this later too.",
+      "email": "Email",
+      "role": "Role",
+      "invite": "Send invite",
+      "sent": "Invite sent to {{email}}",
+      "pending": "Invited"
+    },
+    "branding": {
+      "heading": "Make it yours",
+      "sub": "Your colour is used on the dashboard and your booking page.",
+      "color": "Brand colour",
+      "none": "Theme default",
+      "finish": "Finish setup"
+    },
+    "done": "All set! Welcome to your dashboard.",
+    "newSalon": {
+      "title": "Create your salon",
+      "sub": "You’re signed in but not part of a salon yet.",
+      "submit": "Create salon"
+    }
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "deals": "Leads",
+    "contacts": "Clients",
+    "analytics": "Reports",
+    "activity": "Activity",
+    "calendar": "Calendar",
+    "inbox": "Inbox",
+    "tasks": "Tasks",
+    "messages": "Team chat",
+    "workflows": "Automations",
+    "integrations": "Integrations",
+    "settings": "Settings"
+  },
+  "app": {
+    "noAccess": "You don’t have access to this page",
+    "noAccessBody": "Ask the salon owner to give your role access, or switch the module on in Settings.",
+    "goHome": "Go to the dashboard",
+    "notFound": "Page not found",
+    "notFoundBody": "The link may be old or mistyped.",
+    "switchSalon": "Switch salon",
+    "signOut": "Sign out",
+    "trialEnds": "Trial ends in {{days}} days",
+    "readOnly": "This salon is read-only until billing is fixed.",
+    "offline": "You’re offline. Changes will fail until the connection is back.",
+    "noSalon": "No salon selected",
+    "verifyEmail": "Please confirm your email address. We sent a link to {{email}}.",
+    "resend": "Resend link",
+    "resent": "Sent"
+  }
+}

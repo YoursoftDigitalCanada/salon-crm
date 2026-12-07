@@ -2,14 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Icon from '../components/Icon'
 import { Kbd, MenuItem, Popover, Segmented } from '../components/ui'
 import { useApp } from '../app/store'
-import { NAV } from '../app/nav'
 import { SEARCH_PROMPTS } from '../data/seed'
 import { ago, cx, dateLong, usd } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { preloadPage } from '../pages'
 import { downloadCsv, downloadJson } from '../lib/files'
-
-const TABS = NAV.filter((n) => n.top)
 
 /** Types each prompt out, holds it, then deletes it — written into the DOM so the bar never re-renders. */
 function useTypewriter(ref) {
@@ -176,7 +173,8 @@ function Export() {
 }
 
 export default function TopBar() {
-  const { view, go, theme, updatePrefs, setPalette, openModal } = useApp()
+  const { view, go, theme, updatePrefs, setPalette, openModal, nav } = useApp()
+  const TABS = nav.filter((n) => n.top)
   const tabs = useRef(null)
   const ind = useRef(null)
   const typed = useRef(null)
@@ -200,7 +198,7 @@ export default function TopBar() {
     ro.observe(tabs.current)
     document.fonts?.ready.then(place)
     return () => ro.disconnect()
-  }, [view])
+  }, [view, TABS.length])
 
   return (
     <header className="topbar">

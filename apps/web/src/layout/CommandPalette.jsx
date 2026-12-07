@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import Icon from '../components/Icon'
 import { Avatar, Kbd, Logo } from '../components/ui'
 import { useApp } from '../app/store'
-import { NAV } from '../app/nav'
 import { cx, usd } from '../lib/format'
 
 export default function CommandPalette() {
@@ -23,7 +22,7 @@ export default function CommandPalette() {
 
 function Palette({ onClose, leaving }) {
   const app = useApp()
-  const { go, deals, contacts, companies, tasks, openModal, companyOf, updatePrefs, theme, ownerOf } = app
+  const { go, deals, contacts, companies, tasks, openModal, companyOf, updatePrefs, theme, ownerOf, nav } = app
   const [q, setQ] = useState('')
   const [cursor, setCursor] = useState(0)
 
@@ -42,7 +41,7 @@ function Palette({ onClose, leaving }) {
     ]
       .filter((a) => !term || match(a.title, a.meta))
       .map((a) => ({ ...a, type: 'Actions', key: `a-${a.title}` }))
-    const pages = NAV.filter((n) => !term || match(n.label, n.hint)).map((n) => ({
+    const pages = nav.filter((n) => !term || match(n.label, n.hint)).map((n) => ({
       type: 'Pages',
       key: `p-${n.id}`,
       icon: n.icon,
@@ -68,7 +67,7 @@ function Palette({ onClose, leaving }) {
       .slice(0, 3)
       .map((t) => ({ type: 'Tasks', key: `t-${t.id}`, icon: 'note', title: t.title, meta: `${t.tag} · ${ownerOf(t.assignees[0]).name}`, run: () => go('tasks', t.id) }))
     return [...actions, ...pages, ...dealHits, ...people, ...cos, ...todo]
-  }, [q, deals, contacts, companies, tasks, go, openModal, companyOf, updatePrefs, theme, ownerOf])
+  }, [q, deals, contacts, companies, tasks, go, openModal, companyOf, updatePrefs, theme, ownerOf, nav])
 
   const active = Math.min(cursor, Math.max(0, results.length - 1))
   const pick = (r) => {

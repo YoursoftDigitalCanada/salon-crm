@@ -1,0 +1,58 @@
+/* eslint-disable react-refresh/only-export-components */
+import { useQueryClient } from '@tanstack/react-query'
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { io, type Socket } from 'socket.io-client'
+import { adoptSession, API_ORIGIN, getAccessToken } from '../lib/api'
+import { useAuth } from './auth'
+
+const SocketContext = createContext<Socket | null>(null)
+
+/** The live socket for this salon (null while signed out or connecting). */
+export const useSocket = () => useContext(SocketContext)
+
+/**
+ * One Socket.IO connection per signed-in session and salon (PLAN.md §3 realtime). The server puts it in the salon's,
+ * the person's and the session's rooms; a new token or salon means a new connection.
+ */
+export function RealtimeProvider({ children }: { children: ReactNode }) {
+  const { session, reload } = useAuth()
+  const qc = useQueryClient()
+  const [socket, setSocket] = useState<Socket | null>(null)
+  const tenantId = session?.tenant?.id
+  const userId = session?.user.id
+
+  useEffect(() => {
+    if (!userId || !tenantId) return
+    const s = io(API_ORIGIN, {
+      path: '/socket.io',
+      withCredentials: true,
+      transports: ['websocket', 'polling'],
+      // Read the token on every (re)connect so a refreshed token is used.
+      auth: (cb) => cb({ token: getAccessToken() }),
+    })
+    const refresh = () => {
+      void qc.invalidateQueries()
+      void reload().catch(() => undefined)
+    }
+    s.on('tenant.updated', refresh)
+    s.on('team.changed', () => void qc.invalidateQueries({ queryKey: ['team'] }))
+    s.on('membership.changed', refresh)
+    s.on('session.ended', () => adoptSession(null, 'expired'))
+    s.on('connect_error', (err: Error & { data?: { code?: string } }) => {
+      const code = err.data?.code
+      if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') void reload().catch(() => undefined)
+      else if (code === 'NO_ACCESS' || code === 'TENANT_SUSPENDED') s.disconnect()
+    })
+    // Published once connected, so consumers only see a live socket.
+    s.on('connect', () => setSocket(s))
+    return () => {
+      s.removeAllListeners()
+      s.disconnect()
+      setSocket(null)
+    }
+    // reload changes with the salon id, which is already a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, tenantId, qc])
+
+  return <SocketContext.Provider value={socket}>{children}</SocketContext.Provider>
+}

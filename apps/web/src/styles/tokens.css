@@ -136,6 +136,12 @@
   --accent-2: #f89a6a;
   --accent-deep: #d95a20;
 }
+/* The salon's own brand colour (set as --brand on <html> from the session). */
+[data-accent='brand'] {
+  --accent: var(--brand);
+  --accent-2: color-mix(in srgb, var(--brand) 68%, #fff);
+  --accent-deep: color-mix(in srgb, var(--brand) 78%, #000);
+}
 
 /* ============================================================
    Scale — the whole desktop UI is drawn at --z of its design

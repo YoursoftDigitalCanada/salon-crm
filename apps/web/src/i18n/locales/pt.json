@@ -1,0 +1,200 @@
+{
+  "common": {
+    "appName": "Salon CRM",
+    "continue": "Continuar",
+    "back": "Voltar",
+    "skip": "Pular por agora",
+    "save": "Salvar",
+    "loading": "Carregando…",
+    "language": "Idioma",
+    "or": "ou",
+    "tryAgain": "Tentar de novo",
+    "networkError": "Não foi possível conectar ao servidor. Verifique sua conexão e tente de novo.",
+    "genericError": "Algo deu errado. Tente de novo.",
+    "rateLimited": "Muitas tentativas. Tente de novo em {{minutes}} min.",
+    "required": "Obrigatório"
+  },
+  "auth": {
+    "email": "E-mail",
+    "password": "Senha",
+    "newPassword": "Nova senha",
+    "confirmPassword": "Repita a senha",
+    "passwordHint": "Pelo menos 8 caracteres",
+    "passwordsDiffer": "As senhas não coincidem",
+    "yourName": "Seu nome",
+    "businessName": "Nome do salão",
+    "businessType": "Tipo de negócio",
+    "showPassword": "Mostrar senha",
+    "hidePassword": "Ocultar senha",
+    "google": "Continuar com o Google",
+    "login": {
+      "title": "Bem-vindo de volta",
+      "sub": "Entre no seu salão",
+      "submit": "Entrar",
+      "forgot": "Esqueceu a senha?",
+      "noAccount": "Novo por aqui?",
+      "register": "Crie uma conta para o seu salão",
+      "invalid": "E-mail ou senha incorretos",
+      "expired": "Sua sessão terminou. Entre novamente.",
+      "signedOut": "Você saiu da conta."
+    },
+    "mfa": {
+      "title": "Verificação em duas etapas",
+      "sub": "Digite o código de 6 dígitos do seu app autenticador",
+      "code": "Código",
+      "submit": "Verificar",
+      "invalid": "Esse código não funcionou. Confira o horário do seu celular e tente de novo.",
+      "expired": "O login demorou demais. Comece de novo.",
+      "restart": "Usar outra conta"
+    },
+    "register": {
+      "title": "Crie a conta do seu salão",
+      "sub": "Grátis por 14 dias. Sem cartão.",
+      "submit": "Criar conta",
+      "haveAccount": "Já tem uma conta?",
+      "login": "Entrar",
+      "emailTaken": "Já existe uma conta com este e-mail",
+      "terms": "Ao criar uma conta você concorda com os termos de serviço e a política de privacidade."
+    },
+    "forgot": {
+      "title": "Redefinir sua senha",
+      "sub": "Enviaremos um link para você escolher uma nova",
+      "submit": "Enviar link",
+      "sent": "Se existir uma conta para {{email}}, o link já foi enviado. Ele vale por 1 hora.",
+      "back": "Voltar para entrar"
+    },
+    "reset": {
+      "title": "Escolha uma nova senha",
+      "sub": "Você sairá da conta em todos os outros dispositivos",
+      "submit": "Definir senha",
+      "done": "Senha alterada. Entre com a nova senha.",
+      "invalid": "Este link é inválido ou expirou. Peça um novo.",
+      "again": "Enviar novo link"
+    },
+    "verify": {
+      "title": "Confirme seu e-mail",
+      "working": "Confirmando…",
+      "done": "Seu e-mail foi confirmado.",
+      "invalid": "Este link é inválido ou expirou.",
+      "resend": "Enviar novo link",
+      "resent": "Um novo link foi enviado.",
+      "open": "Abrir o painel"
+    },
+    "invite": {
+      "title": "Entrar em {{salon}}",
+      "sub": "{{inviter}} convidou você como {{role}}",
+      "subNoInviter": "Você foi convidado como {{role}}",
+      "accept": "Aceitar e entrar",
+      "create": "Crie sua conta para entrar",
+      "signInFirst": "Você já tem uma conta. Entre como {{email}} para aceitar.",
+      "wrongUser": "Este convite é para {{email}}. Você está conectado como {{current}}.",
+      "switchUser": "Sair e trocar de conta",
+      "invalid": "Este convite é inválido, já foi usado ou expirou. Peça um novo ao salão."
+    },
+    "callback": {
+      "working": "Entrando…",
+      "failed": "O login com o Google não funcionou. Tente de novo."
+    },
+    "errors": {
+      "OAUTH_EMAIL_UNVERIFIED": "Seu e-mail do Google não está verificado, então não podemos usá-lo para entrar.",
+      "OAUTH_STATE": "O login demorou demais ou foi aberto duas vezes. Tente de novo.",
+      "OAUTH_FAILED": "O login com o Google não funcionou. Tente de novo."
+    }
+  },
+  "roles": { "owner": "Proprietário", "manager": "Gerente", "receptionist": "Recepcionista", "staff": "Equipe" },
+  "businessTypes": {
+    "salon": "Salão de beleza",
+    "barbershop": "Barbearia",
+    "spa": "Spa e massagem",
+    "nail_studio": "Estúdio de unhas",
+    "beauty_clinic": "Clínica de estética",
+    "other": "Outro"
+  },
+  "onboarding": {
+    "title": "Configure {{salon}}",
+    "sub": "Cinco passos rápidos. Você pode mudar tudo depois em Configurações.",
+    "stepOf": "Passo {{n}} de {{total}}",
+    "steps": { "business": "Negócio", "hours": "Horário", "services": "Serviços e preços", "team": "Equipe", "branding": "Marca" },
+    "business": {
+      "heading": "Conte sobre o seu salão",
+      "phone": "Telefone (com código do país)",
+      "address": "Endereço",
+      "city": "Cidade",
+      "country": "País",
+      "currency": "Moeda",
+      "timezone": "Fuso horário",
+      "locale": "Idioma para clientes",
+      "bookingLink": "Sua página de agendamento"
+    },
+    "hours": {
+      "heading": "Quando você abre?",
+      "closed": "Fechado",
+      "open": "Aberto",
+      "from": "Abre",
+      "to": "Fecha",
+      "break": "Intervalo",
+      "addBreak": "Adicionar intervalo",
+      "removeBreak": "Remover intervalo",
+      "copyAll": "Copiar segunda-feira para todos os dias abertos"
+    },
+    "services": {
+      "heading": "Seus serviços e preços",
+      "sub": "Adicionamos serviços comuns para o seu tipo de negócio. Defina seus preços ou remova o que você não oferece.",
+      "name": "Serviço",
+      "duration": "Minutos",
+      "price": "Preço ({{currency}})",
+      "add": "Adicionar serviço",
+      "remove": "Remover {{name}}",
+      "empty": "Nenhum serviço ainda. Adicione os que você oferece.",
+      "zeroWarning": "{{count}} serviços ainda custam 0"
+    },
+    "team": {
+      "heading": "Convide sua equipe",
+      "sub": "Eles recebem um e-mail com um link para entrar. Você também pode fazer isso depois.",
+      "email": "E-mail",
+      "role": "Função",
+      "invite": "Enviar convite",
+      "sent": "Convite enviado para {{email}}",
+      "pending": "Convidado"
+    },
+    "branding": {
+      "heading": "Deixe com a sua cara",
+      "sub": "Sua cor aparece no painel e na sua página de agendamento.",
+      "color": "Cor da marca",
+      "none": "Cor do tema",
+      "finish": "Concluir"
+    },
+    "done": "Tudo pronto! Bem-vindo ao seu painel.",
+    "newSalon": { "title": "Crie seu salão", "sub": "Você entrou, mas ainda não faz parte de nenhum salão.", "submit": "Criar salão" }
+  },
+  "nav": {
+    "dashboard": "Painel",
+    "deals": "Leads",
+    "contacts": "Clientes",
+    "analytics": "Relatórios",
+    "activity": "Atividade",
+    "calendar": "Agenda",
+    "inbox": "Caixa de entrada",
+    "tasks": "Tarefas",
+    "messages": "Chat da equipe",
+    "workflows": "Automações",
+    "integrations": "Integrações",
+    "settings": "Configurações"
+  },
+  "app": {
+    "noAccess": "Você não tem acesso a esta página",
+    "noAccessBody": "Peça ao proprietário para liberar o acesso da sua função ou ative o módulo em Configurações.",
+    "goHome": "Ir para o painel",
+    "notFound": "Página não encontrada",
+    "notFoundBody": "O link pode estar antigo ou digitado errado.",
+    "switchSalon": "Trocar de salão",
+    "signOut": "Sair",
+    "trialEnds": "O teste termina em {{days}} dias",
+    "readOnly": "Este salão está somente leitura até a cobrança ser resolvida.",
+    "offline": "Você está offline. As alterações vão falhar até a conexão voltar.",
+    "noSalon": "Nenhum salão selecionado",
+    "verifyEmail": "Confirme seu e-mail. Enviamos um link para {{email}}.",
+    "resend": "Reenviar link",
+    "resent": "Enviado"
+  }
+}
