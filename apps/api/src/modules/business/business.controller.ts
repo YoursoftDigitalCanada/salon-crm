@@ -1,4 +1,6 @@
-import { BadRequestException, Controller, Delete, HttpCode, Post, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Patch, Post, Req } from "@nestjs/common";
+import { ZodPipe } from "@salon/server-kit";
+import { type BusinessUpdate, businessUpdateSchema } from "@salon/shared";
 import type { FastifyRequest } from "fastify";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import { LOGO_MAX_BYTES } from "../storage/image";
@@ -9,6 +11,17 @@ const tooBig = () => new BadRequestException({ code: "VALIDATION_ERROR", message
 @Controller("business")
 export class BusinessController {
   constructor(private readonly business: BusinessService) {}
+
+  @Get()
+  get(@Auth() a: AuthContext) {
+    return this.business.get(a as TenantAuth);
+  }
+
+  @RequirePerm("settings.manage")
+  @Patch()
+  update(@Auth() a: AuthContext, @Body(new ZodPipe(businessUpdateSchema)) body: BusinessUpdate) {
+    return this.business.update(a as TenantAuth, body);
+  }
 
   /** multipart/form-data with one file in the "logo" field (Pronto's field name). */
   @RequirePerm("settings.manage")

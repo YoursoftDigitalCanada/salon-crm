@@ -141,3 +141,64 @@ describe("salon logo", () => {
     }
   });
 });
+
+describe("business details", () => {
+  it("everyone reads them; owners change any subset; the main branch follows phone, address, time zone and (unrenamed) name", async () => {
+    const o = await register(h);
+    const t = o.body.tenant.id as string;
+    const before = (await call(h, "GET", "/business", { token: o.token })).body;
+    expect(before).toMatchObject({ slug: expect.any(String), logoUrl: null, brandColor: null });
+    const recep = await joinAs(h, o.token, "receptionist");
+    expect((await call(h, "GET", "/business", { token: recep.token })).body.name).toBe(before.name);
+
+    const r = await call(h, "PATCH", "/business", {
+      token: o.token,
+      body: { name: "Glow & Co ✨", phone: "+919811112222", city: "Pune", timezone: "Asia/Kolkata", currency: "inr", brandColor: "#FF5A8A", businessType: "spa" },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ name: "Glow & Co ✨", phone: "+919811112222", city: "Pune", currency: "INR", brandColor: "#ff5a8a", businessType: "spa", slug: before.slug });
+    const main = (await h.owner.query("SELECT name, phone, city FROM branches WHERE tenant_id = $1 AND is_default", [t])).rows[0];
+    expect(main).toEqual({ name: "Glow & Co ✨", phone: "+919811112222", city: "Pune" });
+    // A new type in Settings keeps the modules the salon chose.
+    const mods = async () => (await h.owner.query("SELECT enabled_modules FROM tenants WHERE id = $1", [t])).rows[0].enabled_modules;
+    const modsBefore = await mods();
+    await call(h, "PATCH", "/business", { token: o.token, body: { businessType: "barbershop" } });
+    expect(await mods()).toEqual(modsBefore);
+
+    // Once the branch has its own name, renaming the salon leaves it alone. Clearing the colour and phone works.
+    await h.owner.query("UPDATE branches SET name = 'Koregaon Park' WHERE tenant_id = $1 AND is_default", [t]);
+    const r2 = await call(h, "PATCH", "/business", { token: o.token, body: { name: "Glow", brandColor: null, phone: "" } });
+    expect(r2.body).toMatchObject({ name: "Glow", brandColor: null, phone: null });
+    expect((await h.owner.query("SELECT name FROM branches WHERE tenant_id = $1 AND is_default", [t])).rows[0].name).toBe("Koregaon Park");
+
+    const audit = (await h.owner.query("SELECT diff FROM audit_logs WHERE tenant_id = $1 AND action = 'business.update' ORDER BY created_at", [t])).rows;
+    expect(audit).toHaveLength(3);
+    expect(audit[0].diff.brandColor).toEqual({ from: null, to: "#ff5a8a" });
+  });
+
+  it("validates, needs settings.manage, and no token is 401", async () => {
+    const o = await register(h);
+    const bad = await call(h, "PATCH", "/business", { token: o.token, body: { name: "", brandColor: "pink", timezone: "Mars/Base", currency: "RUPEE", locale: "fr", businessType: "zoo", phone: "12" } });
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.error.fields).sort()).toEqual(["brandColor", "businessType", "currency", "locale", "name", "phone", "timezone"]);
+    expect((await call(h, "PATCH", "/business", { token: o.token, body: {} })).status).toBe(400);
+    for (const role of ["staff", "receptionist"]) {
+      const m = await joinAs(h, o.token, role);
+      expect((await call(h, "PATCH", "/business", { token: m.token, body: { name: "Mine now" } })).status).toBe(403);
+    }
+    expect((await call(h, "GET", "/business")).status).toBe(401);
+    expect((await call(h, "GET", "/business", { token: o.token })).body.name).not.toBe("Mine now");
+  });
+
+  it("each salon reads and writes only its own details, also under simultaneous edits", async () => {
+    const a = await register(h);
+    const b = await register(h);
+    await Promise.all([
+      call(h, "PATCH", "/business", { token: a.token, body: { name: "Salon A", brandColor: "#111111" } }),
+      call(h, "PATCH", "/business", { token: b.token, body: { name: "Salon B", brandColor: "#222222" } }),
+      call(h, "PATCH", "/business", { token: a.token, body: { city: "Delhi" } }),
+    ]);
+    expect((await call(h, "GET", "/business", { token: a.token })).body).toMatchObject({ name: "Salon A", brandColor: "#111111", city: "Delhi" });
+    expect((await call(h, "GET", "/business", { token: b.token })).body).toMatchObject({ name: "Salon B", brandColor: "#222222" });
+  });
+});

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { BadRequestException, Inject, Injectable, Logger } from "@nestjs/common";
-import { type PrismaClient, withTenant } from "@salon/db";
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { type PrismaClient, type Tx, withTenant } from "@salon/db";
+import type { BusinessUpdate } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
@@ -25,6 +26,74 @@ export class BusinessService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
   ) {}
+
+  private async mainBranch(tx: Tx, tenantId: string) {
+    const b =
+      (await tx.branch.findFirst({ where: { tenantId, isDefault: true, deletedAt: null } })) ??
+      (await tx.branch.findFirst({ where: { tenantId, deletedAt: null }, orderBy: { createdAt: "asc" } }));
+    if (!b) throw new NotFoundException({ code: "NOT_FOUND", message: "This salon has no branch" });
+    return b;
+  }
+
+  private async read(tx: Tx, tenantId: string) {
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+    const b = await this.mainBranch(tx, tenantId);
+    return {
+      name: t.name,
+      slug: t.slug,
+      businessType: t.businessType,
+      phone: b.phone,
+      address: b.address,
+      city: b.city,
+      country: t.country,
+      currency: t.currency,
+      timezone: t.timezone,
+      locale: t.locale,
+      logoUrl: t.logoUrl,
+      brandColor: t.brandColor,
+    };
+  }
+
+  /** Settings → Business. Readable by the whole salon (the name, logo and colour are on every screen). */
+  async get(a: TenantAuth) {
+    return withTenant(this.prisma, a.tenantId, (tx) => this.read(tx, a.tenantId), { userId: a.userId });
+  }
+
+  /**
+   * Same rules as the wizard's business step (OnboardingService): phone, address and city live on the main branch, the
+   * main branch follows the salon's time zone, and keeps the salon's name until someone renames it. Unlike the wizard,
+   * a new business type here does not reset the enabled modules: Settings → Modules owns those.
+   */
+  async update(a: TenantAuth, d: BusinessUpdate) {
+    const out = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const tenantId = a.tenantId;
+        const before = await this.read(tx, tenantId);
+        const { phone, address, city, brandColor, ...t } = d;
+        await tx.tenant.update({ where: { id: tenantId }, data: { ...t, ...(brandColor !== undefined ? { brandColor: brandColor?.toLowerCase() ?? null } : {}) } });
+        const b = await this.mainBranch(tx, tenantId);
+        const branch = {
+          ...(phone !== undefined ? { phone } : {}),
+          ...(address !== undefined ? { address } : {}),
+          ...(city !== undefined ? { city } : {}),
+          ...(t.timezone ? { timezone: t.timezone } : {}),
+          ...(t.name && b.name === before.name ? { name: t.name } : {}),
+        };
+        if (Object.keys(branch).length) await tx.branch.update({ where: { id: b.id }, data: branch });
+        const after = await this.read(tx, tenantId);
+        const diff = Object.fromEntries(
+          (Object.keys(after) as (keyof typeof after)[]).filter((k) => after[k] !== before[k]).map((k) => [k, { from: before[k], to: after[k] }]),
+        );
+        await this.audit.write(tx, { tenantId, userId: a.userId, action: "business.update", entity: "tenant", entityId: tenantId, ip: a.ip, diff });
+        return after;
+      },
+      { userId: a.userId },
+    );
+    this.realtime.toTenant(a.tenantId, "tenant.updated", { area: "business" });
+    return out;
+  }
 
   async setLogo(a: TenantAuth, file: { buffer: Buffer } | null): Promise<{ logoUrl: string }> {
     if (!file || file.buffer.length === 0) throw bad("Choose an image to upload");

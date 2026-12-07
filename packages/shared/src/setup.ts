@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { onboardingHoursSchema, optionalText, priceSchema } from "./onboarding";
+import { brandColorSchema, onboardingBusinessSchema, onboardingHoursSchema, optionalText, priceSchema } from "./onboarding";
 import { e164Schema, timeZoneSchema } from "./validation";
 
 /** Setup modules (PLAN.md §6 "Branches & hours"): branches, opening hours, closures, booking policy, tax rates. */
@@ -285,3 +285,12 @@ export const staffServicesSchema = z.object({
     .refine((l) => new Set(l.map((s) => s.serviceId)).size === l.length, "Listed twice"),
 });
 export type StaffServicesInput = z.infer<typeof staffServicesSchema>;
+
+/* ---------------- business details (Settings → Business, PLAN.md §2 "Business: details … currency/timezone") ---------------- */
+
+/** Any subset of the wizard's business step, plus the brand colour (null: back to the theme's own accent). */
+export const businessUpdateSchema = onboardingBusinessSchema
+  .extend({ brandColor: brandColorSchema.nullable() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type BusinessUpdate = z.infer<typeof businessUpdateSchema>;

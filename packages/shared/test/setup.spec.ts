@@ -1,4 +1,4 @@
-import { bookingSettingsSchema, staffCreateSchema, staffServicesSchema, staffShiftsSchema, staffUpdateSchema, timeOffCreateSchema, timeOffUpdateSchema, branchCreateSchema, closureCreateSchema, closureUpdateSchema, dateSchema, taxPercentSchema, taxRateCreateSchema } from "../src";
+import { bookingSettingsSchema, businessUpdateSchema, staffCreateSchema, staffServicesSchema, staffShiftsSchema, staffUpdateSchema, timeOffCreateSchema, timeOffUpdateSchema, branchCreateSchema, closureCreateSchema, closureUpdateSchema, dateSchema, taxPercentSchema, taxRateCreateSchema } from "../src";
 
 const booking = (over: Record<string, unknown> = {}) => ({
   slotIntervalMin: 15,
@@ -165,5 +165,16 @@ describe("staff services", () => {
     expect(fieldsOf(staffServicesSchema.safeParse({ services: [{ serviceId: id }, { serviceId: id }] }))).toEqual(["services"]);
     expect(fieldsOf(staffServicesSchema.safeParse({ services: [{ serviceId: id, durationOverride: 4 }] }))).toEqual(["services.0.durationOverride"]);
     expect(fieldsOf(staffServicesSchema.safeParse({ services: [{ serviceId: "nope" }] }))).toEqual(["services.0.serviceId"]);
+  });
+});
+
+describe("business update", () => {
+  it("any subset of the details; brand colour can be cleared; empty is refused", () => {
+    expect(businessUpdateSchema.parse({ brandColor: null })).toEqual({ brandColor: null });
+    expect(businessUpdateSchema.parse({ currency: " usd ", country: "in" })).toEqual({ currency: "USD", country: "IN" });
+    expect(businessUpdateSchema.parse({ phone: "" })).toEqual({ phone: null });
+    expect(fieldsOf(businessUpdateSchema.safeParse({ brandColor: "#12345" }))).toEqual(["brandColor"]);
+    expect(fieldsOf(businessUpdateSchema.safeParse({ name: "   " }))).toEqual(["name"]);
+    expect(businessUpdateSchema.safeParse({}).success).toBe(false);
   });
 });
