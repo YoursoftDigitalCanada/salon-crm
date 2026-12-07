@@ -196,7 +196,8 @@
     "integrations": "Integrazioni",
     "settings": "Impostazioni",
     "reviews": "Recensioni",
-    "pos": "Cassa"
+    "pos": "Cassa",
+    "inventory": "Magazzino"
   },
   "app": {
     "noAccess": "Non hai accesso a questa pagina",
@@ -2077,5 +2078,152 @@
     "payBackTitle": "Registrare {{amount}} restituiti da {{name}} per {{month}}?",
     "payBackBody": "I rimborsi dopo l'ultimo pagamento hanno tolto più di quanto guadagnato da allora: questo registra che è stato saldato.",
     "paidToast": "{{amount}} segnati come pagati a {{name}}"
+  },
+  "inventory": {
+    "title": "Magazzino",
+    "sub": "Prodotti, cosa c'è sugli scaffali e ogni variazione",
+    "new": "Nuovo prodotto",
+    "search": "Nome, marca, SKU o codice a barre",
+    "show": "Mostra",
+    "filter": {
+      "all": "Tutti",
+      "low": "Scarsi",
+      "out": "Esauriti",
+      "inactive": "Inattivi"
+    },
+    "category": "Categoria",
+    "allCategories": "Tutte le categorie",
+    "branch": "Sede",
+    "col": {
+      "name": "Prodotto",
+      "category": "Categoria",
+      "stock": "Disponibili",
+      "cost": "Costo",
+      "price": "Prezzo",
+      "status": "Stato"
+    },
+    "salonUse": "Uso in salone",
+    "status": {
+      "ok": "Disponibile",
+      "low": "Scarso",
+      "out": "Esaurito"
+    },
+    "inactive": "Inattivo",
+    "noneFound": "Nessun prodotto corrisponde",
+    "none": "Ancora nessun prodotto",
+    "noneBody": "Aggiungi ciò che vendi e ciò che usi in salone, con quanto c'è ora sugli scaffali.",
+    "saved": "{{name}} salvato",
+    "created": "{{name}} aggiunto",
+    "editSub": "Dettagli, prezzi e quando è scarso",
+    "newSub": "Cos'è, i suoi prezzi e quanto c'è ora sugli scaffali",
+    "create": "Aggiungi prodotto",
+    "noCategory": "Nessuna categoria",
+    "f": {
+      "name": "Nome",
+      "brand": "Marca",
+      "sku": "SKU",
+      "barcode": "Codice a barre",
+      "barcodeHint": "Scansionalo alla cassa per aggiungerlo",
+      "category": "Categoria",
+      "unit": "Unità",
+      "otherUnit": "Nome dell'unità",
+      "use": "Usato per",
+      "retail": "Venduto ai clienti",
+      "professional": "Usato in salone",
+      "cost": "Prezzo di costo",
+      "price": "Prezzo di vendita",
+      "priceHint": "Solo se lo vendi",
+      "tax": "Imposta",
+      "taxDefault": "Imposta prodotti del salone",
+      "hsn": "Codice HSN",
+      "threshold": "Scarso a",
+      "thresholdHint": "Segnato scarso a questa quantità o meno; 0 mai",
+      "opening": "Sugli scaffali ora",
+      "openingHint": "Nella sede principale",
+      "active": "Attivo (si può vendere e contare)"
+    },
+    "units": {
+      "pcs": "Pezzi",
+      "g": "Grammi",
+      "kg": "Chilogrammi",
+      "ml": "Millilitri",
+      "l": "Litri",
+      "bottle": "Flaconi",
+      "box": "Scatole",
+      "pack": "Confezioni",
+      "other": "Altra…"
+    },
+    "categories": {
+      "title": "Categorie",
+      "sub": "Raggruppa i prodotti; eliminandone una, i suoi prodotti restano senza categoria",
+      "name": "Nome della categoria",
+      "placeholder": "es. Cura dei capelli",
+      "add": "Aggiungi",
+      "save": "Salva",
+      "rename": "Rinomina {{name}}",
+      "delete": "Elimina {{name}}",
+      "products_one": "{{count}} prodotto",
+      "products_other": "{{count}} prodotti",
+      "none": "Ancora nessuna categoria"
+    },
+    "done": "Fatto",
+    "back": "Magazzino",
+    "delete": "Elimina",
+    "edit": "Modifica",
+    "stockTitle": "Scorte per sede",
+    "never": "Mai",
+    "inactiveNote": "Inattivo: non si può vendere alla cassa. Scorte e storico restano.",
+    "deleteTitle": "Eliminare {{name}}?",
+    "deleteBody": "Esce dall'elenco e dalla cassa. Le vendite passate e lo storico delle scorte restano.",
+    "deleted": "{{name}} eliminato",
+    "move": {
+      "title": "Modifica scorte",
+      "kind": "Cosa è successo",
+      "from": "Da",
+      "to": "A",
+      "kinds": {
+        "receive": "Ricevuto",
+        "use": "Usato",
+        "adjust": "Contato",
+        "transfer": "Trasferito"
+      },
+      "qty": {
+        "receive": "Quanti sono arrivati ({{unit}})",
+        "use": "Quanti sono stati usati ({{unit}})",
+        "adjust": "Quanti ce ne sono ora ({{unit}})",
+        "transfer": "Quanti trasferire ({{unit}})"
+      },
+      "has": "{{qty}} ora",
+      "unitCost": "Costo unitario",
+      "note": "Nota",
+      "save": {
+        "receive": "Aggiungi alle scorte",
+        "use": "Togli dalle scorte",
+        "adjust": "Imposta scorte",
+        "transfer": "Trasferisci"
+      },
+      "done": {
+        "receive": "Scorte ricevute",
+        "use": "Uso registrato",
+        "adjust": "Scorte contate",
+        "transfer": "Scorte trasferite"
+      }
+    },
+    "ledger": {
+      "title": "Storico scorte",
+      "each": "{{cost}} cad.",
+      "none": "Ancora nessuna variazione",
+      "more": "Mostra precedenti"
+    },
+    "reason": {
+      "purchase": "Ricevuto",
+      "sale": "Venduto",
+      "adjustment": "Rettificato",
+      "return": "Reso",
+      "internal_use": "Uso in salone",
+      "transfer_in": "Trasferito in entrata",
+      "transfer_out": "Trasferito in uscita",
+      "stocktake": "Inventario"
+    }
   }
 }

@@ -1,0 +1,110 @@
+/* Inventory (Phase 9): the product list, a product's stock, stock changes and ledger. */
+.inv-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.inv-filters > :first-child {
+  flex: 1;
+  min-width: 220px;
+}
+.inv-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.inv-table td small {
+  display: block;
+}
+.inv-name {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.inv-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .inv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.inv-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.inv-card h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.inv-stock,
+.inv-ledger ul,
+.inv-cats {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inv-stock li,
+.inv-ledger li,
+.inv-cats li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.inv-stock .grow,
+.inv-ledger .grow,
+.inv-cats .grow {
+  flex: 1;
+}
+.inv-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.inv-facts dt {
+  color: var(--muted);
+}
+.inv-facts dd {
+  margin: 0;
+}
+.inv-qty {
+  min-width: 56px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.inv-qty.in {
+  color: var(--green, #16a34a);
+}
+.inv-qty.out {
+  color: var(--red, #dc2626);
+}
+.inv-uses {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.inv-cat-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.inv-cat-add .input {
+  flex: 1;
+}

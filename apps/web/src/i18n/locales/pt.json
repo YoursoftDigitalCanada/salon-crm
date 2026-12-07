@@ -196,7 +196,8 @@
     "integrations": "Integrações",
     "settings": "Configurações",
     "reviews": "Avaliações",
-    "pos": "Caixa"
+    "pos": "Caixa",
+    "inventory": "Estoque"
   },
   "app": {
     "noAccess": "Você não tem acesso a esta página",
@@ -2077,5 +2078,152 @@
     "payBackTitle": "Registrar {{amount}} devolvidos por {{name}} referente a {{month}}?",
     "payBackBody": "Reembolsos após o último pagamento tiraram mais do que foi ganho desde então: isto registra que foi acertado.",
     "paidToast": "{{amount}} marcados como pagos a {{name}}"
+  },
+  "inventory": {
+    "title": "Estoque",
+    "sub": "Produtos, o que há na prateleira e cada mudança",
+    "new": "Novo produto",
+    "search": "Nome, marca, SKU ou código de barras",
+    "show": "Mostrar",
+    "filter": {
+      "all": "Todos",
+      "low": "Baixos",
+      "out": "Esgotados",
+      "inactive": "Inativos"
+    },
+    "category": "Categoria",
+    "allCategories": "Todas as categorias",
+    "branch": "Unidade",
+    "col": {
+      "name": "Produto",
+      "category": "Categoria",
+      "stock": "Em estoque",
+      "cost": "Custo",
+      "price": "Preço",
+      "status": "Situação"
+    },
+    "salonUse": "Uso no salão",
+    "status": {
+      "ok": "Em estoque",
+      "low": "Baixo",
+      "out": "Esgotado"
+    },
+    "inactive": "Inativo",
+    "noneFound": "Nenhum produto encontrado",
+    "none": "Ainda sem produtos",
+    "noneBody": "Adicione o que você vende e o que usa no salão, com o que há agora na prateleira.",
+    "saved": "{{name}} salvo",
+    "created": "{{name}} adicionado",
+    "editSub": "Detalhes, preços e quando fica baixo",
+    "newSub": "O que é, seus preços e o que há agora na prateleira",
+    "create": "Adicionar produto",
+    "noCategory": "Sem categoria",
+    "f": {
+      "name": "Nome",
+      "brand": "Marca",
+      "sku": "SKU",
+      "barcode": "Código de barras",
+      "barcodeHint": "Escaneie no caixa para adicionar",
+      "category": "Categoria",
+      "unit": "Unidade",
+      "otherUnit": "Nome da unidade",
+      "use": "Usado para",
+      "retail": "Vendido a clientes",
+      "professional": "Usado no salão",
+      "cost": "Preço de custo",
+      "price": "Preço de venda",
+      "priceHint": "Só se você vende",
+      "tax": "Imposto",
+      "taxDefault": "Imposto de produtos do salão",
+      "hsn": "Código HSN",
+      "threshold": "Baixo em",
+      "thresholdHint": "Marcado baixo nesta quantidade ou menos; 0 nunca",
+      "opening": "Na prateleira agora",
+      "openingHint": "Na sua unidade principal",
+      "active": "Ativo (pode ser vendido e contado)"
+    },
+    "units": {
+      "pcs": "Unidades",
+      "g": "Gramas",
+      "kg": "Quilogramas",
+      "ml": "Mililitros",
+      "l": "Litros",
+      "bottle": "Frascos",
+      "box": "Caixas",
+      "pack": "Pacotes",
+      "other": "Outra…"
+    },
+    "categories": {
+      "title": "Categorias",
+      "sub": "Agrupe produtos; ao excluir uma, seus produtos ficam sem categoria",
+      "name": "Nome da categoria",
+      "placeholder": "ex. Cuidados com o cabelo",
+      "add": "Adicionar",
+      "save": "Salvar",
+      "rename": "Renomear {{name}}",
+      "delete": "Excluir {{name}}",
+      "products_one": "{{count}} produto",
+      "products_other": "{{count}} produtos",
+      "none": "Ainda sem categorias"
+    },
+    "done": "Concluir",
+    "back": "Estoque",
+    "delete": "Excluir",
+    "edit": "Editar",
+    "stockTitle": "Estoque por unidade",
+    "never": "Nunca",
+    "inactiveNote": "Inativo: não pode ser vendido no caixa. O estoque e o histórico continuam.",
+    "deleteTitle": "Excluir {{name}}?",
+    "deleteBody": "Sai da lista e do caixa. Vendas anteriores e o histórico de estoque continuam.",
+    "deleted": "{{name}} excluído",
+    "move": {
+      "title": "Alterar estoque",
+      "kind": "O que aconteceu",
+      "from": "De",
+      "to": "Para",
+      "kinds": {
+        "receive": "Recebido",
+        "use": "Usado",
+        "adjust": "Contado",
+        "transfer": "Transferido"
+      },
+      "qty": {
+        "receive": "Quantos chegaram ({{unit}})",
+        "use": "Quantos foram usados ({{unit}})",
+        "adjust": "Quantos há agora ({{unit}})",
+        "transfer": "Quantos transferir ({{unit}})"
+      },
+      "has": "{{qty}} agora",
+      "unitCost": "Custo unitário",
+      "note": "Observação",
+      "save": {
+        "receive": "Somar ao estoque",
+        "use": "Tirar do estoque",
+        "adjust": "Definir estoque",
+        "transfer": "Transferir estoque"
+      },
+      "done": {
+        "receive": "Estoque recebido",
+        "use": "Uso registrado",
+        "adjust": "Estoque contado",
+        "transfer": "Estoque transferido"
+      }
+    },
+    "ledger": {
+      "title": "Histórico de estoque",
+      "each": "{{cost}} cada",
+      "none": "Ainda sem mudanças de estoque",
+      "more": "Ver anteriores"
+    },
+    "reason": {
+      "purchase": "Recebido",
+      "sale": "Vendido",
+      "adjustment": "Ajustado",
+      "return": "Devolvido",
+      "internal_use": "Uso no salão",
+      "transfer_in": "Transferência recebida",
+      "transfer_out": "Transferência enviada",
+      "stocktake": "Contagem"
+    }
   }
 }

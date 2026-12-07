@@ -9,6 +9,7 @@ const loaders = {
   deals: () => import('./Deals'),
   contacts: () => import('./clients'),
   pos: () => import('./pos/index.tsx'),
+  inventory: () => import('./inventory/index.tsx'),
   analytics: () => import('./Analytics'),
   activity: () => import('./Activity'),
   calendar: () => import('./calendar/index.tsx'),

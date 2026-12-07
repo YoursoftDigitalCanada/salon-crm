@@ -196,7 +196,8 @@
     "integrations": "Integrations",
     "settings": "Settings",
     "reviews": "Reviews",
-    "pos": "Checkout"
+    "pos": "Checkout",
+    "inventory": "Inventory"
   },
   "app": {
     "noAccess": "You don’t have access to this page",
@@ -2077,5 +2078,152 @@
     "payBackTitle": "Record {{amount}} owed back by {{name}} for {{month}}?",
     "payBackBody": "Refunds after the last payout took back more than was earned since: this records that it was settled.",
     "paidToast": "{{amount}} marked paid to {{name}}"
+  },
+  "inventory": {
+    "title": "Inventory",
+    "sub": "Products, what's on the shelf, and every change to it",
+    "new": "New product",
+    "search": "Search name, brand, SKU or barcode",
+    "show": "Show",
+    "filter": {
+      "all": "All",
+      "low": "Low",
+      "out": "Out",
+      "inactive": "Inactive"
+    },
+    "category": "Category",
+    "allCategories": "All categories",
+    "branch": "Branch",
+    "col": {
+      "name": "Product",
+      "category": "Category",
+      "stock": "In stock",
+      "cost": "Cost",
+      "price": "Price",
+      "status": "Status"
+    },
+    "salonUse": "Salon use",
+    "status": {
+      "ok": "In stock",
+      "low": "Low",
+      "out": "Out"
+    },
+    "inactive": "Inactive",
+    "noneFound": "No products match",
+    "none": "No products yet",
+    "noneBody": "Add what you sell and what you use in the salon, with what's on the shelf now.",
+    "saved": "{{name}} saved",
+    "created": "{{name}} added",
+    "editSub": "Details, prices and when it counts as low",
+    "newSub": "What it is, its prices, and what's on the shelf now",
+    "create": "Add product",
+    "noCategory": "No category",
+    "f": {
+      "name": "Name",
+      "brand": "Brand",
+      "sku": "SKU",
+      "barcode": "Barcode",
+      "barcodeHint": "Scan it at the till to add it",
+      "category": "Category",
+      "unit": "Unit",
+      "otherUnit": "Unit name",
+      "use": "Used for",
+      "retail": "Sold to clients",
+      "professional": "Used in the salon",
+      "cost": "Cost price",
+      "price": "Selling price",
+      "priceHint": "Only if you sell it",
+      "tax": "Tax",
+      "taxDefault": "Salon's product tax",
+      "hsn": "HSN code",
+      "threshold": "Low at",
+      "thresholdHint": "Marked low at or below this; 0 never",
+      "opening": "On the shelf now",
+      "openingHint": "At your main branch",
+      "active": "Active (can be sold and counted)"
+    },
+    "units": {
+      "pcs": "Pieces",
+      "g": "Grams",
+      "kg": "Kilograms",
+      "ml": "Millilitres",
+      "l": "Litres",
+      "bottle": "Bottles",
+      "box": "Boxes",
+      "pack": "Packs",
+      "other": "Other…"
+    },
+    "categories": {
+      "title": "Categories",
+      "sub": "Group products; deleting one leaves its products without a category",
+      "name": "Category name",
+      "placeholder": "e.g. Hair care",
+      "add": "Add",
+      "save": "Save",
+      "rename": "Rename {{name}}",
+      "delete": "Delete {{name}}",
+      "products_one": "{{count}} product",
+      "products_other": "{{count}} products",
+      "none": "No categories yet"
+    },
+    "done": "Done",
+    "back": "Inventory",
+    "delete": "Delete",
+    "edit": "Edit",
+    "stockTitle": "Stock by branch",
+    "never": "Never",
+    "inactiveNote": "Inactive: it can't be sold at the till. Its stock and history stay.",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "It goes from the list and the till. Past sales and its stock history stay.",
+    "deleted": "{{name}} deleted",
+    "move": {
+      "title": "Change stock",
+      "kind": "What happened",
+      "from": "From",
+      "to": "To",
+      "kinds": {
+        "receive": "Received",
+        "use": "Used",
+        "adjust": "Counted",
+        "transfer": "Moved"
+      },
+      "qty": {
+        "receive": "How many came in ({{unit}})",
+        "use": "How many were used ({{unit}})",
+        "adjust": "How many are there now ({{unit}})",
+        "transfer": "How many to move ({{unit}})"
+      },
+      "has": "{{qty}} there now",
+      "unitCost": "Cost each",
+      "note": "Note",
+      "save": {
+        "receive": "Add to stock",
+        "use": "Take from stock",
+        "adjust": "Set stock",
+        "transfer": "Move stock"
+      },
+      "done": {
+        "receive": "Stock received",
+        "use": "Use recorded",
+        "adjust": "Stock counted",
+        "transfer": "Stock moved"
+      }
+    },
+    "ledger": {
+      "title": "Stock history",
+      "each": "{{cost}} each",
+      "none": "No stock changes yet",
+      "more": "Show older"
+    },
+    "reason": {
+      "purchase": "Received",
+      "sale": "Sold",
+      "adjustment": "Adjusted",
+      "return": "Returned",
+      "internal_use": "Used in the salon",
+      "transfer_in": "Moved in",
+      "transfer_out": "Moved out",
+      "stocktake": "Stock count"
+    }
   }
 }

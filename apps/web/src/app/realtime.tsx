@@ -46,12 +46,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('sales.changed', () => {
       void qc.invalidateQueries({ queryKey: ['sales'] })
       void qc.invalidateQueries({ queryKey: ['register'] })
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
       void qc.invalidateQueries({ queryKey: ['commissions'] })
       // A client's visits, spend and loyalty points move with their sales.
       void qc.invalidateQueries({ queryKey: ['clients'] })
     })
     s.on('commissions.changed', () => void qc.invalidateQueries({ queryKey: ['commissions'] }))
     s.on('register.changed', () => void qc.invalidateQueries({ queryKey: ['register'] }))
+    // Stock: changed by hand, and by sales (products off the shelf, back on a refund or void).
+    s.on('inventory.changed', () => void qc.invalidateQueries({ queryKey: ['inventory'] }))
     // The waitlist: an offer made, taken, passed on or run out.
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
     s.on('walk_ins.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'walk-ins'] }))
