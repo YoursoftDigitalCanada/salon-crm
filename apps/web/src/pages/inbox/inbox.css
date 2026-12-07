@@ -1,0 +1,131 @@
+/* The Inbox's own parts beyond the theme's inbox.css (review log #50): who the conversation is with, its state,
+   delivery of each reply, and the pickers. Theme variables only. */
+.ib-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.ib-who > div {
+  min-width: 0;
+}
+.ib-who strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 750;
+}
+.ib-who small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ib-rhead .ib-rtools {
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.ib-link {
+  color: var(--accent);
+  font-weight: 650;
+}
+.ib-link:hover {
+  text-decoration: underline;
+}
+.ib-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.ib-status {
+  color: var(--muted);
+}
+.ib-status.bad {
+  color: var(--red);
+}
+.ib-unread {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  margin-left: auto;
+}
+.ib-more {
+  align-self: center;
+  margin: 8px auto;
+  display: flex;
+}
+.ib-quiet {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  padding: 24px 0;
+}
+.ib-box-tools small.over,
+.field-hint.over {
+  color: var(--red);
+}
+.ib-picks {
+  display: grid;
+  gap: 4px;
+}
+.ib-picks button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+}
+.ib-picks button:hover {
+  background: var(--soft);
+}
+.ib-picks small,
+.ib-qlist p {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ib-chosen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ib-chosen b {
+  flex: 1;
+}
+.ib-qlist {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.ib-qlist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.ib-qlist li > div {
+  flex: 1;
+  min-width: 0;
+}
+.ib-qlist p {
+  white-space: pre-line;
+  margin-top: 2px;
+}
+.ib-qactions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

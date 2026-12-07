@@ -23,6 +23,9 @@ import { SmsService } from "../sms/sms.service";
 import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
 
 const QUEUE = "notifications";
+/** An Inbox reply's dedupe key in the log, and back (review log #49). */
+export const replyDedupeKey = (messageId: string) => `inbox:${messageId}`;
+export const replyOfKey = (key: string) => (/^inbox:[0-9a-f-]{36}$/i.test(key) ? key.slice(6) : null);
 /** The waits before each automatic retry: 4 tries in all. */
 export const RETRY_AFTER_MS = [30_000, 120_000, 600_000];
 const MAX_TRIES = RETRY_AFTER_MS.length + 1;
@@ -206,7 +209,11 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
             where: { tenantId, campaignId: c.campaignId, clientId: c.clientId },
             data: { status: o.status, ...(o.status === "sent" ? { sentAt: new Date() } : {}) },
           });
-        return { o, retryIn, campaignId: c?.campaignId ?? null };
+        // An Inbox reply's message follows its message in the log (review log #49).
+        const replyId = replyOfKey(m.dedupeKey);
+        const reply = replyId ? await tx.message.findFirst({ where: { tenantId, id: replyId }, select: { conversationId: true } }) : null;
+        if (reply) await tx.message.update({ where: { id: replyId! }, data: { status: o.status, error: o.error, providerMessageId: o.providerId } });
+        return { o, retryIn, campaignId: c?.campaignId ?? null, conversationId: reply?.conversationId ?? null };
       },
       { timeout: 30_000 },
     );
@@ -214,6 +221,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     if (out.retryIn !== null) await this.kick(tenantId, id, out.retryIn);
     this.realtime.toTenant(tenantId, "notifications.log", { id, status: out.o.status });
     if (out.campaignId) this.realtime.toTenant(tenantId, "campaigns.changed", { id: out.campaignId });
+    if (out.conversationId) this.realtime.toTenant(tenantId, "inbox.message", { conversationId: out.conversationId });
     return out.o;
   }
 

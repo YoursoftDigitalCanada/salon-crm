@@ -36,6 +36,8 @@ test("connect a Telegram bot and Twilio, send a test text, disconnect", async ({
   await sms.getByLabel(/^From/).fill("+16475550123");
   await sms.getByRole("button", { name: "Connect Text messages (Twilio)" }).click();
   await expect(page.getByTestId("channel-sms")).toContainText("+16475550123");
+  // Where Twilio sends incoming texts, to set on the number by hand.
+  await expect(page.getByTestId("sms-inbound-url")).toHaveText(/\/api\/v1\/hooks\/sms\/[0-9a-f-]{36}$/);
   const test1 = page.getByRole("form", { name: "Send a test text" });
   await test1.getByLabel("Send it to").fill("4165550100");
   await test1.getByRole("button", { name: "Send a test text" }).click();

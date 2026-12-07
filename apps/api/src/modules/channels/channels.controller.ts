@@ -1,11 +1,13 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
+import { parseTelegramUpdate, parseViberCallback } from "@salon/channels";
 import { Public, ZodPipe } from "@salon/server-kit";
 import { channelConnectSchema, channelTestSchema, type ChannelConnectInput, OWN_CHANNELS, type OwnChannel } from "@salon/shared";
-import type { FastifyRequest } from "fastify";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
+import { InboxService } from "../messaging/inbox.service";
 import { NotifyService } from "../messaging/notify.service";
 import { ChannelsService } from "./channels.service";
 import { FAKE_BOX, type FakeCall } from "./fake";
@@ -50,22 +52,42 @@ export class ChannelsController {
   }
 }
 
-/** Calls from Telegram and Viber. Public: they are let in by their secret or signature only. */
+/** Calls from Telegram, Viber and Twilio. Public: they are let in by their secret or signature only; what clients send goes to the Inbox. */
 @Public()
 @Controller("hooks")
 export class ChannelHooksController {
-  constructor(private readonly channels: ChannelsService) {}
+  constructor(
+    private readonly channels: ChannelsService,
+    private readonly inbox: InboxService,
+  ) {}
 
   @Post("telegram/:tenantId")
   @HttpCode(200)
-  telegram(@Param("tenantId") tenantId: string, @Headers("x-telegram-bot-api-secret-token") secret?: string) {
-    return this.channels.telegramHook(tenantId, secret);
+  async telegram(@Param("tenantId") tenantId: string, @Body() body: unknown, @Headers("x-telegram-bot-api-secret-token") secret?: string) {
+    if (!(await this.channels.telegramHook(tenantId, secret))) return { ok: true };
+    const m = parseTelegramUpdate(body);
+    if (m) await this.inbox.receive(tenantId, "telegram", { externalId: m.chatId, name: m.from.name, text: m.text, providerId: `tg:${m.updateId}` });
+    return { ok: true };
   }
 
   @Post("viber/:tenantId")
   @HttpCode(200)
-  viber(@Param("tenantId") tenantId: string, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-viber-content-signature") signature?: string) {
-    return this.channels.viberHook(tenantId, req.rawBody, signature);
+  async viber(@Param("tenantId") tenantId: string, @Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-viber-content-signature") signature?: string) {
+    await this.channels.viberHook(tenantId, req.rawBody, signature);
+    const m = parseViberCallback(body);
+    if (m) await this.inbox.receive(tenantId, "viber", { externalId: m.userId, name: m.name, text: m.text, providerId: `vb:${m.token}` });
+    return { ok: true };
+  }
+
+  /** Twilio's incoming text: answered with an empty TwiML reply (Twilio itself answers STOP and START). */
+  @Post("sms/:tenantId")
+  async sms(@Param("tenantId") tenantId: string, @Body() body: Record<string, string | undefined> | undefined, @Res() reply: FastifyReply, @Headers("x-twilio-signature") signature?: string) {
+    const params = body && typeof body === "object" ? body : {};
+    await this.channels.smsHook(tenantId, params, signature);
+    // Status callbacks and anything that isn't a text from a number are acknowledged and dropped.
+    if (typeof params.From === "string" && /^\+[1-9]\d{6,14}$/.test(params.From) && typeof params.Body === "string" && params.MessageSid)
+      await this.inbox.receive(tenantId, "sms", { externalId: params.From, name: null, text: params.Body, providerId: `tw:${params.MessageSid}` });
+    return reply.code(200).header("content-type", "text/xml; charset=utf-8").send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
   }
 }
 

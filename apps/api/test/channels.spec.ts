@@ -33,9 +33,10 @@ describe("channel accounts", () => {
     expect(before.body).toEqual({
       fake: true,
       data: [
-        { channel: "telegram", connected: false, hint: null, connectedAt: null },
-        { channel: "viber", connected: false, hint: null, connectedAt: null },
-        { channel: "sms", connected: false, hint: null, connectedAt: null },
+        { channel: "telegram", connected: false, hint: null, connectedAt: null, inboundUrl: null },
+        { channel: "viber", connected: false, hint: null, connectedAt: null, inboundUrl: null },
+        // Twilio's incoming texts: the URL the salon sets on its number (review log #49).
+        { channel: "sms", connected: false, hint: null, connectedAt: null, inboundUrl: `http://api.test/api/v1/hooks/sms/${o.tenantId}` },
       ],
     });
     const r = await call(h, "PUT", "/channels/telegram", { token: o.token, body: { channel: "telegram", botToken: tgToken(id) } });

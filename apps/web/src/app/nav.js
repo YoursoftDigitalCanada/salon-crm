@@ -11,7 +11,7 @@ export const NAV = [
   { id: 'activity', label: 'Activity', icon: 'bell', rail: true, hint: 'Everything that happened' },
   { id: 'calendar', label: 'Calendar', icon: 'calendar', rail: true, hint: 'Appointments', module: 'bookings', perms: ['appointments.all', 'appointments.own'] },
   { id: 'reviews', label: 'Reviews', icon: 'star', rail: true, hint: 'What clients say', module: 'bookings', perms: ['clients.view'] },
-  { id: 'inbox', label: 'Inbox', icon: 'mail', rail: true, hint: 'Client messages', perms: ['inbox.use'] },
+  { id: 'inbox', label: 'Inbox', icon: 'mail', rail: true, hint: 'Client messages', module: 'notifications', perms: ['inbox.use'] },
   { id: 'tasks', label: 'Tasks', icon: 'note', rail: true, hint: 'To-dos and follow-ups', perms: ['tasks.use'] },
   { id: 'messages', label: 'Team chat', icon: 'chat', rail: true, hint: 'Team chat', perms: ['chat.use'] },
   { id: 'workflows', label: 'Automations', icon: 'workflow', top: true, hint: 'Automations', module: 'notifications', perms: ['workflows.manage'] },

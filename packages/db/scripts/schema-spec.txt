@@ -897,8 +897,10 @@ model Conversation conversations tenant file=messaging
   client_id uuid? -> Client setnull
   channel Enum:Channel
   external_id text?
+  contact_name text?
   assignee_user_id uuid? -> User setnull
   status Enum:ConversationStatus default=open
+  snoozed_until ts?
   last_message_at ts?
   unread_count int default=0
   @@index([tenantId, status, lastMessageAt(sort: Desc)])
@@ -915,6 +917,10 @@ model Message messages tenant nosoft file=messaging
   sent_by uuid? -> User setnull
   @@index([conversationId, createdAt])
   @@index([providerMessageId])
+
+model QuickReply quick_replies tenant file=messaging
+  title text
+  body text
 
 model NotificationLog notification_log tenant nosoft file=messaging
   client_id uuid? -> Client setnull

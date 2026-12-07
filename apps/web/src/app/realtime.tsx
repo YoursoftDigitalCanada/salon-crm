@@ -62,6 +62,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // Workflows changed or one ran: the list, its counts and the open run log refetch.
     for (const ev of ['workflows.changed', 'workflows.run']) s.on(ev, () => void qc.invalidateQueries({ queryKey: ['workflows'] }))
     s.on('campaigns.changed', () => void qc.invalidateQueries({ queryKey: ['campaigns'] }))
+    // The Inbox: a message in or out (and its delivery), a conversation read, given, snoozed or closed; quick replies.
+    for (const ev of ['inbox.message', 'inbox.changed', 'inbox.read', 'inbox.quick']) s.on(ev, () => void qc.invalidateQueries({ queryKey: ['inbox'] }))
     // The waitlist: an offer made, taken, passed on or run out.
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
     s.on('walk_ins.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'walk-ins'] }))

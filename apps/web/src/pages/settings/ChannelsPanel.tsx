@@ -15,6 +15,8 @@ interface Channel {
   /** The bot's @username, the Viber bot's name, or the Twilio number. */
   hint: string | null
   connectedAt: string | null
+  /** Texts: the URL Twilio posts incoming texts to (set by hand on the number); null for the bots, which are set up when connected. */
+  inboundUrl: string | null
 }
 interface Channels {
   /** CHANNELS_MODE=fake: nothing leaves this server. */
@@ -72,6 +74,7 @@ export default function ChannelsPanel() {
               </li>
             </ul>
           ) : null}
+          {c.channel === 'sms' && c.connected && c.inboundUrl ? <InboundUrl url={c.inboundUrl} /> : null}
           <ConnectForm channel={c.channel} connected={c.connected} />
           {c.channel === 'sms' && c.connected ? <TestText /> : null}
         </Card>
@@ -168,5 +171,23 @@ function TestText() {
         </button>
       </div>
     </form>
+  )
+}
+
+/** Where Twilio sends the salon's incoming texts (review log #49): copied into the number's "A message comes in". */
+function InboundUrl({ url }: { url: string }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="field">
+      <span className="field-label">{t('settings.channels.sms.inbound')}</span>
+      <div className="st-actions">
+        <code data-testid="sms-inbound-url">{url}</code>
+        <button type="button" className="btn ghost sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => undefined)}>
+          <Icon name="copy" size={14} /> {copied ? t('settings.channels.sms.copied') : t('settings.channels.sms.copy')}
+        </button>
+      </div>
+      <small className="field-hint">{t('settings.channels.sms.inboundHint')}</small>
+    </div>
   )
 }

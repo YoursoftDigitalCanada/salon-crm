@@ -11,6 +11,7 @@ import {
   telegramSetWebhook,
   telegramWebhookSecret,
   verifyTelegramWebhook,
+  verifyTwilioSignature,
   verifyViberSignature,
   viberBotInfo,
   viberSetWebhook,
@@ -63,7 +64,7 @@ export class ChannelsService {
     return createHmac("sha256", this.env.ENCRYPTION_KEY).update("telegram-webhook").digest("hex");
   }
 
-  webhookUrl(channel: "telegram" | "viber", tenantId: string) {
+  webhookUrl(channel: "telegram" | "viber" | "sms", tenantId: string) {
     return `${this.env.API_PUBLIC_URL.replace(/\/$/, "")}/api/v1/hooks/${channel}/${tenantId}`;
   }
 
@@ -82,10 +83,15 @@ export class ChannelsService {
     return { channel, connected: Boolean(a), hint, connectedAt: a ? a.updatedAt.toISOString() : null };
   }
 
+  /** Where Twilio sends the salon's incoming texts: set by hand on the number in Twilio (the bots' are set for them). */
+  private inbound(channel: OwnChannel, tenantId: string) {
+    return channel === "sms" ? this.webhookUrl("sms", tenantId) : null;
+  }
+
   /** GET /channels */
   async list(a: TenantAuth) {
     const accounts = await withTenant(this.prisma, a.tenantId, (tx) => Promise.all(OWN_CHANNELS.map((c) => this.account(tx, a.tenantId, c))), { userId: a.userId });
-    return { fake: this.fake, data: OWN_CHANNELS.map((c, i) => this.describe(c, accounts[i]!)) };
+    return { fake: this.fake, data: OWN_CHANNELS.map((c, i) => ({ ...this.describe(c, accounts[i]!), inboundUrl: this.inbound(c, a.tenantId) })) };
   }
 
   private rejected(channel: OwnChannel, err: unknown): never {
@@ -188,8 +194,8 @@ export class ChannelsService {
   /** POST /hooks/telegram/:tenantId: the secret Telegram sends back must be this salon's. */
   async telegramHook(tenantId: string, secretHeader: string | undefined) {
     if (!UUID.test(tenantId) || !verifyTelegramWebhook(this.telegramKey, tenantId, secretHeader)) throw new UnauthorizedException();
-    // Messages from clients reach the Inbox (next step); until then they are acknowledged and dropped.
-    return { ok: true };
+    // Only while the bot is connected: one disconnected keeps no conversations.
+    return Boolean(await withTenant(this.prisma, tenantId, (tx) => this.account(tx, tenantId, "telegram")));
   }
 
   /** POST /hooks/viber/:tenantId: signed with the salon's bot token, over the exact bytes received. */
@@ -197,6 +203,17 @@ export class ChannelsService {
     if (!UUID.test(tenantId) || !raw) throw new UnauthorizedException();
     const acct = await withTenant(this.prisma, tenantId, (tx) => this.account(tx, tenantId, "viber"));
     if (acct?.cfg.channel !== "viber" || !verifyViberSignature(acct.cfg.authToken, raw, signature)) throw new UnauthorizedException();
-    return { ok: true };
+    return true;
+  }
+
+  /**
+   * POST /hooks/sms/:tenantId: Twilio's signature, keyed by the salon's auth token, over this URL and the form fields
+   * (the URL must be the one set on the number, so it is the API's public URL).
+   */
+  async smsHook(tenantId: string, params: Record<string, string | string[] | undefined>, signature: string | undefined) {
+    if (!UUID.test(tenantId)) throw new UnauthorizedException();
+    const acct = await withTenant(this.prisma, tenantId, (tx) => this.account(tx, tenantId, "sms"));
+    if (acct?.cfg.channel !== "sms" || !verifyTwilioSignature(acct.cfg.authToken, this.webhookUrl("sms", tenantId), params, signature)) throw new UnauthorizedException();
+    return true;
   }
 }

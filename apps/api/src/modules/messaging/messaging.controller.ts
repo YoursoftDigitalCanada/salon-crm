@@ -2,6 +2,18 @@ import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Pars
 import { Public, ZodPipe } from "@salon/server-kit";
 import type { FastifyReply } from "fastify";
 import {
+  type ConversationStart,
+  conversationStartSchema,
+  type ConversationUpdate,
+  conversationUpdateSchema,
+  type InboxListQuery,
+  inboxListQuerySchema,
+  type InboxMessagesQuery,
+  inboxMessagesQuerySchema,
+  type InboxReply,
+  inboxReplySchema,
+  type QuickReplySave,
+  quickReplySaveSchema,
   type CampaignAudienceQuery,
   campaignAudienceQuerySchema,
   type CampaignRecipientsQuery,
@@ -24,6 +36,7 @@ import {
 } from "@salon/shared";
 import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import { CampaignsService, PIXEL } from "./campaigns.service";
+import { InboxService } from "./inbox.service";
 import { NotifyService } from "./notify.service";
 import { isMessageEvent, TemplatesService } from "./templates.service";
 import { WorkflowsService } from "./workflows.service";
@@ -197,5 +210,69 @@ export class CampaignTrackingController {
   async click(@Param("token") token: string, @Res() reply: FastifyReply) {
     const to = await this.campaigns.track(token, "click");
     return reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer").redirect(to, 302);
+  }
+}
+
+/** The Inbox (PLAN.md §2J, review log #49): everyone with `inbox.use`. */
+@RequireModule("notifications")
+@RequirePerm("inbox.use")
+@Controller("inbox")
+export class InboxController {
+  constructor(private readonly inbox: InboxService) {}
+
+  @Get()
+  list(@Auth() a: AuthContext, @Query(new ZodPipe(inboxListQuerySchema)) q: InboxListQuery) {
+    return this.inbox.list(a as TenantAuth, q);
+  }
+
+  @Post()
+  start(@Auth() a: AuthContext, @Body(new ZodPipe(conversationStartSchema)) d: ConversationStart) {
+    return this.inbox.start(a as TenantAuth, d);
+  }
+
+  /* Before the :id routes: "quick-replies" isn't an id. */
+  @Get("team")
+  team(@Auth() a: AuthContext) {
+    return this.inbox.team(a as TenantAuth);
+  }
+
+  @Get("quick-replies")
+  quick(@Auth() a: AuthContext) {
+    return this.inbox.listQuick(a as TenantAuth);
+  }
+
+  @Post("quick-replies")
+  addQuick(@Auth() a: AuthContext, @Body(new ZodPipe(quickReplySaveSchema)) d: QuickReplySave) {
+    return this.inbox.saveQuick(a as TenantAuth, null, d);
+  }
+
+  @Put("quick-replies/:qid")
+  editQuick(@Auth() a: AuthContext, @Param("qid", new ParseUUIDPipe()) qid: string, @Body(new ZodPipe(quickReplySaveSchema)) d: QuickReplySave) {
+    return this.inbox.saveQuick(a as TenantAuth, qid, d);
+  }
+
+  @Delete("quick-replies/:qid")
+  removeQuick(@Auth() a: AuthContext, @Param("qid", new ParseUUIDPipe()) qid: string) {
+    return this.inbox.removeQuick(a as TenantAuth, qid);
+  }
+
+  @Get(":id")
+  get(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.inbox.get(a as TenantAuth, id);
+  }
+
+  @Patch(":id")
+  update(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodPipe(conversationUpdateSchema)) d: ConversationUpdate) {
+    return this.inbox.update(a as TenantAuth, id, d);
+  }
+
+  @Get(":id/messages")
+  messages(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Query(new ZodPipe(inboxMessagesQuerySchema)) q: InboxMessagesQuery) {
+    return this.inbox.messages(a as TenantAuth, id, q);
+  }
+
+  @Post(":id/messages")
+  reply(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodPipe(inboxReplySchema)) d: InboxReply) {
+    return this.inbox.reply(a as TenantAuth, id, d.body);
   }
 }
