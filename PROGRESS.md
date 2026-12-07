@@ -1,8 +1,8 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory)**
-- Current phase: **10 — Messaging & automations**, in progress (100 %, at the gate). Done: channel adapters (Twilio SMS, Telegram, Viber), Settings → Channels (each salon's own bots and Twilio account), the notification log with retries (Automations → Message log), message templates per event, channel and language (Automations → Templates), booking messages with reminders a day and an hour before, CASL marketing consent with unsubscribe links, the workflow engine with ready-made thank-you, birthday and we-miss-you workflows, the Workflows screen (on/off, builder, run log), campaigns (segment, message, schedule, delivery and open stats), the two-way Inbox (incoming texts, Telegram and Viber, replies, assign, snooze, close, quick replies, STOP and START), MSG91 for texts in India, and the workflow actions "WhatsApp" and "AI call" (against stand-ins until Phases 11 and 13). Nothing left to build; at the gate. Phase 9 built: products and stock per branch from a ledger, transfers, the Inventory screens, suppliers and purchase orders, stock counts, low-stock alerts, and product import/export.
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations)**
+- Current phase: **11 — WhatsApp automation & bot**, just started. Phase 10 built: channel adapters (Twilio SMS, MSG91 for India, Telegram, Viber), Settings → Channels, the notification log with retries, message templates per event, channel and language, booking messages with reminders, CASL marketing consent with unsubscribe links, the workflow engine and Workflows screen (message, wait, tag, task, WhatsApp and AI call steps), campaigns, and the two-way Inbox.
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
 - Tests (last full `pnpm verify`, Phase 10 workflow actions): 622 API, 91 database on real Postgres, 215 shared, 107 domain, 63 web, 10 booking site, 70 other packages + 232 E2E, all green
 - Mocked until go-live (each switches to the real service by `.env` alone; see GO_LIVE.md):
@@ -147,6 +147,24 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 10 — APPROVED 2026-12-08 02:48
+- Commit `phase 10: Messaging & automations` with annotated tag `phase-10-done`; tracker ticked (`tracker: phase 10 done`).
+- Built: channel adapters (Twilio SMS, MSG91 for India, Telegram and Viber bots) with webhooks and signature checks; Settings →
+  Channels (each salon's own bots and text provider, keys encrypted, test text); the notification log with retries and "Send
+  again"; message templates per event, channel and language (all 12 events); booking messages and reminders a day and an hour
+  before; CASL marketing consent (express and implied, recorded) with an unsubscribe link in every marketing message; the
+  workflow engine with ready-made thank-you, birthday and we-miss-you workflows, and the Workflows screen (on/off, builder, run
+  log; steps message, wait, tag, task, WhatsApp, AI call); campaigns (segment, message, schedule, delivery and open stats); the
+  two-way Inbox (texts, Telegram, Viber; reply, assign, snooze, close, quick replies, STOP and START).
+- `pnpm verify` green on the final tree: API 622, db 91, shared 215, domain 107, channels 22, server-kit 27, voice 13, worker 8,
+  web 63, booking 10 (1178 unit/integration) and 232 E2E (every phase so far).
+- MOCKED: providers are checked against a local stand-in (`CHANNELS_MODE=fake`) until a salon connects its own Telegram, Viber,
+  Twilio or MSG91 account (MSG91 also needs a DLT-registered sender and one-variable template); the workflow WhatsApp step
+  records instead of sending until Phase 11; workflow AI calls are queued in `outbound_calls` and placed from Phase 13;
+  WhatsApp and call campaigns come with Phases 11 and 13.
+- Known limits (by design, PLAN.md review log #39 to #52): MSG91 texts are one-way (no incoming-text callback), so replies and
+  texted STOP need Twilio; delivery reports are not used; workflow AI calls are not consent-checked until Phase 13 places them.
 
 ## Phase 9 — APPROVED 2026-12-07 23:12
 - Commit `phase 9: Inventory` with annotated tag `phase-9-done`; tracker ticked (`tracker: phase 9 done`).
