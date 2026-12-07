@@ -15,19 +15,22 @@ import {
   type MessageLocale,
   toWaBody,
   WA_BUTTON_EVENTS,
+  WA_DOCUMENT_EVENTS,
   WA_LANGUAGE,
   WA_REMINDER_BUTTONS,
   waCategory,
   waTemplateName,
 } from "@salon/domain";
 import type { WaTemplateKind, WaTemplateSave, WaTemplateStatus } from "@salon/shared";
-import { waCreateTemplate, waDeleteTemplate, waEditTemplate, waListTemplates, waTemplateComponents, type WaTemplateEvent, waTemplateStatus } from "@salon/whatsapp";
+import { waCreateTemplate, waDeleteTemplate, waUploadHandle, waEditTemplate, waListTemplates, waTemplateComponents, type WaTemplateEvent, waTemplateStatus } from "@salon/whatsapp";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
 import { ChannelsService } from "../channels/channels.service";
 import { TemplatesService } from "../messaging/templates.service";
+import { sampleReceipt } from "../sales/receipt";
+import { ReceiptPdf } from "../sales/receipt-pdf";
 import { WhatsAppService } from "./whatsapp.service";
 
 /** What `wa_templates.components` holds. */
@@ -59,6 +62,7 @@ export class WaTemplatesService {
     private readonly templates: TemplatesService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly pdf: ReceiptPdf,
   ) {}
 
   /** The salon's connected account with its keys, or a clear refusal. */
@@ -113,14 +117,24 @@ export class WaTemplatesService {
   }
 
   /** The text as Meta's template: its parts with an example for each slot (this salon's sample words). */
-  private async build(a: TenantAuth, event: MessageEvent, locale: MessageLocale, text: string): Promise<WaStored> {
+  private async build(a: TenantAuth, event: MessageEvent, locale: MessageLocale, text: string, documentHandle?: string): Promise<WaStored> {
     const b = toWaBody(event, text);
     if (!b.ok) throw new BadRequestException({ code: "VALIDATION_ERROR", message: b.error, fields: { body: [b.error] } });
     const t = await withTenant(this.prisma, a.tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true, timezone: true, currency: true, country: true } }));
     const vars = this.templates.sampleVars(locale, t) as Record<string, string | undefined>;
     const examples = b.params.map((p) => vars[p] || p.replace(/_/g, " "));
     const buttons = WA_BUTTON_EVENTS.includes(event) ? [...WA_REMINDER_BUTTONS[locale]] : [];
-    return { meta: waTemplateComponents(b.text, examples, buttons), params: b.params, text: text.trim() };
+    return { meta: waTemplateComponents(b.text, examples, buttons, documentHandle), params: b.params, text: text.trim() };
+  }
+
+  /**
+   * The receipt template's example PDF (review log #58): a sample bill in the salon's name and language, uploaded to the
+   * platform's Meta app; the handle goes in the template's header.
+   */
+  private async documentHandle(a: TenantAuth, token: string) {
+    const t = await withTenant(this.prisma, a.tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true, locale: true, country: true, currency: true } }));
+    const pdf = await this.pdf.render(sampleReceipt(t));
+    return waUploadHandle(this.channels.fetchMedia, this.wa.app!.appId, token, { name: "receipt-sample.pdf", type: "application/pdf", bytes: new Uint8Array(pdf) });
   }
 
   private refused(err: unknown): never {
@@ -136,12 +150,13 @@ export class WaTemplatesService {
   async save(a: TenantAuth, event: MessageEvent, d: WaTemplateSave) {
     const acct = await this.account(a);
     const language = WA_LANGUAGE[d.locale];
-    const stored = await this.build(a, event, d.locale, d.body);
+    let stored = await this.build(a, event, d.locale, d.body);
     const own = await withTenant(this.prisma, a.tenantId, (tx) => this.own(tx, a.tenantId, acct.id, event, language));
     if (own?.status === "pending") throw new ConflictException({ code: "WA_TEMPLATE_IN_REVIEW", message: "Meta is reviewing this template. Change it once the review is done." });
     let status: WaTemplateStatus = (own?.status as WaTemplateStatus | undefined) ?? "draft";
     if (own?.metaTemplateId && EDITABLE.includes(own.status)) {
       try {
+        if (WA_DOCUMENT_EVENTS.includes(event)) stored = await this.build(a, event, d.locale, d.body, await this.documentHandle(a, acct.accessToken));
         await waEditTemplate(this.channels.fetch, acct.accessToken, own.metaTemplateId, stored.meta);
       } catch (err) {
         this.refused(err);
@@ -182,10 +197,11 @@ export class WaTemplatesService {
     if (own && own.status !== "draft") throw new ConflictException({ code: "WA_TEMPLATE_SUBMITTED", message: "This template has already been sent to Meta." });
     const stored = own ? asStored(own.components) : await this.build(a, event, k.locale, DEFAULT_TEMPLATES[k.locale][event].body);
     // A draft from before the words changed is checked again.
-    const fresh = await this.build(a, event, k.locale, stored.text ?? "");
+    let fresh = await this.build(a, event, k.locale, stored.text ?? "");
     const name = own?.name ?? (await withTenant(this.prisma, a.tenantId, (tx) => this.nextName(tx, acct.id, event, language)));
     let res: { id: string; status: string };
     try {
+      if (WA_DOCUMENT_EVENTS.includes(event)) fresh = await this.build(a, event, k.locale, fresh.text ?? "", await this.documentHandle(a, acct.accessToken));
       res = await waCreateTemplate(this.channels.fetch, acct.accessToken, acct.wabaId, { name, language, category: waCategory(event), components: fresh.meta });
     } catch (err) {
       this.refused(err);

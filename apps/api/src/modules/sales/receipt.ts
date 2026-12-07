@@ -3,6 +3,7 @@
 // GST/HST number, and the QST number in Quebec, with each tax on its own line) and in India (a "Tax invoice" with the
 // GSTIN, SAC/HSN per line, CGST + SGST or IGST and the place of supply). This file turns a sale into the printed rows,
 // in the salon's language; receipt-pdf.worker.mjs only lays them out on an 80 mm roll.
+import { createHmac } from "node:crypto";
 import type { SaleView } from "./sales.service";
 
 export interface ReceiptRow {
@@ -315,3 +316,40 @@ export function buildReceipt(r: ReceiptInput): ReceiptDoc {
 
   return { title, stamp, salon: tenant.name, date: when, header, meta, lines, totals, payments, footer, height };
 }
+
+/* ---------------- the WhatsApp e-bill (PLAN.md review log #58) ---------------- */
+
+/** The key in a receipt link: only this salon's sale opens with it. */
+export const receiptKey = (pepper: string, tenantId: string, saleId: string) => createHmac("sha256", pepper).update(`receipt:${tenantId}:${saleId}`).digest("base64url");
+/** The PDF's file name: the invoice number, or "bill". */
+export const receiptFileName = (invoiceNo: string | null) => `${invoiceNo ?? "bill"}.pdf`.replace(/[^A-Za-z0-9._/-]/g, "").replace(/\//g, "-");
+/** The signed link to a sale's PDF that opens without signing in (the one texts carry). */
+export const receiptLink = (apiPublicUrl: string, pepper: string, slug: string, tenantId: string, saleId: string) =>
+  `${apiPublicUrl.replace(/\/$/, "")}/api/v1/public/${slug}/receipts/${saleId}.pdf?key=${receiptKey(pepper, tenantId, saleId)}`;
+
+/**
+ * A made-up receipt in the salon's name and language, stamped as a sample: Meta wants an example PDF when the receipt
+ * template is created (its reviewers see it), and no client's real bill should be sent for that.
+ */
+export function sampleReceipt(tenant: { name: string; locale: string; country: string; currency: string }): ReceiptDoc {
+  const asked = tenant.locale.slice(0, 2).toLowerCase();
+  const lang = LABELS[asked] ? asked : "en";
+  const L = LABELS[lang]!;
+  const locale = `${lang}-${tenant.country}`;
+  const fmt = new Intl.NumberFormat(locale, { style: "currency", currency: tenant.currency });
+  const money = (v: number) => printable(fmt.format(v));
+  const lines: ReceiptLine[] = [
+    { name: "Haircut", amount: money(45), details: [] },
+    { name: "Blow-dry", amount: money(25), details: [] },
+  ];
+  const meta: ReceiptRow[] = [
+    { label: L.invoiceNo, value: "SAMPLE-0001" },
+    { label: L.date, value: printable(new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date())) },
+  ];
+  const totals: ReceiptRow[] = [{ label: L.total, value: money(70), bold: true }];
+  const payments: ReceiptRow[] = [{ label: L.method.card, value: money(70) }];
+  const footer = [L.thanks];
+  const count = 1.4 + 2 + 2 + meta.length + lines.length + totals.length + 1 + payments.length + footer.length;
+  return { title: L.receipt, stamp: "SAMPLE", salon: tenant.name, date: meta[1]!.value, header: [], meta, lines, totals, payments, footer, height: Math.ceil(80 + count * 12.5) };
+}
+

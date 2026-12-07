@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { type MediaFetch, WA_UPLOAD_TYPES } from "@salon/whatsapp";
 import type { Fetch } from "@salon/channels";
 import type { Redis } from "ioredis";
 
@@ -160,3 +161,43 @@ export function fakeChannels(redis: Redis): Fetch {
     return answer(404, {});
   };
 }
+
+/**
+ * CHANNELS_MODE=fake: Meta's Resumable Upload API (PLAN.md review log #58) as its guide shows. Starting a session needs
+ * a token the stand-in issued and one of the accepted types; the bytes must come with `OAuth <token>` and offset 0, and
+ * a PDF must start as one. The call is kept (GET /dev/channels) with the file's size and type, not its bytes.
+ */
+export function fakeMediaUpload(redis: Redis): MediaFetch {
+  const keep = async (c: Omit<FakeCall, "at">) => {
+    await redis.multi().lpush(FAKE_BOX, JSON.stringify({ ...c, at: new Date().toISOString() })).ltrim(FAKE_BOX, 0, 499).exec();
+  };
+  const answer = (status: number, body: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+  const err = (status: number, code: number, message: string) => answer(status, { error: { message, type: "OAuthException", code, fbtrace_id: "fake" } });
+  return async (url, init) => {
+    const u = new URL(url);
+    if (u.hostname !== "graph.facebook.com" || init?.method !== "POST") return answer(404, {});
+    const parts = u.pathname.split("/").slice(2);
+    const sessions = `${FAKE_WA}uploads`;
+    if (parts[1] === "uploads") {
+      const token = u.searchParams.get("access_token") ?? "";
+      if (!(await redis.get(`${FAKE_WA}token:${token}`))) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
+      const type = u.searchParams.get("file_type") ?? "";
+      const length = Number(u.searchParams.get("file_length"));
+      if (!WA_UPLOAD_TYPES.includes(type as never) || !(length > 0) || !u.searchParams.get("file_name")) return err(400, 100, "Invalid parameter");
+      const id = `upload:${randomUUID().replace(/-/g, "")}`;
+      await redis.hset(sessions, id, JSON.stringify({ token, type, length, name: u.searchParams.get("file_name"), app: parts[0] }));
+      return answer(200, { id });
+    }
+    const raw = parts[0]?.startsWith("upload:") ? await redis.hget(sessions, parts[0]) : null;
+    if (!raw) return err(400, 100, "Unsupported post request");
+    const s = JSON.parse(raw) as { token: string; type: string; length: number; name: string; app: string };
+    if (init.headers?.authorization !== `OAuth ${s.token}`) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
+    const bytes = init.body instanceof Uint8Array ? init.body : new TextEncoder().encode(init.body ?? "");
+    if (init.headers?.file_offset !== "0" || bytes.length !== s.length) return err(400, 100, "Invalid parameter");
+    if (s.type === "application/pdf" && Buffer.from(bytes.subarray(0, 5)).toString("latin1") !== "%PDF-") return err(400, 100, "Invalid file");
+    await redis.hdel(sessions, parts[0]!);
+    await keep({ provider: "whatsapp", method: "upload", account: s.app, body: { file_name: s.name, file_type: s.type, file_length: s.length } });
+    return answer(200, { h: `4::${Buffer.from(`${s.type}:${randomUUID()}`).toString("base64url")}` });
+  };
+}
+

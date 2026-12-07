@@ -29,8 +29,11 @@ export const WA_TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
  * The parts of a simple template in Meta's format: a body with positional slots ({{1}}, {{2}}… and one example each),
  * then up to ten quick-reply buttons (25 characters each).
  */
-export function waTemplateComponents(body: string, examples: string[], quickReplies: string[] = []): Array<Record<string, unknown>> {
-  const out: Array<Record<string, unknown>> = [{ type: "BODY", text: body, ...(examples.length ? { example: { body_text: [examples] } } : {}) }];
+export function waTemplateComponents(body: string, examples: string[], quickReplies: string[] = [], documentHandle?: string): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = [];
+  // A PDF at the top (the receipt), with an uploaded example (…/templates/components, "Media headers").
+  if (documentHandle) out.push({ type: "HEADER", format: "DOCUMENT", example: { header_handle: [documentHandle] } });
+  out.push({ type: "BODY", text: body, ...(examples.length ? { example: { body_text: [examples] } } : {}) });
   if (quickReplies.length) out.push({ type: "BUTTONS", buttons: quickReplies.map((text) => ({ type: "QUICK_REPLY", text })) });
   return out;
 }

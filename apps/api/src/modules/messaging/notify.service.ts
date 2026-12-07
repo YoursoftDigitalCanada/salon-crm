@@ -173,6 +173,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         const p = m.payload as WaPayload | null;
         if (!p?.template) return waSendText(f, to, { to: m.recipient, body: m.link ? `${m.body}\n${m.link}` : m.body, previewUrl: Boolean(m.link) }).catch(failed);
         const components: TemplateComponent[] = [];
+        // The e-bill's PDF (review log #58): Meta downloads it from the link.
+        if (p.document) components.push({ type: "header", parameters: [{ type: "document", document: { link: p.document.link, filename: p.document.filename } }] });
         if (p.params.length) components.push({ type: "body", parameters: p.params.map((text) => ({ type: "text", text })) });
         p.buttons.forEach((payload, i) => components.push({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] }));
         return waSendTemplate(f, to, { to: m.recipient, name: p.template, locale: p.language, components }).catch(failed);

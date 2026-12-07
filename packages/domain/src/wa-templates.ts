@@ -22,6 +22,9 @@ export const WA_REMINDER_BUTTONS: Record<MessageLocale, [confirm: string, resche
   hi: ["पक्का करें", "समय बदलें", "रद्द करें"],
 };
 
+/** Events whose WhatsApp template has the bill's PDF at the top (the e-bill, review log #58). */
+export const WA_DOCUMENT_EVENTS: readonly MessageEvent[] = ["payment_receipt"];
+
 /** Events whose WhatsApp template carries the Confirm / Reschedule / Cancel buttons. */
 export const WA_BUTTON_EVENTS: readonly MessageEvent[] = ["reminder_24h", "reminder_1h"];
 
@@ -82,6 +85,8 @@ export interface WaPayload {
   language: string;
   params: string[];
   buttons: string[];
+  /** The PDF in the header (the e-bill): a link Meta downloads, and the name the client sees. */
+  document?: { link: string; filename: string };
 }
 
 /** Our answers to a reminder's buttons, sent as free text (the client has just written, so the 24 hours are open). */

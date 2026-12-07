@@ -2,6 +2,7 @@
 // (Canada GST/HST + PST/RST/QST by the branch's province, India CGST/SGST or IGST) and a tip; take one or more
 // payments; a paid sale gets the next gap-free invoice number. Checking out a booking counts its paid online deposit
 // and marks the visit completed. The money is worked out by @salon/domain (saleTotals), the same code as the POS screen.
+import { EbillService } from "../whatsapp/ebill.service";
 import {
   BadGatewayException,
   BadRequestException,
@@ -220,6 +221,7 @@ export class SalesService {
     private readonly realtime: RealtimeService,
     private readonly appointments: AppointmentsService,
     private readonly payments: PaymentsService,
+    private readonly ebill: EbillService,
   ) {}
 
   private tx<T>(a: TenantAuth, fn: (tx: Tx) => Promise<T>) {
@@ -892,6 +894,7 @@ export class SalesService {
       throw err;
     }
     this.realtime.toTenant(a.tenantId, "sales.changed", { id: out.id });
+    if (out.status === "paid") await this.ebill.onPaid(a.tenantId, out.id);
     const appointmentStatus = completeVisit
       ? await this.completeVisit(a, completeVisit)
       : undefined;
@@ -1162,6 +1165,7 @@ export class SalesService {
       return presentSale(await tx.sale.findUniqueOrThrow({ where: { id: s.id }, include }));
     });
     this.realtime.toTenant(a.tenantId, "sales.changed", { id: out.id });
+    if (out.status === "paid") await this.ebill.onPaid(a.tenantId, out.id);
     const appointmentStatus = completeVisit
       ? await this.completeVisit(a, completeVisit)
       : undefined;
