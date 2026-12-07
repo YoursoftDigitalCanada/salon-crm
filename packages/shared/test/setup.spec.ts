@@ -72,3 +72,38 @@ describe("tax rates", () => {
   it.each(["100.0001", "-1", "12.34567", "1e2", "abc", ""])("refuses %s", (v) => expect(taxPercentSchema.safeParse(v).success).toBe(false));
   it("defaults: inclusive, not the default rate", () => expect(taxRateCreateSchema.parse({ name: "GST", rate: "18" })).toEqual({ name: "GST", rate: "18", isInclusive: true, isDefault: false }));
 });
+
+describe("services", () => {
+  const base = { name: "Cut", durationMin: 30, price: "300" };
+  it("accepts a minimal service and normalises blanks", async () => {
+    const { serviceCreateSchema } = await import("../src");
+    expect(serviceCreateSchema.parse({ ...base, description: " ", sacCode: "" })).toMatchObject({ description: null, sacCode: null });
+  });
+  it("free services must cost 0; SAC codes are 6 digits; resources listed once", async () => {
+    const { serviceCreateSchema, serviceUpdateSchema } = await import("../src");
+    expect(fieldsOf(serviceCreateSchema.safeParse({ ...base, priceType: "free" }))).toEqual(["price"]);
+    expect(serviceCreateSchema.safeParse({ ...base, priceType: "free", price: 0 }).success).toBe(true);
+    expect(fieldsOf(serviceCreateSchema.safeParse({ ...base, sacCode: "99972" }))).toEqual(["sacCode"]);
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(fieldsOf(serviceCreateSchema.safeParse({ ...base, resourceIds: [id, id] }))).toEqual(["resourceIds"]);
+    expect(serviceUpdateSchema.safeParse({}).success).toBe(false);
+    // Changing only the type to free is fine here; the API zeroes the stored price.
+    expect(serviceUpdateSchema.safeParse({ priceType: "free" }).success).toBe(true);
+  });
+  it("deposit overrides follow the booking-policy rules", async () => {
+    const { depositOverrideSchema } = await import("../src");
+    expect(depositOverrideSchema.safeParse({ mode: "percent", value: "101" }).success).toBe(false);
+    expect(depositOverrideSchema.safeParse({ mode: "fixed", value: "0" }).success).toBe(false);
+    expect(depositOverrideSchema.safeParse({ mode: "none", value: "0" }).success).toBe(true);
+  });
+});
+
+describe("reorder", () => {
+  it("needs at least one id, each once", async () => {
+    const { reorderSchema } = await import("../src");
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(reorderSchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(reorderSchema.safeParse({ ids: [id, id] }).success).toBe(false);
+    expect(reorderSchema.safeParse({ ids: [id] }).success).toBe(true);
+  });
+});

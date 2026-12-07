@@ -110,3 +110,79 @@ export const taxRateUpdateSchema = z
   .refine((v) => Object.keys(v).length > 0, "Nothing to change");
 export type TaxRateCreate = z.infer<typeof taxRateCreateSchema>;
 export type TaxRateUpdate = z.infer<typeof taxRateUpdateSchema>;
+
+/* ---------------- services, categories, resources (PLAN.md §6 "Services") ---------------- */
+
+const uuid = (what: string) => z.string().uuid(`Unknown ${what}`);
+
+export const serviceCategoryCreateSchema = z.object({ name: name(80), sort: z.number().int().min(0).max(10_000).optional() });
+export const serviceCategoryUpdateSchema = serviceCategoryCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type ServiceCategoryCreate = z.infer<typeof serviceCategoryCreateSchema>;
+export type ServiceCategoryUpdate = z.infer<typeof serviceCategoryUpdateSchema>;
+
+export const PRICE_TYPES = ["fixed", "from", "free"] as const;
+/** Per-service deposit, overriding the salon's booking policy (null: use the policy). */
+export const depositOverrideSchema = z
+  .object({ mode: z.enum(DEPOSIT_MODES), value: priceSchema })
+  .superRefine((v, ctx) => {
+    if (v.mode === "percent" && (Number(v.value) <= 0 || Number(v.value) > 100)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message: "Between 0 and 100 %" });
+    if (v.mode === "fixed" && Number(v.value) <= 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message: "Set the deposit amount" });
+  });
+
+const serviceFields = {
+  name: name(120),
+  description: optionalText(2000),
+  categoryId: uuid("category").nullable().optional(),
+  durationMin: z.number().int("Whole minutes").min(5, "At least 5 minutes").max(720, "At most 12 hours"),
+  bufferBeforeMin: z.number().int().min(0).max(240, "At most 240 minutes").optional(),
+  bufferAfterMin: z.number().int().min(0).max(240, "At most 240 minutes").optional(),
+  price: priceSchema,
+  priceType: z.enum(PRICE_TYPES).optional(),
+  taxRateId: uuid("tax rate").nullable().optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #7c5cff").nullable().optional(),
+  /** More than 1: a group service (class) several clients book into at once. */
+  capacity: z.number().int().min(1, "At least 1").max(100, "At most 100").optional(),
+  onlineBookable: z.boolean().optional(),
+  depositOverride: depositOverrideSchema.nullable().optional(),
+  isActive: z.boolean().optional(),
+  /** GST service accounting code (India), 6 digits, e.g. 999721. */
+  sacCode: z
+    .string()
+    .trim()
+    .regex(/^(\d{6})?$/, "6 digits")
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
+  /** Remind the client to rebook after this many days (colour touch-up at 42 …). */
+  rebookIntervalDays: z.number().int().min(1).max(730).nullable().optional(),
+  /** Rooms, chairs or machines the service needs. */
+  resourceIds: z
+    .array(uuid("resource"))
+    .max(20, "At most 20")
+    .refine((ids) => new Set(ids).size === ids.length, "Listed twice")
+    .optional(),
+};
+const freeIsZero = <T extends { priceType?: string; price?: string }>(v: T, ctx: z.RefinementCtx) => {
+  if (v.priceType === "free" && v.price !== undefined && Number(v.price) !== 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["price"], message: "A free service costs 0" });
+};
+export const serviceCreateSchema = z.object(serviceFields).superRefine(freeIsZero);
+export const serviceUpdateSchema = z
+  .object(serviceFields)
+  .partial()
+  .superRefine(freeIsZero)
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type ServiceCreate = z.infer<typeof serviceCreateSchema>;
+export type ServiceUpdate = z.infer<typeof serviceUpdateSchema>;
+
+export const reorderSchema = z.object({
+  ids: z
+    .array(z.string().uuid())
+    .min(1, "Nothing to order")
+    .max(500)
+    .refine((ids) => new Set(ids).size === ids.length, "Listed twice"),
+});
+
+export const resourceCreateSchema = z.object({ name: name(120), type: optionalText(60), branchId: uuid("branch").nullable().optional() });
+export const resourceUpdateSchema = resourceCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type ResourceCreate = z.infer<typeof resourceCreateSchema>;
+export type ResourceUpdate = z.infer<typeof resourceUpdateSchema>;
