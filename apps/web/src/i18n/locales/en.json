@@ -194,7 +194,8 @@
     "messages": "Team chat",
     "workflows": "Automations",
     "integrations": "Integrations",
-    "settings": "Settings"
+    "settings": "Settings",
+    "reviews": "Reviews"
   },
   "app": {
     "noAccess": "You don’t have access to this page",
@@ -318,7 +319,15 @@
       "depositAmount": "Amount ({{currency}})",
       "terms": "Booking terms",
       "termsExample": "Please arrive 10 minutes early. Late arrivals may get a shorter service.",
-      "termsHint": "Shown to clients before they confirm. Up to 5,000 characters."
+      "termsHint": "Shown to clients before they confirm. Up to 5,000 characters.",
+      "reviews": "Reviews",
+      "reviewsSub": "Asking clients for a review after their visit",
+      "reviewRequests": "Ask for a review after each visit",
+      "reviewRequestsHint": "Clients with an email get a link to rate their visit once it is marked done.",
+      "reviewDelay": "Send it after (hours)",
+      "reviewDelayHint": "0 sends it right away; up to 168 (7 days).",
+      "googleReviewUrl": "Google review link",
+      "googleReviewUrlHint": "Clients who give 4 or 5 stars are invited to say it on Google too. Leave empty to skip."
     },
     "tax": {
       "title": "Tax rates",
@@ -1273,6 +1282,63 @@
       "expired": "Deposit not paid",
       "refunded": "Deposit refunded",
       "refund_failed": "Deposit refund failed: refund it by hand"
+    }
+  },
+  "reviews": {
+    "title": "Reviews",
+    "sub": "What clients said after their visits",
+    "settings": "Review settings",
+    "summary": "Rating summary",
+    "byStars": "Reviews by stars",
+    "count_one": "{{count}} review",
+    "count_other": "{{count}} reviews",
+    "stars_one": "{{count}} star",
+    "stars_other": "{{count}} stars",
+    "noneYet": "No reviews yet.",
+    "filter": {
+      "shown": "Show",
+      "all": "All",
+      "onPage": "On your page",
+      "hidden": "Hidden",
+      "staff": "Stylist",
+      "anyStaff": "Any stylist",
+      "rating": "Stars",
+      "anyRating": "Any rating",
+      "clear": "Clear filters"
+    },
+    "empty": "No reviews yet",
+    "emptyBody": "After a visit is marked done, the client is emailed a link to rate it. Their reviews land here.",
+    "emptyFiltered": "No reviews match these filters",
+    "list": "Reviews",
+    "more": "Load more",
+    "client": "A client",
+    "with": "with {{name}}",
+    "visit": "visit on {{date}}",
+    "noComment": "No comment",
+    "yourReply": "Your reply",
+    "replyTo": "Reply to {{name}}",
+    "replyLabel": "Your reply",
+    "replyHintPublic": "Shown under the review on your booking page.",
+    "replyHintHidden": "Shown on your booking page if you show this review there.",
+    "postReply": "Post reply",
+    "onPage": "On your page",
+    "hiddenChip": "Hidden",
+    "followUp": "Follow-up task created",
+    "hide": "Hide",
+    "show": "Show on page",
+    "reply": "Reply",
+    "editReply": "Edit reply",
+    "removeReply": "Remove reply",
+    "delete": "Delete the review from {{name}}",
+    "deleteTitle": "Delete this review?",
+    "deleteBody": "The review from {{name}} will disappear from this list and from your booking page. It stays in the activity log.",
+    "deleteAction": "Delete review",
+    "toast": {
+      "shown": "Shown on your booking page",
+      "hidden": "Hidden from your booking page",
+      "replied": "Reply posted",
+      "replyRemoved": "Reply removed",
+      "deleted": "Review deleted"
     }
   }
 }

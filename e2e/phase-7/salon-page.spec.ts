@@ -1,23 +1,9 @@
 // The salon's mini-site on the booking page (PLAN.md §B "Salon mini-site: services + prices, staff, hours,
 // address/map, reviews"): what a visitor sees under the service list before choosing anything.
-import { expect, type Page, test } from "@playwright/test";
-import { API, uniqueIp } from "../support/session";
-import { BOOK, bookPublic, call, DAY, dayList, salon, type Salon } from "./fixtures";
+import { expect, test } from "@playwright/test";
+import { BOOK, call, rated, salon } from "./fixtures";
 
 test.use({ timezoneId: "America/Los_Angeles", locale: "en-GB" });
-
-/** A completed visit at `hhmm`, rated through its manage link. */
-async function rated(page: Page, s: Salon, hhmm: string, rating: number, comment: string, publish = true) {
-  const b = await bookPublic(page, s, hhmm, { lastName: "Rao" });
-  const id = ((await dayList(page, s, DAY)) as unknown as { id: string; refCode: string }[]).find((a) => a.refCode === b.ref)!.id;
-  await call(page, s.token, `/appointments/${id}/complete`, {});
-  const token = new URL(b.manageUrl).searchParams.get("token")!;
-  const r = await page.request.post(`${API}/public/${s.slug}/reviews`, {
-    headers: { origin: BOOK, "x-forwarded-for": uniqueIp() },
-    data: { ref: b.ref, token, rating, comment, publish },
-  });
-  expect(r.status(), await r.text()).toBe(201);
-}
 
 test.describe("The salon's page", () => {
   test("team, opening hours, address with a map link and phone, then published reviews with a reply and more on request", async ({ page }) => {

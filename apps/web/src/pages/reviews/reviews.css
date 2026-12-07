@@ -1,0 +1,183 @@
+/* Reviews page (PLAN.md §2 screens "Reviews"): the theme's cards, chips and buttons; only the layout is new. */
+.rv-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .rv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.rv-summary {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 18px;
+}
+.rv-avg {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.rv-avg strong {
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.rv-stars {
+  display: inline-flex;
+  gap: 1px;
+  color: var(--line, #d9d9e3);
+  line-height: 1;
+}
+.rv-stars .on {
+  color: var(--amber, #f5a524);
+}
+.rv-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.rv-bar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rv-bar:hover,
+.rv-bar.on {
+  background: var(--hover, rgba(127, 127, 160, 0.1));
+}
+.rv-bar.on {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.rv-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rv-bar-track {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--line, #ececf3);
+  overflow: hidden;
+}
+.rv-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--amber, #f5a524);
+}
+.rv-bar-c {
+  text-align: end;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.rv-main {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.rv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.rv-item {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+}
+.rv-item.low {
+  box-shadow: inset 3px 0 0 var(--red, #e5484d);
+}
+.rv-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.rv-head .grow {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.rv-name {
+  justify-self: start;
+  font-weight: 600;
+  padding: 0;
+}
+.rv-side {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  white-space: nowrap;
+}
+.rv-comment {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rv-reply {
+  margin-inline-start: 16px;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--hover, rgba(127, 127, 160, 0.08));
+}
+.rv-reply p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rv-reply-form {
+  display: grid;
+  gap: 6px;
+}
+.rv-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.rv-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.rv-actions .danger {
+  color: var(--red, #e5484d);
+}
+@media (max-width: 520px) {
+  .rv-head {
+    flex-wrap: wrap;
+  }
+  .rv-side {
+    justify-items: start;
+  }
+  .rv-actions {
+    margin-inline-start: 0;
+  }
+}

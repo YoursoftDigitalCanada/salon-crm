@@ -76,3 +76,17 @@ export async function dayList(page: Page, s: Salon, day: string) {
   );
   return r.appointments;
 }
+
+/** A completed visit at `hhmm` (Cut, with Asha unless `over` says otherwise), rated through its manage link. */
+export async function rated(page: Page, s: Salon, hhmm: string, rating: number, comment: string, publish = true, over: Record<string, unknown> = {}) {
+  const b = await bookPublic(page, s, hhmm, { lastName: "Rao", ...over });
+  const id = ((await dayList(page, s, DAY)) as unknown as { id: string; refCode: string }[]).find((a) => a.refCode === b.ref)!.id;
+  await call(page, s.token, `/appointments/${id}/complete`, {});
+  const token = new URL(b.manageUrl).searchParams.get("token")!;
+  const r = await page.request.post(`${API}/public/${s.slug}/reviews`, {
+    headers: { origin: BOOK, "x-forwarded-for": uniqueIp() },
+    data: { ref: b.ref, token, rating, comment, publish },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  return b;
+}

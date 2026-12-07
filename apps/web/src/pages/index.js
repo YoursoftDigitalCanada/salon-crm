@@ -11,6 +11,7 @@ const loaders = {
   analytics: () => import('./Analytics'),
   activity: () => import('./Activity'),
   calendar: () => import('./calendar/index.tsx'),
+  reviews: () => import('./reviews/index.tsx'),
   inbox: () => import('./Inbox'),
   tasks: () => import('./Tasks'),
   messages: () => import('./Messages'),

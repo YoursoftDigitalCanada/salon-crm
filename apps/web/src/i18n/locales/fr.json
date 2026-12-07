@@ -194,7 +194,8 @@
     "messages": "Clavardage d’équipe",
     "workflows": "Automatisations",
     "integrations": "Intégrations",
-    "settings": "Paramètres"
+    "settings": "Paramètres",
+    "reviews": "Avis"
   },
   "app": {
     "noAccess": "Vous n’avez pas accès à cette page",
@@ -318,7 +319,15 @@
       "depositAmount": "Montant ({{currency}})",
       "terms": "Conditions de réservation",
       "termsExample": "Veuillez arriver 10 minutes à l’avance. En cas de retard, le service pourrait être écourté.",
-      "termsHint": "Affichées aux clients avant la confirmation. Jusqu’à 5 000 caractères."
+      "termsHint": "Affichées aux clients avant la confirmation. Jusqu’à 5 000 caractères.",
+      "reviews": "Avis",
+      "reviewsSub": "Demander un avis aux clients après leur visite",
+      "reviewRequests": "Demander un avis après chaque visite",
+      "reviewRequestsHint": "Les clients avec un courriel reçoivent un lien pour noter leur visite une fois marquée terminée.",
+      "reviewDelay": "Envoyer après (heures)",
+      "reviewDelayHint": "0 l'envoie tout de suite; jusqu'à 168 (7 jours).",
+      "googleReviewUrl": "Lien vers les avis Google",
+      "googleReviewUrlHint": "Les clients qui donnent 4 ou 5 étoiles sont invités à le dire aussi sur Google. Laissez vide pour ne pas le proposer."
     },
     "tax": {
       "title": "Taux de taxe",
@@ -1273,6 +1282,63 @@
       "expired": "Acompte non payé",
       "refunded": "Acompte remboursé",
       "refund_failed": "Échec du remboursement de l’acompte : remboursez-le manuellement"
+    }
+  },
+  "reviews": {
+    "title": "Avis",
+    "sub": "Ce que les clients ont dit après leur visite",
+    "settings": "Réglages des avis",
+    "summary": "Résumé des notes",
+    "byStars": "Avis par étoiles",
+    "count_one": "{{count}} avis",
+    "count_other": "{{count}} avis",
+    "stars_one": "{{count}} étoile",
+    "stars_other": "{{count}} étoiles",
+    "noneYet": "Pas encore d'avis.",
+    "filter": {
+      "shown": "Afficher",
+      "all": "Tous",
+      "onPage": "Sur votre page",
+      "hidden": "Masqués",
+      "staff": "Coiffeur",
+      "anyStaff": "Tous les coiffeurs",
+      "rating": "Étoiles",
+      "anyRating": "Toutes les notes",
+      "clear": "Effacer les filtres"
+    },
+    "empty": "Pas encore d'avis",
+    "emptyBody": "Quand une visite est marquée terminée, le client reçoit par courriel un lien pour la noter. Ses avis arrivent ici.",
+    "emptyFiltered": "Aucun avis ne correspond à ces filtres",
+    "list": "Avis",
+    "more": "Voir plus",
+    "client": "Un client",
+    "with": "avec {{name}}",
+    "visit": "visite du {{date}}",
+    "noComment": "Sans commentaire",
+    "yourReply": "Votre réponse",
+    "replyTo": "Répondre à {{name}}",
+    "replyLabel": "Votre réponse",
+    "replyHintPublic": "Affichée sous l'avis sur votre page de réservation.",
+    "replyHintHidden": "Affichée sur votre page de réservation si vous y montrez cet avis.",
+    "postReply": "Publier la réponse",
+    "onPage": "Sur votre page",
+    "hiddenChip": "Masqué",
+    "followUp": "Tâche de suivi créée",
+    "hide": "Masquer",
+    "show": "Afficher sur la page",
+    "reply": "Répondre",
+    "editReply": "Modifier la réponse",
+    "removeReply": "Retirer la réponse",
+    "delete": "Supprimer l'avis de {{name}}",
+    "deleteTitle": "Supprimer cet avis?",
+    "deleteBody": "L'avis de {{name}} disparaîtra de cette liste et de votre page de réservation. Il reste dans le journal d'activité.",
+    "deleteAction": "Supprimer l'avis",
+    "toast": {
+      "shown": "Affiché sur votre page de réservation",
+      "hidden": "Masqué de votre page de réservation",
+      "replied": "Réponse publiée",
+      "replyRemoved": "Réponse retirée",
+      "deleted": "Avis supprimé"
     }
   }
 }

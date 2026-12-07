@@ -194,7 +194,8 @@
     "messages": "Chat da equipe",
     "workflows": "Automações",
     "integrations": "Integrações",
-    "settings": "Configurações"
+    "settings": "Configurações",
+    "reviews": "Avaliações"
   },
   "app": {
     "noAccess": "Você não tem acesso a esta página",
@@ -318,7 +319,15 @@
       "depositAmount": "Valor ({{currency}})",
       "terms": "Termos do agendamento",
       "termsExample": "Chegue 10 minutos antes. Atrasos podem encurtar o serviço.",
-      "termsHint": "Mostrados ao cliente antes de confirmar. Até 5.000 caracteres."
+      "termsHint": "Mostrados ao cliente antes de confirmar. Até 5.000 caracteres.",
+      "reviews": "Avaliações",
+      "reviewsSub": "Pedir uma avaliação aos clientes depois da visita",
+      "reviewRequests": "Pedir avaliação após cada visita",
+      "reviewRequestsHint": "Clientes com e-mail recebem um link para avaliar a visita quando ela é marcada como concluída.",
+      "reviewDelay": "Enviar depois de (horas)",
+      "reviewDelayHint": "0 envia na hora; até 168 (7 dias).",
+      "googleReviewUrl": "Link de avaliações do Google",
+      "googleReviewUrlHint": "Quem der 4 ou 5 estrelas é convidado a dizer isso também no Google. Deixe vazio para não oferecer."
     },
     "tax": {
       "title": "Impostos",
@@ -1273,6 +1282,63 @@
       "expired": "Sinal não pago",
       "refunded": "Sinal reembolsado",
       "refund_failed": "O reembolso do sinal falhou: reembolse manualmente"
+    }
+  },
+  "reviews": {
+    "title": "Avaliações",
+    "sub": "O que os clientes disseram depois da visita",
+    "settings": "Configurações de avaliações",
+    "summary": "Resumo das notas",
+    "byStars": "Avaliações por estrelas",
+    "count_one": "{{count}} avaliação",
+    "count_other": "{{count}} avaliações",
+    "stars_one": "{{count}} estrela",
+    "stars_other": "{{count}} estrelas",
+    "noneYet": "Ainda não há avaliações.",
+    "filter": {
+      "shown": "Mostrar",
+      "all": "Todas",
+      "onPage": "Na sua página",
+      "hidden": "Ocultas",
+      "staff": "Profissional",
+      "anyStaff": "Qualquer profissional",
+      "rating": "Estrelas",
+      "anyRating": "Qualquer nota",
+      "clear": "Limpar filtros"
+    },
+    "empty": "Ainda não há avaliações",
+    "emptyBody": "Quando uma visita é marcada como concluída, o cliente recebe por e-mail um link para avaliá-la. As avaliações chegam aqui.",
+    "emptyFiltered": "Nenhuma avaliação corresponde a estes filtros",
+    "list": "Avaliações",
+    "more": "Carregar mais",
+    "client": "Um cliente",
+    "with": "com {{name}}",
+    "visit": "visita em {{date}}",
+    "noComment": "Sem comentário",
+    "yourReply": "Sua resposta",
+    "replyTo": "Responder a {{name}}",
+    "replyLabel": "Sua resposta",
+    "replyHintPublic": "Aparece abaixo da avaliação na sua página de agendamento.",
+    "replyHintHidden": "Aparece na sua página de agendamento se você mostrar esta avaliação lá.",
+    "postReply": "Publicar resposta",
+    "onPage": "Na sua página",
+    "hiddenChip": "Oculta",
+    "followUp": "Tarefa de retorno criada",
+    "hide": "Ocultar",
+    "show": "Mostrar na página",
+    "reply": "Responder",
+    "editReply": "Editar resposta",
+    "removeReply": "Remover resposta",
+    "delete": "Excluir a avaliação de {{name}}",
+    "deleteTitle": "Excluir esta avaliação?",
+    "deleteBody": "A avaliação de {{name}} vai sumir desta lista e da sua página de agendamento. Ela fica no registro de atividades.",
+    "deleteAction": "Excluir avaliação",
+    "toast": {
+      "shown": "Mostrada na sua página de agendamento",
+      "hidden": "Ocultada da sua página de agendamento",
+      "replied": "Resposta publicada",
+      "replyRemoved": "Resposta removida",
+      "deleted": "Avaliação excluída"
     }
   }
 }

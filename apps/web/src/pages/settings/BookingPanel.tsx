@@ -22,6 +22,9 @@ interface Booking {
   requireOtp: boolean
   waitlistEnabled: boolean
   termsText: string | null
+  googleReviewUrl: string | null
+  reviewRequests: boolean
+  reviewRequestDelayH: number
 }
 
 const KEY = ['settings', 'booking'] as const
@@ -31,7 +34,7 @@ type Unit = keyof typeof UNITS
 const bestUnit = (m: number): Unit => (m > 0 && m % 1440 === 0 ? 'd' : m > 0 && m % 60 === 0 ? 'h' : 'min')
 
 /** The form keeps numbers as typed text, so a half-typed value never jumps around. */
-type Form = Omit<Booking, 'slotIntervalMin' | 'maxAdvanceDays' | 'cancelWindowH' | 'rescheduleWindowH' | 'minNoticeMin' | 'termsText'> & {
+type Form = Omit<Booking, 'slotIntervalMin' | 'maxAdvanceDays' | 'cancelWindowH' | 'rescheduleWindowH' | 'minNoticeMin' | 'termsText' | 'googleReviewUrl' | 'reviewRequestDelayH'> & {
   slotIntervalMin: string
   notice: string
   noticeUnit: Unit
@@ -39,6 +42,8 @@ type Form = Omit<Booking, 'slotIntervalMin' | 'maxAdvanceDays' | 'cancelWindowH'
   cancelWindowH: string
   rescheduleWindowH: string
   termsText: string
+  googleReviewUrl: string
+  reviewRequestDelayH: string
 }
 const formOf = (b: Booking): Form => {
   const unit = bestUnit(b.minNoticeMin)
@@ -51,6 +56,8 @@ const formOf = (b: Booking): Form => {
     cancelWindowH: String(b.cancelWindowH),
     rescheduleWindowH: String(b.rescheduleWindowH),
     termsText: b.termsText ?? '',
+    googleReviewUrl: b.googleReviewUrl ?? '',
+    reviewRequestDelayH: String(b.reviewRequestDelayH),
   }
 }
 const num = (s: string) => (s.trim() === '' ? NaN : Number(s))
@@ -67,6 +74,9 @@ const toBody = (f: Form) => ({
   requireOtp: f.requireOtp,
   waitlistEnabled: f.waitlistEnabled,
   termsText: f.termsText,
+  googleReviewUrl: f.googleReviewUrl,
+  reviewRequests: f.reviewRequests,
+  reviewRequestDelayH: num(f.reviewRequestDelayH),
 })
 /** API and schema errors name the stored field; show them on the input that edits it. */
 const onInputs = (e: Record<string, string>) => {
@@ -110,7 +120,7 @@ export default function BookingPanel() {
     }
   }
   const failure = save.error && !Object.keys(apiFields(save.error)).length ? errorText(save.error) : null
-  const check = (k: 'allowAnyStaff' | 'autoConfirm' | 'requireOtp' | 'waitlistEnabled', icon: string) => (
+  const check = (k: 'allowAnyStaff' | 'autoConfirm' | 'requireOtp' | 'waitlistEnabled' | 'reviewRequests', icon: string) => (
     <label className="st-row st-switch" key={k}>
       <span className="st-row-ic">
         <Icon name={icon} size={18} />
@@ -202,6 +212,40 @@ export default function BookingPanel() {
               <textarea id="bk-terms" className="input" rows={4} maxLength={5000} value={v.termsText} onChange={(e) => set('termsText', e.target.value)} placeholder={t('settings.booking.termsExample')} />
               {errors.termsText ? <small className="field-error">{errors.termsText}</small> : <small className="field-hint">{t('settings.booking.termsHint')}</small>}
             </div>
+          </div>
+        </Card>
+
+        <Card className="st-card" d={280}>
+          <CardHead title={t('settings.booking.reviews')} sub={t('settings.booking.reviewsSub')} />
+          {check('reviewRequests', 'mail')}
+          <div className="form st-fields">
+            <div className="field-row">
+              <TextField
+                label={t('settings.booking.reviewDelay')}
+                hint={t('settings.booking.reviewDelayHint')}
+                name="reviewRequestDelayH"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={168}
+                disabled={!v.reviewRequests}
+                value={v.reviewRequestDelayH}
+                onChange={(e) => set('reviewRequestDelayH', e.target.value)}
+                error={errors.reviewRequestDelayH}
+              />
+              <span />
+            </div>
+            <TextField
+              label={t('settings.booking.googleReviewUrl')}
+              hint={t('settings.booking.googleReviewUrlHint')}
+              name="googleReviewUrl"
+              type="url"
+              inputMode="url"
+              placeholder="https://g.page/r/…/review"
+              value={v.googleReviewUrl}
+              onChange={(e) => set('googleReviewUrl', e.target.value)}
+              error={errors.googleReviewUrl}
+            />
           </div>
         </Card>
       </fieldset>

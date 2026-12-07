@@ -194,7 +194,8 @@
     "messages": "Chat del equipo",
     "workflows": "Automatizaciones",
     "integrations": "Integraciones",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "reviews": "Reseñas"
   },
   "app": {
     "noAccess": "No tienes acceso a esta página",
@@ -318,7 +319,15 @@
       "depositAmount": "Importe ({{currency}})",
       "terms": "Condiciones de reserva",
       "termsExample": "Llega 10 minutos antes. Si llegas tarde, el servicio puede ser más corto.",
-      "termsHint": "Se muestran al cliente antes de confirmar. Hasta 5.000 caracteres."
+      "termsHint": "Se muestran al cliente antes de confirmar. Hasta 5.000 caracteres.",
+      "reviews": "Reseñas",
+      "reviewsSub": "Pedir una reseña a los clientes tras su visita",
+      "reviewRequests": "Pedir una reseña tras cada visita",
+      "reviewRequestsHint": "Los clientes con correo reciben un enlace para valorar su visita cuando se marca como hecha.",
+      "reviewDelay": "Enviar tras (horas)",
+      "reviewDelayHint": "0 lo envía al momento; hasta 168 (7 días).",
+      "googleReviewUrl": "Enlace de reseñas de Google",
+      "googleReviewUrlHint": "A quien dé 4 o 5 estrellas se le invita a decirlo también en Google. Déjalo vacío para no ofrecerlo."
     },
     "tax": {
       "title": "Impuestos",
@@ -1273,6 +1282,63 @@
       "expired": "Depósito no pagado",
       "refunded": "Depósito reembolsado",
       "refund_failed": "Falló el reembolso del depósito: reembólsalo a mano"
+    }
+  },
+  "reviews": {
+    "title": "Reseñas",
+    "sub": "Lo que dijeron los clientes tras su visita",
+    "settings": "Ajustes de reseñas",
+    "summary": "Resumen de valoraciones",
+    "byStars": "Reseñas por estrellas",
+    "count_one": "{{count}} reseña",
+    "count_other": "{{count}} reseñas",
+    "stars_one": "{{count}} estrella",
+    "stars_other": "{{count}} estrellas",
+    "noneYet": "Aún no hay reseñas.",
+    "filter": {
+      "shown": "Mostrar",
+      "all": "Todas",
+      "onPage": "En tu página",
+      "hidden": "Ocultas",
+      "staff": "Estilista",
+      "anyStaff": "Cualquier estilista",
+      "rating": "Estrellas",
+      "anyRating": "Cualquier valoración",
+      "clear": "Quitar filtros"
+    },
+    "empty": "Aún no hay reseñas",
+    "emptyBody": "Cuando una visita se marca como hecha, el cliente recibe por correo un enlace para valorarla. Sus reseñas llegan aquí.",
+    "emptyFiltered": "Ninguna reseña coincide con estos filtros",
+    "list": "Reseñas",
+    "more": "Cargar más",
+    "client": "Un cliente",
+    "with": "con {{name}}",
+    "visit": "visita del {{date}}",
+    "noComment": "Sin comentario",
+    "yourReply": "Tu respuesta",
+    "replyTo": "Responder a {{name}}",
+    "replyLabel": "Tu respuesta",
+    "replyHintPublic": "Se muestra bajo la reseña en tu página de reservas.",
+    "replyHintHidden": "Se muestra en tu página de reservas si muestras allí esta reseña.",
+    "postReply": "Publicar respuesta",
+    "onPage": "En tu página",
+    "hiddenChip": "Oculta",
+    "followUp": "Tarea de seguimiento creada",
+    "hide": "Ocultar",
+    "show": "Mostrar en la página",
+    "reply": "Responder",
+    "editReply": "Editar respuesta",
+    "removeReply": "Quitar respuesta",
+    "delete": "Eliminar la reseña de {{name}}",
+    "deleteTitle": "¿Eliminar esta reseña?",
+    "deleteBody": "La reseña de {{name}} desaparecerá de esta lista y de tu página de reservas. Queda en el registro de actividad.",
+    "deleteAction": "Eliminar reseña",
+    "toast": {
+      "shown": "Se muestra en tu página de reservas",
+      "hidden": "Oculta en tu página de reservas",
+      "replied": "Respuesta publicada",
+      "replyRemoved": "Respuesta quitada",
+      "deleted": "Reseña eliminada"
     }
   }
 }

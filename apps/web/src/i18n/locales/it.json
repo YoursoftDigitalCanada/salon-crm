@@ -194,7 +194,8 @@
     "messages": "Chat del team",
     "workflows": "Automazioni",
     "integrations": "Integrazioni",
-    "settings": "Impostazioni"
+    "settings": "Impostazioni",
+    "reviews": "Recensioni"
   },
   "app": {
     "noAccess": "Non hai accesso a questa pagina",
@@ -318,7 +319,15 @@
       "depositAmount": "Importo ({{currency}})",
       "terms": "Condizioni di prenotazione",
       "termsExample": "Arriva 10 minuti prima. In caso di ritardo il servizio potrebbe essere più breve.",
-      "termsHint": "Mostrate al cliente prima della conferma. Fino a 5.000 caratteri."
+      "termsHint": "Mostrate al cliente prima della conferma. Fino a 5.000 caratteri.",
+      "reviews": "Recensioni",
+      "reviewsSub": "Chiedere una recensione ai clienti dopo la visita",
+      "reviewRequests": "Chiedi una recensione dopo ogni visita",
+      "reviewRequestsHint": "I clienti con email ricevono un link per valutare la visita quando è segnata come conclusa.",
+      "reviewDelay": "Invia dopo (ore)",
+      "reviewDelayHint": "0 la invia subito; fino a 168 (7 giorni).",
+      "googleReviewUrl": "Link alle recensioni Google",
+      "googleReviewUrlHint": "Chi dà 4 o 5 stelle è invitato a dirlo anche su Google. Lascia vuoto per non proporlo."
     },
     "tax": {
       "title": "Aliquote",
@@ -1273,6 +1282,63 @@
       "expired": "Acconto non pagato",
       "refunded": "Acconto rimborsato",
       "refund_failed": "Rimborso dell'acconto non riuscito: rimborsalo a mano"
+    }
+  },
+  "reviews": {
+    "title": "Recensioni",
+    "sub": "Cosa hanno detto i clienti dopo la visita",
+    "settings": "Impostazioni recensioni",
+    "summary": "Riepilogo voti",
+    "byStars": "Recensioni per stelle",
+    "count_one": "{{count}} recensione",
+    "count_other": "{{count}} recensioni",
+    "stars_one": "{{count}} stella",
+    "stars_other": "{{count}} stelle",
+    "noneYet": "Ancora nessuna recensione.",
+    "filter": {
+      "shown": "Mostra",
+      "all": "Tutte",
+      "onPage": "Sulla tua pagina",
+      "hidden": "Nascoste",
+      "staff": "Stilista",
+      "anyStaff": "Qualsiasi stilista",
+      "rating": "Stelle",
+      "anyRating": "Qualsiasi voto",
+      "clear": "Togli filtri"
+    },
+    "empty": "Ancora nessuna recensione",
+    "emptyBody": "Quando una visita è segnata come conclusa, il cliente riceve via email un link per valutarla. Le recensioni arrivano qui.",
+    "emptyFiltered": "Nessuna recensione corrisponde a questi filtri",
+    "list": "Recensioni",
+    "more": "Carica altre",
+    "client": "Un cliente",
+    "with": "con {{name}}",
+    "visit": "visita del {{date}}",
+    "noComment": "Nessun commento",
+    "yourReply": "La tua risposta",
+    "replyTo": "Rispondi a {{name}}",
+    "replyLabel": "La tua risposta",
+    "replyHintPublic": "Compare sotto la recensione sulla tua pagina di prenotazione.",
+    "replyHintHidden": "Compare sulla tua pagina di prenotazione se ci mostri questa recensione.",
+    "postReply": "Pubblica risposta",
+    "onPage": "Sulla tua pagina",
+    "hiddenChip": "Nascosta",
+    "followUp": "Attività di richiamo creata",
+    "hide": "Nascondi",
+    "show": "Mostra sulla pagina",
+    "reply": "Rispondi",
+    "editReply": "Modifica risposta",
+    "removeReply": "Togli risposta",
+    "delete": "Elimina la recensione di {{name}}",
+    "deleteTitle": "Eliminare questa recensione?",
+    "deleteBody": "La recensione di {{name}} sparirà da questo elenco e dalla tua pagina di prenotazione. Resta nel registro attività.",
+    "deleteAction": "Elimina recensione",
+    "toast": {
+      "shown": "Mostrata sulla tua pagina di prenotazione",
+      "hidden": "Nascosta dalla tua pagina di prenotazione",
+      "replied": "Risposta pubblicata",
+      "replyRemoved": "Risposta tolta",
+      "deleted": "Recensione eliminata"
     }
   }
 }
