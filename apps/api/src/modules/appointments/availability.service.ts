@@ -294,7 +294,18 @@ export class AvailabilityService {
     q: AvailabilityQuery,
     mode: BookingMode = "staff",
   ): Promise<AvailabilityResult> {
-    const staffId = staffScope(a, q.staffId);
+    return this.findFor(a.tenantId, q, staffScope(a, q.staffId), mode, a.userId);
+  }
+
+  /** Free times for a salon (cached 30 s). Signed-in callers pass their user id; the public booking page doesn't. */
+  async findFor(
+    tenantId: string,
+    q: AvailabilityQuery,
+    staffId: string | "any",
+    mode: BookingMode,
+    userId?: string,
+  ): Promise<AvailabilityResult> {
+    const a = { tenantId };
     const key = this.cacheKey(a.tenantId, q.branchId ?? "main", q.date);
     const field = `${mode}|${q.serviceIds.join(",")}|${staffId}`;
     const hit = await this.redis.hget(key, field).catch(() => null);
@@ -321,7 +332,7 @@ export class AvailabilityService {
           slots: r.slots.map(present),
         };
       },
-      { userId: a.userId },
+      userId ? { userId } : {},
     );
     try {
       await this.redis

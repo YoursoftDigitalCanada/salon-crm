@@ -4,7 +4,7 @@ Parts of this software are adapted from the projects below. Their license notice
 
 ## Pronto
 
-Used in: `apps/api/src/modules/mail/templates.ts` (email layout), `packages/domain/src/calendar-links.ts` (Add to Google Calendar link, from `lib/gcal.ts`).
+Used in: `apps/api/src/modules/mail/templates.ts` (email layout), `packages/domain/src/calendar-links.ts` (Add to Google Calendar link, from `lib/gcal.ts`), `apps/api/src/modules/public/public.service.ts` (public booking page data, from `app/book/[slug]/page.tsx`).
 
 ```
 MIT License

@@ -32,6 +32,8 @@ import { WalkInsController } from "./modules/appointments/walk-ins.controller";
 import { CalendarFeedController } from "./modules/appointments/calendar-feed.controller";
 import { CalendarFeedService } from "./modules/appointments/calendar-feed.service";
 import { GcalController } from "./modules/appointments/gcal.controller";
+import { PublicController } from "./modules/public/public.controller";
+import { PublicService } from "./modules/public/public.service";
 import { GcalSyncService } from "./modules/appointments/gcal-sync.service";
 import { WalkInsService } from "./modules/appointments/walk-ins.service";
 import { WaitlistOffersService } from "./modules/appointments/waitlist-offers.service";
@@ -95,6 +97,7 @@ export class AppModule {
         WalkInsController,
         CalendarFeedController,
         GcalController,
+        PublicController,
       ],
       providers: [
         {
@@ -140,6 +143,7 @@ export class AppModule {
         WalkInsService,
         CalendarFeedService,
         GcalSyncService,
+        PublicService,
       ],
     };
   }
