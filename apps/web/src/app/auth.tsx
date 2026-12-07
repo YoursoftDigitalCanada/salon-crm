@@ -55,11 +55,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [endReason, setEndReason] = useState<AuthValue['endReason']>(null)
 
   useEffect(() => {
+    // A visitor who never had a session here (first visit, cookie long gone) isn't told their session "ended".
+    let hadSession = false
     const off = onSession((s, reason) => {
       setSession(s)
       setStatus(s ? 'signed-in' : 'signed-out')
-      if (!s) setEndReason(reason ?? null)
+      if (!s) setEndReason(hadSession || reason === 'signed-out' ? (reason ?? null) : null)
       else {
+        hadSession = true
         setEndReason(null)
         adoptUserLocale(s.user.locale)
       }

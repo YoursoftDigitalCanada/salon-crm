@@ -22,7 +22,7 @@ export const router = createBrowserRouter([
           { path: '/forgot', element: <Forgot /> },
         ],
       },
-      { path: '/reset', element: <Reset /> },
+      { path: '/reset-password', element: <Reset /> },
       { path: '/verify-email', element: <VerifyEmail /> },
       { path: '/invite', element: <AcceptInvite /> },
       { path: '/auth/callback', element: <AuthCallback /> },

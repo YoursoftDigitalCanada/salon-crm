@@ -8,4 +8,5 @@ RUN pnpm install --frozen-lockfile && pnpm --filter @salon/${APP} build && cp -r
 
 FROM caddy:2-alpine
 COPY --from=build /site /srv
-CMD ["caddy", "file-server", "--root", "/srv", "--listen", ":80"]
+COPY infra/Caddyfile.static /etc/caddy/Caddyfile
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
