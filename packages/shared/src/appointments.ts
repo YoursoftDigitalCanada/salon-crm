@@ -139,7 +139,7 @@ export const statusActionSchema = z
 export type StatusActionBody = z.infer<typeof statusActionSchema>;
 
 /**
- * POST /appointments/:id/move: drag to another time, drop on another stylist, or stretch the end (PLAN.md §C
+ * PATCH /appointments/:id/move: drag to another time, drop on another stylist, or stretch the end (PLAN.md §C
  * "Drag and drop to move or reassign, resize to change duration"). Every service in the appointment keeps its place
  * relative to the first one.
  */
@@ -165,3 +165,50 @@ export const appointmentMoveSchema = z
     path: ["endsAt"],
   });
 export type AppointmentMove = z.infer<typeof appointmentMoveSchema>;
+
+/**
+ * Group classes (PLAN.md §5 class_sessions / class_attendees, §7 CRUD /classes): a stylist runs a group service at a
+ * set time for up to `capacity` clients. The class takes the stylist's time; each client who joins gets their own
+ * appointment, counted against the class's capacity (not the overlap constraint).
+ */
+export const classCreateSchema = z.object({
+  serviceId: uuid("service"),
+  staffId: uuid("staff member"),
+  startsAt: z.string().datetime({ offset: true, message: "Pick a time" }),
+  /** Defaults to the service's capacity; never more. */
+  capacity: z.number().int().min(2, "At least 2 places").max(500, "At most 500 places").optional(),
+  /** Run it outside the stylist's hours, on their time off or on a closed day (never over another booking). */
+  force: z.boolean().default(false),
+});
+export type ClassCreate = z.infer<typeof classCreateSchema>;
+
+export const classUpdateSchema = z.object({
+  capacity: z.number().int().min(2, "At least 2 places").max(500, "At most 500 places"),
+});
+export type ClassUpdate = z.infer<typeof classUpdateSchema>;
+
+export const classQuerySchema = z
+  .object({
+    from: z.string().datetime({ offset: true, message: "Use an ISO date-time" }),
+    to: z.string().datetime({ offset: true, message: "Use an ISO date-time" }),
+    branchId: uuid("branch").optional(),
+  })
+  .superRefine((q, ctx) => {
+    const span = Date.parse(q.to) - Date.parse(q.from);
+    if (span <= 0)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["to"],
+        message: "The end must be after the start",
+      });
+    else if (span > CALENDAR_MAX_DAYS * 86_400_000)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["to"],
+        message: `At most ${CALENDAR_MAX_DAYS} days at a time`,
+      });
+  });
+export type ClassQuery = z.infer<typeof classQuerySchema>;
+
+export const classAttendeeSchema = z.object({ clientId: uuid("client") });
+export type ClassAttendeeCreate = z.infer<typeof classAttendeeSchema>;

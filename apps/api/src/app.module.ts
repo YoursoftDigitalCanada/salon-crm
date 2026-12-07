@@ -25,6 +25,8 @@ import { MailModule } from "./modules/mail/mail.service";
 import { AppointmentsController } from "./modules/appointments/appointments.controller";
 import { AppointmentsService } from "./modules/appointments/appointments.service";
 import { AvailabilityService } from "./modules/appointments/availability.service";
+import { ClassesController } from "./modules/appointments/classes.controller";
+import { ClassesService } from "./modules/appointments/classes.service";
 import { MeController } from "./modules/me/me.controller";
 import { OnboardingController } from "./modules/onboarding/onboarding.controller";
 import { CatalogController } from "./modules/catalog/catalog.controller";
@@ -79,6 +81,7 @@ export class AppModule {
         ClientExportController,
         ConsentController,
         AppointmentsController,
+        ClassesController,
       ],
       providers: [
         {
@@ -118,6 +121,7 @@ export class AppModule {
         IdempotencyService,
         AvailabilityService,
         AppointmentsService,
+        ClassesService,
       ],
     };
   }

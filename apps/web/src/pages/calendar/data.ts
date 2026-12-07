@@ -33,6 +33,7 @@ export interface Appointment {
   internalNotes: string | null
   client: { id: string; name: string; phone: string | null } | null
   recurrenceId: string | null
+  classId: string | null
   createdAt: string
   items: Item[]
   total: string
@@ -61,6 +62,23 @@ export interface CalendarData {
   truncated: boolean
   appointments: Appointment[]
   timeOff: TimeOff[]
+  classes: ClassSession[]
+}
+/** A group class (apps/api/src/modules/appointments/classes.service.ts presentClass). */
+export interface ClassSession {
+  id: string
+  serviceId: string
+  serviceName: string
+  color: string | null
+  staffId: string
+  staffName: string
+  staffColor: string | null
+  startsAt: string
+  endsAt: string
+  capacity: number
+  booked: number
+  spotsLeft: number
+  attendees?: { id: string; clientId: string; name: string; phone: string | null; appointmentId: string | null; status: Status }[]
 }
 export interface Staff {
   id: string
@@ -97,6 +115,7 @@ export const calendarKeys = {
   all: ['calendar'] as const,
   range: (branchId: string | undefined, from: string, to: string, cancelled: boolean) => ['calendar', 'range', branchId ?? 'main', from, to, cancelled] as const,
   one: (id: string) => ['calendar', 'one', id] as const,
+  classOne: (id: string) => ['calendar', 'class', id] as const,
   slots: (q: string) => ['calendar', 'slots', q] as const,
   staff: ['calendar', 'staff'] as const,
   services: ['calendar', 'services'] as const,
@@ -247,7 +266,7 @@ export function lanes<T extends { start: number; end: number }>(list: T[]): { e:
 }
 
 /** The hours the grid shows: at least 08:00–21:00, widened to whatever is booked outside that. */
-export function hourRange(appts: Appointment[], tz: string): [number, number] {
+export function hourRange(appts: { startsAt: string; endsAt: string }[], tz: string): [number, number] {
   let h0 = 8
   let h1 = 21
   for (const a of appts) {

@@ -2,7 +2,7 @@ import { type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEv
 import { useTranslation } from 'react-i18next'
 import { localToInstant } from '@salon/domain'
 import { Icon } from '../../components/typed'
-import { type Appointment, blockColor, canMove, canResize, clockAt, type ColorBy, dateOf, dayStart, hourRange, lanes, minuteOfDay, SNAP, snapMinute, type TimeOff } from './data'
+import { type Appointment, blockColor, type ClassSession, canMove, canResize, clockAt, type ColorBy, dateOf, dayStart, hourRange, lanes, minuteOfDay, SNAP, snapMinute, type TimeOff } from './data'
 
 const ROW = 80 // px per hour: a 30-minute appointment has room for its time
 const DRAG_FROM = 5 // px the pointer must travel before a press becomes a drag (so a click still opens it)
@@ -41,6 +41,14 @@ interface Block {
   detail: string
 }
 
+interface ClassBlock {
+  kind: 'class'
+  key: string
+  start: number
+  end: number
+  cls: ClassSession
+}
+
 interface Drag {
   block: Block
   col: number
@@ -70,6 +78,8 @@ export function TimeGrid({
   onOpen,
   onNew,
   onMove,
+  classes = [],
+  onOpenClass,
 }: {
   columns: Column[]
   appointments: Appointment[]
@@ -80,9 +90,11 @@ export function TimeGrid({
   onOpen: (a: Appointment) => void
   onNew: (date: string, time: string, staffId?: string) => void
   onMove?: (m: MoveRequest) => Promise<unknown>
+  classes?: ClassSession[]
+  onOpenClass?: (c: ClassSession) => void
 }) {
   const { t } = useTranslation()
-  const [h0, h1] = hourRange(appointments, tz)
+  const [h0, h1] = hourRange([...appointments, ...classes], tz)
   const hours = Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i)
   const top = (min: number) => ((min - h0 * 60) / 60) * ROW
   const colRefs = useRef<(HTMLDivElement | null)[]>([])
@@ -96,6 +108,7 @@ export function TimeGrid({
     const to = from + 86_400_000 * 1.2 // a DST day can be 25 h; clipping below keeps it to the date
     const out: Block[] = []
     for (const a of appointments) {
+      if (a.classId) continue // a place in a class: the class is drawn instead
       const mine = c.staffId ? a.items.filter((i) => i.staffId === c.staffId) : []
       const parts = c.staffId
         ? mine.length
@@ -122,6 +135,47 @@ export function TimeGrid({
       }
     }
     return out.filter((b) => localDay(b.appt, c, tz))
+  }
+
+  /** A column's classes (a stylist's column: theirs), on the column's date. */
+  const classesFor = (c: Column): ClassBlock[] =>
+    classes
+      .filter((k) => (!c.staffId || k.staffId === c.staffId) && dateOf(k.startsAt, tz) === c.date)
+      .map((k) => {
+        const start = minuteOfDay(Date.parse(k.startsAt), tz)
+        return { kind: 'class', key: `class:${k.id}`, start, end: Math.min(Math.max(start + 10, minuteOfDay(Date.parse(k.endsAt), tz) || 24 * 60), h1 * 60), cls: k }
+      })
+  const itemsFor = (c: Column) => [...blocksFor(c).map((b) => ({ ...b, kind: 'appt' as const })), ...classesFor(c)]
+
+  const classButton = ({ key, start, end, cls }: ClassBlock, lane: number, n: number, k: number) => {
+    const time = `${clockAt(cls.startsAt, tz)}–${clockAt(cls.endsAt, tz)}`
+    const places = t('calendar.classes.places', { booked: cls.booked, capacity: cls.capacity })
+    return (
+      <button
+        key={key}
+        type="button"
+        className={`cl-wev cal-ev cal-class${end - start <= 20 ? ' short' : ''}${cls.spotsLeft ? '' : ' full'}`}
+        style={
+          {
+            top: top(start),
+            height: Math.max(22, ((end - start) / 60) * ROW - 4),
+            left: `calc(${(lane / n) * 100}% + 3px)`,
+            width: `calc(${100 / n}% - 6px)`,
+            '--tc': (colorBy === 'staff' ? cls.staffColor : cls.color) || '#7c5cff',
+            '--k': k,
+          } as CSSProperties
+        }
+        onClick={() => onOpenClass?.(cls)}
+        aria-label={`${cls.serviceName}, ${time} · ${places}, ${cls.staffName}`}
+      >
+        <strong>
+          <Icon name="users" size={10} stroke={2.4} /> {cls.serviceName}
+        </strong>
+        <small>
+          {time} · {places}
+        </small>
+      </button>
+    )
   }
 
   const click = (c: Column) => (ev: MouseEvent<HTMLDivElement>) => {
@@ -291,7 +345,9 @@ export function TimeGrid({
                     </div>
                   )
                 })}
-                {lanes(blocksFor(c)).map(({ e: b, lane, lanes: n }, k) => {
+                {lanes(itemsFor(c)).map(({ e: item, lane, lanes: n }, k) => {
+                  if (item.kind === 'class') return classButton(item, lane, n, k)
+                  const b = item
                   const movable = Boolean(onMove) && canMove(b.appt.status)
                   const stretchable = Boolean(onMove) && b.last && canResize(b.appt.status)
                   const lifted = shown?.block.key === b.key && shown.col === ci

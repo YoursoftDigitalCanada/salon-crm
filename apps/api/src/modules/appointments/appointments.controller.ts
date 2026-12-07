@@ -6,6 +6,7 @@ import {
   HttpCode,
   NotFoundException,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Query,
@@ -67,8 +68,7 @@ export class AppointmentsController {
   }
 
   /** Drag and drop: a new time, a new stylist, a new length (PLAN.md §C). */
-  @Post("appointments/:id/move")
-  @HttpCode(200)
+  @Patch("appointments/:id/move")
   move(
     @Auth() a: AuthContext,
     @Param("id", id) appointmentId: string,

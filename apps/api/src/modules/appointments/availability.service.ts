@@ -179,6 +179,13 @@ export class AvailabilityService {
          WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL AND status NOT IN ('cancelled', 'no_show')
            AND blocked_range && tstzrange(${from}, ${to}, '[)')
            AND (staff_id = ANY(${staffIds}::uuid[]) OR resource_id IS NOT NULL)`;
+    // A class takes its stylist's whole time (with the service's buffers), however many have joined.
+    const classes = await tx.$queryRaw<{ staff_id: string; lo: Date; hi: Date }[]>`
+        SELECT c.staff_id, c.starts_at - make_interval(mins => s.buffer_before_min) AS lo,
+               c.ends_at + make_interval(mins => s.buffer_after_min) AS hi
+          FROM class_sessions c JOIN services s ON s.id = c.service_id
+         WHERE c.tenant_id = ${tenantId}::uuid AND c.deleted_at IS NULL
+           AND c.staff_id = ANY(${staffIds}::uuid[]) AND c.starts_at < ${to} AND c.ends_at > ${from}`;
     const resources = await tx.resource.findMany({
       where: { tenantId, deletedAt: null, OR: [{ branchId: null }, { branchId: branch.id }] },
       select: { id: true },
@@ -251,9 +258,12 @@ export class AvailabilityService {
         timeOff: timeOff
           .filter((t) => t.staffId === id)
           .map((t) => ({ start: t.startsAt.getTime(), end: t.endsAt.getTime() })),
-        busy: busy
-          .filter((b) => b.staff_id === id)
-          .map((b): Busy => ({ ...interval(b), group: !b.blocks_staff })),
+        busy: [
+          ...busy
+            .filter((b) => b.staff_id === id)
+            .map((b): Busy => ({ ...interval(b), group: !b.blocks_staff })),
+          ...classes.filter((c) => c.staff_id === id).map((c): Busy => interval(c)),
+        ],
         services: services[i]!,
       })),
       resources: resources.map((r) => ({
@@ -339,6 +349,33 @@ export class AvailabilityService {
     } catch (err) {
       this.log.warn(`availability cache clear failed: ${String(err)}`);
     }
+  }
+
+  /** Does a class (buffers included) overlap any of these times of this stylist's? */
+  async classClash(tx: Tx, tenantId: string, staffId: string, ranges: Interval[], except?: string) {
+    for (const r of ranges) {
+      const hit = await tx.$queryRaw<{ id: string }[]>`
+          SELECT c.id FROM class_sessions c JOIN services s ON s.id = c.service_id
+           WHERE c.tenant_id = ${tenantId}::uuid AND c.staff_id = ${staffId}::uuid AND c.deleted_at IS NULL
+             AND (${except ?? null}::uuid IS NULL OR c.id <> ${except ?? null}::uuid)
+             AND c.starts_at - make_interval(mins => s.buffer_before_min) < ${new Date(r.end)}
+             AND c.ends_at + make_interval(mins => s.buffer_after_min) > ${new Date(r.start)}
+           LIMIT 1`;
+      if (hit.length) return true;
+    }
+    return false;
+  }
+
+  /** Clear cached free times on these dates for every branch a stylist works at (all of them when unassigned). */
+  async invalidateFor(tx: Tx, tenantId: string, staffBranchId: string | null, instants: number[]) {
+    const branches = await tx.branch.findMany({
+      where: { tenantId, deletedAt: null, ...(staffBranchId ? { id: staffBranchId } : {}) },
+      select: { id: true, timezone: true },
+    });
+    return async () => {
+      for (const b of branches) await this.invalidate(tenantId, b.id, b.timezone, instants);
+      return branches.map((b) => b.id);
+    };
   }
 
   private cacheKey(tenantId: string, branch: string, date: string) {

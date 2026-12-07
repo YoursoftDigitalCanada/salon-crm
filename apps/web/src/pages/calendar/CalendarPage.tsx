@@ -8,12 +8,14 @@ import { api, ApiError } from '../../lib/api'
 import { useNow } from '../../lib/hooks'
 import { useNav } from '../clients/data'
 import { AppointmentModal } from './AppointmentModal'
+import { ClassModal } from './ClassModal'
 import {
   addDays,
   type Appointment,
   calendarKeys,
   clockAt,
   COLOR_BY,
+  type ClassSession,
   type ColorBy,
   dateOf,
   dayStart,
@@ -29,6 +31,7 @@ import {
   weekStart,
 } from './data'
 import { type Draft, NewAppointment } from './NewAppointment'
+import { NewClass } from './NewClass'
 import { type Column, type MoveRequest, TimeGrid } from './TimeGrid'
 import '../../styles/pages/calendar.css'
 import './calendar.css'
@@ -46,7 +49,7 @@ const words = (date: string, lang: string, opts: Intl.DateTimeFormatOptions) => 
 export default function CalendarPage({ initial }: { initial?: string }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
-  const { session } = useAuth()
+  const { session, can } = useAuth()
   const now = useNow(60_000) as number
   const branches = useBranches()
   const staff = useStaff()
@@ -61,6 +64,9 @@ export default function CalendarPage({ initial }: { initial?: string }) {
   const [open, setOpen] = useState<Appointment | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [colorBy, setColorBy] = useState<ColorBy>('status')
+  const [openClass, setOpenClass] = useState<ClassSession | null>(null)
+  const [newClass, setNewClass] = useState(false)
+  const manage = can('appointments.all')
   const [ask, setAsk] = useState<{ m: MoveRequest; why: string } | null>(null)
   const qc = useQueryClient()
   const { toast } = useNav()
@@ -99,6 +105,7 @@ export default function CalendarPage({ initial }: { initial?: string }) {
   const move = async (m: MoveRequest, force = false) => {
     try {
       const a = await api<Appointment>(`/appointments/${m.appt.id}/move`, {
+        method: 'PATCH',
         body: { startsAt: m.startsAt, endsAt: m.endsAt, staffId: m.staffId, fromStaffId: m.fromStaffId, force },
       })
       await qc.invalidateQueries({ queryKey: calendarKeys.all })
@@ -127,6 +134,11 @@ export default function CalendarPage({ initial }: { initial?: string }) {
         <button type="button" className="btn outline" onClick={() => setSel(todayIso)}>
           <Icon name="target" size={17} /> {t('calendar.today')}
         </button>
+        {manage ? (
+          <button type="button" className="btn outline" onClick={() => setNewClass(true)}>
+            <Icon name="users" size={17} /> {t('calendar.classes.new')}
+          </button>
+        ) : null}
         <button type="button" className="btn accent" onClick={() => newAt(sel)}>
           <Icon name="plus" size={17} stroke={2.4} /> {t('calendar.newAppointment')}
         </button>
@@ -194,12 +206,37 @@ export default function CalendarPage({ initial }: { initial?: string }) {
         ) : view === 'staff' && !columns.length ? (
           <Empty icon="users" title={t('calendar.noStaff')} body={t('calendar.noStaffBody')} />
         ) : (
-          <TimeGrid columns={columns} appointments={appts} timeOff={timeOff} tz={tz} now={now} colorBy={colorBy} onOpen={setOpen} onNew={newAt} onMove={move} />
+          <TimeGrid
+            columns={columns}
+            appointments={appts}
+            timeOff={timeOff}
+            tz={tz}
+            now={now}
+            colorBy={colorBy}
+            onOpen={setOpen}
+            onNew={newAt}
+            onMove={move}
+            classes={cal.data?.classes ?? []}
+            onOpenClass={setOpenClass}
+          />
         )}
         {cal.data?.truncated ? <p className="muted cal-trunc">{t('calendar.truncated')}</p> : null}
       </Card>
 
       {ask ? <MoveAnyway why={ask.why} onClose={() => setAsk(null)} run={() => move(ask.m, true)} /> : null}
+      {openClass ? <ClassModal key={openClass.id} cls={openClass} tz={tz} canManage={manage} onClose={() => setOpenClass(null)} /> : null}
+      {newClass ? (
+        <NewClass
+          date={sel}
+          tz={tz}
+          staff={team}
+          onClose={() => setNewClass(false)}
+          onCreated={(c) => {
+            setNewClass(false)
+            setSel(dateOf(c.startsAt, tz))
+          }}
+        />
+      ) : null}
       {open ? <AppointmentModal key={open.id} appt={open} tz={tz} onClose={() => setOpen(null)} /> : null}
       {draft ? (
         <NewAppointment

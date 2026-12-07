@@ -1,4 +1,4 @@
-// POST /appointments/:id/move: the calendar's drag and drop (move, reassign, resize).
+// PATCH /appointments/:id/move: the calendar's drag and drop (move, reassign, resize).
 import { expectIsolated } from "./isolation";
 import { call, type Harness, joinAs, openHarness } from "./support";
 import { at, bookIn, nextWeekday, type Salon, salonIn, slotsIn } from "./booking-fixtures";
@@ -16,7 +16,7 @@ const salon = () => salonIn(h);
 const slots = slotsIn(() => h);
 const book = bookIn(() => h);
 const move = (s: Salon, id: string, body: unknown, token = s.token) =>
-  call(h, "POST", `/appointments/${id}/move`, { token, body });
+  call(h, "PATCH", `/appointments/${id}/move`, { token, body });
 
 interface Item {
   staffId: string;
@@ -306,7 +306,7 @@ describe("access", () => {
     ]);
     expect((await move(s, "not-a-uuid", { startsAt: a.startsAt })).status).toBe(400);
     expect(
-      (await call(h, "POST", `/appointments/${a.id}/move`, { body: { startsAt: a.startsAt } }))
+      (await call(h, "PATCH", `/appointments/${a.id}/move`, { body: { startsAt: a.startsAt } }))
         .status,
     ).toBe(401);
   });

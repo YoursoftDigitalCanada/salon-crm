@@ -258,7 +258,7 @@ describe("cancel this and the following", () => {
     const s = await salon();
     const other = await salon();
     const r = await series(s, { repeat: { every: 1, unit: "week", count: 2 } });
-    const m = await call(h, "POST", `/appointments/${r.body.id}/move`, {
+    const m = await call(h, "PATCH", `/appointments/${r.body.id}/move`, {
       token: s.token,
       body: { startsAt: at(TUESDAY, "12:00") },
     });

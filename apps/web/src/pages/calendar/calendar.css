@@ -298,6 +298,33 @@
   border-top: 1px solid var(--line);
 }
 
+.cal-class {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tc) 18%, var(--card)) 0 8px, color-mix(in srgb, var(--tc) 12%, var(--card)) 8px 16px);
+}
+.cal-class.full strong::after {
+  content: ' ●';
+  color: var(--tc);
+}
+.cal-places {
+  display: inline-flex;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}
+.cal-places.full {
+  color: #b91c1c;
+  background: color-mix(in srgb, #f43f5e 14%, var(--card));
+}
+.cal-places-form {
+  display: grid;
+  grid-template-columns: 1fr 110px auto;
+  align-items: center;
+  gap: 10px;
+}
+
 /* ---------- new appointment ---------- */
 .cal-new {
   display: grid;

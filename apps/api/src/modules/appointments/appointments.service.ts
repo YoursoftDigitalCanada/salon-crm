@@ -30,12 +30,10 @@ import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
 import { AvailabilityService, staffScope } from "./availability.service";
+import { ClassesService } from "./classes.service";
+import { slotTaken } from "./errors";
 
-export const slotTaken = () =>
-  new ConflictException({
-    code: "SLOT_TAKEN",
-    message: "That time was just taken. Pick another time.",
-  });
+export { slotTaken } from "./errors";
 const CALENDAR_LIMIT = 2000;
 /** Minutes after local midnight at an instant. */
 const minuteOf = (ms: number, tz: string) => {
@@ -75,6 +73,7 @@ const include = {
     },
   },
   client: { select: { id: true, firstName: true, lastName: true, phoneE164: true } },
+  classAttendees: { where: { deletedAt: null }, select: { sessionId: true } },
 };
 
 type Row = NonNullable<Awaited<ReturnType<Tx["appointment"]["findFirst"]>>> & {
@@ -98,6 +97,7 @@ type Row = NonNullable<Awaited<ReturnType<Tx["appointment"]["findFirst"]>>> & {
     lastName: string | null;
     phoneE164: string | null;
   } | null;
+  classAttendees?: { sessionId: string }[];
 };
 
 export function presentAppointment(r: Row) {
@@ -119,6 +119,8 @@ export function presentAppointment(r: Row) {
         }
       : null,
     recurrenceId: r.recurrenceId,
+    /** A place in this class (the calendar draws the class, not each place). */
+    classId: r.classAttendees?.[0]?.sessionId ?? null,
     createdAt: r.createdAt.toISOString(),
     items: r.appointmentItems.map((i) => ({
       id: i.id,
@@ -154,6 +156,7 @@ export class AppointmentsService {
     private readonly availability: AvailabilityService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly classes: ClassesService,
   ) {}
 
   async create(a: TenantAuth, d: AppointmentCreate) {
@@ -462,6 +465,11 @@ export class AppointmentsService {
             where: { tenantId: a.tenantId, appointmentId: t.id, deletedAt: null },
             data: { status: rule.to },
           });
+          // A place in a class follows its appointment (a cancelled one frees the place).
+          await tx.classAttendee.updateMany({
+            where: { tenantId: a.tenantId, appointmentId: t.id, deletedAt: null },
+            data: { status: rule.to },
+          });
           await this.audit.write(tx, {
             tenantId: a.tenantId,
             userId: a.userId,
@@ -499,7 +507,7 @@ export class AppointmentsService {
   }
 
   /**
-   * POST /appointments/:id/move: the calendar's drag and drop. Every service shifts by the same amount, so their
+   * PATCH /appointments/:id/move: the calendar's drag and drop. Every service shifts by the same amount, so their
    * order and gaps stay; `staffId` hands `fromStaffId`'s services (or all of them, when one stylist does the lot) to
    * someone else; `endsAt` stretches or shortens the last service. Prices stay as booked: the client was quoted them.
    * The new stylist must offer the service. Outside their hours, on their time off or on a closed day the move is
@@ -525,6 +533,16 @@ export class AppointmentsService {
               code: "INVALID_STATUS",
               message: `A ${r.status.replace("_", " ")} appointment can't be moved`,
               details: { status: r.status },
+            });
+          if (
+            await tx.classAttendee.findFirst({
+              where: { tenantId: a.tenantId, appointmentId: id, deletedAt: null },
+              select: { id: true },
+            })
+          )
+            throw new ConflictException({
+              code: "IN_CLASS",
+              message: "This is a place in a class: move or change the class instead",
             });
           const items = r.appointmentItems;
           const delta = Date.parse(d.startsAt) - r.startsAt.getTime();
@@ -658,6 +676,20 @@ export class AppointmentsService {
             }
           }
 
+          // A class takes its stylist's time: never drop onto one, even when forced.
+          for (const sid of [...new Set(plan.map((p) => p.staffId))])
+            if (
+              await this.availability.classClash(
+                tx,
+                a.tenantId,
+                sid,
+                plan
+                  .filter((p) => p.staffId === sid)
+                  .map((p) => ({ start: p.startsAt, end: p.endsAt })),
+              )
+            )
+              throw slotTaken();
+
           // Take the items out of the overlap checks, then put them back at their new times: moving one at a time
           // would let an item collide with its own neighbour's old time.
           await tx.appointmentItem.updateMany({
@@ -760,6 +792,7 @@ export class AppointmentsService {
           to: to.toISOString(),
           truncated: rows.length === CALENDAR_LIMIT,
           appointments: rows.map(presentAppointment),
+          classes: await this.classes.inRange(tx, a.tenantId, branch.id, from, to, own),
           timeOff: timeOff.map((t) => ({
             id: t.id,
             staffId: t.staffId,
