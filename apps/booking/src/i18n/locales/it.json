@@ -191,5 +191,20 @@
     "refundFailed": "Il salone ti rimborserà l'acconto di {{amount}}.",
     "expired": "L'acconto non è stato pagato in tempo, quindi la prenotazione è stata annullata.",
     "notPaid": "Il pagamento non è stato completato. Puoi riprovare fino alle {{time}}."
+  },
+  "about": {
+    "reviews": "Cosa dicono i clienti",
+    "reviewCount_one": "{{count}} recensione",
+    "reviewCount_other": "{{count}} recensioni",
+    "client": "Un cliente",
+    "with": "con {{name}}",
+    "reply": "Risposta del salone:",
+    "more": "Altre recensioni",
+    "team": "Il nostro team",
+    "hours": "Orari di apertura",
+    "closed": "Chiuso",
+    "where": "Dove siamo",
+    "map": "Apri in Mappe",
+    "call": "Chiama il {{phone}}"
   }
 }

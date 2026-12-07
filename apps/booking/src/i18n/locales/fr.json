@@ -191,5 +191,20 @@
     "refundFailed": "Le salon vous remboursera votre acompte de {{amount}}.",
     "expired": "L'acompte n'a pas été payé à temps : cette réservation a été annulée.",
     "notPaid": "Le paiement n'a pas été effectué. Vous pouvez réessayer jusqu'à {{time}}."
+  },
+  "about": {
+    "reviews": "Ce que disent nos clients",
+    "reviewCount_one": "{{count}} avis",
+    "reviewCount_other": "{{count}} avis",
+    "client": "Un client",
+    "with": "avec {{name}}",
+    "reply": "Réponse du salon :",
+    "more": "Plus d'avis",
+    "team": "Notre équipe",
+    "hours": "Heures d'ouverture",
+    "closed": "Fermé",
+    "where": "Nous trouver",
+    "map": "Ouvrir dans Plans",
+    "call": "Appeler le {{phone}}"
   }
 }

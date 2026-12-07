@@ -191,5 +191,20 @@
     "refundFailed": "O salão vai reembolsar seu sinal de {{amount}}.",
     "expired": "O sinal não foi pago a tempo, então esta reserva foi liberada.",
     "notPaid": "O pagamento não foi concluído. Você pode tentar de novo até {{time}}."
+  },
+  "about": {
+    "reviews": "O que os clientes dizem",
+    "reviewCount_one": "{{count}} avaliação",
+    "reviewCount_other": "{{count}} avaliações",
+    "client": "Um cliente",
+    "with": "com {{name}}",
+    "reply": "Resposta do salão:",
+    "more": "Mais avaliações",
+    "team": "Nossa equipe",
+    "hours": "Horário de funcionamento",
+    "closed": "Fechado",
+    "where": "Como chegar",
+    "map": "Abrir no Mapas",
+    "call": "Ligar para {{phone}}"
   }
 }

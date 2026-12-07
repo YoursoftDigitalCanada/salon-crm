@@ -154,3 +154,11 @@ export interface Managed {
   cancelBefore: string
   rescheduleBefore: string
 }
+
+/** GET /public/:slug/reviews: published reviews, newest first; `next` is the cursor for older ones. */
+export interface PublicReviews {
+  average: number | null
+  count: number
+  data: { id: string; rating: number; comment: string | null; name: string | null; staffName: string | null; createdAt: string; reply: string | null }[]
+  next: string | null
+}

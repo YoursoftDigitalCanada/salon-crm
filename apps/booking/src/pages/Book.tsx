@@ -14,6 +14,7 @@ import { Turnstile } from '../lib/turnstile'
 import { type ContactValues, emptyContact } from '../lib/contact'
 import { ContactFields } from './Contact'
 import { Frame } from './Frame'
+import { SalonInfo } from './SalonInfo'
 
 type Step = 'services' | 'staff' | 'time' | 'details' | 'done' | 'waitlist' | 'waitlisted'
 const DAYS_SHOWN = 14
@@ -427,6 +428,8 @@ export function BookPage({ slug }: { slug: string }) {
           {picked.length > 0 && !able.length && <p className="bk-err">{t('services.noOneDoesAll')}</p>}
         </section>
       )}
+
+      {step === 'services' && <SalonInfo data={data} branch={branch} slug={slug} lang={lang} />}
 
       {step === 'staff' && (
         <section className="bk-card" aria-labelledby="h-staff">

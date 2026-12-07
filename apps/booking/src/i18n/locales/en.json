@@ -191,5 +191,20 @@
     "refundFailed": "The salon will refund your {{amount}} deposit.",
     "expired": "The deposit wasn't paid in time, so this booking was released.",
     "notPaid": "The payment wasn't completed. You can try again until {{time}}."
+  },
+  "about": {
+    "reviews": "What clients say",
+    "reviewCount_one": "{{count}} review",
+    "reviewCount_other": "{{count}} reviews",
+    "client": "A client",
+    "with": "with {{name}}",
+    "reply": "Reply from the salon:",
+    "more": "More reviews",
+    "team": "Our team",
+    "hours": "Opening hours",
+    "closed": "Closed",
+    "where": "Find us",
+    "map": "Open in Maps",
+    "call": "Call {{phone}}"
   }
 }

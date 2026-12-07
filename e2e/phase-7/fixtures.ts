@@ -1,6 +1,6 @@
 // Shared set-up for the Phase 7 browser tests: a salon in India with a cut and a colour, and two stylists.
 import { expect, type Page } from "@playwright/test";
-import { API, registerOwner, WEB } from "../support/session";
+import { API, registerOwner, uniqueIp, WEB } from "../support/session";
 
 export const BOOK = "http://localhost:4174";
 
@@ -45,10 +45,11 @@ let n = 0;
 /** A different Indian mobile number each time. */
 export const phone = () => `95${String(Date.now() % 1_000_000).padStart(6, "0")}${String(++n % 100).padStart(2, "0")}`;
 
-/** Book through the public API, as the booking page would. */
+/** Book through the public API, as the booking page would (each from its own address, so tests that book many
+ * times don't use up the per-address booking limit the browser tests share). */
 export async function bookPublic(page: Page, s: Salon, hhmm: string, over: Record<string, unknown> = {}) {
   const r = await page.request.post(`${API}/public/${s.slug}/bookings`, {
-    headers: { origin: BOOK },
+    headers: { origin: BOOK, "x-forwarded-for": uniqueIp() },
     data: { serviceIds: [s.cut], staffId: s.asha, startsAt: at(hhmm), firstName: "Ann", phone: phone(), ...over },
   });
   expect(r.status(), await r.text()).toBe(201);

@@ -191,5 +191,20 @@
     "refundFailed": "El salón te reembolsará el depósito de {{amount}}.",
     "expired": "El depósito no se pagó a tiempo, así que la reserva se liberó.",
     "notPaid": "El pago no se completó. Puedes intentarlo de nuevo hasta las {{time}}."
+  },
+  "about": {
+    "reviews": "Lo que dicen los clientes",
+    "reviewCount_one": "{{count}} reseña",
+    "reviewCount_other": "{{count}} reseñas",
+    "client": "Un cliente",
+    "with": "con {{name}}",
+    "reply": "Respuesta del salón:",
+    "more": "Más reseñas",
+    "team": "Nuestro equipo",
+    "hours": "Horario",
+    "closed": "Cerrado",
+    "where": "Cómo llegar",
+    "map": "Abrir en Mapas",
+    "call": "Llamar al {{phone}}"
   }
 }
