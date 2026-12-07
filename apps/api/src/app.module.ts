@@ -6,6 +6,7 @@ import { AuditService } from "./common/audit.service";
 import { AuthGuard } from "./common/auth.guard";
 import { BruteForceService } from "./common/brute-force.service";
 import { MembershipCache } from "./common/membership-cache";
+import { RealtimeService } from "./common/realtime.service";
 import { RevokedSessions } from "./common/sessions";
 import type { Env } from "./env";
 import { InfraModule } from "./infra/infra.module";
@@ -15,6 +16,8 @@ import { GoogleAuthService } from "./modules/auth/google.service";
 import { TokensService } from "./modules/auth/tokens.service";
 import { MailModule } from "./modules/mail/mail.service";
 import { MeController } from "./modules/me/me.controller";
+import { OnboardingController } from "./modules/onboarding/onboarding.controller";
+import { OnboardingService } from "./modules/onboarding/onboarding.service";
 import { TeamController } from "./modules/team/team.controller";
 import { TeamService } from "./modules/team/team.service";
 import { TenantSetupService } from "./modules/tenants/tenant-setup.service";
@@ -29,7 +32,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule],
-      controllers: [HealthController, AuthController, MeController, TeamController],
+      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController],
       providers: [
         {
           provide: HEALTH_OPTIONS,
@@ -49,6 +52,8 @@ export class AppModule {
         GoogleAuthService,
         TenantSetupService,
         TeamService,
+        OnboardingService,
+        RealtimeService,
       ],
     };
   }

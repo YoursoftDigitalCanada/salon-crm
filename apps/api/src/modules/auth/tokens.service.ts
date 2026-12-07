@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import type { AuthTokenType, PrismaClient } from "@salon/db";
 import { randomToken, tokenHash } from "../../common/crypto";
+import { RealtimeService } from "../../common/realtime.service";
 import { ACCESS_TTL_S, RevokedSessions } from "../../common/sessions";
 import type { AccessClaims } from "../../common/auth.guard";
 import type { Env } from "../../env";
@@ -34,6 +35,7 @@ export class TokensService {
     @Inject(ENV) private readonly env: Env,
     private readonly jwt: JwtService,
     private readonly revoked: RevokedSessions,
+    private readonly realtime: RealtimeService,
   ) {}
 
   hash(token: string): string {
@@ -118,6 +120,7 @@ export class TokensService {
   async revokeFamily(familyId: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: new Date() } });
     await this.revoked.revoke(familyId);
+    this.realtime.endSession(familyId);
   }
 
   /** Sign out everywhere (optionally keeping the current device). */
@@ -131,6 +134,7 @@ export class TokensService {
     if (ids.length) {
       await this.prisma.refreshToken.updateMany({ where: { familyId: { in: ids }, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.revoked.revoke(...ids);
+      for (const id of ids) this.realtime.endSession(id);
     }
     return ids.length;
   }

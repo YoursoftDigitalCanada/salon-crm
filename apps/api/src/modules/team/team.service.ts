@@ -6,6 +6,7 @@ import type { TenantAuth } from "../../common/auth-context";
 import { BruteForceService, LIMITS } from "../../common/brute-force.service";
 import { hashPassword, randomToken, sha256Hex } from "../../common/crypto";
 import { MembershipCache } from "../../common/membership-cache";
+import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { MailService } from "../mail/mail.service";
@@ -28,6 +29,7 @@ export class TeamService {
     private readonly cache: MembershipCache,
     private readonly mail: MailService,
     private readonly bf: BruteForceService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   private tx<T>(a: TenantAuth, fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -96,6 +98,9 @@ export class TeamService {
       return updated;
     });
     await this.cache.invalidate(a.tenantId, result.userId);
+    if (result.status !== "active") this.realtime.removeFromTenant(a.tenantId, result.userId);
+    else this.realtime.toUser(result.userId, "membership.changed", { tenantId: a.tenantId });
+    this.realtime.toTenant(a.tenantId, "team.changed");
     return (await this.list(a)).find((m) => m.id === id);
   }
 
@@ -111,6 +116,8 @@ export class TeamService {
       return m.userId;
     });
     await this.cache.invalidate(a.tenantId, userId);
+    this.realtime.removeFromTenant(a.tenantId, userId);
+    this.realtime.toTenant(a.tenantId, "team.changed");
   }
 
   private async assertNotLastOwner(tx: Tx, tenantId: string, exceptMembershipId: string): Promise<void> {

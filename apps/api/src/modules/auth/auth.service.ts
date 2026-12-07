@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
-import { myTenants, PG, pgErrorCode, type PrismaClient, withUser } from "@salon/db";
-import { effectivePermissions, type PermissionOverrides, type RegisterInput } from "@salon/shared";
+import { myTenants, PG, pgErrorCode, type PrismaClient, withTenant, withUser } from "@salon/db";
+import { effectivePermissions, ONBOARDING_DONE, type PermissionOverrides, type RegisterInput } from "@salon/shared";
 import type { Redis } from "ioredis";
 import { AuditService } from "../../common/audit.service";
 import { BruteForceService, LIMITS } from "../../common/brute-force.service";
@@ -24,7 +24,25 @@ export interface SessionPayload {
   accessToken: string;
   expiresIn: number;
   user: { id: string; email: string; name: string; phone: string | null; locale: string; emailVerified: boolean; totpEnabled: boolean; avatarUrl: string | null };
-  tenant: { id: string; name: string; slug: string; status: string; role: string; permissions: string[]; modules: string[] } | null;
+  tenant: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    role: string;
+    permissions: string[];
+    modules: string[];
+    businessType: string;
+    country: string;
+    currency: string;
+    timezone: string;
+    locale: string;
+    brandColor: string | null;
+    logoUrl: string | null;
+    trialEndsAt: string | null;
+    /** The setup wizard is finished (PLAN.md §2A). */
+    onboarded: boolean;
+  } | null;
   tenants: { id: string; name: string; slug: string; status: string; role: string; logoUrl: string | null }[];
 }
 
@@ -164,6 +182,7 @@ export class AuthService {
     if (chosen) {
       const m = await this.memberships.get(chosen.tenant_id, userId);
       if (m) {
+        const t = await withTenant(this.prisma, chosen.tenant_id, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: chosen.tenant_id } }), { userId });
         tenant = {
           id: chosen.tenant_id,
           name: chosen.name,
@@ -172,6 +191,15 @@ export class AuthService {
           role: m.role,
           permissions: m.perms,
           modules: m.modules,
+          businessType: t.businessType,
+          country: t.country,
+          currency: t.currency,
+          timezone: t.timezone,
+          locale: t.locale,
+          brandColor: t.brandColor,
+          logoUrl: t.logoUrl,
+          trialEndsAt: t.trialEndsAt?.toISOString() ?? null,
+          onboarded: t.onboardingStep >= ONBOARDING_DONE,
         };
       }
     }

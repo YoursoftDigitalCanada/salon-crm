@@ -157,3 +157,21 @@ export async function loginAs(h: Harness, email: string, tenantId?: string): Pro
 }
 
 export { DEMO };
+
+/** Invite someone into the caller's salon and accept as a new account; returns their access token. */
+export async function joinAs(h: Harness, ownerToken: string, role: string): Promise<{ email: string; token: string; cookie: string }> {
+  const email = uniqueEmail(role);
+  const inv = await call(h, "POST", "/invitations", { token: ownerToken, body: { email, role } });
+  if (inv.status !== 201) throw new Error(`invite failed: ${inv.status} ${JSON.stringify(inv.body)}`);
+  const mail = await waitForMail(h, email, "invitation");
+  const acc = await call(h, "POST", `/invitations/${tokenFromLink(mail.link)}/accept`, { body: { name: role, password: PASSWORD }, ip: freshIp() });
+  if (acc.status !== 200) throw new Error(`accept failed: ${acc.status} ${JSON.stringify(acc.body)}`);
+  return { email, token: acc.body.accessToken as string, cookie: acc.cookies.rt!.value };
+}
+
+/** Listen on a free port (Socket.IO needs a real server, inject() is not enough). */
+export async function listen(h: Harness): Promise<string> {
+  await h.app.listen(0, "127.0.0.1");
+  const addr = h.app.getHttpServer().address() as { port: number };
+  return `http://127.0.0.1:${addr.port}`;
+}
