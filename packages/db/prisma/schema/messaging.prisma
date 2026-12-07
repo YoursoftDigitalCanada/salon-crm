@@ -386,6 +386,8 @@ model ExportJob {
   type      String
   status    JobStatus @default(queued)
   fileUrl   String?   @map("file_url")
+  params    Json      @default("{}")
+  totals    Json      @default("{}")
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 

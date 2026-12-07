@@ -938,6 +938,8 @@ model ExportJob export_jobs tenant nosoft file=messaging
   type text
   status Enum:JobStatus default=queued
   file_url text?
+  params json default="{}"
+  totals json default="{}"
 
 # ---------------------------------------------------------------- WhatsApp
 model WaAccount wa_accounts tenant file=whatsapp

@@ -415,7 +415,7 @@ export class ClientsService {
   /* ---------------- saved segments ---------------- */
 
   /** A segment's stored filter, read through today's schema (a key it no longer knows is dropped, never trusted). */
-  private async segment(tx: Tx, tenantId: string, id: string, field?: string) {
+  async segment(tx: Tx, tenantId: string, id: string, field?: string) {
     const s = await tx.segment.findFirst({ where: { tenantId, id, deletedAt: null } });
     if (!s) throw notFound("Segment", field);
     const p = clientFilterSchema.safeParse(s.filter);

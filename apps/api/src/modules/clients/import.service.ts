@@ -2,13 +2,12 @@ import { randomUUID } from "node:crypto";
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit, ServiceUnavailableException } from "@nestjs/common";
 import { type ImportJob, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { type ClientImport, IMPORT_SOURCES } from "@salon/shared";
-import { Queue, Worker } from "bullmq";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
-import { connectionFromUrl } from "../../infra/queues";
+import { openQueue, type OpenQueue } from "../../infra/queues";
 import { PRIVATE_PREFIX, STORAGE, type StorageProvider } from "../storage/storage.provider";
 import { guessDateOrder, ImportFileError, mapRow, type MappedClient, readTable, suggestColumns, type Table } from "./import-format";
 import { ClientMergeService } from "./merge.service";
@@ -71,8 +70,7 @@ const csvCell = (v: string) => {
 @Injectable()
 export class ClientImportService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("ClientImport");
-  private queue?: Queue<JobData>;
-  private worker?: Worker<JobData>;
+  private q?: OpenQueue<JobData>;
 
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
@@ -84,15 +82,11 @@ export class ClientImportService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    const connection = connectionFromUrl(this.env.REDIS_URL);
-    this.queue = new Queue<JobData>(QUEUE, { connection, prefix: this.env.QUEUE_PREFIX, defaultJobOptions: { attempts: 1, removeOnComplete: 1000, removeOnFail: 1000 } });
-    this.worker = new Worker<JobData>(QUEUE, (job) => this.run(job.data), { connection, prefix: this.env.QUEUE_PREFIX, concurrency: 1 });
-    this.worker.on("error", (err) => this.log.error(`import worker: ${String(err)}`));
+    this.q = openQueue<JobData>(this.env, QUEUE, (d) => this.run(d), this.log);
   }
 
   async onModuleDestroy() {
-    await this.worker?.close();
-    await this.queue?.close();
+    await this.q?.close();
   }
 
   private tx<T>(tenantId: string, userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -163,7 +157,7 @@ export class ClientImportService implements OnModuleInit, OnModuleDestroy {
       throw err;
     }
     try {
-      await this.queue!.add("import.run", { tenantId: a.tenantId, userId: a.userId, importId: id }, { jobId: id });
+      await this.q!.queue.add("import.run", { tenantId: a.tenantId, userId: a.userId, importId: id }, { jobId: id });
     } catch (err) {
       this.log.error(`could not queue import ${id}: ${String(err)}`);
       await this.finish(a.tenantId, a.userId, id, "failed", { ...totals, error: "The import could not be started; try again" });
