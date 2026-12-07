@@ -75,9 +75,17 @@ const whole = (n: number, what: string) => {
 
 /**
  * The money of a sale. Discounts never take a line below zero; a cart discount is shared over the lines by what is
- * left on them after their own discounts. The tip is added after tax.
+ * left on them after their own discounts (only over `cartDiscountKeys`, when given). The tip is added after tax.
  */
-export function saleTotals(lines: SaleLineInput[], opts: { cartDiscount?: Discount | null; tipCents?: number } = {}): SaleTotals {
+export function saleTotals(
+  lines: SaleLineInput[],
+  opts: {
+    cartDiscount?: Discount | null;
+    /** The lines the cart discount is on (a coupon for services only); all of them when left out. */
+    cartDiscountKeys?: readonly string[] | null;
+    tipCents?: number;
+  } = {},
+): SaleTotals {
   const gross = lines.map((l) => {
     whole(l.unitPriceCents, "A price in cents");
     if (l.unitPriceCents < 0) throw new RangeError("A price can't be negative");
@@ -92,7 +100,9 @@ export function saleTotals(lines: SaleLineInput[], opts: { cartDiscount?: Discou
     return Math.min(v, gross[i]!);
   });
   const afterLine = gross.map((g, i) => g - lineDisc[i]!);
-  const remaining = afterLine.reduce((a, b) => a + b, 0);
+  const keys = opts.cartDiscountKeys ? new Set(opts.cartDiscountKeys) : null;
+  const eligible = afterLine.map((a, i) => (keys && !keys.has(lines[i]!.key) ? 0 : a));
+  const remaining = eligible.reduce((a, b) => a + b, 0);
   let cartTotal = 0;
   const cd = opts.cartDiscount;
   if (cd) {
@@ -100,7 +110,7 @@ export function saleTotals(lines: SaleLineInput[], opts: { cartDiscount?: Discou
     if (cartTotal < 0) throw new RangeError("A discount can't be negative");
     cartTotal = Math.min(cartTotal, remaining);
   }
-  const cartDisc = shareCents(cartTotal, afterLine);
+  const cartDisc = shareCents(cartTotal, eligible);
   const amounts = afterLine.map((a, i) => a - cartDisc[i]!);
 
   const tax = computeTaxes(lines.map((l, i) => ({ key: l.key, amountCents: amounts[i]!, components: l.components, inclusive: l.inclusive })));

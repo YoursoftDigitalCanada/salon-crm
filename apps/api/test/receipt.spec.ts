@@ -29,6 +29,7 @@ const sale = (over: Partial<SaleView>): SaleView => ({
   client: null,
   appointmentId: null,
   registerSessionId: null,
+  coupon: null,
   subtotal: "0.00",
   discountTotal: "0.00",
   taxTotal: "0.00",
@@ -118,6 +119,17 @@ describe("receipt", () => {
     ]);
     expect(doc.footer).toEqual(["Thank you for your visit!"]);
     expect(doc.height).toBeGreaterThan(300);
+  });
+
+  it("a coupon's code is on the discount line", () => {
+    const doc = buildReceipt({
+      sale: sale({ coupon: { id: "cp1", code: "TEN" }, items: [item({ name: "Cut", unitPrice: "50.00", discount: "5.00", total: "45.00" })], subtotal: "50.00", discountTotal: "5.00", total: "45.00", paidTotal: "45.00" }),
+      tenant: { name: "Glow Studio", locale: "en", country: "CA", currency: "CAD" },
+      settings: settings({}),
+      branch: toronto,
+      staff: new Map(),
+    });
+    expect(doc.totals).toContainEqual({ label: "Discount (TEN)", value: "-$5.00" });
   });
 
   it("India with a GSTIN: a tax invoice, GST inside the price, SAC/HSN per line, the client's GSTIN and place of supply, in Hindi", () => {

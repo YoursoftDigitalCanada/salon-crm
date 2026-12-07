@@ -1684,6 +1684,83 @@
       "noneClosed": "Aucune caisse fermée pour l’instant",
       "rowSub_one": "{{count}} vente · fermée par {{name}}",
       "rowSub_other": "{{count}} ventes · fermée par {{name}}"
+    },
+    "coupon": {
+      "label": "Coupon",
+      "enter": "Saisissez un code",
+      "off": "{{amount}} de rabais",
+      "remove": "Retirer le coupon {{code}}",
+      "placeholder": "Code",
+      "apply": "Appliquer"
+    },
+    "coupons": {
+      "title": "Coupons",
+      "sub": "Les codes que les clients présentent pour un rabais à la caisse",
+      "new": "Nouveau coupon",
+      "newSub": "Donnez un code aux clients : il fonctionne à la caisse du premier au dernier jour",
+      "search": "Code ou note",
+      "show": "Afficher",
+      "list": "Coupons",
+      "filter": {
+        "all": "Tous",
+        "active": "Actifs",
+        "paused": "En pause",
+        "scheduled": "Pas commencés",
+        "expired": "Terminés",
+        "used_up": "Épuisés"
+      },
+      "status": {
+        "active": "Actif",
+        "paused": "En pause",
+        "scheduled": "Pas commencé",
+        "expired": "Terminé",
+        "used_up": "Épuisé"
+      },
+      "offOn": {
+        "all": "{{off}} de rabais",
+        "services": "{{off}} de rabais sur les services",
+        "products": "{{off}} de rabais sur les produits"
+      },
+      "minSpendShort": "dès {{amount}} d'achat",
+      "usesOf": "{{used}} sur {{max}} utilisés",
+      "uses_one": "Utilisé {{count}} fois",
+      "uses_other": "Utilisé {{count}} fois",
+      "between": "du {{from}} au {{to}}",
+      "from": "À partir du {{from}}",
+      "until": "Jusqu'au {{to}}",
+      "always": "Sans date de fin",
+      "none": "Aucun coupon pour l'instant",
+      "noneFound": "Aucun coupon ne correspond",
+      "noneBody": "Créez un code comme BIENVENUE10 et distribuez-le : la caisse le déduit de la facture.",
+      "saved": "Coupon {{code}} enregistré",
+      "created": "Coupon {{code}} créé",
+      "wholeNumber": "Un nombre entier",
+      "usedSoFar_one": "Utilisé {{count}} fois jusqu'ici",
+      "usedSoFar_other": "Utilisé {{count}} fois jusqu'ici",
+      "delete": "Supprimer le coupon",
+      "create": "Créer le coupon",
+      "code": "Code",
+      "codeHint": "Lettres, chiffres, - ou _ (3 à 30)",
+      "takesOff": "Rabais",
+      "value": "Montant du rabais",
+      "appliesTo": "Sur",
+      "scope": {
+        "all": "Tout le panier",
+        "services": "Services seulement",
+        "products": "Produits seulement"
+      },
+      "minSpend": "Achat minimum",
+      "minSpendHint": "Avant taxes ; vide : tout montant",
+      "maxUses": "Nombre d'utilisations",
+      "maxUsesHint": "Vide : sans limite",
+      "validFrom": "Premier jour",
+      "validTo": "Dernier jour",
+      "validToHint": "Vide : sans date de fin",
+      "description": "Note",
+      "descriptionHint": "Pour l'équipe, p. ex. où il a été distribué",
+      "active": "Actif (la caisse l'accepte)",
+      "deleteTitle": "Supprimer le coupon {{code}} ?",
+      "deleteBody": "Le code cesse de fonctionner tout de suite. Les ventes passées continuent de l'afficher."
     }
   }
 }

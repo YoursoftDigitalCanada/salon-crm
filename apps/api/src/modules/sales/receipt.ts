@@ -285,7 +285,7 @@ export function buildReceipt(r: ReceiptInput): ReceiptDoc {
 
   const inclusive = s.items.some((i) => i.taxInclusive);
   const totals: ReceiptRow[] = [{ label: L.subtotal, value: money(s.subtotal) }];
-  if (Number(s.discountTotal) > 0) totals.push({ label: L.discount, value: minus(s.discountTotal) });
+  if (Number(s.discountTotal) > 0) totals.push({ label: s.coupon ? `${L.discount} (${s.coupon.code})` : L.discount, value: minus(s.discountTotal) });
   for (const x of s.taxes) totals.push({ label: `${x.name} ${x.rate} %${inclusive ? ` ${L.included}` : ""}`, value: money(x.amount) });
   if (Number(s.tipTotal) > 0) totals.push({ label: L.tip, value: money(s.tipTotal) });
   totals.push({ label: L.total, value: money(s.total), bold: true });

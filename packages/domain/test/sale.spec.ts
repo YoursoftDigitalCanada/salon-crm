@@ -36,6 +36,18 @@ describe("sale totals", () => {
     expect(all).toMatchObject({ discountCents: 1000, taxCents: 0, totalCents: 0 });
   });
 
+  it("a cart discount on some lines only (a coupon for services): the others keep their price", () => {
+    const lines = [line("cut", 5000), line("shampoo", 2400, { qty: 2 }), line("colour", 8000, { discount: { type: "fixed", cents: 1000 } })];
+    const pct = saleTotals(lines, { cartDiscount: { type: "percent", value: 10 }, cartDiscountKeys: ["cut", "colour"] });
+    // 10 % of what is left on the cut and the colour (50 + 70), shared between them; the shampoo is untouched.
+    expect(pct.lines.map((l) => l.cartDiscountCents)).toEqual([500, 0, 700]);
+    expect(pct.discountCents).toBe(2200);
+    const fixed = saleTotals(lines, { cartDiscount: { type: "fixed", cents: 99_999 }, cartDiscountKeys: ["cut"] });
+    expect(fixed.lines.map((l) => l.cartDiscountCents)).toEqual([5000, 0, 0]);
+    // None of the lines it is for: nothing off.
+    expect(saleTotals(lines, { cartDiscount: { type: "fixed", cents: 500 }, cartDiscountKeys: [] }).discountCents).toBe(1000);
+  });
+
   it("Quebec: two tax lines on the receipt after discounts", () => {
     const r = saleTotals([line("colour", 12_000, { components: QC, discount: { type: "percent", value: 25 } })]);
     expect(r.taxes.map((t) => [t.code, t.baseCents, t.taxCents])).toEqual([

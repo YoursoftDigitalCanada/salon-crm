@@ -1684,6 +1684,83 @@
       "noneClosed": "No closed registers yet",
       "rowSub_one": "{{count}} sale · closed by {{name}}",
       "rowSub_other": "{{count}} sales · closed by {{name}}"
+    },
+    "coupon": {
+      "label": "Coupon",
+      "enter": "Enter a code",
+      "off": "{{amount}} off",
+      "remove": "Remove coupon {{code}}",
+      "placeholder": "Code",
+      "apply": "Apply"
+    },
+    "coupons": {
+      "title": "Coupons",
+      "sub": "Codes clients bring for money off at the till",
+      "new": "New coupon",
+      "newSub": "Give clients a code: it works at the till from the first day to the last",
+      "search": "Code or note",
+      "show": "Show",
+      "list": "Coupons",
+      "filter": {
+        "all": "All",
+        "active": "Active",
+        "paused": "Paused",
+        "scheduled": "Not started",
+        "expired": "Ended",
+        "used_up": "Used up"
+      },
+      "status": {
+        "active": "Active",
+        "paused": "Paused",
+        "scheduled": "Not started",
+        "expired": "Ended",
+        "used_up": "Used up"
+      },
+      "offOn": {
+        "all": "{{off}} off",
+        "services": "{{off}} off services",
+        "products": "{{off}} off products"
+      },
+      "minSpendShort": "spend {{amount}} or more",
+      "usesOf": "{{used}} of {{max}} used",
+      "uses_one": "Used {{count}} time",
+      "uses_other": "Used {{count}} times",
+      "between": "{{from}} to {{to}}",
+      "from": "From {{from}}",
+      "until": "Until {{to}}",
+      "always": "No end date",
+      "none": "No coupons yet",
+      "noneFound": "No coupons match",
+      "noneBody": "Make a code like WELCOME10 and hand it out: the till takes it off the bill.",
+      "saved": "Coupon {{code}} saved",
+      "created": "Coupon {{code}} made",
+      "wholeNumber": "A whole number",
+      "usedSoFar_one": "Used {{count}} time so far",
+      "usedSoFar_other": "Used {{count}} times so far",
+      "delete": "Delete coupon",
+      "create": "Make coupon",
+      "code": "Code",
+      "codeHint": "Letters, digits, - or _ (3 to 30)",
+      "takesOff": "Takes off",
+      "value": "How much it takes off",
+      "appliesTo": "On",
+      "scope": {
+        "all": "Whole cart",
+        "services": "Services only",
+        "products": "Products only"
+      },
+      "minSpend": "Least spend",
+      "minSpendHint": "Before tax; empty: any amount",
+      "maxUses": "Times it can be used",
+      "maxUsesHint": "Empty: no limit",
+      "validFrom": "First day",
+      "validTo": "Last day",
+      "validToHint": "Empty: no end date",
+      "description": "Note",
+      "descriptionHint": "For the team, e.g. where it was handed out",
+      "active": "Active (the till takes it)",
+      "deleteTitle": "Delete coupon {{code}}?",
+      "deleteBody": "The code stops working at once. Past sales keep showing it."
     }
   }
 }

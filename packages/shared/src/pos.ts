@@ -58,6 +58,14 @@ export const saleCreateSchema = z.object({
   appointmentId: uuid("appointment").nullable().optional(),
   items: z.array(saleItemSchema).min(1, "Add something to sell").max(100, "At most 100 lines"),
   cartDiscount: discountSchema.nullable().optional(),
+  /** A coupon the client brings (not together with a cart discount typed at the till). */
+  couponCode: z
+    .string()
+    .transform((v) => v.replace(/\s+/g, "").toUpperCase())
+    .pipe(z.string().max(30, "At most 30 characters"))
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional(),
   tip: priceSchema.optional(),
   payments: z.array(salePaymentSchema).max(6, "At most 6 payments").default([]),
   /** India: the client's state (2-letter code) when it differs from the branch's: IGST instead of CGST + SGST. */
@@ -228,3 +236,81 @@ export const saleSendSchema = z
   })
   .transform((d) => (d.to !== undefined && d.channel === "email" ? { ...d, to: d.to.toLowerCase() } : d));
 export type SaleSendInput = z.infer<typeof saleSendSchema>;
+
+/* ---------------- coupons (PLAN.md §2G "Discounts (line/cart, % or fixed, coupon codes)") ---------------- */
+
+export const COUPON_TYPES = ["percent", "fixed"] as const;
+/** What a coupon takes money off: the whole cart, or only its services or only its products. */
+export const COUPON_SCOPES = ["all", "services", "products"] as const;
+export type CouponScope = (typeof COUPON_SCOPES)[number];
+
+const dateOnly = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+  .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "Not a date")
+  .or(z.literal("").transform(() => null))
+  .nullable()
+  .optional();
+
+const maxUses = z.number().int("A whole number").min(1, "At least 1").max(1_000_000, "Too large").nullable();
+
+const couponFields = {
+  /** What the client says or types: letters, digits, - and _ (spaces dropped, upper-cased). */
+  code: z
+    .string()
+    .transform((v) => v.replace(/\s+/g, "").toUpperCase())
+    .refine((v) => v.length > 0, "Required")
+    .refine((v) => /^[A-Z0-9_-]{3,30}$/.test(v), "3 to 30 letters, digits, - or _"),
+  type: z.enum(COUPON_TYPES),
+  /** Percent off (10 = 10 %) or an amount of money off. */
+  value: amount,
+  /** The least the cart must come to (before tax) for the coupon to work. */
+  minSpend: priceSchema.default("0"),
+  /** How many times it can be used in all; null: no limit. */
+  maxUses: maxUses.default(null),
+  /** First and last day it works (the salon's dates); null: no limit. */
+  validFrom: dateOnly,
+  validTo: dateOnly,
+  appliesTo: z.enum(COUPON_SCOPES).default("all"),
+  description: optionalText(200),
+  isActive: z.boolean().default(true),
+};
+
+type CouponShape = { type?: unknown; value?: unknown; validFrom?: unknown; validTo?: unknown };
+const couponRules = (d: CouponShape, ctx: z.RefinementCtx) => {
+  if (d.value !== undefined) {
+    if (Number(d.value) <= 0) ctx.addIssue({ code: "custom", path: ["value"], message: "More than 0" });
+    else if (d.type === "percent" && Number(d.value) > 100) ctx.addIssue({ code: "custom", path: ["value"], message: "At most 100 %" });
+  }
+  if (typeof d.validFrom === "string" && typeof d.validTo === "string" && d.validTo < d.validFrom) ctx.addIssue({ code: "custom", path: ["validTo"], message: "On or after the first day" });
+};
+
+/** POST /coupons */
+export const couponCreateSchema = z.object(couponFields).superRefine(couponRules);
+export type CouponCreate = z.infer<typeof couponCreateSchema>;
+
+/** PATCH /coupons/:id: only what changes (the API checks the result as a whole). */
+export const couponUpdateSchema = z
+  .object({
+    code: couponFields.code,
+    type: couponFields.type,
+    value: amount,
+    minSpend: priceSchema,
+    maxUses,
+    validFrom: dateOnly,
+    validTo: dateOnly,
+    appliesTo: z.enum(COUPON_SCOPES),
+    description: optionalText(200),
+    isActive: z.boolean(),
+  })
+  .partial()
+  .superRefine(couponRules);
+export type CouponUpdate = z.infer<typeof couponUpdateSchema>;
+
+/** GET /coupons */
+export const couponListSchema = z.object({
+  q: z.string().trim().max(30).optional(),
+  status: z.enum(["active", "paused", "expired", "scheduled", "used_up"]).optional(),
+});
+export type CouponListQuery = z.infer<typeof couponListSchema>;

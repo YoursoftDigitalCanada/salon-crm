@@ -1,4 +1,4 @@
-import { cashMovementSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
+import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
 
 const errs = (r: { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
@@ -63,5 +63,26 @@ describe("receipts", () => {
     expect(errs(saleSendSchema.safeParse({ channel: "sms", to: "mira@example.com" }))).toEqual({ to: "Use international format, e.g. +919876543210" });
     expect(errs(saleSendSchema.safeParse({ channel: "email", to: "+919812300001" }))).toEqual({ to: "Enter a valid email address" });
     expect(saleSendSchema.safeParse({ channel: "post" }).success).toBe(false);
+  });
+});
+
+describe("coupons", () => {
+  it("a code is tidied (spaces out, upper case); percent is 0–100, money above 0; the last day is not before the first", () => {
+    const c = couponCreateSchema.parse({ code: " summer 10 ", type: "percent", value: "10" });
+    expect(c).toMatchObject({ code: "SUMMER10", value: "10", minSpend: "0", maxUses: null, appliesTo: "all", isActive: true });
+    expect(errs(couponCreateSchema.safeParse({ code: "ab", type: "percent", value: "10" }))).toEqual({ code: "3 to 30 letters, digits, - or _" });
+    expect(errs(couponCreateSchema.safeParse({ code: "TEN%", type: "percent", value: "10" }))).toEqual({ code: "3 to 30 letters, digits, - or _" });
+    expect(errs(couponCreateSchema.safeParse({ code: "BIG", type: "percent", value: "101" }))).toEqual({ value: "At most 100 %" });
+    expect(errs(couponCreateSchema.safeParse({ code: "BIG", type: "fixed", value: "0" }))).toEqual({ value: "More than 0" });
+    expect(couponCreateSchema.safeParse({ code: "BIG", type: "fixed", value: "150" }).success).toBe(true);
+    expect(errs(couponCreateSchema.safeParse({ code: "MAY", type: "fixed", value: "5", validFrom: "2027-05-31", validTo: "2027-05-01" }))).toEqual({ validTo: "On or after the first day" });
+    expect(errs(couponCreateSchema.safeParse({ code: "MAY", type: "fixed", value: "5", validFrom: "2027-02-30" }))).toEqual({ validFrom: "Not a date" });
+    expect(errs(couponCreateSchema.safeParse({ code: "MAY", type: "fixed", value: "5", maxUses: 0 }))).toEqual({ maxUses: "At least 1" });
+    expect(couponUpdateSchema.parse({ validTo: "", maxUses: null })).toEqual({ validTo: null, maxUses: null });
+  });
+
+  it("the till sends a coupon code tidied; empty means none", () => {
+    expect(saleCreateSchema.parse({ items: [ITEM], couponCode: " summer10 " }).couponCode).toBe("SUMMER10");
+    expect(saleCreateSchema.parse({ items: [ITEM], couponCode: "" }).couponCode).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import { PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "../appointments/appointments.service";
 import { PaymentsService } from "../payments/payments.service";
 import { partsOf } from "../setup/setup.service";
+import { couponForCart } from "./coupons.service";
 import { RegisterService } from "./register.service";
 
 const notFound = (what: string, field?: string) =>
@@ -36,6 +37,7 @@ const include = {
     include: { refunds: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } } },
   },
   client: { select: { id: true, firstName: true, lastName: true, phoneE164: true } },
+  coupon: { select: { id: true, code: true } },
 } satisfies Prisma.SaleInclude;
 type SaleRow = Prisma.SaleGetPayload<{ include: typeof include }>;
 
@@ -59,6 +61,7 @@ export function presentSale(s: SaleRow) {
     client: s.client ? { id: s.client.id, name, phone: s.client.phoneE164 } : null,
     appointmentId: s.appointmentId,
     registerSessionId: s.registerSessionId,
+    coupon: s.coupon ? { id: s.coupon.id, code: s.coupon.code } : null,
     subtotal: money(s.subtotal),
     discountTotal: money(s.discountTotal),
     taxTotal: money(s.taxTotal),
@@ -184,7 +187,7 @@ export class SalesService {
    */
   private async price(tx: Tx, a: TenantAuth, d: Omit<SaleCreate, "payments">, lock: boolean) {
     let completeVisit: string | null = null;
-    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { country: true } });
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { country: true, timezone: true } });
     const india = tenant.country === "IN";
     if (!india && d.placeOfSupply) throw invalid("Only for salons in India", "placeOfSupply");
     if (!india && d.clientGstin) throw invalid("Only for salons in India", "clientGstin");
@@ -256,17 +259,34 @@ export class SalesService {
         rate: parts.reduce((s, c) => s.plus(new Prisma.Decimal(c.rate)), new Prisma.Decimal(0)),
       });
     }
+    // A coupon the client brings: on the lines it is for, from its least spend (what is left after line discounts).
+    let coupon: Awaited<ReturnType<typeof couponForCart>> | null = null;
+    if (d.couponCode) {
+      if (d.cartDiscount) throw invalid("A coupon or a cart discount, not both", "couponCode");
+      const bare = saleTotals(lines.map((l) => l.input));
+      coupon = await couponForCart(
+        tx,
+        a.tenantId,
+        d.couponCode,
+        lines.map((l, i) => ({ key: l.input.key, type: l.item.type, afterLineCents: bare.lines[i]!.grossCents - bare.lines[i]!.lineDiscountCents })),
+        { lock, tz: tenant.timezone },
+      );
+    }
     const totals = saleTotals(
       lines.map((l) => l.input),
-      { cartDiscount: discountOf(d.cartDiscount), tipCents: d.tip !== undefined ? toCents(d.tip) : 0 },
+      {
+        cartDiscount: coupon ? coupon.discount : discountOf(d.cartDiscount),
+        cartDiscountKeys: coupon?.keys ?? null,
+        tipCents: d.tip !== undefined ? toCents(d.tip) : 0,
+      },
     );
-    return { branch, india, clientId, deposit, completeVisit, lines, totals };
+    return { branch, india, clientId, deposit, completeVisit, lines, totals, coupon };
   }
 
   /** POST /sales/quote: the money of a cart as the sale would charge it; nothing is saved or locked. */
   quote(a: TenantAuth, d: SaleQuoteInput) {
     return this.tx(a, async (tx) => {
-      const { lines, totals, deposit } = await this.price(tx, a, d, false);
+      const { lines, totals, deposit, coupon } = await this.price(tx, a, d, false);
       const depositCents = deposit?.cents ?? 0;
       return {
         items: lines.map((l, i) => {
@@ -291,6 +311,10 @@ export class SalesService {
         total: fromCents(totals.totalCents),
         /** A paid booking deposit, already counted towards the total. */
         deposit: fromCents(Math.min(depositCents, totals.totalCents)),
+        /** The coupon taken, and what it takes off (before tax). */
+        coupon: coupon
+          ? { code: coupon.coupon.code, type: coupon.coupon.type, value: money(coupon.coupon.value), discount: fromCents(totals.lines.reduce((x, l) => x + l.cartDiscountCents, 0)) }
+          : null,
         due: fromCents(Math.max(0, totals.totalCents - depositCents)),
       };
     });
@@ -303,7 +327,7 @@ export class SalesService {
     let out: SaleView;
     try {
       out = await this.tx(a, async (tx) => {
-        const { branch, india, clientId, deposit, lines, totals, ...priced } = await this.price(tx, a, d, true);
+        const { branch, india, clientId, deposit, lines, totals, coupon, ...priced } = await this.price(tx, a, d, true);
         completeVisit = priced.completeVisit;
 
         // Payments: a paid booking deposit first, then the till's.
@@ -327,6 +351,7 @@ export class SalesService {
             registerSessionId: (await RegisterService.openFor(tx, a.tenantId, branch.id))?.id ?? null,
             clientId,
             appointmentId: d.appointmentId ?? null,
+            couponId: coupon?.coupon.id ?? null,
             status,
             invoiceNo: paid ? await this.invoiceNo(tx, a.tenantId) : null,
             subtotal: dec(totals.subtotalCents),
@@ -372,6 +397,8 @@ export class SalesService {
             };
           }),
         });
+        // The coupon is used (its row is locked since it was checked).
+        if (coupon) await tx.coupon.update({ where: { id: coupon.coupon.id }, data: { usedCount: { increment: 1 } } });
         const payments = [
           ...(deposit && depositCents > 0 ? [{ method: "online" as const, cents: depositCents, reference: "Booking deposit", provider: deposit.provider, providerPaymentId: deposit.paymentId }] : []),
           ...settled.rows.map((r) => ({ ...r, provider: null, providerPaymentId: null })),
@@ -401,6 +428,7 @@ export class SalesService {
             status,
             invoiceNo: sale.invoiceNo,
             total: fromCents(totals.totalCents),
+            ...(coupon ? { coupon: coupon.coupon.code } : {}),
             // Prices typed at the till instead of the menu's, for the record.
             ...(lines.some((l) => l.item.unitPrice !== undefined)
               ? { priceChanges: lines.filter((l) => l.item.unitPrice !== undefined).map((l) => ({ name: l.name, from: l.listPrice, to: money(l.item.unitPrice!) })) }
@@ -633,6 +661,8 @@ export class SalesService {
       const back = till.reduce((x, p) => x + cents(p.amount), 0);
       if (back > 0) await this.giveBack(tx, a, s, [{ itemId: null, qty: 0, cents: back }], `Void: ${reason}`, false, deposit);
       await tx.sale.update({ where: { id: s.id }, data: { status: "void", closedAt: s.closedAt ?? new Date() } });
+      // The coupon's use is given back (a sale rung up by mistake didn't use it).
+      if (s.couponId) await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(used_count - 1, 0), updated_at = now() WHERE tenant_id = ${a.tenantId}::uuid AND id = ${s.couponId}::uuid`;
       await this.audit.write(tx, {
         tenantId: a.tenantId,
         userId: a.userId || null,

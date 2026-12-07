@@ -453,3 +453,88 @@
     color: #000;
   }
 }
+
+/* A coupon at the till */
+.pos-coupon {
+  display: grid;
+  gap: 4px;
+}
+.pos-coupon .pos-discount-row .input {
+  max-width: none;
+  flex: 1;
+  text-transform: uppercase;
+}
+.pos-coupon-applied {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--accent, currentColor);
+  border-radius: 10px;
+}
+.pos-coupon-applied .btn {
+  margin-left: auto;
+}
+
+/* Coupons */
+.pos-danger-text {
+  color: var(--red);
+}
+.pos-coupons-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.pos-coupon-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pos-coupon-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 2fr minmax(140px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.08));
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pos-coupon-row:disabled {
+  cursor: default;
+}
+.pos-coupon-row:not(:disabled):hover {
+  border-color: var(--accent, currentColor);
+}
+.pos-coupon-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pos-coupon-code strong {
+  letter-spacing: 0.06em;
+}
+.pos-coupon-uses {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .pos-coupon-row {
+    grid-template-columns: 1fr auto;
+  }
+  .pos-coupon-what,
+  .pos-coupon-when {
+    grid-column: 1 / -1;
+  }
+}

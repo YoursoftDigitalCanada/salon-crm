@@ -1684,6 +1684,83 @@
       "noneClosed": "Aún no hay cajas cerradas",
       "rowSub_one": "{{count}} venta · cerrada por {{name}}",
       "rowSub_other": "{{count}} ventas · cerrada por {{name}}"
+    },
+    "coupon": {
+      "label": "Cupón",
+      "enter": "Escribe un código",
+      "off": "{{amount}} de descuento",
+      "remove": "Quitar el cupón {{code}}",
+      "placeholder": "Código",
+      "apply": "Aplicar"
+    },
+    "coupons": {
+      "title": "Cupones",
+      "sub": "Códigos que los clientes traen para un descuento en caja",
+      "new": "Nuevo cupón",
+      "newSub": "Da un código a los clientes: funciona en caja del primer al último día",
+      "search": "Código o nota",
+      "show": "Mostrar",
+      "list": "Cupones",
+      "filter": {
+        "all": "Todos",
+        "active": "Activos",
+        "paused": "En pausa",
+        "scheduled": "Sin empezar",
+        "expired": "Terminados",
+        "used_up": "Agotados"
+      },
+      "status": {
+        "active": "Activo",
+        "paused": "En pausa",
+        "scheduled": "Sin empezar",
+        "expired": "Terminado",
+        "used_up": "Agotado"
+      },
+      "offOn": {
+        "all": "{{off}} de descuento",
+        "services": "{{off}} de descuento en servicios",
+        "products": "{{off}} de descuento en productos"
+      },
+      "minSpendShort": "compras desde {{amount}}",
+      "usesOf": "{{used}} de {{max}} usados",
+      "uses_one": "Usado {{count}} vez",
+      "uses_other": "Usado {{count}} veces",
+      "between": "del {{from}} al {{to}}",
+      "from": "Desde el {{from}}",
+      "until": "Hasta el {{to}}",
+      "always": "Sin fecha de fin",
+      "none": "Aún no hay cupones",
+      "noneFound": "Ningún cupón coincide",
+      "noneBody": "Crea un código como BIENVENIDA10 y repártelo: la caja lo descuenta de la cuenta.",
+      "saved": "Cupón {{code}} guardado",
+      "created": "Cupón {{code}} creado",
+      "wholeNumber": "Un número entero",
+      "usedSoFar_one": "Usado {{count}} vez hasta ahora",
+      "usedSoFar_other": "Usado {{count}} veces hasta ahora",
+      "delete": "Eliminar cupón",
+      "create": "Crear cupón",
+      "code": "Código",
+      "codeHint": "Letras, números, - o _ (de 3 a 30)",
+      "takesOff": "Descuento",
+      "value": "Cuánto descuenta",
+      "appliesTo": "En",
+      "scope": {
+        "all": "Todo el carrito",
+        "services": "Solo servicios",
+        "products": "Solo productos"
+      },
+      "minSpend": "Compra mínima",
+      "minSpendHint": "Antes de impuestos; vacío: cualquier importe",
+      "maxUses": "Veces que se puede usar",
+      "maxUsesHint": "Vacío: sin límite",
+      "validFrom": "Primer día",
+      "validTo": "Último día",
+      "validToHint": "Vacío: sin fecha de fin",
+      "description": "Nota",
+      "descriptionHint": "Para el equipo, p. ej. dónde se repartió",
+      "active": "Activo (la caja lo acepta)",
+      "deleteTitle": "¿Eliminar el cupón {{code}}?",
+      "deleteBody": "El código deja de funcionar al instante. Las ventas anteriores lo siguen mostrando."
     }
   }
 }

@@ -1684,6 +1684,83 @@
       "noneClosed": "Ancora nessuna cassa chiusa",
       "rowSub_one": "{{count}} vendita · chiusa da {{name}}",
       "rowSub_other": "{{count}} vendite · chiusa da {{name}}"
+    },
+    "coupon": {
+      "label": "Coupon",
+      "enter": "Inserisci un codice",
+      "off": "{{amount}} di sconto",
+      "remove": "Rimuovi il coupon {{code}}",
+      "placeholder": "Codice",
+      "apply": "Applica"
+    },
+    "coupons": {
+      "title": "Coupon",
+      "sub": "Codici che i clienti portano per uno sconto in cassa",
+      "new": "Nuovo coupon",
+      "newSub": "Dai un codice ai clienti: vale in cassa dal primo all'ultimo giorno",
+      "search": "Codice o nota",
+      "show": "Mostra",
+      "list": "Coupon",
+      "filter": {
+        "all": "Tutti",
+        "active": "Attivi",
+        "paused": "In pausa",
+        "scheduled": "Non iniziati",
+        "expired": "Terminati",
+        "used_up": "Esauriti"
+      },
+      "status": {
+        "active": "Attivo",
+        "paused": "In pausa",
+        "scheduled": "Non iniziato",
+        "expired": "Terminato",
+        "used_up": "Esaurito"
+      },
+      "offOn": {
+        "all": "{{off}} di sconto",
+        "services": "{{off}} di sconto sui servizi",
+        "products": "{{off}} di sconto sui prodotti"
+      },
+      "minSpendShort": "da {{amount}} di spesa",
+      "usesOf": "{{used}} su {{max}} usati",
+      "uses_one": "Usato {{count}} volta",
+      "uses_other": "Usato {{count}} volte",
+      "between": "dal {{from}} al {{to}}",
+      "from": "Dal {{from}}",
+      "until": "Fino al {{to}}",
+      "always": "Senza data di fine",
+      "none": "Ancora nessun coupon",
+      "noneFound": "Nessun coupon corrisponde",
+      "noneBody": "Crea un codice come BENVENUTO10 e distribuiscilo: la cassa lo toglie dal conto.",
+      "saved": "Coupon {{code}} salvato",
+      "created": "Coupon {{code}} creato",
+      "wholeNumber": "Un numero intero",
+      "usedSoFar_one": "Usato {{count}} volta finora",
+      "usedSoFar_other": "Usato {{count}} volte finora",
+      "delete": "Elimina coupon",
+      "create": "Crea coupon",
+      "code": "Codice",
+      "codeHint": "Lettere, cifre, - o _ (da 3 a 30)",
+      "takesOff": "Sconto",
+      "value": "Quanto toglie",
+      "appliesTo": "Su",
+      "scope": {
+        "all": "Tutto il carrello",
+        "services": "Solo servizi",
+        "products": "Solo prodotti"
+      },
+      "minSpend": "Spesa minima",
+      "minSpendHint": "Prima delle tasse; vuoto: qualsiasi importo",
+      "maxUses": "Volte che si può usare",
+      "maxUsesHint": "Vuoto: senza limite",
+      "validFrom": "Primo giorno",
+      "validTo": "Ultimo giorno",
+      "validToHint": "Vuoto: senza data di fine",
+      "description": "Nota",
+      "descriptionHint": "Per il team, es. dove è stato distribuito",
+      "active": "Attivo (la cassa lo accetta)",
+      "deleteTitle": "Eliminare il coupon {{code}}?",
+      "deleteBody": "Il codice smette subito di funzionare. Le vendite passate continuano a mostrarlo."
     }
   }
 }

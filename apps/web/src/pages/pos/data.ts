@@ -17,10 +17,12 @@ export interface Cart {
   appointmentId: string | null
   lines: CartLine[]
   cartDiscount: DiscountDraft | null
+  /** A coupon code the API took (Apply checks it first). */
+  coupon: string | null
   tip: string
 }
 
-export const emptyCart = (): Cart => ({ clientId: null, appointmentId: null, lines: [], cartDiscount: null, tip: '' })
+export const emptyCart = (): Cart => ({ clientId: null, appointmentId: null, lines: [], cartDiscount: null, coupon: null, tip: '' })
 
 export interface Product {
   id: string
@@ -50,6 +52,7 @@ export interface Quote {
   total: string
   deposit: string
   due: string
+  coupon: { code: string; type: 'percent' | 'fixed'; value: string; discount: string } | null
 }
 
 export interface Sale {
@@ -107,6 +110,7 @@ export function cartBody(cart: Cart, branchId?: string) {
     appointmentId: cart.appointmentId,
     items: cart.lines.map((l) => ({ type: l.type, refId: l.refId, qty: l.qty, staffId: l.staffId, discount: discountBody(l.discount) })),
     cartDiscount: discountBody(cart.cartDiscount),
+    ...(cart.coupon ? { couponCode: cart.coupon } : {}),
     ...(isMoney(cart.tip) && Number(cart.tip) > 0 ? { tip: cart.tip.trim() } : {}),
   }
 }

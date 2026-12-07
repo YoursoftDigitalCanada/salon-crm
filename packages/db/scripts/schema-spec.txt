@@ -602,7 +602,8 @@ model Coupon coupons tenant file=pos
   valid_from ts?
   valid_to ts?
   applies_to json default="{}"
-  @@unique([tenantId, code])
+  description text?
+  is_active bool default=true
 
 model RegisterSession register_sessions tenant nosoft file=pos
   branch_id uuid -> Branch restrict

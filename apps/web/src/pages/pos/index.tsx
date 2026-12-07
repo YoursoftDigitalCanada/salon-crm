@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Alert, useErrorText } from '../../auth/kit'
+import { Alert, apiFields, useErrorText } from '../../auth/kit'
 import { Card, Empty, Icon, PageHead, SearchInput, Segmented } from '../../components/typed'
 import { api } from '../../lib/api'
 import { cx } from '../../lib/format'
@@ -21,6 +21,7 @@ import {
   type Sale,
   updateLine,
 } from './data'
+import { CouponsPage } from './Coupons'
 import { SalesHistory } from './History'
 import { RegisterPage } from './Register'
 import { useMoney } from './money'
@@ -38,10 +39,14 @@ type Tab = 'services' | 'products'
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** /pos: the till; /pos/<appointment id>: checking out that booking; /pos/history: sales so far; /pos/register: the cash register. */
+/**
+ * /pos: the till; /pos/<appointment id>: checking out that booking; /pos/history: sales so far; /pos/register: the
+ * cash register; /pos/coupons: the salon's coupon codes.
+ */
 export default function Pos({ param }: { param?: string }) {
   if (param === 'history') return <SalesHistory />
   if (param === 'register') return <RegisterPage />
+  if (param === 'coupons') return <CouponsPage />
   const appointmentId = param && UUID.test(param) ? param : undefined
   return <PosPage key={appointmentId ?? 'new'} appointmentId={appointmentId} />
 }
@@ -111,11 +116,12 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
       return
     }
     const hit = await api<{ data: Product[] }>(`/products?barcode=${encodeURIComponent(code)}`).then((r) => r.data[0])
-    if (hit) {
-      add({ type: 'product', refId: hit.id, name: hit.name })
-      setSearch('')
-    } else if (products.data?.length === 1) {
-      add({ type: 'product', refId: products.data[0]!.id, name: products.data[0]!.name })
+    // Not a barcode: the one product these words find. Asked afresh: the list on screen may still be the last search's
+    // (a scanner types faster than the list refreshes), and its one product isn't this code's.
+    const only = hit ? null : await api<{ data: Product[] }>(`/products?limit=2&q=${encodeURIComponent(code)}`).then((r) => (r.data.length === 1 ? r.data[0]! : null))
+    const pick = hit ?? only
+    if (pick) {
+      add({ type: 'product', refId: pick.id, name: pick.name })
       setSearch('')
     } else toast({ title: t('pos.noBarcode'), body: code, icon: 'search' })
   }
@@ -131,6 +137,9 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
   return (
     <>
       <PageHead title={t('pos.title')} sub={t('pos.sub')}>
+        <button type="button" className="btn ghost" onClick={() => go('pos', 'coupons')}>
+          <Icon name="tag" size={16} /> {t('pos.coupons.title')}
+        </button>
         <button type="button" className="btn ghost" onClick={() => go('pos', 'register')}>
           <Icon name="dollar" size={16} /> {t('pos.register.title')}
         </button>
@@ -229,7 +238,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
 
           {cart.lines.length ? (
             <div className="pos-extras">
-              <DiscountField label={t('pos.cartDiscount')} value={cart.cartDiscount} onChange={(d) => setCart((c) => ({ ...c, cartDiscount: d }))} />
+              {cart.coupon ? null : <DiscountField label={t('pos.cartDiscount')} value={cart.cartDiscount} onChange={(d) => setCart((c) => ({ ...c, cartDiscount: d }))} />}
               <div className="field pos-tip">
                 <label className="field-label" htmlFor="pos-tip">
                   {t('pos.tip')}
@@ -239,7 +248,17 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
             </div>
           ) : null}
 
-          {quote.error && cart.lines.length ? <Alert tone="error">{errorText(quote.error)}</Alert> : null}
+          {cart.lines.length ? (
+            <CouponField
+              applied={cart.coupon}
+              quoted={q?.coupon ?? null}
+              problem={quote.error ? (apiFields(quote.error).couponCode ?? null) : null}
+              check={(code) => api<Quote>('/sales/quote', { body: { ...body, couponCode: code } })}
+              money={money}
+              onChange={(code) => setCart((c) => ({ ...c, coupon: code, ...(code ? { cartDiscount: null } : {}) }))}
+            />
+          ) : null}
+          {quote.error && cart.lines.length && !apiFields(quote.error).couponCode ? <Alert tone="error">{errorText(quote.error)}</Alert> : null}
           {q ? (
             <dl className="pos-totals" data-testid="totals">
               <Row label={t('pos.subtotal')} value={money(q.subtotal)} />
@@ -401,6 +420,90 @@ function LineRow({
 }
 
 /** A discount as a percent or an amount of money; empty removes it. */
+/**
+ * A coupon the client brings: Apply checks it against the cart (the API says why one doesn't work); once applied it
+ * shows what it takes off, and says so if the cart changes so that it no longer works (Charge waits until it's removed).
+ */
+function CouponField({
+  applied,
+  quoted,
+  problem,
+  check,
+  money,
+  onChange,
+}: {
+  applied: string | null
+  quoted: Quote['coupon']
+  problem: string | null
+  check: (code: string) => Promise<Quote>
+  money: (v: string) => string
+  onChange: (code: string | null) => void
+}) {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const apply = async (e: FormEvent) => {
+    e.preventDefault()
+    const c = code.replace(/\s+/g, '').toUpperCase()
+    if (!c) return setError(t('pos.coupon.enter'))
+    setBusy(true)
+    try {
+      const r = await check(c)
+      onChange(r.coupon?.code ?? c)
+      setCode('')
+      setError(null)
+    } catch (err) {
+      setError(apiFields(err).couponCode ?? errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (applied)
+    return (
+      <div className="pos-coupon" role="group" aria-label={t('pos.coupon.label')}>
+        <p className="pos-coupon-applied" data-testid="coupon-applied">
+          <Icon name="tag" size={15} /> <strong>{applied}</strong>
+          {quoted ? <span className="muted">{t('pos.coupon.off', { amount: money(quoted.discount) })}</span> : null}
+          <button type="button" className="btn sm ghost" aria-label={t('pos.coupon.remove', { code: applied })} onClick={() => onChange(null)}>
+            <Icon name="close" size={14} />
+          </button>
+        </p>
+        {problem ? <small className="field-error">{problem}</small> : null}
+      </div>
+    )
+  return (
+    <form className="pos-coupon" onSubmit={(e) => void apply(e)} noValidate aria-label={t('pos.coupon.label')}>
+      <label className="field-label" htmlFor="pos-coupon">
+        {t('pos.coupon.label')}
+      </label>
+      <div className="pos-discount-row">
+        <input
+          id="pos-coupon"
+          className={cx('input sm', error && 'invalid')}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={code}
+          placeholder={t('pos.coupon.placeholder')}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'pos-coupon-error' : undefined}
+          onChange={(e) => (setCode(e.target.value), setError(null))}
+        />
+        <button type="submit" className="btn sm" disabled={busy}>
+          {t('pos.coupon.apply')}
+        </button>
+      </div>
+      {error ? (
+        <small id="pos-coupon-error" className="field-error">
+          {error}
+        </small>
+      ) : null}
+    </form>
+  )
+}
+
 function DiscountField({ label, value, onChange, compact }: { label: string; value: DiscountDraft | null; onChange: (d: DiscountDraft | null) => void; compact?: boolean }) {
   const { t } = useTranslation()
   const type = value?.type ?? 'percent'
