@@ -97,6 +97,7 @@ describe("GET /public/:slug", () => {
       minNoticeMin: 60,
       maxAdvanceDays: 60,
       depositMode: "none",
+      turnstileSiteKey: null,
     });
   });
 

@@ -29,7 +29,7 @@ import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
-import { AvailabilityService, staffScope } from "./availability.service";
+import { AvailabilityService, type BookingMode, staffScope } from "./availability.service";
 import { GcalSyncService } from "./gcal-sync.service";
 import { WaitlistOffersService } from "./waitlist-offers.service";
 import { ClassesService } from "./classes.service";
@@ -151,6 +151,12 @@ export function presentAppointment(r: Row) {
  * The exclusion constraints stay the final guarantee: two bookings racing for the same time give one 201 and one
  * 409 SLOT_TAKEN.
  */
+export interface CreateOptions {
+  mode?: BookingMode;
+  status?: "confirmed" | "pending";
+  manageTokenHash?: string;
+}
+
 @Injectable()
 export class AppointmentsService {
   constructor(
@@ -163,8 +169,12 @@ export class AppointmentsService {
     private readonly gcal: GcalSyncService,
   ) {}
 
-  async create(a: TenantAuth, d: AppointmentCreate) {
-    const staffId = staffScope(a, d.staffId);
+  /**
+   * Book. `opts` is for the public booking page: the salon's online rules (notice, how far ahead), "pending" when the
+   * salon confirms online bookings by hand, and the hash of the client's manage link.
+   */
+  async create(a: TenantAuth, d: AppointmentCreate, opts: CreateOptions = {}) {
+    const staffId = opts.mode === "online" ? (d.staffId ?? "any") : staffScope(a, d.staffId);
     const start = Date.parse(d.startsAt);
     let changed: { branchId: string; timezone: string; instants: number[] } | null = null;
     try {
@@ -188,7 +198,7 @@ export class AppointmentsService {
             serviceIds: d.serviceIds,
             staffId: who,
             now: Date.now(),
-            mode: "staff" as const,
+            mode: opts.mode ?? ("staff" as const),
           });
 
           // Lock everyone who could take it, in a fixed order (no deadlocks), then read their diaries.
@@ -225,6 +235,7 @@ export class AppointmentsService {
             option,
             l.prices,
             recurrence?.id ?? null,
+            opts,
           );
           const instants = [start];
 
@@ -286,7 +297,7 @@ export class AppointmentsService {
 
           await this.audit.write(tx, {
             tenantId: a.tenantId,
-            userId: a.userId,
+            userId: a.userId || null,
             action: "appointment.create",
             entity: "appointment",
             entityId: first.id,
@@ -314,7 +325,7 @@ export class AppointmentsService {
           );
           return series ? { ...shown, series: { ...series, rule: recurrence!.rule } } : shown;
         },
-        { userId: a.userId },
+        a.userId ? { userId: a.userId } : {},
       );
       await this.changed(a.tenantId, changed!, out.id);
       return out;
@@ -515,6 +526,7 @@ export class AppointmentsService {
     },
     prices: Map<string, Map<string, { toString(): string }>>,
     recurrenceId: string | null,
+    opts: CreateOptions = {},
   ) {
     const n = await TenantDb.nextCounter(tx, "appointment_ref");
     const appt = await tx.appointment.create({
@@ -523,13 +535,14 @@ export class AppointmentsService {
         branchId,
         clientId: d.clientId ?? null,
         refCode: `A${String(n).padStart(5, "0")}`,
-        status: "confirmed",
+        status: opts.status ?? "confirmed",
+        manageTokenHash: opts.manageTokenHash ?? null,
         source: d.source ?? "staff",
         startsAt: new Date(option.items[0]!.startsAt),
         endsAt: new Date(option.items[option.items.length - 1]!.endsAt),
         notes: d.notes ?? null,
         internalNotes: d.internalNotes ?? null,
-        createdBy: a.userId,
+        createdBy: a.userId || null,
         recurrenceId,
       },
     });
@@ -545,7 +558,7 @@ export class AppointmentsService {
           endsAt: new Date(it.endsAt),
           durationMin: Math.round((it.endsAt - it.startsAt) / 60_000),
           price: prices.get(it.staffId)?.get(it.serviceId)?.toString() ?? "0",
-          status: "confirmed",
+          status: opts.status ?? "confirmed",
         },
       });
     return appt;

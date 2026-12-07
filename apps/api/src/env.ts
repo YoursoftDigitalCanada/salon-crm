@@ -13,6 +13,8 @@ export const envSchema = baseEnvSchema.extend({
   APP_NAME: z.string().default("Salon CRM"),
   /** Dashboard URL: links in emails, OAuth return. */
   WEB_URL: z.string().url().default("http://localhost:5173"),
+  /** The public booking site (client links: manage a booking, review). */
+  BOOKING_URL: z.string().url().default("http://localhost:5174"),
   /** Public URL of this API (OAuth redirect_uri). */
   API_PUBLIC_URL: z.string().url().default("http://localhost:4000"),
   JWT_ACCESS_SECRET: secret("JWT_ACCESS_SECRET"),
@@ -37,6 +39,18 @@ export const envSchema = baseEnvSchema.extend({
   /** Google Calendar API v3 and token revocation (stylists' calendar sync); from env so tests use a local fake. */
   GOOGLE_CALENDAR_API_URL: z.string().url().default("https://www.googleapis.com/calendar/v3"),
   GOOGLE_REVOKE_URL: z.string().url().default("https://oauth2.googleapis.com/revoke"),
+  /**
+   * Text messages (booking codes now; reminders later). capture = keep them in Redis for dev/E2E (GET /dev/sms). A real
+   * provider (MSG91 / Twilio) comes with notifications: MOCKED until an account exists.
+   */
+  SMS_TRANSPORT: z.enum(["capture"]).default("capture"),
+  /** Cloudflare Turnstile on the public booking page. Without a secret the check is skipped (MOCKED until a site is set up). */
+  TURNSTILE_SITE_KEY: z.string().optional(),
+  TURNSTILE_SECRET: z.string().optional(),
+  TURNSTILE_VERIFY_URL: z
+    .string()
+    .url()
+    .default("https://challenges.cloudflare.com/turnstile/v0/siteverify"),
   /** Redis key prefix for BullMQ queues; every process that shares the queues must share the database and storage. */
   QUEUE_PREFIX: z
     .string()

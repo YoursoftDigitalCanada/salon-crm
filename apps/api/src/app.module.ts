@@ -22,6 +22,7 @@ import { AuthService } from "./modules/auth/auth.service";
 import { GoogleAuthService } from "./modules/auth/google.service";
 import { TokensService } from "./modules/auth/tokens.service";
 import { MailModule } from "./modules/mail/mail.service";
+import { SmsModule } from "./modules/sms/sms.service";
 import { AppointmentsController } from "./modules/appointments/appointments.controller";
 import { AppointmentsService } from "./modules/appointments/appointments.service";
 import { AvailabilityService } from "./modules/appointments/availability.service";
@@ -34,6 +35,7 @@ import { CalendarFeedService } from "./modules/appointments/calendar-feed.servic
 import { GcalController } from "./modules/appointments/gcal.controller";
 import { PublicController } from "./modules/public/public.controller";
 import { PublicService } from "./modules/public/public.service";
+import { VerificationService } from "./modules/public/verification.service";
 import { GcalSyncService } from "./modules/appointments/gcal-sync.service";
 import { WalkInsService } from "./modules/appointments/walk-ins.service";
 import { WaitlistOffersService } from "./modules/appointments/waitlist-offers.service";
@@ -75,7 +77,7 @@ export class AppModule {
   static forRoot(env: Env, checks?: Record<string, HealthCheck>): DynamicModule {
     return {
       module: AppModule,
-      imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, StorageModule],
+      imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, SmsModule, StorageModule],
       controllers: [
         HealthController,
         AuthController,
@@ -144,6 +146,7 @@ export class AppModule {
         CalendarFeedService,
         GcalSyncService,
         PublicService,
+        VerificationService,
       ],
     };
   }
