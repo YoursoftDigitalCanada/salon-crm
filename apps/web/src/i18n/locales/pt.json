@@ -887,7 +887,8 @@
         "consent": "Consentimento",
         "duplicates": "Duplicados",
         "loyalty": "Fidelidade",
-        "wallet": "Carteira"
+        "wallet": "Carteira",
+        "packages": "Pacotes"
       }
     },
     "timeline": {
@@ -1165,6 +1166,20 @@
         "spend_back": "Devolvido",
         "adjust": "Ajustado"
       }
+    },
+    "packages": {
+      "list": "Pacotes comprados",
+      "empty": "Ainda sem pacotes",
+      "emptyBody": "Venda um no caixa (Pacotes) depois de escolher o cliente.",
+      "status": {
+        "active": "Em uso",
+        "expired": "Expirado",
+        "used_up": "Esgotado",
+        "refunded": "Reembolsado"
+      },
+      "until": "Usar até {{date}}",
+      "noEnd": "Sem data de fim",
+      "left": "{{name}}: restam {{left}} de {{total}}"
     }
   },
   "calendar": {
@@ -1828,7 +1843,68 @@
     "walletLine": "Recarga da carteira",
     "creditAmount": "Valor do crédito",
     "creditHint": "Vai para a carteira do cliente quando pago · sem imposto",
-    "credit": "{{amount}} na carteira"
+    "credit": "{{amount}} na carteira",
+    "packages": {
+      "title": "Pacotes",
+      "sub": "Sessões vendidas juntas por um preço, usadas nas próximas visitas",
+      "new": "Novo pacote",
+      "newSub": "Tantas sessões de tais serviços, por um preço",
+      "search": "Nome do pacote",
+      "show": "Mostrar",
+      "list": "Pacotes",
+      "filter": {
+        "all": "Todos",
+        "active": "À venda",
+        "inactive": "Fora de venda"
+      },
+      "on": "À venda",
+      "off": "Fora de venda",
+      "validFor_one": "Usar em {{count}} dia",
+      "validFor_other": "Usar em {{count}} dias",
+      "noEnd": "Sem data de fim",
+      "worth": "vale {{amount}}",
+      "sold_one": "{{count}} vendido",
+      "sold_other": "{{count}} vendidos",
+      "soldSoFar_one": "{{count}} vendido até agora",
+      "soldSoFar_other": "{{count}} vendidos até agora",
+      "sessionsCount_one": "{{count}} sessão",
+      "sessionsCount_other": "{{count}} sessões",
+      "none": "Ainda sem pacotes",
+      "noneFound": "Nenhum pacote corresponde",
+      "noneBody": "Venda, por exemplo, 5 escovas pelo preço de 4: o cliente usa nas próximas visitas.",
+      "saved": "Pacote {{name}} salvo",
+      "created": "Pacote {{name}} criado",
+      "wholeDays": "Um número inteiro de dias",
+      "delete": "Excluir pacote",
+      "create": "Criar pacote",
+      "name": "Nome",
+      "price": "Preço",
+      "priceHint": "O que o cliente paga pelo pacote todo",
+      "sessions": "Sessões",
+      "row": "Sessão {{n}}",
+      "service": "Serviço {{n}}",
+      "times": "Vezes do serviço {{n}}",
+      "removeRow": "Remover o serviço {{n}}",
+      "pickService": "Escolha um serviço",
+      "addService": "Adicionar um serviço",
+      "validity": "Dias para usar",
+      "validityHint": "A partir do pagamento; vazio: sem fim",
+      "description": "Nota",
+      "active": "À venda (o caixa oferece)",
+      "soldKeep": "Quem já comprou mantém o que comprou.",
+      "deleteTitle": "Excluir o pacote {{name}}?",
+      "deleteBody": "O caixa deixa de oferecê-lo. Quem comprou ainda pode usar o que tem."
+    },
+    "packagesTab": "Pacotes",
+    "searchPackages": "Buscar um pacote",
+    "noPackages": "Nenhum pacote à venda",
+    "noPackagesBody": "Os responsáveis criam em Pacotes.",
+    "packageNeedsClient": "Escolha o cliente: o pacote é dele quando pago.",
+    "packageLine": "Pacote · sessões para as próximas visitas",
+    "payWithPackage": "Pagar {{name}} com um pacote",
+    "noPackage": "Sem pacote",
+    "fromPackage_one": "Do pacote {{name}} (resta {{count}})",
+    "fromPackage_other": "Do pacote {{name}} (restam {{count}})"
   },
   "commissions": {
     "title": "Comissões",

@@ -887,7 +887,8 @@
         "consent": "Consent",
         "duplicates": "Duplicates",
         "loyalty": "Loyalty",
-        "wallet": "Wallet"
+        "wallet": "Wallet",
+        "packages": "Packages"
       }
     },
     "timeline": {
@@ -1165,6 +1166,20 @@
         "spend_back": "Given back",
         "adjust": "Adjusted"
       }
+    },
+    "packages": {
+      "list": "Packages bought",
+      "empty": "No packages yet",
+      "emptyBody": "Sell one at the till (Packages) once the client is chosen.",
+      "status": {
+        "active": "In use",
+        "expired": "Expired",
+        "used_up": "Used up",
+        "refunded": "Refunded"
+      },
+      "until": "Use by {{date}}",
+      "noEnd": "No end date",
+      "left": "{{name}}: {{left}} of {{total}} left"
     }
   },
   "calendar": {
@@ -1828,7 +1843,68 @@
     "walletLine": "Wallet top-up",
     "creditAmount": "Credit amount",
     "creditHint": "Goes on the client's wallet when paid · no tax",
-    "credit": "{{amount}} in their wallet"
+    "credit": "{{amount}} in their wallet",
+    "packages": {
+      "title": "Packages",
+      "sub": "Sessions sold together for one price, used on later visits",
+      "new": "New package",
+      "newSub": "So many sessions of which services, for one price",
+      "search": "Package name",
+      "show": "Show",
+      "list": "Packages",
+      "filter": {
+        "all": "All",
+        "active": "On sale",
+        "inactive": "Off sale"
+      },
+      "on": "On sale",
+      "off": "Off sale",
+      "validFor_one": "Use within {{count}} day",
+      "validFor_other": "Use within {{count}} days",
+      "noEnd": "No end date",
+      "worth": "worth {{amount}}",
+      "sold_one": "{{count}} sold",
+      "sold_other": "{{count}} sold",
+      "soldSoFar_one": "{{count}} sold so far",
+      "soldSoFar_other": "{{count}} sold so far",
+      "sessionsCount_one": "{{count}} session",
+      "sessionsCount_other": "{{count}} sessions",
+      "none": "No packages yet",
+      "noneFound": "No packages match",
+      "noneBody": "Sell, say, 5 blow-dries for the price of 4: the client uses them on later visits.",
+      "saved": "Package {{name}} saved",
+      "created": "Package {{name}} made",
+      "wholeDays": "A whole number of days",
+      "delete": "Delete package",
+      "create": "Make package",
+      "name": "Name",
+      "price": "Price",
+      "priceHint": "What the client pays for the whole package",
+      "sessions": "Sessions",
+      "row": "Session {{n}}",
+      "service": "Service {{n}}",
+      "times": "Times for service {{n}}",
+      "removeRow": "Remove service {{n}}",
+      "pickService": "Choose a service",
+      "addService": "Add a service",
+      "validity": "Days to use it",
+      "validityHint": "From the day it's paid; empty: no end date",
+      "description": "Note",
+      "active": "On sale (the till offers it)",
+      "soldKeep": "Clients who already bought it keep what they bought.",
+      "deleteTitle": "Delete package {{name}}?",
+      "deleteBody": "The till stops offering it. Clients who bought it can still use what they have."
+    },
+    "packagesTab": "Packages",
+    "searchPackages": "Find a package",
+    "noPackages": "No packages on sale",
+    "noPackagesBody": "Owners make them under Packages.",
+    "packageNeedsClient": "Choose the client: a package becomes theirs once paid.",
+    "packageLine": "Package · sessions used on later visits",
+    "payWithPackage": "Pay for {{name}} with a package",
+    "noPackage": "Not from a package",
+    "fromPackage_one": "From {{name}} ({{count}} left)",
+    "fromPackage_other": "From {{name}} ({{count}} left)"
   },
   "commissions": {
     "title": "Commissions",

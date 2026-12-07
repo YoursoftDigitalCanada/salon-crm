@@ -1,4 +1,4 @@
-import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, walletAdjustSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
+import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, packageCreateSchema, packageUpdateSchema, walletAdjustSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
 
 const errs = (r: { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
@@ -124,5 +124,24 @@ describe("wallet", () => {
     expect(errs(walletAdjustSchema.safeParse({ amount: "1.234", note: "x" }))).toEqual({ amount: "An amount, up to 2 decimals (- to take off)" });
     expect(errs(walletAdjustSchema.safeParse({ amount: "-0", note: "" }))).toEqual({ amount: "Not 0", note: "Required" });
     expect(errs(walletAdjustSchema.safeParse({ note: "x" }))).toEqual({ amount: "Required" });
+  });
+});
+
+describe("packages", () => {
+  const SVC = "8a0c6f1e-3c1b-4a8e-9a55-1b2c3d4e5f61";
+  it("a package: a name, a price above 0, 1 to 20 different services with how many, an optional end in days", () => {
+    expect(packageCreateSchema.parse({ name: " 5 cuts ", price: 225, items: [{ serviceId: SVC, qty: 5 }] })).toEqual({ name: "5 cuts", price: "225", validityDays: null, items: [{ serviceId: SVC, qty: 5 }], isActive: true });
+    expect(errs(packageCreateSchema.safeParse({ name: "", price: "0", items: [] }))).toEqual({ name: "Required", price: "More than 0", items: "Add at least one service" });
+    expect(errs(packageCreateSchema.safeParse({ name: "x", price: "1", items: [{ serviceId: SVC, qty: 0 }, { serviceId: SVC.replace("61", "62"), qty: 101 }] }))).toEqual({ "items.0.qty": "At least 1", "items.1.qty": "At most 100" });
+    expect(errs(packageCreateSchema.safeParse({ name: "x", price: "1", items: [{ serviceId: SVC, qty: 1 }, { serviceId: SVC, qty: 2 }] }))).toEqual({ "items.1.serviceId": "Already in this package" });
+    expect(errs(packageCreateSchema.safeParse({ name: "x", price: "1", validityDays: 3651, items: [{ serviceId: SVC, qty: 1 }] }))).toEqual({ validityDays: "At most 3650 days" });
+    expect(packageUpdateSchema.parse({ validityDays: null })).toEqual({ validityDays: null });
+  });
+
+  it("the till sells a package (1 to 20 at a time) and a service can use one of the client's", () => {
+    expect(saleCreateSchema.parse({ items: [{ type: "package", refId: SVC }] }).items[0]).toEqual({ type: "package", refId: SVC, qty: 1 });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ type: "package", refId: SVC, qty: 21 }] }))).toEqual({ "items.0.qty": "At most 20" });
+    expect(saleCreateSchema.parse({ items: [{ ...ITEM, clientPackageId: SVC }] }).items[0]).toMatchObject({ clientPackageId: SVC });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ ...ITEM, clientPackageId: "x" }] }))).toEqual({ "items.0.clientPackageId": "Not a valid package" });
   });
 });

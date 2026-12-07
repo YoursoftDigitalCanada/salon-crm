@@ -887,7 +887,8 @@
         "consent": "सहमति",
         "duplicates": "डुप्लिकेट",
         "loyalty": "लॉयल्टी",
-        "wallet": "वॉलेट"
+        "wallet": "वॉलेट",
+        "packages": "पैकेज"
       }
     },
     "timeline": {
@@ -1165,6 +1166,20 @@
         "spend_back": "वापस मिला",
         "adjust": "बदला गया"
       }
+    },
+    "packages": {
+      "list": "ख़रीदे गए पैकेज",
+      "empty": "अभी कोई पैकेज नहीं",
+      "emptyBody": "क्लाइंट चुनने के बाद काउंटर पर (पैकेज) बेचें।",
+      "status": {
+        "active": "चालू",
+        "expired": "ख़त्म हुआ",
+        "used_up": "पूरा इस्तेमाल",
+        "refunded": "रिफ़ंड"
+      },
+      "until": "{{date}} तक इस्तेमाल करें",
+      "noEnd": "कोई आख़िरी तारीख़ नहीं",
+      "left": "{{name}}: {{total}} में से {{left}} बचे"
     }
   },
   "calendar": {
@@ -1828,7 +1843,68 @@
     "walletLine": "वॉलेट टॉप-अप",
     "creditAmount": "क्रेडिट की रक़म",
     "creditHint": "भुगतान होने पर क्लाइंट के वॉलेट में · कोई टैक्स नहीं",
-    "credit": "वॉलेट में {{amount}}"
+    "credit": "वॉलेट में {{amount}}",
+    "packages": {
+      "title": "पैकेज",
+      "sub": "एक दाम में साथ बिके सेशन, अगली विज़िट पर इस्तेमाल के लिए",
+      "new": "नया पैकेज",
+      "newSub": "किन सेवाओं के कितने सेशन, एक दाम में",
+      "search": "पैकेज का नाम",
+      "show": "दिखाएँ",
+      "list": "पैकेज",
+      "filter": {
+        "all": "सभी",
+        "active": "बिक्री पर",
+        "inactive": "बिक्री बंद"
+      },
+      "on": "बिक्री पर",
+      "off": "बिक्री बंद",
+      "validFor_one": "{{count}} दिन में इस्तेमाल करें",
+      "validFor_other": "{{count}} दिन में इस्तेमाल करें",
+      "noEnd": "कोई आख़िरी तारीख़ नहीं",
+      "worth": "क़ीमत {{amount}}",
+      "sold_one": "{{count}} बिका",
+      "sold_other": "{{count}} बिके",
+      "soldSoFar_one": "अब तक {{count}} बिका",
+      "soldSoFar_other": "अब तक {{count}} बिके",
+      "sessionsCount_one": "{{count}} सेशन",
+      "sessionsCount_other": "{{count}} सेशन",
+      "none": "अभी कोई पैकेज नहीं",
+      "noneFound": "कोई पैकेज नहीं मिला",
+      "noneBody": "जैसे 4 के दाम में 5 ब्लो-ड्राई बेचें: क्लाइंट अगली विज़िट पर इस्तेमाल करता है।",
+      "saved": "पैकेज {{name}} सेव हुआ",
+      "created": "पैकेज {{name}} बना",
+      "wholeDays": "दिनों की पूरी संख्या",
+      "delete": "पैकेज हटाएँ",
+      "create": "पैकेज बनाएँ",
+      "name": "नाम",
+      "price": "दाम",
+      "priceHint": "पूरे पैकेज के लिए क्लाइंट कितना देता है",
+      "sessions": "सेशन",
+      "row": "सेशन {{n}}",
+      "service": "सेवा {{n}}",
+      "times": "सेवा {{n}} कितनी बार",
+      "removeRow": "सेवा {{n}} हटाएँ",
+      "pickService": "सेवा चुनें",
+      "addService": "सेवा जोड़ें",
+      "validity": "इस्तेमाल के दिन",
+      "validityHint": "भुगतान के दिन से; ख़ाली: कोई आख़िरी तारीख़ नहीं",
+      "description": "नोट",
+      "active": "बिक्री पर (काउंटर पर दिखेगा)",
+      "soldKeep": "जिन क्लाइंट ने पहले ख़रीदा, उनके पास वही रहेगा जो उन्होंने ख़रीदा।",
+      "deleteTitle": "पैकेज {{name}} हटाएँ?",
+      "deleteBody": "काउंटर पर यह अब नहीं दिखेगा। जिन्होंने ख़रीदा, वे अपना बचा हुआ इस्तेमाल कर सकते हैं।"
+    },
+    "packagesTab": "पैकेज",
+    "searchPackages": "पैकेज खोजें",
+    "noPackages": "बिक्री पर कोई पैकेज नहीं",
+    "noPackagesBody": "मालिक इन्हें पैकेज में बनाते हैं।",
+    "packageNeedsClient": "क्लाइंट चुनें: भुगतान के बाद पैकेज उनका होगा।",
+    "packageLine": "पैकेज · सेशन अगली विज़िट पर",
+    "payWithPackage": "{{name}} का भुगतान पैकेज से",
+    "noPackage": "पैकेज से नहीं",
+    "fromPackage_one": "{{name}} से ({{count}} बचा)",
+    "fromPackage_other": "{{name}} से ({{count}} बचे)"
   },
   "commissions": {
     "title": "कमीशन",

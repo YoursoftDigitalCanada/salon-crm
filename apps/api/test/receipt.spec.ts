@@ -17,6 +17,7 @@ const item = (over: Partial<Item>): Item => ({
   taxes: {},
   total: "50.00",
   staffId: null,
+  clientPackageId: null,
   sacOrHsn: null,
   refundedQty: 0,
   ...over,

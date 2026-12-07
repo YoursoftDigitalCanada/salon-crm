@@ -33,6 +33,15 @@ const catalogItemSchema = z.object({
   /** Who did the service or sold the product (commissions). */
   staffId: uuid("staff member").nullable().optional(),
   discount: discountSchema.nullable().optional(),
+  /** A service paid for by one of the client's packages: this session comes off it and the line costs nothing. */
+  clientPackageId: uuid("package").nullable().optional(),
+});
+
+/** A package of sessions sold to the client (each one bought becomes theirs once the sale is paid). */
+const packageItemSchema = z.object({
+  type: z.literal("package"),
+  refId: uuid("package"),
+  qty: z.number().int("A whole number").min(1, "At least 1").max(20, "At most 20").default(1),
 });
 
 /** The most credit one top-up can add to a client's wallet. */
@@ -43,7 +52,7 @@ const walletItemSchema = z.object({
   amount: amount.refine((v) => Number(v) > 0, "More than 0").refine((v) => Number(v) <= WALLET_TOP_UP_MAX, `At most ${WALLET_TOP_UP_MAX}`),
 });
 
-export const saleItemSchema = z.discriminatedUnion("type", [catalogItemSchema, walletItemSchema]);
+export const saleItemSchema = z.discriminatedUnion("type", [catalogItemSchema, packageItemSchema, walletItemSchema]);
 export type SaleItemInput = z.infer<typeof saleItemSchema>;
 export type CatalogItemInput = z.infer<typeof catalogItemSchema>;
 
@@ -394,3 +403,49 @@ export const walletAdjustSchema = z.object({
   note: z.string().trim().min(1, "Required").max(200, "At most 200 characters"),
 });
 export type WalletAdjustInput = z.infer<typeof walletAdjustSchema>;
+
+/* ---------------- packages (PLAN.md §2G "memberships/packages (prepaid N sessions)") ---------------- */
+
+/** A package's sessions: which service, how many times. */
+export const packageServiceSchema = z.object({
+  serviceId: uuid("service"),
+  qty: z.number({ invalid_type_error: "A whole number", required_error: "Required" }).int("A whole number").min(1, "At least 1").max(100, "At most 100"),
+});
+
+const packageItems = z
+  .array(packageServiceSchema)
+  .min(1, "Add at least one service")
+  .max(20, "At most 20 services")
+  .superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach((it, i) => {
+      if (seen.has(it.serviceId)) ctx.addIssue({ code: "custom", path: [i, "serviceId"], message: "Already in this package" });
+      seen.add(it.serviceId);
+    });
+  });
+
+const packageFields = {
+  name: z.string().trim().min(1, "Required").max(80, "At most 80 characters"),
+  description: optionalText(300),
+  /** What the client pays for the whole package. */
+  price: amount.refine((v) => Number(v) > 0, "More than 0"),
+  /** Days it can be used from the day it's paid; null: no end. */
+  validityDays: z.number({ invalid_type_error: "A whole number of days" }).int("A whole number of days").min(1, "At least 1 day").max(3650, "At most 3650 days").nullable(),
+  items: packageItems,
+  isActive: z.boolean(),
+};
+
+/** POST /packages */
+export const packageCreateSchema = z.object({ ...packageFields, validityDays: packageFields.validityDays.default(null), isActive: packageFields.isActive.default(true) });
+export type PackageCreate = z.infer<typeof packageCreateSchema>;
+
+/** PATCH /packages/:id: only what changes. Packages already sold keep what they were sold with. */
+export const packageUpdateSchema = z.object(packageFields).partial();
+export type PackageUpdate = z.infer<typeof packageUpdateSchema>;
+
+/** GET /packages */
+export const packageListSchema = z.object({
+  q: z.string().trim().max(80).optional(),
+  status: z.enum(["active", "inactive"]).optional(),
+});
+export type PackageListQuery = z.infer<typeof packageListSchema>;

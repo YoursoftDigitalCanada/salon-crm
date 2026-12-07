@@ -887,7 +887,8 @@
         "consent": "Consentement",
         "duplicates": "Doublons",
         "loyalty": "Fidélité",
-        "wallet": "Portefeuille"
+        "wallet": "Portefeuille",
+        "packages": "Forfaits"
       }
     },
     "timeline": {
@@ -1165,6 +1166,20 @@
         "spend_back": "Rendu",
         "adjust": "Ajusté"
       }
+    },
+    "packages": {
+      "list": "Forfaits achetés",
+      "empty": "Pas encore de forfait",
+      "emptyBody": "Vendez-en un en caisse (Forfaits) une fois le client choisi.",
+      "status": {
+        "active": "En cours",
+        "expired": "Expiré",
+        "used_up": "Épuisé",
+        "refunded": "Remboursé"
+      },
+      "until": "À utiliser avant le {{date}}",
+      "noEnd": "Sans date de fin",
+      "left": "{{name}} : {{left}} sur {{total}} restantes"
     }
   },
   "calendar": {
@@ -1828,7 +1843,68 @@
     "walletLine": "Recharge du portefeuille",
     "creditAmount": "Montant du crédit",
     "creditHint": "Ajouté au portefeuille du client une fois payé · sans taxe",
-    "credit": "{{amount}} dans son portefeuille"
+    "credit": "{{amount}} dans son portefeuille",
+    "packages": {
+      "title": "Forfaits",
+      "sub": "Des séances vendues ensemble à un prix, utilisées aux visites suivantes",
+      "new": "Nouveau forfait",
+      "newSub": "Tant de séances de tels services, pour un prix",
+      "search": "Nom du forfait",
+      "show": "Afficher",
+      "list": "Forfaits",
+      "filter": {
+        "all": "Tous",
+        "active": "En vente",
+        "inactive": "Hors vente"
+      },
+      "on": "En vente",
+      "off": "Hors vente",
+      "validFor_one": "À utiliser sous {{count}} jour",
+      "validFor_other": "À utiliser sous {{count}} jours",
+      "noEnd": "Sans date de fin",
+      "worth": "valeur {{amount}}",
+      "sold_one": "{{count}} vendu",
+      "sold_other": "{{count}} vendus",
+      "soldSoFar_one": "{{count}} vendu jusqu'ici",
+      "soldSoFar_other": "{{count}} vendus jusqu'ici",
+      "sessionsCount_one": "{{count}} séance",
+      "sessionsCount_other": "{{count}} séances",
+      "none": "Pas encore de forfait",
+      "noneFound": "Aucun forfait ne correspond",
+      "noneBody": "Vendez par exemple 5 brushings au prix de 4 : le client les utilise aux visites suivantes.",
+      "saved": "Forfait {{name}} enregistré",
+      "created": "Forfait {{name}} créé",
+      "wholeDays": "Un nombre entier de jours",
+      "delete": "Supprimer le forfait",
+      "create": "Créer le forfait",
+      "name": "Nom",
+      "price": "Prix",
+      "priceHint": "Ce que le client paie pour tout le forfait",
+      "sessions": "Séances",
+      "row": "Séance {{n}}",
+      "service": "Service {{n}}",
+      "times": "Nombre pour le service {{n}}",
+      "removeRow": "Retirer le service {{n}}",
+      "pickService": "Choisir un service",
+      "addService": "Ajouter un service",
+      "validity": "Jours pour l'utiliser",
+      "validityHint": "À partir du paiement ; vide : sans fin",
+      "description": "Note",
+      "active": "En vente (proposé en caisse)",
+      "soldKeep": "Les clients qui l'ont déjà acheté gardent ce qu'ils ont acheté.",
+      "deleteTitle": "Supprimer le forfait {{name}} ?",
+      "deleteBody": "La caisse ne le propose plus. Les clients qui l'ont acheté peuvent encore utiliser ce qu'ils ont."
+    },
+    "packagesTab": "Forfaits",
+    "searchPackages": "Chercher un forfait",
+    "noPackages": "Aucun forfait en vente",
+    "noPackagesBody": "Les responsables les créent dans Forfaits.",
+    "packageNeedsClient": "Choisissez le client : le forfait est à lui une fois payé.",
+    "packageLine": "Forfait · séances utilisées aux visites suivantes",
+    "payWithPackage": "Payer {{name}} avec un forfait",
+    "noPackage": "Pas sur un forfait",
+    "fromPackage_one": "Sur {{name}} ({{count}} restante)",
+    "fromPackage_other": "Sur {{name}} ({{count}} restantes)"
   },
   "commissions": {
     "title": "Commissions",

@@ -612,3 +612,26 @@
   margin: 12px 0 0;
   font-size: 12px;
 }
+
+/* Packages */
+.pos-pkg-items {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.pos-pkg-item {
+  display: grid;
+  grid-template-columns: 1fr 80px auto;
+  gap: 8px;
+  align-items: center;
+}
+.pos-pkg-item .field-error {
+  grid-column: 1 / -1;
+}
+.pos-pkg-use {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

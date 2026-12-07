@@ -4,10 +4,15 @@ export type DiscountDraft = { type: 'percent'; value: string } | { type: 'fixed'
 
 export interface CartLine {
   key: string
-  /** `wallet`: credit put on the client's wallet (`amount`; no quantity, stylist or discount). */
-  type: 'service' | 'product' | 'wallet'
+  /**
+   * `wallet`: credit put on the client's wallet (`amount`; no quantity, stylist or discount). `package`: a package of
+   * sessions sold to the client (no stylist or discount).
+   */
+  type: 'service' | 'product' | 'wallet' | 'package'
   refId: string
   amount?: string
+  /** A service paid for by one of the client's packages: it costs nothing and takes no discount. */
+  clientPackageId?: string | null
   name: string
   qty: number
   staffId: string | null
@@ -83,9 +88,9 @@ export interface PaymentDraft {
 let n = 0
 const nextKey = () => `l${++n}`
 
-/** Add a service or product: the same item with no stylist or discount of its own just counts up. */
+/** Add a service, product or package: the same item with no stylist, discount or package of its own just counts up. */
 export function addLine(cart: Cart, item: { type: CartLine['type']; refId: string; name: string }): Cart {
-  const same = cart.lines.find((l) => l.type === item.type && l.refId === item.refId && !l.staffId && !l.discount)
+  const same = cart.lines.find((l) => l.type === item.type && l.refId === item.refId && !l.staffId && !l.discount && !l.clientPackageId)
   if (same) return { ...cart, lines: cart.lines.map((l) => (l === same ? { ...l, qty: Math.min(999, l.qty + 1) } : l)) }
   return { ...cart, lines: [...cart.lines, { key: nextKey(), ...item, qty: 1, staffId: null, discount: null }] }
 }
@@ -100,6 +105,50 @@ export const updateLine = (cart: Cart, key: string, patch: Partial<CartLine>): C
   ...cart,
   lines: cart.lines.map((l) => (l.key === key ? { ...l, ...patch, qty: Math.max(1, Math.min(999, patch.qty ?? l.qty)) } : l)),
 })
+
+/** A different client (or none): their packages can't pay for these lines any more. */
+export const dropPackageUses = (cart: Cart): Cart =>
+  cart.lines.some((l) => l.clientPackageId) ? { ...cart, lines: cart.lines.map((l) => (l.clientPackageId ? { ...l, clientPackageId: null } : l)) } : cart
+
+/** A package on sale (GET /packages). */
+export interface SessionPackage {
+  id: string
+  name: string
+  description: string | null
+  price: string
+  validityDays: number | null
+  items: { serviceId: string; name: string | null; qty: number }[]
+  sessions: number
+  /** What the sessions would cost one by one. */
+  worth: string
+  isActive: boolean
+  sold: number
+  createdAt: string
+}
+
+// Under 'settings': a change made anywhere (settings.changed) refreshes this list, the till's included.
+export const PACKAGES_KEY = ['settings', 'packages'] as const
+
+/** A client's package (GET /clients/:id/packages). */
+export interface ClientPackage {
+  id: string
+  packageId: string
+  name: string
+  remaining: { serviceId: string; name: string; total: number; left: number }[]
+  left: number
+  expiresAt: string | null
+  saleId: string | null
+  invoiceNo: string | null
+  status: 'active' | 'expired' | 'used_up' | 'refunded'
+  createdAt: string
+}
+
+/** Sessions of this service the package has left, less what other lines of this cart already take off it. */
+export function sessionsLeft(cart: Cart, pkg: ClientPackage, serviceId: string, exceptKey?: string): number {
+  const left = pkg.remaining.find((r) => r.serviceId === serviceId)?.left ?? 0
+  const taken = cart.lines.filter((l) => l.key !== exceptKey && l.clientPackageId === pkg.id && l.refId === serviceId).reduce((a, l) => a + l.qty, 0)
+  return Math.max(0, left - taken)
+}
 
 export const removeLine = (cart: Cart, key: string): Cart => ({ ...cart, lines: cart.lines.filter((l) => l.key !== key) })
 
@@ -121,7 +170,13 @@ export function cartBody(cart: Cart, branchId?: string) {
     clientId: cart.clientId,
     appointmentId: cart.appointmentId,
     items: cart.lines.map((l) =>
-      l.type === 'wallet' ? { type: l.type, amount: (l.amount ?? '').trim() } : { type: l.type, refId: l.refId, qty: l.qty, staffId: l.staffId, discount: discountBody(l.discount) },
+      l.type === 'wallet'
+        ? { type: l.type, amount: (l.amount ?? '').trim() }
+        : l.type === 'package'
+          ? { type: l.type, refId: l.refId, qty: l.qty }
+          : l.clientPackageId
+            ? { type: l.type, refId: l.refId, qty: l.qty, staffId: l.staffId, discount: null, clientPackageId: l.clientPackageId }
+            : { type: l.type, refId: l.refId, qty: l.qty, staffId: l.staffId, discount: discountBody(l.discount) },
     ),
     cartDiscount: discountBody(cart.cartDiscount),
     ...(cart.coupon ? { couponCode: cart.coupon } : {}),
@@ -158,7 +213,7 @@ export interface SaleDetail extends Sale {
   tipTotal: string
   refundedTotal: string
   taxes: TaxLine[]
-  items: { id: string; type: 'service' | 'product' | 'wallet'; name: string; qty: number; unitPrice: string; discount: string; tax: string; total: string; staffId: string | null; refundedQty: number }[]
+  items: { id: string; type: 'service' | 'product' | 'wallet' | 'package'; name: string; qty: number; unitPrice: string; discount: string; tax: string; total: string; staffId: string | null; refundedQty: number }[]
   payments: { id: string; method: string; amount: string; reference: string | null; status: string; refunded: string; createdAt: string }[]
   refunds: { id: string; paymentId: string; itemId: string | null; qty: number; amount: string; reason: string | null; restock: boolean; createdAt: string }[]
   note: string | null

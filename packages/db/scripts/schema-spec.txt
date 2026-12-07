@@ -665,6 +665,8 @@ model SaleItem sale_items tenant file=pos
   commission_amount money default=0
   taxes json default="{}"
   tax_inclusive bool default=false
+  client_package_id uuid? -> ClientPackage setnull
+  @@index([tenantId, clientPackageId])
 
 model Payment payments tenant file=pos
   sale_id uuid -> Sale cascade
@@ -695,16 +697,20 @@ model CashMovement cash_movements tenant nosoft file=pos
 
 model Package packages tenant file=pos
   name text
+  description text?
   price money
   validity_days int?
   items json default="[]"
+  is_active bool default=true
 
 model ClientPackage client_packages tenant file=pos
   client_id uuid -> Client cascade
   package_id uuid -> Package restrict
   sale_id uuid? -> Sale setnull
+  sale_item_id uuid? -> SaleItem setnull
   remaining json default="[]"
   expires_at ts?
+  @@index([tenantId, clientId])
 
 model MembershipPlan membership_plans tenant file=pos
   name text

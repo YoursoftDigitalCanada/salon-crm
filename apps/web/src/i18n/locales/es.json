@@ -887,7 +887,8 @@
         "consent": "Consentimiento",
         "duplicates": "Duplicados",
         "loyalty": "Fidelidad",
-        "wallet": "Monedero"
+        "wallet": "Monedero",
+        "packages": "Bonos"
       }
     },
     "timeline": {
@@ -1165,6 +1166,20 @@
         "spend_back": "Devuelto",
         "adjust": "Ajustado"
       }
+    },
+    "packages": {
+      "list": "Bonos comprados",
+      "empty": "Aún no hay bonos",
+      "emptyBody": "Vende uno en caja (Bonos) tras elegir al cliente.",
+      "status": {
+        "active": "En uso",
+        "expired": "Caducado",
+        "used_up": "Agotado",
+        "refunded": "Reembolsado"
+      },
+      "until": "Usar antes del {{date}}",
+      "noEnd": "Sin fecha de fin",
+      "left": "{{name}}: quedan {{left}} de {{total}}"
     }
   },
   "calendar": {
@@ -1828,7 +1843,68 @@
     "walletLine": "Recarga del monedero",
     "creditAmount": "Importe del saldo",
     "creditHint": "Va al monedero del cliente al pagarse · sin impuestos",
-    "credit": "{{amount}} en su monedero"
+    "credit": "{{amount}} en su monedero",
+    "packages": {
+      "title": "Bonos",
+      "sub": "Sesiones vendidas juntas a un precio, para usar en próximas visitas",
+      "new": "Nuevo bono",
+      "newSub": "Tantas sesiones de tales servicios, por un precio",
+      "search": "Nombre del bono",
+      "show": "Mostrar",
+      "list": "Bonos",
+      "filter": {
+        "all": "Todos",
+        "active": "A la venta",
+        "inactive": "Fuera de venta"
+      },
+      "on": "A la venta",
+      "off": "Fuera de venta",
+      "validFor_one": "Usar en {{count}} día",
+      "validFor_other": "Usar en {{count}} días",
+      "noEnd": "Sin fecha de fin",
+      "worth": "vale {{amount}}",
+      "sold_one": "{{count}} vendido",
+      "sold_other": "{{count}} vendidos",
+      "soldSoFar_one": "{{count}} vendido hasta ahora",
+      "soldSoFar_other": "{{count}} vendidos hasta ahora",
+      "sessionsCount_one": "{{count}} sesión",
+      "sessionsCount_other": "{{count}} sesiones",
+      "none": "Aún no hay bonos",
+      "noneFound": "Ningún bono coincide",
+      "noneBody": "Vende, por ejemplo, 5 secados al precio de 4: el cliente los usa en próximas visitas.",
+      "saved": "Bono {{name}} guardado",
+      "created": "Bono {{name}} creado",
+      "wholeDays": "Un número entero de días",
+      "delete": "Eliminar bono",
+      "create": "Crear bono",
+      "name": "Nombre",
+      "price": "Precio",
+      "priceHint": "Lo que paga el cliente por todo el bono",
+      "sessions": "Sesiones",
+      "row": "Sesión {{n}}",
+      "service": "Servicio {{n}}",
+      "times": "Veces del servicio {{n}}",
+      "removeRow": "Quitar el servicio {{n}}",
+      "pickService": "Elige un servicio",
+      "addService": "Añadir un servicio",
+      "validity": "Días para usarlo",
+      "validityHint": "Desde el día del pago; vacío: sin fin",
+      "description": "Nota",
+      "active": "A la venta (la caja lo ofrece)",
+      "soldKeep": "Los clientes que ya lo compraron conservan lo que compraron.",
+      "deleteTitle": "¿Eliminar el bono {{name}}?",
+      "deleteBody": "La caja deja de ofrecerlo. Quien lo compró aún puede usar lo que tiene."
+    },
+    "packagesTab": "Bonos",
+    "searchPackages": "Buscar un bono",
+    "noPackages": "No hay bonos a la venta",
+    "noPackagesBody": "Los responsables los crean en Bonos.",
+    "packageNeedsClient": "Elige al cliente: el bono es suyo al pagarse.",
+    "packageLine": "Bono · sesiones para próximas visitas",
+    "payWithPackage": "Pagar {{name}} con un bono",
+    "noPackage": "Sin bono",
+    "fromPackage_one": "Del bono {{name}} (queda {{count}})",
+    "fromPackage_other": "Del bono {{name}} (quedan {{count}})"
   },
   "commissions": {
     "title": "Comisiones",
