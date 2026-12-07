@@ -29,6 +29,19 @@ export const availabilityQuerySchema = z.object({
 });
 export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
 
+/** Repeat a booking (PLAN.md §C): every N weeks or months, so many times in all, up to two years ahead. */
+export const repeatSchema = z
+  .object({
+    every: z.number().int().min(1, "At least 1").max(12, "At most every 12"),
+    unit: z.enum(["week", "month"]),
+    count: z.number().int().min(2, "At least 2 times").max(52, "At most 52 times"),
+  })
+  .refine((r) => r.every * (r.count - 1) <= (r.unit === "week" ? 104 : 24), {
+    message: "A series can reach at most two years ahead",
+    path: ["count"],
+  });
+export type RepeatInput = z.infer<typeof repeatSchema>;
+
 /** Where a booking came from (the database's booking_source). */
 export const APPOINTMENT_SOURCES = [
   "online",
@@ -58,6 +71,8 @@ export const appointmentCreateSchema = z.object({
   notes: optionalText(2000),
   internalNotes: optionalText(2000),
   source: z.enum(APPOINTMENT_SOURCES).optional(),
+  /** Book the same time again: occurrences that aren't free are skipped and listed in the answer. */
+  repeat: repeatSchema.optional(),
 });
 export type AppointmentCreate = z.infer<typeof appointmentCreateSchema>;
 
@@ -113,8 +128,14 @@ export const STATUS_ACTIONS = {
 export type StatusAction = keyof typeof STATUS_ACTIONS;
 export const STATUS_ACTION_NAMES = Object.keys(STATUS_ACTIONS) as StatusAction[];
 
-/** POST /appointments/:id/{action}: cancelling may carry a reason. */
-export const statusActionSchema = z.object({ reason: optionalText(500) }).default({});
+/** POST /appointments/:id/{action}: cancelling may carry a reason, and in a series may take the later ones too. */
+export const statusActionSchema = z
+  .object({
+    reason: optionalText(500),
+    /** "following": this appointment and the later ones in its series (cancel only). */
+    scope: z.enum(["one", "following"]).default("one"),
+  })
+  .default({ scope: "one" });
 export type StatusActionBody = z.infer<typeof statusActionSchema>;
 
 /**

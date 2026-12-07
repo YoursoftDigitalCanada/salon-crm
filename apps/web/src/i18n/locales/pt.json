@@ -1044,6 +1044,39 @@
       "status": "Cor: status",
       "staff": "Cor: profissional",
       "service": "Cor: serviço"
+    },
+    "repeat": {
+      "label": "Repetir",
+      "none": "Não se repete",
+      "w1": "Toda semana",
+      "w2": "A cada 2 semanas",
+      "w3": "A cada 3 semanas",
+      "w4": "A cada 4 semanas",
+      "m1": "Todo mês",
+      "times": "Quantas vezes",
+      "booked_one": "{{count}} de {{total}} marcado",
+      "booked_other": "{{count}} de {{total}} marcados",
+      "bookedOf_one": "{{count}} de {{total}} agendamentos marcado",
+      "bookedOf_other": "{{count}} de {{total}} agendamentos marcados",
+      "someSkipped_one": "{{count}} data não pôde ser marcada",
+      "someSkipped_other": "{{count}} datas não puderam ser marcadas",
+      "skippedList": "Datas não marcadas",
+      "done": "Pronto",
+      "reason": {
+        "unavailable": "Não está livre",
+        "closed": "Salão fechado",
+        "too_far": "Longe demais",
+        "no_such_day": "Esse mês não tem essa data",
+        "no_such_time": "A mudança de horário pula essa hora"
+      },
+      "partOf": "Repete",
+      "which": "Quais?",
+      "scope": {
+        "one": "Só este",
+        "following": "Este e os seguintes"
+      },
+      "cancelledMore_one": "Cancelado, com {{count}} seguinte",
+      "cancelledMore_other": "Cancelado, com {{count}} seguintes"
     }
   }
 }

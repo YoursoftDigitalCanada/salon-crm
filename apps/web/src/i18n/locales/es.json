@@ -1044,6 +1044,39 @@
       "status": "Color: estado",
       "staff": "Color: estilista",
       "service": "Color: servicio"
+    },
+    "repeat": {
+      "label": "Repetir",
+      "none": "No se repite",
+      "w1": "Cada semana",
+      "w2": "Cada 2 semanas",
+      "w3": "Cada 3 semanas",
+      "w4": "Cada 4 semanas",
+      "m1": "Cada mes",
+      "times": "Cuántas veces",
+      "booked_one": "{{count}} de {{total}} reservada",
+      "booked_other": "{{count}} de {{total}} reservadas",
+      "bookedOf_one": "{{count}} de {{total}} citas reservada",
+      "bookedOf_other": "{{count}} de {{total}} citas reservadas",
+      "someSkipped_one": "{{count}} fecha no se pudo reservar",
+      "someSkipped_other": "{{count}} fechas no se pudieron reservar",
+      "skippedList": "Fechas sin reservar",
+      "done": "Listo",
+      "reason": {
+        "unavailable": "No está libre",
+        "closed": "Salón cerrado",
+        "too_far": "Demasiado lejos",
+        "no_such_day": "Ese mes no tiene esa fecha",
+        "no_such_time": "El cambio de hora salta esa hora"
+      },
+      "partOf": "Se repite",
+      "which": "¿Cuáles?",
+      "scope": {
+        "one": "Solo esta",
+        "following": "Esta y las siguientes"
+      },
+      "cancelledMore_one": "Cancelada, con {{count}} posterior",
+      "cancelledMore_other": "Cancelada, con {{count}} posteriores"
     }
   }
 }

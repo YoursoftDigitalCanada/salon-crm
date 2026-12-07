@@ -29,16 +29,21 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
   const money = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'currency', currency }), [i18n.resolvedLanguage, currency])
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
+  const [scope, setScope] = useState<'one' | 'following'>('one')
   // Fresh copy (another device may have moved it along since the calendar loaded).
   const live = useQuery({ queryKey: calendarKeys.one(appt.id), queryFn: () => api<Appointment>(`/appointments/${appt.id}`), initialData: appt })
   const a = live.data
   const act = useMutation({
-    mutationFn: (action: StatusAction) => api<Appointment>(`/appointments/${a.id}/${action}`, { body: action === 'cancel' ? { reason } : {} }),
-    onSuccess: (next, action) => {
+    mutationFn: (action: StatusAction) => api<Appointment & { alsoCancelled?: string[] }>(`/appointments/${a.id}/${action}`, { body: action === 'cancel' ? { reason, ...(a.recurrenceId ? { scope } : {}) } : {} }),
+    onSuccess: ({ alsoCancelled, ...next }, action) => {
       qc.setQueryData(calendarKeys.one(a.id), next)
       void qc.invalidateQueries({ queryKey: calendarKeys.all })
       setCancelling(false)
-      toast({ title: t(`calendar.done.${action}`), body: `${a.client?.name ?? t('calendar.noClient')} · ${a.refCode}`, icon: 'check' })
+      toast({
+        title: alsoCancelled?.length ? t('calendar.repeat.cancelledMore', { count: alsoCancelled.length }) : t(`calendar.done.${action}`),
+        body: `${a.client?.name ?? t('calendar.noClient')} · ${a.refCode}`,
+        icon: 'check',
+      })
     },
     onError: () => void live.refetch(),
   })
@@ -53,6 +58,11 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
             <i /> {t(`calendar.status.${a.status}`)}
           </span>
           <Chip>{t(`calendar.source.${a.source}`)}</Chip>
+          {a.recurrenceId ? (
+            <Chip>
+              <Icon name="refresh" size={12} /> {t('calendar.repeat.partOf')}
+            </Chip>
+          ) : null}
           {a.client?.phone ? <span className="muted">{a.client.phone}</span> : null}
         </p>
         <ul className="cal-items" aria-label={t('calendar.services')}>
@@ -99,6 +109,16 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
               {t('calendar.cancelReason')}
             </label>
             <input id="cancel-reason" className="input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} autoFocus />
+            {a.recurrenceId ? (
+              <fieldset className="cal-scope">
+                <legend className="field-label">{t('calendar.repeat.which')}</legend>
+                {(['one', 'following'] as const).map((v) => (
+                  <label key={v} className="cal-check">
+                    <input type="radio" name="cancel-scope" value={v} checked={scope === v} onChange={() => setScope(v)} /> {t(`calendar.repeat.scope.${v}`)}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
             <div className="cal-actions">
               <button type="button" className="btn ghost" onClick={() => setCancelling(false)}>
                 {t('calendar.keep')}

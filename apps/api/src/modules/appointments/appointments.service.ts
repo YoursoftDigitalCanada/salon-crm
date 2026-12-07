@@ -7,7 +7,16 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PG, pgErrorCode, type PrismaClient, TenantDb, type Tx, withTenant } from "@salon/db";
-import { availableSlots, localDate, pickLeastBusy, workProblem } from "@salon/domain";
+import {
+  availableSlots,
+  localDate,
+  localToInstant,
+  pickLeastBusy,
+  seriesDates,
+  toRRule,
+  wallClock,
+  workProblem,
+} from "@salon/domain";
 import {
   type AppointmentCreate,
   type AppointmentMove,
@@ -28,6 +37,11 @@ export const slotTaken = () =>
     message: "That time was just taken. Pick another time.",
   });
 const CALENDAR_LIMIT = 2000;
+/** Minutes after local midnight at an instant. */
+const minuteOf = (ms: number, tz: string) => {
+  const w = wallClock(ms, tz);
+  return w.hh * 60 + w.mm;
+};
 const FINAL = ["completed", "cancelled", "no_show"];
 const MIN = 60_000;
 
@@ -104,6 +118,7 @@ export function presentAppointment(r: Row) {
           phone: r.client.phoneE164,
         }
       : null,
+    recurrenceId: r.recurrenceId,
     createdAt: r.createdAt.toISOString(),
     items: r.appointmentItems.map((i) => ({
       id: i.id,
@@ -160,31 +175,25 @@ export class AppointmentsService {
             throw new NotFoundException({ code: "NOT_FOUND", message: "Client not found" });
           const branch = await this.availability.branchFor(tx, a.tenantId, d.branchId);
           const date = localDate(start, branch.timezone);
+          const query = (day: string, who: string | "any") => ({
+            branchId: branch.id,
+            date: day,
+            serviceIds: d.serviceIds,
+            staffId: who,
+            now: Date.now(),
+            mode: "staff" as const,
+          });
 
           // Lock everyone who could take it, in a fixed order (no deadlocks), then read their diaries.
           const candidates =
             staffId === "any"
               ? (
-                  await this.availability.load(tx, a.tenantId, {
-                    branchId: branch.id,
-                    date,
-                    serviceIds: d.serviceIds,
-                    staffId,
-                    now: Date.now(),
-                    mode: "staff",
-                  })
+                  await this.availability.load(tx, a.tenantId, query(date, staffId))
                 ).input.staff.map((s) => s.id)
               : [staffId];
           for (const id of [...candidates].sort())
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${a.tenantId}::text || ${id}::text, 0))`;
-          const l = await this.availability.load(tx, a.tenantId, {
-            branchId: branch.id,
-            date,
-            serviceIds: d.serviceIds,
-            staffId,
-            now: Date.now(),
-            mode: "staff",
-          });
+          const l = await this.availability.load(tx, a.tenantId, query(date, staffId));
           const slot = availableSlots(l.input).slots.find((s) => s.startsAt === start);
           if (!slot) throw slotTaken();
           const option =
@@ -196,56 +205,107 @@ export class AppointmentsService {
               : slot.options.find((o) => o.staffId === staffId);
           if (!option) throw slotTaken();
 
-          const n = await TenantDb.nextCounter(tx, "appointment_ref");
-          const appt = await tx.appointment.create({
-            data: {
-              tenantId: a.tenantId,
-              branchId: branch.id,
-              clientId: d.clientId ?? null,
-              refCode: `A${String(n).padStart(5, "0")}`,
-              status: "confirmed",
-              source: d.source ?? "staff",
-              startsAt: new Date(option.items[0]!.startsAt),
-              endsAt: new Date(option.items[option.items.length - 1]!.endsAt),
-              notes: d.notes ?? null,
-              internalNotes: d.internalNotes ?? null,
-              createdBy: a.userId,
-            },
-          });
-          for (const it of option.items)
-            await tx.appointmentItem.create({
-              data: {
-                tenantId: a.tenantId,
-                appointmentId: appt.id,
-                serviceId: it.serviceId,
-                staffId: it.staffId,
-                resourceId: it.resourceId,
-                startsAt: new Date(it.startsAt),
-                endsAt: new Date(it.endsAt),
-                durationMin: Math.round((it.endsAt - it.startsAt) / 60_000),
-                price: l.prices.get(it.staffId)?.get(it.serviceId) ?? "0",
-                status: "confirmed",
-              },
+          const recurrence = d.repeat
+            ? await tx.recurrence.create({
+                data: { tenantId: a.tenantId, rule: toRRule(d.repeat) },
+              })
+            : null;
+          const first = await this.insert(
+            tx,
+            a,
+            d,
+            branch.id,
+            option,
+            l.prices,
+            recurrence?.id ?? null,
+          );
+          const instants = [start];
+
+          // The rest of the series: the same stylist at the same wall-clock time, where it's free.
+          const series = recurrence
+            ? {
+                id: recurrence.id,
+                booked: [{ id: first.id, startsAt: d.startsAt }],
+                skipped: [] as { date: string; reason: string }[],
+              }
+            : null;
+          if (recurrence && d.repeat) {
+            const minute = minuteOf(start, branch.timezone);
+            const who = option.staffId;
+            let last = start;
+            for (const o of seriesDates(date, d.repeat).slice(1)) {
+              if (!o.date) {
+                series!.skipped.push({ date: o.month, reason: "no_such_day" });
+                continue;
+              }
+              const at = localToInstant(o.date, minute, branch.timezone);
+              if (at === null) {
+                series!.skipped.push({ date: o.date, reason: "no_such_time" });
+                continue;
+              }
+              const next = await this.availability.load(tx, a.tenantId, query(o.date, who));
+              const result = availableSlots(next.input);
+              const fits = result.slots
+                .find((s) => s.startsAt === at)
+                ?.options.find((x) => x.staffId === who);
+              if (!fits) {
+                series!.skipped.push({
+                  date: o.date,
+                  reason:
+                    result.reason === "closed" || result.reason === "too_far"
+                      ? result.reason
+                      : "unavailable",
+                });
+                continue;
+              }
+              const appt = await this.insert(
+                tx,
+                a,
+                { ...d, startsAt: new Date(at).toISOString() },
+                branch.id,
+                fits,
+                next.prices,
+                recurrence.id,
+              );
+              series!.booked.push({ id: appt.id, startsAt: new Date(at).toISOString() });
+              instants.push(at);
+              last = at;
+            }
+            await tx.recurrence.update({
+              where: { id: recurrence.id },
+              data: { until: new Date(last) },
             });
+          }
+
           await this.audit.write(tx, {
             tenantId: a.tenantId,
             userId: a.userId,
             action: "appointment.create",
             entity: "appointment",
-            entityId: appt.id,
+            entityId: first.id,
             ip: a.ip,
             diff: {
-              refCode: appt.refCode,
-              startsAt: appt.startsAt.toISOString(),
+              refCode: first.refCode,
+              startsAt: first.startsAt.toISOString(),
               staffIds: [...new Set(option.items.map((i) => i.staffId))],
               serviceIds: d.serviceIds,
-              clientId: appt.clientId,
+              clientId: first.clientId,
+              ...(series
+                ? {
+                    series: {
+                      rule: recurrence!.rule,
+                      booked: series.booked.map((b) => b.id),
+                      skipped: series.skipped,
+                    },
+                  }
+                : {}),
             },
           });
-          changed = { branchId: branch.id, timezone: branch.timezone, instants: [start] };
-          return presentAppointment(
-            (await tx.appointment.findFirstOrThrow({ where: { id: appt.id }, include })) as Row,
+          changed = { branchId: branch.id, timezone: branch.timezone, instants };
+          const shown = presentAppointment(
+            (await tx.appointment.findFirstOrThrow({ where: { id: first.id }, include })) as Row,
           );
+          return series ? { ...shown, series: { ...series, rule: recurrence!.rule } } : shown;
         },
         { userId: a.userId },
       );
@@ -255,6 +315,60 @@ export class AppointmentsService {
       if (pgErrorCode(err) === PG.exclusionViolation) throw slotTaken();
       throw err;
     }
+  }
+
+  /** One appointment and its items, as the engine planned them. */
+  private async insert(
+    tx: Tx,
+    a: TenantAuth,
+    d: AppointmentCreate,
+    branchId: string,
+    option: {
+      staffId: string;
+      items: {
+        serviceId: string;
+        staffId: string;
+        resourceId: string | null;
+        startsAt: number;
+        endsAt: number;
+      }[];
+    },
+    prices: Map<string, Map<string, { toString(): string }>>,
+    recurrenceId: string | null,
+  ) {
+    const n = await TenantDb.nextCounter(tx, "appointment_ref");
+    const appt = await tx.appointment.create({
+      data: {
+        tenantId: a.tenantId,
+        branchId,
+        clientId: d.clientId ?? null,
+        refCode: `A${String(n).padStart(5, "0")}`,
+        status: "confirmed",
+        source: d.source ?? "staff",
+        startsAt: new Date(option.items[0]!.startsAt),
+        endsAt: new Date(option.items[option.items.length - 1]!.endsAt),
+        notes: d.notes ?? null,
+        internalNotes: d.internalNotes ?? null,
+        createdBy: a.userId,
+        recurrenceId,
+      },
+    });
+    for (const it of option.items)
+      await tx.appointmentItem.create({
+        data: {
+          tenantId: a.tenantId,
+          appointmentId: appt.id,
+          serviceId: it.serviceId,
+          staffId: it.staffId,
+          resourceId: it.resourceId,
+          startsAt: new Date(it.startsAt),
+          endsAt: new Date(it.endsAt),
+          durationMin: Math.round((it.endsAt - it.startsAt) / 60_000),
+          price: prices.get(it.staffId)?.get(it.serviceId)?.toString() ?? "0",
+          status: "confirmed",
+        },
+      });
+    return appt;
   }
 
   async get(a: TenantAuth, id: string) {
@@ -291,42 +405,77 @@ export class AppointmentsService {
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM appointments WHERE tenant_id = ${a.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
         const r = await this.visible(tx, a, id);
-        if (r.status === rule.to) return presentAppointment(r); // pressed twice: already done
-        if (!(rule.from as readonly string[]).includes(r.status))
-          throw new ConflictException({
-            code: "INVALID_STATUS",
-            message: `A ${r.status.replace("_", " ")} appointment can't be marked ${rule.to.replace("_", " ")}`,
-            details: { status: r.status, allowed: rule.from },
+        const following = body.scope === "following";
+        if (following && action !== "cancel")
+          throw new BadRequestException({
+            code: "VALIDATION_ERROR",
+            message: "Only cancelling can take the later appointments of a series too",
+            fields: { scope: ["Only with cancel"] },
           });
-        if (action === "no-show" && r.startsAt.getTime() > Date.now())
-          throw new ConflictException({
-            code: "INVALID_STATUS",
-            message: "A no-show can only be recorded once the appointment has started",
-          });
+        const targets: Row[] = [];
+        if (r.status !== rule.to) {
+          if (!(rule.from as readonly string[]).includes(r.status))
+            throw new ConflictException({
+              code: "INVALID_STATUS",
+              message: `A ${r.status.replace("_", " ")} appointment can't be marked ${rule.to.replace("_", " ")}`,
+              details: { status: r.status, allowed: rule.from },
+            });
+          if (action === "no-show" && r.startsAt.getTime() > Date.now())
+            throw new ConflictException({
+              code: "INVALID_STATUS",
+              message: "A no-show can only be recorded once the appointment has started",
+            });
+          targets.push(r);
+        } else if (!following) return presentAppointment(r); // pressed twice: already done
+
+        // "This and the following": the later ones of the series that can still be cancelled (and, for a stylist
+        // who sees only their own diary, only their own).
+        if (following && r.recurrenceId) {
+          await tx.$queryRaw`SELECT id FROM appointments WHERE tenant_id = ${a.tenantId}::uuid AND recurrence_id = ${r.recurrenceId}::uuid AND deleted_at IS NULL AND starts_at > ${r.startsAt} ORDER BY starts_at FOR UPDATE`;
+          const own = ownStaff(a);
+          const later = (await tx.appointment.findMany({
+            where: {
+              tenantId: a.tenantId,
+              recurrenceId: r.recurrenceId,
+              deletedAt: null,
+              startsAt: { gt: r.startsAt },
+              status: { in: [...rule.from] },
+            },
+            orderBy: { startsAt: "asc" },
+            include,
+          })) as Row[];
+          targets.push(
+            ...later.filter((x) => !own || x.appointmentItems.some((i) => i.staffId === own)),
+          );
+        }
+
         const cancel = action === "cancel";
-        await tx.appointment.update({
-          where: { id },
-          data: {
-            status: rule.to,
-            ...(cancel ? { cancelReason: body.reason ?? null, cancelledBy: a.userId } : {}),
-          },
-        });
-        await tx.appointmentItem.updateMany({
-          where: { tenantId: a.tenantId, appointmentId: id, deletedAt: null },
-          data: { status: rule.to },
-        });
-        await this.audit.write(tx, {
-          tenantId: a.tenantId,
-          userId: a.userId,
-          action: `appointment.${action}`,
-          entity: "appointment",
-          entityId: id,
-          ip: a.ip,
-          diff: {
-            status: { from: r.status, to: rule.to },
-            ...(cancel && body.reason ? { reason: body.reason } : {}),
-          },
-        });
+        for (const t of targets) {
+          await tx.appointment.update({
+            where: { id: t.id },
+            data: {
+              status: rule.to,
+              ...(cancel ? { cancelReason: body.reason ?? null, cancelledBy: a.userId } : {}),
+            },
+          });
+          await tx.appointmentItem.updateMany({
+            where: { tenantId: a.tenantId, appointmentId: t.id, deletedAt: null },
+            data: { status: rule.to },
+          });
+          await this.audit.write(tx, {
+            tenantId: a.tenantId,
+            userId: a.userId,
+            action: `appointment.${action}`,
+            entity: "appointment",
+            entityId: t.id,
+            ip: a.ip,
+            diff: {
+              status: { from: t.status, to: rule.to },
+              ...(cancel && body.reason ? { reason: body.reason } : {}),
+              ...(t.id !== id ? { withSeriesFrom: id } : {}),
+            },
+          });
+        }
         const branch = await tx.branch.findUniqueOrThrow({
           where: { id: r.branchId },
           select: { timezone: true },
@@ -334,11 +483,14 @@ export class AppointmentsService {
         changed = {
           branchId: r.branchId,
           timezone: branch.timezone,
-          instants: r.appointmentItems.map((i) => i.startsAt.getTime()),
+          instants: targets.flatMap((t) => t.appointmentItems.map((i) => i.startsAt.getTime())),
         };
-        return presentAppointment(
+        const shown = presentAppointment(
           (await tx.appointment.findFirstOrThrow({ where: { id }, include })) as Row,
         );
+        return following
+          ? { ...shown, alsoCancelled: targets.filter((t) => t.id !== id).map((t) => t.id) }
+          : shown;
       },
       { userId: a.userId },
     );

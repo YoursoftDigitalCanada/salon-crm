@@ -12,6 +12,7 @@ const appt = (startsAt: string, endsAt: string): Appointment => ({
   notes: null,
   internalNotes: null,
   client: null,
+  recurrenceId: null,
   createdAt: startsAt,
   items: [],
   total: '0.00',

@@ -43,9 +43,11 @@ function NameForm({
     if (!p.success) return setErrors(zodFields(p.error.issues.map((i) => ({ path: i.path.map(String), message: i.message }))))
     setBusy(true)
     try {
+      const sent = name
       await save(p.data)
       setErrors({})
-      if (!onCancel) setName('')
+      // The list shows the new name before save() returns: keep anything typed since then.
+      if (!onCancel) setName((now) => (now === sent ? '' : now))
     } catch (err) {
       const f = apiFields(err)
       setErrors(f)

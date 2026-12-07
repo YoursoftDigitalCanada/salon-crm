@@ -5,7 +5,7 @@ import { Alert, useErrorText } from '../../auth/kit'
 import { Icon, Modal, SearchInput } from '../../components/typed'
 import { api, ApiError } from '../../lib/api'
 import { type Client, type Page, useNav } from '../clients/data'
-import { type Appointment, calendarKeys, type SlotsData, type Staff, useServices } from './data'
+import { type Appointment, calendarKeys, type SeriesResult, type SlotsData, type Staff, useServices } from './data'
 
 export interface Draft {
   date: string
@@ -15,13 +15,22 @@ export interface Draft {
 
 const REASON_KEY = { closed: 'closed', past: 'past', too_far: 'tooFar', no_staff: 'noStaff' } as const
 
+/** The repeat choices salons use: every 1–4 weeks, or every month. */
+const REPEATS = { none: null, w1: { every: 1, unit: 'week' }, w2: { every: 2, unit: 'week' }, w3: { every: 3, unit: 'week' }, w4: { every: 4, unit: 'week' }, m1: { every: 1, unit: 'month' } } as const
+type RepeatKey = keyof typeof REPEATS
+/** The API's limit: a series reaches at most two years ahead (and 52 times). */
+const maxTimes = (k: RepeatKey) => {
+  const r = REPEATS[k]
+  return r ? Math.min(52, Math.floor((r.unit === 'week' ? 104 : 24) / r.every) + 1) : 1
+}
+
 /**
  * New appointment: a client (or none, for a walk-in), the services in the order they're done, a stylist or anyone,
  * a date, then one of the free times the API offers. If someone else takes that time first, the slots reload and
  * the receptionist picks again (acceptance #4).
  */
 export function NewAppointment({ draft, branchId, staff, onClose, onBooked }: { draft: Draft; branchId?: string; staff: Staff[]; onClose: () => void; onBooked: (a: Appointment) => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const errorText = useErrorText()
   const qc = useQueryClient()
   const { toast } = useNav()
@@ -34,6 +43,9 @@ export function NewAppointment({ draft, branchId, staff, onClose, onBooked }: { 
   const [pick, setPick] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [taken, setTaken] = useState(false)
+  const [repeat, setRepeat] = useState<RepeatKey>('none')
+  const [times, setTimes] = useState('4')
+  const [result, setResult] = useState<SeriesResult | null>(null)
   // One key per booking attempt: a double click or a retry after a dropped connection books once.
   const [key, setKey] = useState(() => crypto.randomUUID())
 
@@ -56,13 +68,28 @@ export function NewAppointment({ draft, branchId, staff, onClose, onBooked }: { 
   const book = useMutation({
     mutationFn: () =>
       api<Appointment>('/appointments', {
-        body: { serviceIds, staffId, startsAt: chosen, clientId: client?.id ?? null, notes: notes || null, ...(branchId ? { branchId } : {}) },
+        body: {
+          serviceIds,
+          staffId,
+          startsAt: chosen,
+          clientId: client?.id ?? null,
+          notes: notes || null,
+          ...(branchId ? { branchId } : {}),
+          ...(REPEATS[repeat] ? { repeat: { ...REPEATS[repeat], count: Math.max(2, Math.min(maxTimes(repeat), Math.floor(Number(times)) || 2)) } } : {}),
+        },
         headers: { 'Idempotency-Key': key },
       }),
     onSuccess: (a) => {
       void qc.invalidateQueries({ queryKey: calendarKeys.all })
-      toast({ title: t('calendar.booked'), body: `${a.client?.name ?? t('calendar.noClient')} · ${a.refCode}`, icon: 'calendar' })
-      onBooked(a)
+      const series = a.series
+      toast({
+        title: series ? t('calendar.repeat.booked', { count: series.booked.length, total: series.booked.length + series.skipped.length }) : t('calendar.booked'),
+        body: `${a.client?.name ?? t('calendar.noClient')} · ${a.refCode}`,
+        icon: 'calendar',
+      })
+      // When some dates couldn't be booked, say which before closing.
+      if (series?.skipped.length) setResult(series)
+      else onBooked(a)
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === 'SLOT_TAKEN') {
@@ -83,6 +110,36 @@ export function NewAppointment({ draft, branchId, staff, onClose, onBooked }: { 
     setTaken(false)
   }
   const noSlots = slots.data && !slots.data.slots.length
+
+  if (result)
+    return (
+      <Modal
+        open
+        onClose={onClose}
+        title={t('calendar.repeat.someSkipped', { count: result.skipped.length })}
+        sub={t('calendar.repeat.bookedOf', { count: result.booked.length, total: result.booked.length + result.skipped.length })}
+        icon="refresh"
+        width={480}
+        footer={
+          <button type="button" className="btn accent" onClick={onClose}>
+            {t('calendar.repeat.done')}
+          </button>
+        }
+      >
+        <ul className="cal-skipped" aria-label={t('calendar.repeat.skippedList')}>
+          {result.skipped.map((x) => (
+            <li key={x.date}>
+              <strong>
+                {x.date.length === 7
+                  ? new Date(`${x.date}-15T12:00:00Z`).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+                  : new Date(`${x.date}T12:00:00Z`).toLocaleDateString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}
+              </strong>
+              <span className="muted">{t(`calendar.repeat.reason.${x.reason}`)}</span>
+            </li>
+          ))}
+        </ul>
+      </Modal>
+    )
 
   return (
     <Modal
@@ -220,6 +277,29 @@ export function NewAppointment({ draft, branchId, staff, onClose, onBooked }: { 
               ))}
             </div>
           )}
+        </section>
+
+        <section className="cal-new-row">
+          <div className="field">
+            <label className="field-label" htmlFor="new-repeat">
+              {t('calendar.repeat.label')}
+            </label>
+            <select id="new-repeat" className="input" value={repeat} onChange={(e) => setRepeat(e.target.value as RepeatKey)}>
+              {(Object.keys(REPEATS) as RepeatKey[]).map((k) => (
+                <option key={k} value={k}>
+                  {t(`calendar.repeat.${k}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {repeat !== 'none' ? (
+            <div className="field">
+              <label className="field-label" htmlFor="new-repeat-times">
+                {t('calendar.repeat.times')}
+              </label>
+              <input id="new-repeat-times" type="number" className="input" min={2} max={maxTimes(repeat)} value={times} onChange={(e) => setTimes(e.target.value)} />
+            </div>
+          ) : null}
         </section>
 
         <div className="field">

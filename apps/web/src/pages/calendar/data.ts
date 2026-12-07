@@ -32,9 +32,19 @@ export interface Appointment {
   notes: string | null
   internalNotes: string | null
   client: { id: string; name: string; phone: string | null } | null
+  recurrenceId: string | null
   createdAt: string
   items: Item[]
   total: string
+  /** Only in the answer to a booking that repeats. */
+  series?: SeriesResult
+}
+/** POST /appointments with `repeat`: what was booked and what was skipped (a date, or a month without the day). */
+export interface SeriesResult {
+  id: string
+  rule: string
+  booked: { id: string; startsAt: string }[]
+  skipped: { date: string; reason: 'unavailable' | 'closed' | 'too_far' | 'no_such_day' | 'no_such_time' }[]
 }
 export interface TimeOff {
   id: string

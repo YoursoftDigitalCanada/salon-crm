@@ -1044,6 +1044,39 @@
       "status": "रंग: स्थिति",
       "staff": "रंग: स्टाइलिस्ट",
       "service": "रंग: सेवा"
+    },
+    "repeat": {
+      "label": "दोहराएँ",
+      "none": "नहीं दोहराना",
+      "w1": "हर हफ़्ते",
+      "w2": "हर 2 हफ़्ते",
+      "w3": "हर 3 हफ़्ते",
+      "w4": "हर 4 हफ़्ते",
+      "m1": "हर महीने",
+      "times": "कितनी बार",
+      "booked_one": "{{total}} में से {{count}} बुक हुआ",
+      "booked_other": "{{total}} में से {{count}} बुक हुए",
+      "bookedOf_one": "{{total}} में से {{count}} अपॉइंटमेंट बुक हुआ",
+      "bookedOf_other": "{{total}} में से {{count}} अपॉइंटमेंट बुक हुए",
+      "someSkipped_one": "{{count}} तारीख़ बुक नहीं हो सकी",
+      "someSkipped_other": "{{count}} तारीख़ें बुक नहीं हो सकीं",
+      "skippedList": "जो तारीख़ें बुक नहीं हुईं",
+      "done": "हो गया",
+      "reason": {
+        "unavailable": "उस समय खाली नहीं",
+        "closed": "सैलून बंद",
+        "too_far": "बहुत आगे की तारीख़",
+        "no_such_day": "उस महीने में यह तारीख़ नहीं है",
+        "no_such_time": "घड़ी बदलने से यह समय नहीं आता"
+      },
+      "partOf": "दोहराया जाता है",
+      "which": "कौन से?",
+      "scope": {
+        "one": "सिर्फ़ यह",
+        "following": "यह और आगे वाले"
+      },
+      "cancelledMore_one": "रद्द, साथ में आगे का {{count}}",
+      "cancelledMore_other": "रद्द, साथ में आगे के {{count}}"
     }
   }
 }

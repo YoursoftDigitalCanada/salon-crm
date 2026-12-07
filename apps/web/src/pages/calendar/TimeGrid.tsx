@@ -1,6 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { localToInstant } from '@salon/domain'
+import { Icon } from '../../components/typed'
 import { type Appointment, blockColor, canMove, canResize, clockAt, type ColorBy, dateOf, dayStart, hourRange, lanes, minuteOfDay, SNAP, snapMinute, type TimeOff } from './data'
 
 const ROW = 80 // px per hour: a 30-minute appointment has room for its time
@@ -322,7 +323,9 @@ export function TimeGrid({
                       aria-describedby={movable || stretchable ? 'cal-drag-hint' : undefined}
                       aria-keyshortcuts={movable ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined}
                     >
-                      <strong>{b.title}</strong>
+                      <strong>
+                        {b.appt.recurrenceId ? <Icon name="refresh" size={10} stroke={2.4} /> : null} {b.title}
+                      </strong>
                       <small>{b.detail}</small>
                       {stretchable ? <span className="cal-resize" aria-hidden="true" data-testid="resize" onPointerDown={press(b, ci, 'resize')} /> : null}
                     </button>

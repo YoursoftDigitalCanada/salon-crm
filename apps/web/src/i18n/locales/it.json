@@ -1044,6 +1044,39 @@
       "status": "Colore: stato",
       "staff": "Colore: persona",
       "service": "Colore: servizio"
+    },
+    "repeat": {
+      "label": "Ripeti",
+      "none": "Non si ripete",
+      "w1": "Ogni settimana",
+      "w2": "Ogni 2 settimane",
+      "w3": "Ogni 3 settimane",
+      "w4": "Ogni 4 settimane",
+      "m1": "Ogni mese",
+      "times": "Quante volte",
+      "booked_one": "{{count}} su {{total}} prenotato",
+      "booked_other": "{{count}} su {{total}} prenotati",
+      "bookedOf_one": "{{count}} appuntamento su {{total}} prenotato",
+      "bookedOf_other": "{{count}} appuntamenti su {{total}} prenotati",
+      "someSkipped_one": "{{count}} data non è stata prenotata",
+      "someSkipped_other": "{{count}} date non sono state prenotate",
+      "skippedList": "Date non prenotate",
+      "done": "Fatto",
+      "reason": {
+        "unavailable": "Non libero",
+        "closed": "Salone chiuso",
+        "too_far": "Troppo avanti",
+        "no_such_day": "Quel mese non ha quella data",
+        "no_such_time": "Il cambio dell'ora salta quell'orario"
+      },
+      "partOf": "Si ripete",
+      "which": "Quali?",
+      "scope": {
+        "one": "Solo questo",
+        "following": "Questo e i successivi"
+      },
+      "cancelledMore_one": "Annullato, con {{count}} successivo",
+      "cancelledMore_other": "Annullato, con {{count}} successivi"
     }
   }
 }

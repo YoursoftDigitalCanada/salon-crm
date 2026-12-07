@@ -1044,6 +1044,39 @@
       "status": "Colour: status",
       "staff": "Colour: stylist",
       "service": "Colour: service"
+    },
+    "repeat": {
+      "label": "Repeat",
+      "none": "Doesn't repeat",
+      "w1": "Every week",
+      "w2": "Every 2 weeks",
+      "w3": "Every 3 weeks",
+      "w4": "Every 4 weeks",
+      "m1": "Every month",
+      "times": "How many times",
+      "booked_one": "Booked {{count}} of {{total}}",
+      "booked_other": "Booked {{count}} of {{total}}",
+      "bookedOf_one": "{{count}} of {{total}} appointments booked",
+      "bookedOf_other": "{{count}} of {{total}} appointments booked",
+      "someSkipped_one": "{{count}} date couldn't be booked",
+      "someSkipped_other": "{{count}} dates couldn't be booked",
+      "skippedList": "Dates not booked",
+      "done": "Done",
+      "reason": {
+        "unavailable": "Not free then",
+        "closed": "Salon closed",
+        "too_far": "Too far ahead",
+        "no_such_day": "That month has no such date",
+        "no_such_time": "The clocks skip that time"
+      },
+      "partOf": "Repeats",
+      "which": "Which ones?",
+      "scope": {
+        "one": "Only this one",
+        "following": "This one and the later ones"
+      },
+      "cancelledMore_one": "Cancelled, with {{count}} later one",
+      "cancelledMore_other": "Cancelled, with {{count}} later ones"
     }
   }
 }
