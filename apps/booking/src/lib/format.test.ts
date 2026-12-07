@@ -8,6 +8,10 @@ describe('format', () => {
     vi.stubGlobal('navigator', { language: 'en-GB' })
     expect(formatLocale('en')).toBe('en-GB')
     expect(formatLocale('hi')).toBe('hi')
+    // French is Canadian unless the browser says which French
+    expect(formatLocale('fr')).toBe('fr-CA')
+    vi.stubGlobal('navigator', { language: 'fr-FR' })
+    expect(formatLocale('fr')).toBe('fr-FR')
   })
   it('12- or 24-hour by locale, in the salon zone whatever the browser zone', () => {
     expect(uses12h('en-US')).toBe(true)

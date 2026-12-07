@@ -1,0 +1,180 @@
+{
+  "meta": {
+    "title": "Réserver chez {{salon}}"
+  },
+  "common": {
+    "back": "Retour",
+    "continue": "Continuer",
+    "language": "Langue",
+    "loading": "Chargement…",
+    "optional": "facultatif"
+  },
+  "noSalon": {
+    "title": "Prendre rendez-vous",
+    "body": "Ouvrez le lien de réservation de votre salon, par exemple /b/votre-salon."
+  },
+  "salon": {
+    "missingTitle": "Nous n'avons pas trouvé ce salon",
+    "missingBody": "Le lien de réservation contient peut-être une erreur, ou le salon ne prend plus de réservations en ligne.",
+    "notTaking": "Ce salon ne prend pas de réservations en ligne pour le moment. Appelez-le pour réserver."
+  },
+  "errors": {
+    "title": "Un problème est survenu",
+    "network": "Impossible de joindre le salon. Vérifiez votre connexion et réessayez.",
+    "server": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+    "tooMany": "Trop de tentatives. Attendez {{minutes}} min, puis réessayez."
+  },
+  "steps": {
+    "services": "Services",
+    "staff": "Styliste",
+    "time": "Date et heure",
+    "details": "Vos coordonnées",
+    "waitlist": "Liste d'attente"
+  },
+  "services": {
+    "heading": "Que désirez-vous?",
+    "branch": "Succursale",
+    "empty": "Ce salon n'a pas encore de services à réserver en ligne.",
+    "other": "Autres",
+    "minutes": "{{count}} min",
+    "free": "Gratuit",
+    "from": "à partir de",
+    "chosen_one": "{{count}} service",
+    "chosen_other": "{{count}} services",
+    "noOneDoesAll": "Personne n'offre tous ces services ensemble. Choisissez-en moins."
+  },
+  "staff": {
+    "heading": "Avec qui?",
+    "anyone": "N'importe qui",
+    "anyoneSub": "La première personne libre"
+  },
+  "time": {
+    "heading": "Choisissez une heure",
+    "date": "Date",
+    "earlier": "Jours précédents",
+    "later": "Jours suivants",
+    "loading": "Recherche des heures libres…",
+    "taken": "Cette heure vient d'être réservée par quelqu'un d'autre. Choisissez-en une autre.",
+    "none": {
+      "full": "Aucune heure libre ce jour-là. Essayez un autre jour.",
+      "closed": "Le salon est fermé ce jour-là.",
+      "past": "Cette journée est passée.",
+      "too_far": "C'est plus loin que la période où le salon prend des réservations.",
+      "no_staff": "Personne qui offre ce service ne travaille ce jour-là."
+    }
+  },
+  "details": {
+    "heading": "Vos coordonnées",
+    "firstName": "Prénom",
+    "lastName": "Nom",
+    "phone": "Téléphone",
+    "email": "Courriel",
+    "notes": "Quelque chose à nous dire?",
+    "optIn": "Envoyez-moi des offres et des nouvelles",
+    "sendCode": "M'envoyer un code par texto",
+    "code": "Code",
+    "codeSent": "Nous avons envoyé un code par texto à votre téléphone.",
+    "resend": "Envoyer un nouveau code",
+    "confirm": "Confirmer la réservation",
+    "booking": "Réservation…"
+  },
+  "done": {
+    "heading": "Réservation confirmée!",
+    "pendingHeading": "Réservation reçue",
+    "body": "À bientôt! Vous pouvez modifier ou annuler votre réservation à partir du lien que nous vous avons envoyé.",
+    "pendingBody": "Le salon confirmera votre réservation sous peu. Vous pouvez la modifier ou l'annuler à partir de votre page de réservation.",
+    "ref": "Réservation",
+    "manage": "Gérer la réservation",
+    "google": "Ajouter à Google Agenda",
+    "ics": "Ajouter à Apple / Outlook (.ics)",
+    "another": "Prendre un autre rendez-vous"
+  },
+  "waitlist": {
+    "hint": "Aucune heure ne vous convient?",
+    "open": "S'inscrire sur la liste d'attente",
+    "heading": "S'inscrire sur la liste d'attente",
+    "body": "Nous vous aviserons quand une plage pour {{service}} se libérera. La première personne à accepter l'obtient.",
+    "days": "Jours",
+    "daysFrom_one": "{{count}} jour à partir du {{date}}",
+    "daysFrom_other": "{{count}} jours à partir du {{date}}",
+    "when": "Moment de la journée",
+    "pref": {
+      "any": "N'importe quand",
+      "morning": "Matin",
+      "afternoon": "Après-midi",
+      "evening": "Soir"
+    },
+    "join": "S'inscrire sur la liste d'attente",
+    "doneHeading": "Vous êtes sur la liste d'attente",
+    "doneBody": "Nous vous écrirons quand une plage se libérera."
+  },
+  "manage": {
+    "metaTitle": "Votre réservation chez {{salon}}",
+    "missingTitle": "Nous n'avons pas trouvé cette réservation",
+    "missingBody": "Le lien est peut-être incomplet. Ouvrez-le de nouveau à partir de votre message de confirmation.",
+    "heading": "Votre réservation",
+    "hello": "Bonjour {{name}}, voici votre réservation",
+    "what": "Quoi",
+    "when": "Quand",
+    "who": "Avec",
+    "price": "Prix",
+    "phone": "Téléphone du salon",
+    "status": {
+      "pending": "En attente de confirmation du salon",
+      "confirmed": "Confirmée",
+      "checked_in": "Arrivée enregistrée",
+      "in_progress": "En cours",
+      "completed": "Terminée",
+      "cancelled": "Annulée",
+      "no_show": "Manquée"
+    },
+    "move": "Changer l'heure",
+    "cancel": "Annuler la réservation",
+    "until": "Vous pouvez annuler en ligne jusqu'au {{when}}.",
+    "tooLateBoth": "Il est trop tard pour modifier ou annuler en ligne. Veuillez appeler le salon.",
+    "tooLateMove": "Il est trop tard pour changer l'heure en ligne. Veuillez appeler le salon.",
+    "tooLateCancel": "Il est trop tard pour annuler en ligne. Veuillez appeler le salon.",
+    "cancelSure": "Annuler cette réservation?",
+    "reason": "Raison",
+    "cancelConfirm": "Oui, annuler",
+    "keep": "Garder ma réservation",
+    "pickNew": "Choisissez une nouvelle heure :",
+    "cancelledNote": "Votre réservation est annulée.",
+    "movedNote": "Votre réservation a une nouvelle heure.",
+    "bookAgain": "Réserver de nouveau",
+    "rate": "Évaluer votre visite"
+  },
+  "review": {
+    "metaTitle": "Évaluez votre visite chez {{salon}}",
+    "heading": "Comment s'est passée votre visite?",
+    "hello": "Bonjour {{name}}, comment s'est passée votre visite?",
+    "visit": "{{services}} avec {{staff}}, {{date}}",
+    "stars": "Votre note",
+    "rate": "{{count}} sur 5",
+    "comment": "Dites-nous-en plus",
+    "publish": "Afficher mon avis sur la page du salon",
+    "send": "Envoyer l'avis",
+    "sending": "Envoi…",
+    "pick": "Choisissez d'abord une note.",
+    "thanksHeading": "Merci!",
+    "thanksBody": "Votre avis a été envoyé à {{salon}}.",
+    "sorryBody": "Nous sommes désolés que votre visite n'ait pas été à la hauteur. {{salon}} communiquera avec vous.",
+    "googleBody": "Ravis que vous ayez aimé! Voudriez-vous écrire quelques mots sur Google aussi?",
+    "google": "Laisser un avis sur Google",
+    "missingTitle": "Nous n'avons pas trouvé cette visite",
+    "missingBody": "Le lien est peut-être incomplet. Ouvrez-le de nouveau à partir du message que nous vous avons envoyé.",
+    "reviewedTitle": "Vous avez déjà évalué cette visite",
+    "reviewedBody": "Merci pour vos commentaires!",
+    "notYetTitle": "Pas encore",
+    "notYetBody": "Vous pourrez évaluer votre visite une fois qu'elle sera terminée.",
+    "tooLateTitle": "Ce lien est expiré",
+    "tooLateBody": "Cette visite remonte à trop longtemps pour être évaluée.",
+    "label": {
+      "1": "Mauvaise",
+      "2": "Pas terrible",
+      "3": "Correcte",
+      "4": "Bonne",
+      "5": "Excellente"
+    }
+  }
+}

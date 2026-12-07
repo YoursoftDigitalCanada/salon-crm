@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { optionalText } from "./onboarding";
 import { dateSchema } from "./setup";
-import { e164Schema } from "./validation";
+import { e164Schema, localeSchema } from "./validation";
 
 /** Clients CRM (PLAN.md §6 "CRM / Clients", §5.4). */
 
@@ -32,7 +32,7 @@ export const clientCreateSchema = z.object({
   referredByClientId: uuid("client").nullable().optional(),
   notes: optionalText(2000),
   preferredStaffId: uuid("staff member").nullable().optional(),
-  locale: z.enum(["en", "hi", "es", "pt", "it"]).nullable().optional(),
+  locale: localeSchema.nullable().optional(),
   optInMarketing: z.boolean().optional(),
   optInWhatsapp: z.boolean().optional(),
   optInSms: z.boolean().optional(),

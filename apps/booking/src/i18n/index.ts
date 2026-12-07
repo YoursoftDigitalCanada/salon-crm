@@ -2,16 +2,17 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import en from './locales/en.json'
 import es from './locales/es.json'
+import fr from './locales/fr.json'
 import hi from './locales/hi.json'
 import it from './locales/it.json'
 import pt from './locales/pt.json'
 
 /** The dashboard's languages (`LOCALES` in @salon/shared; a test keeps them equal). Not imported: that would bring
  * every schema into the public page. */
-export const LOCALES = ['en', 'hi', 'es', 'pt', 'it'] as const
+export const LOCALES = ['en', 'fr', 'hi', 'es', 'pt', 'it'] as const
 export type Locale = (typeof LOCALES)[number]
 /** Names in the language picker, each in its own language (as in the dashboard). */
-export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', hi: 'हिन्दी', es: 'Español', pt: 'Português', it: 'Italiano' }
+export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', fr: 'Français', hi: 'हिन्दी', es: 'Español', pt: 'Português', it: 'Italiano' }
 const KEY = 'salon:lang'
 const isLocale = (v: unknown): v is Locale => typeof v === 'string' && (LOCALES as readonly string[]).includes(v)
 
@@ -41,7 +42,7 @@ export function setLocale(l: string): void {
 }
 
 void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, hi: { translation: hi }, es: { translation: es }, pt: { translation: pt }, it: { translation: it } },
+  resources: { en: { translation: en }, fr: { translation: fr }, hi: { translation: hi }, es: { translation: es }, pt: { translation: pt }, it: { translation: it } },
   lng: initialLocale(),
   fallbackLng: 'en',
   interpolation: { escapeValue: false },

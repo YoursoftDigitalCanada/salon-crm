@@ -40,8 +40,8 @@ function isTimeZone(tz: string): boolean {
 export const timeZoneSchema = z.string().trim().refine(isTimeZone, "Unknown time zone");
 export const countrySchema = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Two-letter country code");
 export const currencySchema = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Three-letter currency code");
-/** UI languages (PLAN.md §0): English, Hindi and the reference app's Spanish, Portuguese, Italian. */
-export const LOCALES = ["en", "hi", "es", "pt", "it"] as const;
+/** UI languages (PLAN.md §0): English, French (Canadian, for Quebec), Hindi and the reference app's Spanish, Portuguese, Italian. */
+export const LOCALES = ["en", "fr", "hi", "es", "pt", "it"] as const;
 export const localeSchema = z.enum(LOCALES);
 
 export const BUSINESS_TYPES = ["salon", "barbershop", "spa", "nail_studio", "beauty_clinic", "other"] as const;

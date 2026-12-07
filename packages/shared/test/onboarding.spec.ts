@@ -21,7 +21,7 @@ describe("business step", () => {
     [{ businessType: "cafe" }, "businessType"],
     [{ phone: "98765" }, "phone"],
     [{ timezone: "Mars/Base" }, "timezone"],
-    [{ locale: "fr" }, "locale"],
+    [{ locale: "de" }, "locale"],
     [{ currency: "RUPEE" }, "currency"],
   ])("rejects %j", (bad, field) => {
     const r = onboardingBusinessSchema.safeParse({ ...ok, ...bad });

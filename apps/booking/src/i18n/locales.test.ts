@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES as SHARED } from '@salon/shared'
 import en from './locales/en.json'
 import es from './locales/es.json'
+import fr from './locales/fr.json'
 import hi from './locales/hi.json'
 import itl from './locales/it.json'
 import pt from './locales/pt.json'
@@ -19,7 +20,7 @@ describe('booking site languages', () => {
   })
   it('every language has every key, and keeps the {{placeholders}}', () => {
     const want = keys(en).sort()
-    for (const [name, l] of Object.entries({ hi, es, pt, it: itl })) {
+    for (const [name, l] of Object.entries({ fr, hi, es, pt, it: itl })) {
       expect([name, keys(l).sort()]).toEqual([name, want])
       for (const k of want) {
         const get = (o: object) => k.split('.').reduce<unknown>((x, p) => (x as Record<string, unknown>)[p], o) as string

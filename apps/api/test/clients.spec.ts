@@ -40,10 +40,18 @@ describe("clients: create, read, update, remove", () => {
     expect(u.body).toMatchObject({ name: "Priya", lastName: null, email: null, birthday: null, tags: [] });
   });
 
+  it("a client's language can be any the app speaks, French included (PLAN.md §0)", async () => {
+    const o = await register(h);
+    for (const locale of ["fr", "en", "hi", "es", "pt", "it"]) {
+      const r = await call(h, "POST", "/clients", { token: o.token, body: { firstName: `Lang ${locale}`, locale } });
+      expect([locale, r.status, r.body.locale]).toEqual([locale, 201, locale]);
+    }
+  });
+
   it("refuses bad input field by field, and links that aren't in this salon", async () => {
     const o = await register(h);
     const tomorrowPlus = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
-    const r = await call(h, "POST", "/clients", { token: o.token, body: { firstName: " ", phone: "98765", email: "nope", gender: "x", birthday: tomorrowPlus, locale: "fr" } });
+    const r = await call(h, "POST", "/clients", { token: o.token, body: { firstName: " ", phone: "98765", email: "nope", gender: "x", birthday: tomorrowPlus, locale: "de" } });
     expect(r.status).toBe(400);
     expect(Object.keys(r.body.error.fields).sort()).toEqual(["birthday", "email", "firstName", "gender", "locale", "phone"]);
     for (const birthday of ["1899-12-31", "2023-02-29", "14/08/1992"])

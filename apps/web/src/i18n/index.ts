@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 import { LOCALES } from '@salon/shared'
 import en from './locales/en.json'
 import es from './locales/es.json'
+import fr from './locales/fr.json'
 import hi from './locales/hi.json'
 import it from './locales/it.json'
 import pt from './locales/pt.json'
@@ -11,7 +12,7 @@ export type Locale = (typeof LOCALES)[number]
 export { LOCALES }
 
 /** Names shown in the language picker, each in its own language. */
-export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', hi: 'हिन्दी', es: 'Español', pt: 'Português', it: 'Italiano' }
+export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', fr: 'Français', hi: 'हिन्दी', es: 'Español', pt: 'Português', it: 'Italiano' }
 
 const KEY = 'salon:lang'
 const isLocale = (v: unknown): v is Locale => typeof v === 'string' && (LOCALES as readonly string[]).includes(v)
@@ -56,7 +57,7 @@ i18n.on('languageChanged', (l) => {
 })
 
 void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, hi: { translation: hi }, es: { translation: es }, pt: { translation: pt }, it: { translation: it } },
+  resources: { en: { translation: en }, fr: { translation: fr }, hi: { translation: hi }, es: { translation: es }, pt: { translation: pt }, it: { translation: it } },
   lng: initialLocale(),
   fallbackLng: 'en',
   supportedLngs: [...LOCALES],

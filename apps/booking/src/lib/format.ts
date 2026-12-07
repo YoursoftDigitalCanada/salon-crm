@@ -45,5 +45,7 @@ export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T1
  */
 export const formatLocale = (lang: string) => {
   const nav = typeof navigator !== 'undefined' ? navigator.language : ''
-  return nav && nav.toLowerCase().split('-')[0] === lang.toLowerCase() ? nav : lang
+  if (nav && nav.toLowerCase().split('-')[0] === lang.toLowerCase()) return nav
+  // Our French is Canadian (PLAN.md §0): its dates and times read the Quebec way.
+  return lang === 'fr' ? 'fr-CA' : lang
 }

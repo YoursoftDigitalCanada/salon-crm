@@ -178,7 +178,7 @@ describe("business details", () => {
 
   it("validates, needs settings.manage, and no token is 401", async () => {
     const o = await register(h);
-    const bad = await call(h, "PATCH", "/business", { token: o.token, body: { name: "", brandColor: "pink", timezone: "Mars/Base", currency: "RUPEE", locale: "fr", businessType: "zoo", phone: "12" } });
+    const bad = await call(h, "PATCH", "/business", { token: o.token, body: { name: "", brandColor: "pink", timezone: "Mars/Base", currency: "RUPEE", locale: "de", businessType: "zoo", phone: "12" } });
     expect(bad.status).toBe(400);
     expect(Object.keys(bad.body.error.fields).sort()).toEqual(["brandColor", "businessType", "currency", "locale", "name", "phone", "timezone"]);
     expect((await call(h, "PATCH", "/business", { token: o.token, body: {} })).status).toBe(400);
