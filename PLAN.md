@@ -15,14 +15,17 @@ works end to end and passes the [acceptance scenarios](#13-final-acceptance-scen
 
 | Decision | Default | Why |
 |---|---|---|
-| Market | India first, global ready | INR, UPI, Razorpay, WhatsApp-heavy. Currency, timezone and locale are set per tenant |
-| SaaS billing | Razorpay Subscriptions (Stripe adapter behind the same interface) | UPI autopay and Indian cards |
-| Booking deposits / online pay | Razorpay Payment Links / Checkout, using each salon's own keys | The money goes straight to the salon |
-| Messaging | Email (Resend + SMTP), WhatsApp Cloud API, Telegram, Viber, SMS (MSG91 / Twilio) | All Pronto channels, plus SMS |
+| Market | **Canada first, India second** (owner's decision, 2026-12-07; review log #25) | Canadian salons launch first; India support stays built in and launches second. Currency, timezone and locale are set per tenant |
+| New-salon defaults | CAD, a Canadian time zone (America/Toronto unless the owner picks another), the `en-CA` locale | India tenants pick INR, Asia/Kolkata, `en-IN` at sign-up |
+| SaaS billing | **Stripe Billing** (Razorpay Subscriptions as the second adapter behind the same interface) | Canadian cards first; Razorpay keeps UPI autopay for India |
+| Plan prices | Set and changed by the platform owner in the super-admin panel (Phase 16); not needed up front | Seeded as editable placeholders: Solo CA$39/mo (1 stylist); Team CA$79/mo incl. 3 staff + CA$15 per extra staff; Pro/AI CA$199/mo per location (unlimited staff, AI receptionist with a monthly minute allowance); 14-day trial; usage add-ons for AI minutes, SMS and phone numbers; yearly billing = 2 months free |
+| Booking deposits / online pay | **Stripe** Checkout / Payment Links on each salon's own account (Razorpay as the second adapter, same interface) | The money goes straight to the salon |
+| Sales tax | **Canada:** GST/HST/PST/QST by province (rates per tenant/branch, the right tax lines on receipts and invoices). **India:** GST (CGST/SGST/IGST, GSTIN, SAC/HSN) for India tenants | Before or during Phase 8 (POS) |
+| Messaging | Email (Resend + SMTP), **SMS through Twilio (the main client channel in Canada)**, WhatsApp Cloud API, Telegram, Viber; MSG91 for India SMS | All Pronto channels, plus SMS. Marketing messages follow **CASL**: express or implied consent recorded, an unsubscribe in every message |
 | Dashboard URL | `app.yourcrm.com` (tenant comes from the login token, with a switcher for multi-salon users) | One cookie domain and simpler auth |
 | Booking URL | `yourcrm.com/b/{slug}` + optional `{slug}.yourcrm.com` + custom domain | All three are supported (Phase 7) |
-| Languages | English, Hindi, Spanish, Portuguese, Italian | Pronto's 4 languages plus Hindi |
-| Voice telephony | **Exotel** for Indian numbers, **Twilio** elsewhere | Both providers are already built into your agent |
+| Languages | English, **French (fr-CA)**, Hindi, Spanish, Portuguese, Italian | Quebec requires French; Pronto's 4 languages plus Hindi stay |
+| Voice telephony | **Twilio numbers first** (Canada); **Exotel** for Indian numbers later | Both providers are already built into your agent |
 | Voice AI | OpenAI Realtime (`gpt-realtime-2`), with transcription and summaries | Already wired in your agent |
 | WhatsApp | **Meta WhatsApp Cloud API direct** (no BSP markup), per-salon numbers through Embedded Signup | Cheapest option; Flows, interactive messages and documents are all supported |
 
@@ -54,7 +57,7 @@ works end to end and passes the [acceptance scenarios](#13-final-acceptance-scen
 
 ### A. SaaS platform
 - [ ] Salon signup → create tenant → onboarding wizard (business type preset, hours, services, staff, branding)
-- [ ] Plans (Free trial / Starter / Pro / Enterprise), 14-day trial, Razorpay subscription, upgrade/downgrade, proration, cancel, invoices + PDF
+- [ ] Plans (seeded placeholders Solo / Team / Pro-AI in CAD, editable by the platform owner; see §0), 14-day trial, Stripe subscription (Razorpay for India), upgrade/downgrade, proration, cancel, invoices + PDF
 - [ ] Plan limits enforced (staff, branches, clients, bookings/month, SMS/WhatsApp credits, modules)
 - [ ] Dunning: past_due → grace period → read-only → suspended, with email notices
 - [ ] Super-admin: tenant list/search, impersonate (audited), suspend/activate, change plan, extend trial, MRR/churn/signup metrics, global announcements, feature flags per tenant
@@ -85,7 +88,7 @@ works end to end and passes the [acceptance scenarios](#13-final-acceptance-scen
 ### D. Public booking page
 - [ ] Book with name + phone only (no account); OTP phone verification is optional
 - [ ] Choose service(s) → staff (or "any") → date → slot → details → confirm
-- [ ] Deposit / full prepayment via Razorpay (optional per service)
+- [ ] Deposit / full prepayment via Stripe, or Razorpay for India salons (optional per service)
 - [ ] Self-service manage link: reschedule / cancel within the policy window
 - [ ] Salon mini-site: services + prices, staff, hours, address/map, reviews
 - [ ] Embeddable widget (`<script>` / iframe) and a QR code
@@ -106,7 +109,7 @@ works end to end and passes the [acceptance scenarios](#13-final-acceptance-scen
 
 ### G. POS & checkout
 - [ ] Cart with services + products + packages + gift cards; open sales straight from an appointment
-- [ ] Discounts (line/cart, % or fixed, coupon codes), tax (GST, inclusive/exclusive), tips, staff per line
+- [ ] Discounts (line/cart, % or fixed, coupon codes), tax (Canada GST/HST/PST/QST by province; India GST; inclusive/exclusive), tips, staff per line
 - [ ] Split payments: cash, card, UPI, bank transfer, gift card, wallet, online link
 - [ ] Receipts: print (80 mm thermal), PDF, email, WhatsApp; per-tenant receipt numbering
 - [ ] Refunds (full/partial), void, sales history with search by client/item/date, day-end cash register close (Z-report)
@@ -760,7 +763,7 @@ working with AI help, at full speed. **Total ≈ 28–32 focused working days, s
 Phases 10–11 add the channels that deliver them, so nothing earlier needs rework. The WhatsApp work in Phase 11 and the voice work in Phase 12 can start
 as soon as Phase 6 (availability engine) is done, if two people are working.
 
-**First paying salon (launch gate):** Phases 0–8 + 10 + 11 (core WhatsApp) + 16 + 17. Everything else ships after that as updates. Nothing is dropped; this only changes the order of shipping.
+**First paying salon (launch gate, Canada):** Phases 0–8 + 10 (incl. Twilio SMS) + 16 + 17. **India launch** adds 11 (core WhatsApp) and Exotel numbers. Everything else ships after that as updates. Nothing is dropped; this only changes the order of shipping.
 
 | # | Phase | Delivers (definition of done) | Est. |
 |---|---|---|---|
@@ -771,17 +774,17 @@ as soon as Phase 6 (availability engine) is done, if two people are working.
 | 4 | **Setup modules** | Branches, hours + breaks, closures, booking settings, tax rates, services + categories, resources, staff + shifts + time off + staff_services, logo upload (R2), brand color → accent, Settings panels | 1.5 d |
 | 5 | **Clients CRM** | Clients list/filters/segments/bulk, profile page (timeline, notes, files, photos, consent, tags), merge duplicates, import (Fresha/Vagaro/Booksy/Mindbody/Square/generic, xlsx/csv) via job, export | 1.5 d |
 | 6 | **Appointments & calendar** | Availability engine + tests; calendar day/staff/week/month/list; drag/resize/reassign; multi-service; status flow; recurring; classes; waitlist; walk-in queue; realtime updates; Google Calendar 2-way + ICS | 2.5 d |
-| 7 | **Public booking** | Booking SPA (full flow + OTP + Turnstile), deposits via Razorpay, manage/reschedule/cancel link, mini-site, reviews, embeddable widget + QR, `{slug}` subdomain + custom domain via Caddy on-demand TLS | 1.5 d |
-| 8 | **POS & payments** | POS terminal (services/products/packages/gift cards), barcode scanner, discounts/coupons, GST, tips, split payments, receipts (thermal print/PDF/email/WhatsApp), refunds/void, sales history, register open/close + Z-report, commissions, loyalty, wallet, packages, memberships, gift cards, **offline PWA sync** | 2.5 d |
+| 7 | **Public booking** | Booking SPA (full flow + OTP + Turnstile), French (fr-CA) on the booking site and dashboard, Canadian defaults for new salons (CAD, Canadian time zone, en-CA), deposits via Stripe (Razorpay adapter behind the same interface), manage/reschedule/cancel link, mini-site, reviews, embeddable widget + QR, `{slug}` subdomain + custom domain via Caddy on-demand TLS | 1.5 d |
+| 8 | **POS & payments** | POS terminal (services/products/packages/gift cards), barcode scanner, discounts/coupons, sales tax (Canada GST/HST/PST/QST per province and branch; India GST), tips, split payments, receipts (thermal print/PDF/email/WhatsApp), refunds/void, sales history, register open/close + Z-report, commissions, loyalty, wallet, packages, memberships, gift cards, **offline PWA sync** | 2.5 d |
 | 9 | **Inventory** | Products, stock levels per branch, movements ledger, suppliers, purchase orders + receive, transfers, stocktake, low-stock alerts, import/export | 1 d |
-| 10 | **Messaging & automations** | Channel adapters (Email, Telegram, Viber, SMS) + webhooks; templates per event/channel/locale; all 12 notification events; reminders scanner; workflow builder + runner (actions: message, wait, tag, task, **AI call**, **WhatsApp**); campaigns; unified Inbox (two-way); notification log + retry; unsubscribe | 2 d |
+| 10 | **Messaging & automations** | Channel adapters (Email, **SMS via Twilio first**, Telegram, Viber; MSG91 for India) + webhooks; CASL consent (express/implied, recorded) and an unsubscribe in every marketing message; templates per event/channel/locale; all 12 notification events; reminders scanner; workflow builder + runner (actions: message, wait, tag, task, **AI call**, **WhatsApp**); campaigns; unified Inbox (two-way); notification log + retry; unsubscribe | 2 d |
 | 11 | **WhatsApp automation & bot** | `packages/whatsapp`; Embedded Signup; template manager + Meta sync; e-bill PDF on every sale; reminders with Confirm/Reschedule/Cancel buttons; confirmation/reschedule/cancel messages; **booking Flow** (live slots); **AI chat booking** via `packages/ai-tools` (text + voice notes, Hindi/Hinglish); human handoff in Inbox; payment links; feedback → reviews/Google link; rebooking/birthday/package/waitlist nudges; owner + staff bot; broadcasts with opt-in + 24h-window rules; catalog orders; cost tracking | 2.5 d |
 | 12 | **Voice agent port** | Copy agent modules into `apps/voice`; `organizationId` → `tenant_id` + RLS; drop its duplicate auth/billing/CRM; Docker it; move salon logic into `packages/domain`; rewrite tools in `packages/ai-tools` (find_client, list_services, check_availability, book/reschedule/cancel/confirm, waitlist, record_feedback, send_whatsapp, take_message, **transfer_call**, end_call); salon prompt templates (EN/HI); KB auto-sync from services/prices/hours; browser test call works end to end | 2.5 d |
-| 13 | **Voice use cases + UI** | Inbound modes (always / after-hours / overflow / no-answer) on Exotel + Twilio numbers; returning-client memory; post-call pipeline → timeline + WhatsApp; all outbound reasons wired as workflow actions (reminder escalation, feedback/NPS, no-show, rebook-due, waitlist offer, reactivation, lead follow-up, missed-call callback, staff-absence reschedule, payment/package/birthday); campaign dialer with per-tenant concurrency, 9–21 window, DND/opt-out, voicemail → WhatsApp; theme pages: AI Agent, Calls, Phone numbers, Knowledge base, client Calls tab + "Call with AI" | 2 d |
+| 13 | **Voice use cases + UI** | Inbound modes (always / after-hours / overflow / no-answer) on Twilio numbers first (Exotel for India later); returning-client memory; post-call pipeline → timeline + WhatsApp; all outbound reasons wired as workflow actions (reminder escalation, feedback/NPS, no-show, rebook-due, waitlist offer, reactivation, lead follow-up, missed-call callback, staff-absence reschedule, payment/package/birthday); campaign dialer with per-tenant concurrency, 9–21 window, DND/opt-out, voicemail → WhatsApp; theme pages: AI Agent, Calls, Phone numbers, Knowledge base, client Calls tab + "Call with AI" | 2 d |
 | 14 | **Leads, tasks, chat, activity** | Leads pipeline + Meta leads webhook; tasks; team chat; activity feed; in-app notifications + web push; ⌘K command palette on real search | 1 d |
 | 15 | **Dashboard & analytics** | Home widgets on real data; all reports (§2K) **plus call analytics (volume, answer rate, AI-booked revenue, outcomes, sentiment) and WhatsApp analytics (delivery/read, bot bookings, cost)** via SQL views/materialised views; CSV/XLSX export | 1 d |
-| 16 | **SaaS billing & super-admin** | Plans, trial, Razorpay subscription checkout + webhooks, change/cancel, invoices PDF, limits + usage counters (**incl. AI call minutes, WhatsApp conversations, phone number rental as add-ons**), dunning/read-only/suspend, super-admin panel (tenants, impersonate, plans, metrics, voice/WA usage, announcements, flags) | 1.5 d |
-| 17 | **Hardening & launch** | Security pass (rate limits, CSP, secret encryption, webhook signatures, OWASP checks), full tenant-isolation suite (API **and** voice tools **and** WA bot), Playwright E2E of §13, load test availability + booking, **50-call live voice soak + VAD tuning for Indian English/Hindi**, backups + restore drill, Sentry/Grafana/Uptime, production deploy on VPS, data export/delete | 2 d |
+| 16 | **SaaS billing & super-admin** | Plans (seeded CAD placeholders from §0, prices and limits edited by the platform owner), trial, Stripe subscription checkout + webhooks (Razorpay adapter for India), yearly = 2 months free, change/cancel, invoices PDF, limits + usage counters (**incl. AI call minutes, SMS, WhatsApp conversations, phone number rental as add-ons**), dunning/read-only/suspend, super-admin panel (tenants, impersonate, plans, metrics, voice/WA usage, announcements, flags) | 1.5 d |
+| 17 | **Hardening & launch** | Security pass (rate limits, CSP, secret encryption, webhook signatures, OWASP checks), full tenant-isolation suite (API **and** voice tools **and** WA bot), Playwright E2E of §13, load test availability + booking, **50-call live voice soak + VAD tuning for Canadian English/French (Indian English/Hindi for the India launch)**, backups + restore drill, Sentry/Grafana/Uptime, production deploy on VPS, data export/delete | 2 d |
 
 **Tonight, realistically:** all of Phase 0 (monorepo + Docker + theme running + NestJS api/voice skeletons + CI) and the core of Phase 1
 (platform + tenant + staff/services/clients/appointments tables with RLS and the tenant-isolation test). Phases 0–3 add up to ~5 days in the table above,
@@ -798,13 +801,13 @@ The system is complete when all of these pass in production:
 3. A client books on `yourcrm.com/b/salon-a` with name + phone, pays a 20 % deposit, and gets WhatsApp + email confirmation; the appointment appears live on the receptionist's open calendar.
 4. Two clients try to book the same slot at the same moment → one succeeds, the other gets "slot taken" and new slots.
 5. The 24h and 1h reminders go out exactly once; the client reschedules through the manage link; staff Google Calendar updates.
-6. The receptionist checks in, the stylist completes, then checkout in POS: 2 services + 1 product scanned by barcode, 10 % coupon, GST, tip, split cash + UPI → receipt printed and sent on WhatsApp; stock decremented, client stats + loyalty + commission updated.
+6. The receptionist checks in, the stylist completes, then checkout in POS: 2 services + 1 product scanned by barcode, 10 % coupon, sales tax (HST for an Ontario salon; GST for an India salon), tip, split cash + card (UPI in India) → receipt printed and sent by SMS/email (WhatsApp in India); stock decremented, client stats + loyalty + commission updated.
 7. The internet goes down at the POS → 3 sales are made offline → they sync with no duplicates when it comes back.
 8. A product falls below its threshold → the owner gets a Telegram alert; a PO is created and received; stock is correct.
 9. The birthday workflow and 60-day reactivation workflow fire; a campaign goes to a segment, skipping opted-out clients; a client replies on WhatsApp and it lands in the Inbox; staff reply from the Inbox.
 10. Import 5,000 clients from a Fresha CSV → duplicates are flagged → merge works; export to Excel.
 11. Reports match the raw sales totals; the Z-report balances the cash drawer.
-12. The trial ends → the owner pays through Razorpay → plan limits update; a failed renewal → past_due → read-only after the grace period → restored after payment.
+12. The trial ends → the owner pays through Stripe (Razorpay for an India salon) → plan limits update; a failed renewal → past_due → read-only after the grace period → restored after payment.
 13. Super-admin finds Salon A, impersonates (audit logged), extends its trial and toggles a feature flag.
 14. Works in 5 languages, light/dark themes, installable PWA, on mobile (bottom dock).
 15. Nightly backup is restored to a scratch DB successfully.
@@ -812,7 +815,7 @@ The system is complete when all of these pass in production:
     "kal 5 baje Rahul ke saath haircut" → the AI bot offers real free slots and books; "talk to human" → the thread appears assigned in the Inbox and the bot stops.
 17. **E-bill:** every paid sale sends the PDF bill on WhatsApp within 30 s; when WhatsApp fails, it falls back to email.
 18. **Reminder chain:** a WhatsApp reminder with buttons → client taps *Reschedule* → picks a new slot; an unanswered reminder → the AI calls 2h later and confirms live.
-19. **AI receptionist:** an after-hours call to the salon's Exotel number → the agent recognises a returning client, quotes prices from the KB, books into a real
+19. **AI receptionist:** an after-hours call to the salon's Twilio number (Exotel in India) → the agent recognises a returning client, quotes prices from the KB, books into a real
     staff slot (the calendar updates live), sends a WhatsApp confirmation; the recording + transcript + summary appear on the client profile. "I want to talk to the owner" → warm transfer.
 20. **Feedback call:** the day after a visit the agent calls, takes a 2/5 rating with a complaint → review saved, manager task created, owner alerted on WhatsApp.
 21. **Staff absence:** a stylist's sick day is added → the agent calls all 6 affected clients and moves each to another staff member or time; results are logged.
@@ -831,9 +834,9 @@ The system is complete when all of these pass in production:
 3. Confirm the code goes in `/Users/abhishek/Downloads/Saloon` and that I may copy the theme into `apps/web`.
    **Check your theme's license allows a paid SaaS.** Many marketplace licenses (e.g. Envato "Regular") forbid end products that users are charged for; you may need an "Extended" or SaaS license.
 4. **Local dev needs only Docker.** You'll need these accounts later, at the phase where each is used (put the keys in `.env` yourself, never in chat):
-   Resend (P2), Google OAuth (P2), Cloudflare R2 (P4), Google Calendar API (P6), Razorpay test keys (P7, P8, P16),
-   Telegram BotFather, Viber partner account, MSG91 or Twilio (P10), Meta WhatsApp Cloud API (P11; start business verification **now**, it takes days),
-   OpenAI API key (P11–13), Exotel account with **KYC done + an Indian virtual number** (P12), Twilio (P12, non-India),
+   Resend (P2), Google OAuth (P2), Cloudflare R2 (P4), Google Calendar API (P6), Stripe test keys (P7, P8, P16; Razorpay test keys for the India adapter),
+   Telegram BotFather, Viber partner account, Twilio (P10, SMS; MSG91 for India), Meta WhatsApp Cloud API (P11; start business verification **now**, it takes days),
+   OpenAI API key (P11–13), Twilio numbers (P12–13, first), Exotel account with **KYC done + an Indian virtual number** (India launch),
    a VPS + domain on Cloudflare (P17), Sentry (P17).
 5. **Start these today, because they take days to weeks:**
    - **Meta Business Verification** of your company, then apply as a **WhatsApp Tech Provider** (needed for Embedded Signup, so each salon can connect its own number). Until it's approved, use one platform WhatsApp number for testing.
@@ -904,5 +907,6 @@ Every copied file keeps a one-line header comment `// Portions adapted from Pron
 | 22 | Phase 1: platform tables (memberships, audit_logs, invitations, api_keys, subscriptions…) were readable across salons | All tenant_id tables get RLS; memberships also visible to their own user, audit rows with no salon visible to their own user |
 | 23 | Phase 1: group services (capacity > 1) were blocked by the staff exclusion constraint | Trigger counts group bookings against capacity under a per-staff lock (same rule as the reference app) |
 | 24 | Phase 1: client stats incremented on payment never went down on refund | Recomputed from paid sales on every status/client/total change (reference app's approach) |
+| 25 | Owner's decision (2026-12-07, during Phase 7): "First in canada then india" | Canada first, India second; nothing finished is thrown away. Stripe is the primary payments provider (deposits P7, POS P8, billing P16) with Razorpay as the second adapter; Canadian GST/HST/PST/QST alongside Indian GST (P8); French (fr-CA) added (P7); Twilio SMS is the main client channel, CASL consent + unsubscribe (P10); Twilio numbers first, Exotel later (P13); new salons default to CAD, a Canadian time zone, en-CA; plan prices are set by the platform owner in super-admin, seeded as editable CAD placeholders (§0). Canada launch gate no longer needs Phase 11 (WhatsApp), which moves to the India launch gate |
 
 Progress is tracked in **`PHASE_TRACKER.xlsx`**. Tick a phase's *Done* box when its definition of done is met.
