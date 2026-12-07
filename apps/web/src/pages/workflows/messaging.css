@@ -261,3 +261,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Automations → Templates → WhatsApp (Phase 11). */
+.msg-wa-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}

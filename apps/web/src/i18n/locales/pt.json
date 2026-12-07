@@ -2587,6 +2587,35 @@
         "amount": "Valor pago",
         "items": "Produtos com estoque baixo"
       }
+    },
+    "wa": {
+      "status": {
+        "none": "Não enviado à Meta",
+        "draft": "Rascunho",
+        "pending": "Em análise",
+        "approved": "Aprovado",
+        "rejected": "Recusado",
+        "paused": "Pausado"
+      },
+      "synced_one": "Verificado com a Meta: {{count}} alteração",
+      "synced_other": "Verificado com a Meta: {{count}} alterações",
+      "notConnected": "Conecte primeiro o seu número do WhatsApp.",
+      "connect": "Ir para Canais",
+      "how": "Fora das 24 horas após a última mensagem de um cliente, o WhatsApp só entrega modelos aprovados pela Meta. Envie cada mensagem à Meta para análise.",
+      "sync": "Verificar com a Meta",
+      "why": "Motivo da Meta: {{reason}}",
+      "other": "Criados no WhatsApp Manager",
+      "otherSub": "Mostrados como referência; altere-os no WhatsApp Manager.",
+      "sentForReview": "{{name}} enviado à Meta para análise",
+      "delete": "Excluir",
+      "saveDraft": "Salvar rascunho",
+      "submit": "Enviar à Meta",
+      "resubmit": "Enviar a alteração à Meta",
+      "inReview": "A Meta está analisando este modelo. Você pode alterá-lo quando a análise terminar.",
+      "rules": "Uma palavra a preencher não pode começar nem terminar a mensagem, e duas não podem ficar lado a lado. Até 1024 caracteres.",
+      "buttons": "Botões de resposta",
+      "deleteTitle": "Excluir o modelo do WhatsApp de {{name}}?",
+      "deleteBody": "Ele também é excluído na Meta. O nome não pode ser reutilizado por 30 dias, então o novo recebe o número seguinte."
     }
   },
   "workflows": {

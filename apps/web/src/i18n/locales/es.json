@@ -2587,6 +2587,35 @@
         "amount": "Importe pagado",
         "items": "Productos con stock bajo"
       }
+    },
+    "wa": {
+      "status": {
+        "none": "No enviada a Meta",
+        "draft": "Borrador",
+        "pending": "En revisión",
+        "approved": "Aprobada",
+        "rejected": "Rechazada",
+        "paused": "En pausa"
+      },
+      "synced_one": "Comprobado con Meta: {{count}} cambio",
+      "synced_other": "Comprobado con Meta: {{count}} cambios",
+      "notConnected": "Primero conecta tu número de WhatsApp.",
+      "connect": "Ir a Canales",
+      "how": "Fuera de las 24 horas siguientes al último mensaje de un cliente, WhatsApp solo entrega plantillas aprobadas por Meta. Envía cada mensaje a Meta para su revisión.",
+      "sync": "Comprobar con Meta",
+      "why": "Motivo de Meta: {{reason}}",
+      "other": "Creadas en WhatsApp Manager",
+      "otherSub": "Se muestran como referencia; cámbialas en WhatsApp Manager.",
+      "sentForReview": "{{name}} enviada a Meta para revisión",
+      "delete": "Eliminar",
+      "saveDraft": "Guardar borrador",
+      "submit": "Enviar a Meta",
+      "resubmit": "Enviar el cambio a Meta",
+      "inReview": "Meta está revisando esta plantilla. Podrás cambiarla cuando termine la revisión.",
+      "rules": "Una palabra para rellenar no puede empezar ni terminar el mensaje, y dos no pueden ir juntas. Hasta 1024 caracteres.",
+      "buttons": "Botones de respuesta",
+      "deleteTitle": "¿Eliminar la plantilla de WhatsApp de {{name}}?",
+      "deleteBody": "También se elimina en Meta. Su nombre no se puede reutilizar durante 30 días, así que la nueva lleva el número siguiente."
     }
   },
   "workflows": {

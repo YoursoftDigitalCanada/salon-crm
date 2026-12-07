@@ -8,9 +8,12 @@ import { api } from '../../lib/api'
 import { useNav } from '../clients/data'
 import { Confirm } from '../settings/common'
 import { AutomationTabs } from './Tabs'
+import { WaTemplates } from './WaTemplates'
 import './messaging.css'
 
 type Channel = (typeof TEMPLATE_CHANNEL_LIST)[number]
+/** WhatsApp's are Meta's templates, reviewed by Meta: their own list (WaTemplates). */
+const CHANNELS = [...TEMPLATE_CHANNEL_LIST, 'whatsapp'] as const
 type Locale = (typeof TEMPLATE_LOCALES)[number]
 interface Template {
   event: string
@@ -29,13 +32,14 @@ const KEY = ['settings', 'templates'] as const
 export function TemplatesPage() {
   const { t, i18n } = useTranslation()
   const errorText = useErrorText()
-  const [channel, setChannel] = useState<Channel>('sms')
+  const [channel, setChannel] = useState<Channel | 'whatsapp'>('sms')
   const [locale, setLocale] = useState<Locale>(() => ((TEMPLATE_LOCALES as readonly string[]).includes(i18n.resolvedLanguage ?? '') ? (i18n.resolvedLanguage as Locale) : 'en'))
   const [editing, setEditing] = useState<string | null>(null)
   const list = useQuery({
     queryKey: [...KEY, channel, locale],
     queryFn: () => api<{ data: Template[] }>(`/messaging/templates?channel=${channel}&locale=${locale}`).then((r) => r.data),
     placeholderData: keepPreviousData,
+    enabled: channel !== 'whatsapp',
   })
   const rows = list.data ?? []
   const open = rows.find((r) => r.event === editing)
@@ -48,8 +52,8 @@ export function TemplatesPage() {
       <Card className="msg-list" aria-label={t('messaging.tabs.templates')}>
         <div className="msg-filters">
           <span className="grow" />
-          <select className="input sm" aria-label={t('messaging.channel')} value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
-            {TEMPLATE_CHANNEL_LIST.map((c) => (
+          <select className="input sm" aria-label={t('messaging.channel')} value={channel} onChange={(e) => setChannel(e.target.value as Channel | 'whatsapp')}>
+            {CHANNELS.map((c) => (
               <option key={c} value={c}>
                 {t(`messaging.channels.${c}`)}
               </option>
@@ -63,8 +67,9 @@ export function TemplatesPage() {
             ))}
           </select>
         </div>
-        {list.error ? <Alert tone="error">{errorText(list.error)}</Alert> : null}
-        {(['client', 'team'] as const).map((aud) => (
+        {channel === 'whatsapp' ? <WaTemplates locale={locale} /> : null}
+        {channel !== 'whatsapp' && list.error ? <Alert tone="error">{errorText(list.error)}</Alert> : null}
+        {(channel === 'whatsapp' ? [] : (['client', 'team'] as const)).map((aud) => (
           <section key={aud} className="msg-group" aria-label={t(`messaging.templates.audience.${aud}`)}>
             <h3 className="msg-group-title">{t(`messaging.templates.audience.${aud}`)}</h3>
             <ul className="msg-templates">
@@ -84,7 +89,7 @@ export function TemplatesPage() {
           </section>
         ))}
       </Card>
-      {open ? <TemplateModal key={`${open.event}-${channel}-${locale}`} template={open} channel={channel} locale={locale} onClose={() => setEditing(null)} /> : null}
+      {open && channel !== 'whatsapp' ? <TemplateModal key={`${open.event}-${channel}-${locale}`} template={open} channel={channel} locale={locale} onClose={() => setEditing(null)} /> : null}
     </>
   )
 }

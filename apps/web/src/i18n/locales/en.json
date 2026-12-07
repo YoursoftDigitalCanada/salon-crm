@@ -2587,6 +2587,35 @@
         "amount": "Amount paid",
         "items": "Products running low"
       }
+    },
+    "wa": {
+      "status": {
+        "none": "Not sent to Meta",
+        "draft": "Draft",
+        "pending": "In review",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "paused": "Paused"
+      },
+      "synced_one": "Checked with Meta: {{count}} change",
+      "synced_other": "Checked with Meta: {{count}} changes",
+      "notConnected": "Connect your WhatsApp number first.",
+      "connect": "Go to Channels",
+      "how": "Outside the 24 hours after a client last wrote, WhatsApp only delivers templates Meta has approved. Send each message to Meta for review.",
+      "sync": "Check with Meta",
+      "why": "Meta's reason: {{reason}}",
+      "other": "Made in WhatsApp Manager",
+      "otherSub": "Shown for reference; change them in WhatsApp Manager.",
+      "sentForReview": "{{name}} sent to Meta for review",
+      "delete": "Delete",
+      "saveDraft": "Save draft",
+      "submit": "Send to Meta",
+      "resubmit": "Send the change to Meta",
+      "inReview": "Meta is reviewing this template. You can change it once the review is done.",
+      "rules": "A word to fill in can't start or end the message, and two can't sit side by side. Up to 1024 characters.",
+      "buttons": "Reply buttons",
+      "deleteTitle": "Delete the WhatsApp template for {{name}}?",
+      "deleteBody": "It is deleted at Meta too. Its name can't be used again for 30 days, so a new one gets the next number."
     }
   },
   "workflows": {

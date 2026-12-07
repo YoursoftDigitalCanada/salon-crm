@@ -1,11 +1,16 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
-import { waSignupSchema, type WaSignupInput } from "@salon/shared";
+import { MESSAGE_EVENT_KEYS, type MessageEvent } from "@salon/domain";
+import { waSignupSchema, type WaSignupInput, type WaTemplateKind, waTemplateKindSchema, type WaTemplateSave, waTemplateSaveSchema } from "@salon/shared";
+import { createHmac } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import type { Redis } from "ioredis";
 import { z } from "zod";
-import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import type { Env } from "../../env";
-import { ENV } from "../../infra/infra.module";
+import { ENV, REDIS } from "../../infra/infra.module";
+import { FAKE_WA } from "../channels/fake";
+import { WaTemplatesService } from "./wa-templates.service";
 import { WhatsAppService } from "./whatsapp.service";
 
 /** Settings → Channels → WhatsApp (PLAN.md §9 "WhatsApp"). Whoever manages settings. */
@@ -33,11 +38,54 @@ export class WhatsAppController {
   }
 }
 
+const eventOf = (e: string): MessageEvent => {
+  if (!(MESSAGE_EVENT_KEYS as string[]).includes(e)) throw new NotFoundException({ code: "NOT_FOUND", message: "No such message" });
+  return e as MessageEvent;
+};
+
+/** Automations → Templates → WhatsApp (PLAN.md review log #55): who manages automations, with the module on. */
+@RequireModule("notifications")
+@RequirePerm("workflows.manage")
+@Controller("whatsapp/templates")
+export class WaTemplatesController {
+  constructor(private readonly templates: WaTemplatesService) {}
+
+  @Get()
+  list(@Auth() a: AuthContext, @Query(new ZodPipe(waTemplateKindSchema)) k: WaTemplateKind) {
+    return this.templates.list(a as TenantAuth, k);
+  }
+
+  @Post("sync")
+  @HttpCode(200)
+  sync(@Auth() a: AuthContext, @Query(new ZodPipe(waTemplateKindSchema)) k: WaTemplateKind) {
+    return this.templates.sync(a as TenantAuth, k);
+  }
+
+  @Put(":event")
+  save(@Auth() a: AuthContext, @Param("event") e: string, @Body(new ZodPipe(waTemplateSaveSchema)) d: WaTemplateSave) {
+    return this.templates.save(a as TenantAuth, eventOf(e), d);
+  }
+
+  @Post(":event/submit")
+  @HttpCode(200)
+  submit(@Auth() a: AuthContext, @Param("event") e: string, @Query(new ZodPipe(waTemplateKindSchema)) k: WaTemplateKind) {
+    return this.templates.submit(a as TenantAuth, eventOf(e), k);
+  }
+
+  @Delete(":event")
+  remove(@Auth() a: AuthContext, @Param("event") e: string, @Query(new ZodPipe(waTemplateKindSchema)) k: WaTemplateKind) {
+    return this.templates.remove(a as TenantAuth, eventOf(e), k);
+  }
+}
+
 /** Meta's calls. Public: let in by the verify token (handshake) or the app secret's signature only. */
 @Public()
 @Controller("hooks/whatsapp")
 export class WhatsAppHooksController {
-  constructor(private readonly wa: WhatsAppService) {}
+  constructor(
+    private readonly wa: WhatsAppService,
+    private readonly templates: WaTemplatesService,
+  ) {}
 
   /** Meta wants the challenge back as the whole body. */
   @Get()
@@ -52,11 +100,23 @@ export class WhatsAppHooksController {
   async hook(@Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature?: string) {
     // Messages and statuses reach the salon's Inbox and message log with the next steps of Phase 11; for now they are
     // let in (or refused) and acknowledged, so Meta doesn't retry.
-    const routed = await this.wa.hook(req.rawBody, signature, body);
+    const { routed, templates } = await this.wa.hook(req.rawBody, signature, body);
+    for (const e of templates) await this.templates.onStatus(e);
     return { ok: true, routed: routed.length };
   }
 }
 
+const devReviewSchema = z
+  .object({
+    wabaId: z.string().regex(/^\d{5,32}$/),
+    // Meta's id, or the name and language (unique on the account).
+    templateId: z.string().regex(/^\d{5,15}$/).optional(),
+    name: z.string().regex(/^[a-z0-9_]{1,512}$/).optional(),
+    language: z.string().max(10).optional(),
+    event: z.enum(["APPROVED", "REJECTED", "PAUSED", "DISABLED", "REINSTATED", "DELETED"]),
+    reason: z.string().max(200).optional(),
+  })
+  .refine((d) => d.templateId || (d.name && d.language), { message: "Give templateId, or name and language" });
 const devSignupSchema = z.object({ displayNumber: z.string().max(40).optional(), verifiedName: z.string().max(80).optional() }).default({});
 
 /** The stand-in for Meta's popup. Answers only with CHANNELS_MODE=fake outside production. */
@@ -65,8 +125,35 @@ const devSignupSchema = z.object({ displayNumber: z.string().max(40).optional(),
 export class DevWhatsAppController {
   constructor(
     @Inject(ENV) private readonly env: Env,
+    @Inject(REDIS) private readonly redis: Redis,
     private readonly wa: WhatsAppService,
+    private readonly templates: WaTemplatesService,
   ) {}
+
+  /**
+   * Plays Meta's review of a template: changes it in the stand-in and sends Meta's message_template_status_update
+   * webhook, signed as Meta signs it, through the real webhook path.
+   */
+  @Post("template-review")
+  @HttpCode(200)
+  async review(@Body(new ZodPipe(devReviewSchema)) d: z.infer<typeof devReviewSchema>) {
+    if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
+    const key = `${FAKE_WA}templates:${d.wabaId}`;
+    const all = Object.entries(await this.redis.hgetall(key)).map(([id, raw]) => ({ ...(JSON.parse(raw) as { name: string; language: string }), id }));
+    const t = all.find((x) => (d.templateId ? x.id === d.templateId : x.name === d.name && x.language === d.language));
+    if (!t) throw new NotFoundException();
+    const { id } = t;
+    await this.redis.hset(key, id, JSON.stringify({ ...t, status: d.event }));
+    const payload = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ id: d.wabaId, time: Math.floor(Date.now() / 1000), changes: [{ field: "message_template_status_update", value: { event: d.event, message_template_id: Number(id), message_template_name: t.name, message_template_language: t.language, reason: d.reason ?? "NONE" } }] }],
+    });
+    const sig = `sha256=${createHmac("sha256", this.wa.app!.appSecret).update(payload).digest("hex")}`;
+    const { templates } = await this.wa.hook(Buffer.from(payload), sig, JSON.parse(payload));
+    let updated = 0;
+    for (const e of templates) updated += await this.templates.onStatus(e);
+    return { updated };
+  }
 
   @Post("signup")
   @HttpCode(200)

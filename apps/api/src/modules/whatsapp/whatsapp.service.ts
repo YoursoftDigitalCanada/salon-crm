@@ -20,6 +20,9 @@ import {
   waSubscribeApp,
   waVerifyChallenge,
   waVerifySignature,
+  type WaIncoming,
+  type WaStatus,
+  type WaTemplateEvent,
 } from "@salon/whatsapp";
 import type { Redis } from "ioredis";
 import { AuditService } from "../../common/audit.service";
@@ -187,7 +190,7 @@ export class WhatsAppService {
     const row = await withTenant(this.prisma, tenantId, (tx) => tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null } }));
     if (!row?.accessTokenEnc) return null;
     const s = JSON.parse(decrypt(this.env.ENCRYPTION_KEY, row.accessTokenEnc)) as WaSecrets;
-    return { id: row.id, phoneNumberId: row.phoneNumberId, displayNumber: row.displayNumber, accessToken: s.token };
+    return { id: row.id, wabaId: row.wabaId, phoneNumberId: row.phoneNumberId, displayNumber: row.displayNumber, accessToken: s.token };
   }
 
   /* ---------------- Meta's webhook: one URL for every salon ---------------- */
@@ -207,14 +210,19 @@ export class WhatsAppService {
   async hook(raw: Buffer | undefined, signature: string | undefined, body: unknown) {
     const app = this.app;
     if (!app || !raw || !waVerifySignature(app.appSecret, raw, signature)) throw new UnauthorizedException();
-    const routed: Array<{ tenantId: string; item: ReturnType<typeof waParseWebhook>[number] }> = [];
+    const routed: Array<{ tenantId: string; item: WaIncoming | WaStatus }> = [];
+    const templates: WaTemplateEvent[] = [];
     const tenants = new Map<string, string | null>();
     for (const item of waParseWebhook(body)) {
+      if (item.kind === "template") {
+        templates.push(item);
+        continue;
+      }
       if (!tenants.has(item.phoneNumberId)) tenants.set(item.phoneNumberId, await tenantByWaPhoneId(this.prisma, item.phoneNumberId));
       const tenantId = tenants.get(item.phoneNumberId);
       if (tenantId) routed.push({ tenantId, item });
     }
-    return routed;
+    return { routed, templates };
   }
 
   /* ---------------- the local stand-in's popup (CHANNELS_MODE=fake) ---------------- */

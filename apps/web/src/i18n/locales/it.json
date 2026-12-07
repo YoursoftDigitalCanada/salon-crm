@@ -2587,6 +2587,35 @@
         "amount": "Importo pagato",
         "items": "Prodotti in esaurimento"
       }
+    },
+    "wa": {
+      "status": {
+        "none": "Non inviato a Meta",
+        "draft": "Bozza",
+        "pending": "In revisione",
+        "approved": "Approvato",
+        "rejected": "Rifiutato",
+        "paused": "In pausa"
+      },
+      "synced_one": "Verificato con Meta: {{count}} modifica",
+      "synced_other": "Verificato con Meta: {{count}} modifiche",
+      "notConnected": "Collega prima il tuo numero WhatsApp.",
+      "connect": "Vai ai canali",
+      "how": "Oltre le 24 ore dall'ultimo messaggio di un cliente, WhatsApp consegna solo modelli approvati da Meta. Invia ogni messaggio a Meta per la revisione.",
+      "sync": "Verifica con Meta",
+      "why": "Motivo di Meta: {{reason}}",
+      "other": "Creati in WhatsApp Manager",
+      "otherSub": "Mostrati come riferimento; modificali in WhatsApp Manager.",
+      "sentForReview": "{{name}} inviato a Meta per la revisione",
+      "delete": "Elimina",
+      "saveDraft": "Salva bozza",
+      "submit": "Invia a Meta",
+      "resubmit": "Invia la modifica a Meta",
+      "inReview": "Meta sta revisionando questo modello. Potrai modificarlo al termine della revisione.",
+      "rules": "Una parola da compilare non può iniziare né chiudere il messaggio, e due non possono stare vicine. Fino a 1024 caratteri.",
+      "buttons": "Pulsanti di risposta",
+      "deleteTitle": "Eliminare il modello WhatsApp per {{name}}?",
+      "deleteBody": "Viene eliminato anche su Meta. Il nome non può essere riutilizzato per 30 giorni, quindi il nuovo prende il numero successivo."
     }
   },
   "workflows": {

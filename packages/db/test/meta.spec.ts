@@ -106,6 +106,7 @@ describe("schema meta-checks", () => {
       "app_tenant_by_phone_number",
       "app_tenant_by_slug",
       "app_tenant_by_wa_phone_id",
+      "app_tenant_by_waba_id",
     ]);
     for (const row of r.rows) {
       expect(row.secdef).toBe(true);

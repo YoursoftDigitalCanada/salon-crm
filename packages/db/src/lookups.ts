@@ -39,6 +39,13 @@ export function tenantByPhoneNumber(prisma: PrismaClient, e164: string): Promise
   return one(prisma.$queryRaw`SELECT app_tenant_by_phone_number(${e164}) AS id`);
 }
 
+/** The salons on a WhatsApp Business account (Meta's template webhooks name the account, not a number). */
+export async function tenantsByWabaId(prisma: PrismaClient, wabaId: string): Promise<string[]> {
+  if (!/^\d{5,32}$/.test(wabaId)) return [];
+  const rows = await prisma.$queryRaw<{ id: string }[]>`SELECT app_tenant_by_waba_id(${wabaId}) AS id`;
+  return rows.map((r) => r.id);
+}
+
 export function tenantByWaPhoneId(prisma: PrismaClient, phoneNumberId: string): Promise<string | null> {
   if (!/^\d{5,32}$/.test(phoneNumberId)) return Promise.resolve(null);
   return one(prisma.$queryRaw`SELECT app_tenant_by_wa_phone_id(${phoneNumberId}) AS id`);

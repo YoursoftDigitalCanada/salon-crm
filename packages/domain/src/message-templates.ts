@@ -335,11 +335,11 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     },
     new_booking: {
       subject: "नई बुकिंग — {{client_name}}, {{date}} को {{time}} बजे",
-      body: "{{salon}} में नई बुकिंग: {{client_name}}, {{staff}} के साथ {{service}}, {{date}} को {{time}} बजे।",
+      body: "नई बुकिंग — {{salon}}: {{client_name}}, {{staff}} के साथ {{service}}, {{date}} को {{time}} बजे।",
     },
     low_stock: {
       subject: "{{salon}} में स्टॉक कम है",
-      body: "{{salon}} में स्टॉक कम है: {{items}}।",
+      body: "स्टॉक कम है — {{salon}}: {{items}}।",
     },
   },
 };

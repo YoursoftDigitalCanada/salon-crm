@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TEMPLATE_LOCALES } from "./channels";
 
 /** Meta's ids (WABA, phone number): digits. */
 const metaId = z.string().trim().regex(/^\d{5,32}$/, "Not a Meta id");
@@ -28,3 +29,18 @@ export interface WaAccountView {
     connectedAt: string;
   } | null;
 }
+
+/** Automations → Templates → WhatsApp: which language (PLAN.md review log #55). */
+export const waTemplateKindSchema = z.object({ locale: z.enum(TEMPLATE_LOCALES) });
+export type WaTemplateKind = z.infer<typeof waTemplateKindSchema>;
+
+/** The salon's WhatsApp text for one event and language, in its own words ({{client_name}}…). */
+export const waTemplateSaveSchema = z.object({
+  locale: z.enum(TEMPLATE_LOCALES),
+  body: z.string().trim().min(1, "Write the message").max(1024, "WhatsApp allows at most 1024 characters"),
+});
+export type WaTemplateSave = z.infer<typeof waTemplateSaveSchema>;
+
+/** Where a template stands: not sent to Meta yet (draft), in Meta's review, approved, rejected, or paused by Meta. */
+export const WA_TEMPLATE_STATUSES = ["draft", "pending", "approved", "rejected", "paused"] as const;
+export type WaTemplateStatus = (typeof WA_TEMPLATE_STATUSES)[number];

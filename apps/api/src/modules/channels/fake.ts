@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type { Fetch } from "@salon/channels";
 import type { Redis } from "ioredis";
 
@@ -116,6 +116,38 @@ export function fakeChannels(redis: Redis): Fetch {
       if (edge === "register" && id === s.phoneNumberId) {
         const body = json();
         await keep({ provider: "whatsapp", method: "register", account: id, body: { messaging_product: body.messaging_product, pinLength: String(body.pin ?? "").length } });
+        return answer(200, { success: true });
+      }
+      // Templates, kept per account (hash field = template id). New ones are in review until POST /dev/whatsapp/template-review.
+      const box = `${FAKE_WA}templates:${s.wabaId}`;
+      if (edge === "message_templates" && id === s.wabaId && init?.method === "POST") {
+        const body = json();
+        const all = Object.values(await redis.hgetall(box)).map((r) => JSON.parse(r) as Record<string, unknown>);
+        if (!/^[a-z0-9_]{1,512}$/.test(String(body.name ?? ""))) return err(400, 100, "Invalid parameter");
+        if (all.some((t) => t.name === body.name && t.language === body.language)) return err(400, 100, "Content in This Language Already Exists");
+        // 15 digits: Meta sends template ids as JSON numbers in its webhook, so they stay below 2^53.
+        const tid = `${randomInt(100_000, 999_999)}${randomInt(100_000_000, 999_999_999)}`;
+        await redis.hset(box, tid, JSON.stringify({ id: tid, name: body.name, language: body.language, category: body.category, components: body.components, status: "PENDING" }));
+        await keep({ provider: "whatsapp", method: "message_templates", account: id, body });
+        return answer(200, { id: tid, status: "PENDING", category: body.category });
+      }
+      if (edge === "message_templates" && id === s.wabaId && (init?.method ?? "GET") === "GET") {
+        const all = Object.values(await redis.hgetall(box)).map((r) => JSON.parse(r) as Record<string, unknown>);
+        return answer(200, { data: all, paging: { cursors: { before: "B", after: "A" } } });
+      }
+      if (edge === "message_templates" && id === s.wabaId && init?.method === "DELETE") {
+        const tid = u.searchParams.get("hsm_id") ?? "";
+        if (!(await redis.hdel(box, tid))) return err(400, 100, "Template not found");
+        await keep({ provider: "whatsapp", method: "delete_template", account: id, body: { hsm_id: tid, name: u.searchParams.get("name") } });
+        return answer(200, { success: true });
+      }
+      if (!edge && init?.method === "POST") {
+        const raw = await redis.hget(box, id);
+        if (!raw) return err(400, 100, "Unsupported post request");
+        const t = JSON.parse(raw) as Record<string, unknown>;
+        if (t.status === "PENDING") return err(400, 100, "Template in review can't be edited");
+        await redis.hset(box, id, JSON.stringify({ ...t, components: json().components, status: "PENDING" }));
+        await keep({ provider: "whatsapp", method: "edit_template", account: id, body: json() });
         return answer(200, { success: true });
       }
       if (edge === "messages" && id === s.phoneNumberId) {

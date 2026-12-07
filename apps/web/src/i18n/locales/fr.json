@@ -2587,6 +2587,35 @@
         "amount": "Montant payé",
         "items": "Produits en stock bas"
       }
+    },
+    "wa": {
+      "status": {
+        "none": "Pas envoyé à Meta",
+        "draft": "Brouillon",
+        "pending": "En cours d'examen",
+        "approved": "Approuvé",
+        "rejected": "Refusé",
+        "paused": "En pause"
+      },
+      "synced_one": "Vérifié auprès de Meta : {{count}} changement",
+      "synced_other": "Vérifié auprès de Meta : {{count}} changements",
+      "notConnected": "Connectez d'abord votre numéro WhatsApp.",
+      "connect": "Aller aux canaux",
+      "how": "En dehors des 24 heures qui suivent le dernier message d'un client, WhatsApp ne livre que les modèles approuvés par Meta. Envoyez chaque message à Meta pour examen.",
+      "sync": "Vérifier auprès de Meta",
+      "why": "Motif de Meta : {{reason}}",
+      "other": "Créés dans WhatsApp Manager",
+      "otherSub": "Affichés pour information ; modifiez-les dans WhatsApp Manager.",
+      "sentForReview": "{{name}} envoyé à Meta pour examen",
+      "delete": "Supprimer",
+      "saveDraft": "Enregistrer le brouillon",
+      "submit": "Envoyer à Meta",
+      "resubmit": "Envoyer la modification à Meta",
+      "inReview": "Meta examine ce modèle. Vous pourrez le modifier une fois l'examen terminé.",
+      "rules": "Un mot à remplir ne peut ni commencer ni terminer le message, et deux ne peuvent pas se suivre. 1024 caractères au maximum.",
+      "buttons": "Boutons de réponse",
+      "deleteTitle": "Supprimer le modèle WhatsApp pour {{name}} ?",
+      "deleteBody": "Il est aussi supprimé chez Meta. Son nom ne peut pas être réutilisé pendant 30 jours ; le nouveau prend donc le numéro suivant."
     }
   },
   "workflows": {

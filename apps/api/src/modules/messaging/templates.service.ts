@@ -149,7 +149,7 @@ export class TemplatesService {
   }
 
   /** Sample words: this salon's name, tomorrow at 10:00 in its time zone, an amount in its currency. */
-  private sampleVars(locale: MessageLocale, t: { name: string; timezone: string; currency: string; country: string }) {
+  sampleVars(locale: MessageLocale, t: { name: string; timezone: string; currency: string; country: string }) {
     const tag = `${locale}-${t.country}`;
     const tomorrow = localDate(Date.now() + 86_400_000, t.timezone);
     const local = new Date(localToInstant(tomorrow, 10 * 60, t.timezone) ?? Date.now());

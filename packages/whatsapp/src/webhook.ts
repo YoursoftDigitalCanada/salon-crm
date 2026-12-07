@@ -55,6 +55,21 @@ export interface WaStatus {
   error: { code: number; title: string } | null;
 }
 
+/** A template's status changed (field message_template_status_update): approved, rejected, paused… */
+export interface WaTemplateEvent {
+  kind: "template";
+  /** The salon's WABA (entry.id). */
+  wabaId: string;
+  /** Meta's id, or null when it came as a JSON number too large to read exactly (then name + language find it). */
+  templateId: string | null;
+  name: string | null;
+  language: string | null;
+  /** Meta's event: APPROVED, REJECTED, PAUSED, DISABLED… */
+  event: string;
+  /** Why, when rejected: Meta's reason, with its explanation when it gives one. */
+  reason: string | null;
+}
+
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -62,13 +77,37 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 const when = (v: unknown) => new Date(Number(v) * 1000 || Date.now());
 
 /** Reads a webhook body into incoming messages and statuses; anything else (other fields, unknown shapes) is skipped. */
-export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus> {
+export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaTemplateEvent> {
   const root = obj(body);
   if (root.object !== "whatsapp_business_account") return [];
-  const out: Array<WaIncoming | WaStatus> = [];
+  const out: Array<WaIncoming | WaStatus | WaTemplateEvent> = [];
   for (const entry of arr(root.entry)) {
     for (const change of arr(obj(entry).changes)) {
       const c = obj(change);
+      if (c.field === "message_template_status_update") {
+        const v = obj(c.value);
+        const wabaId = str(obj(entry).id);
+        const id = v.message_template_id;
+        const event = str(v.event);
+        if (!wabaId || (typeof id !== "number" && typeof id !== "string") || !event) continue;
+        // A number past 2^53 was rounded by JSON.parse: not trusted (name + language are unique on the account).
+        const templateId = typeof id === "string" ? id : Number.isSafeInteger(id) ? String(id) : null;
+        const name = str(v.message_template_name);
+        const language = str(v.message_template_language);
+        if (!templateId && !(name && language)) continue;
+        const info = obj(v.rejection_info);
+        const why = [str(v.reason), str(info.reason)].filter((x): x is string => Boolean(x) && x !== "NONE");
+        out.push({
+          kind: "template",
+          wabaId,
+          templateId,
+          name,
+          language,
+          event,
+          reason: why.length ? why.join(": ") : null,
+        });
+        continue;
+      }
       if (c.field !== "messages") continue;
       const value = obj(c.value);
       const phoneNumberId = str(obj(value.metadata).phone_number_id);
