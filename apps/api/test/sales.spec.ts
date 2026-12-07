@@ -373,3 +373,69 @@ describe("the sales list", () => {
     expect([bad.status, Object.keys(bad.body.error.fields).sort()]).toEqual([400, ["before", "from"]]);
   });
 });
+
+describe("quoting a cart (the POS screen's totals)", () => {
+  it("is exactly what the sale then charges, a stylist's own price and a booking deposit included; nothing is saved", async () => {
+    const s = await ontario();
+    const shampoo = await product(s);
+    const c = await client(s);
+    const appt = await booked(s, c);
+    await q("UPDATE appointments SET deposit_amount = 100, deposit_status = 'paid', deposit_provider = 'stripe' WHERE id = $1", [appt]);
+    const body = {
+      appointmentId: appt,
+      items: [{ type: "service", refId: s.svc.colour, staffId: s.staff[1], discount: { type: "percent", value: "10" } }, { type: "product", refId: shampoo, qty: 2 }],
+      cartDiscount: { type: "fixed", amount: "5" },
+      tip: "12.50",
+    };
+    const quote = await call(h, "POST", "/sales/quote", { token: s.token, body });
+    expect(quote.status).toBe(200);
+    expect(quote.body.items.map((i: { name: string; unitPrice: string; listPrice: string }) => [i.name, i.unitPrice, i.listPrice])).toEqual([
+      ["Colour", "2500.00", "2500.00"],
+      ["Shampoo", "24.00", "24.00"],
+    ]);
+    expect(quote.body.deposit).toBe("100.00");
+    expect((await q("SELECT count(*)::int AS n FROM sales WHERE tenant_id = $1", [s.tenantId]))[0].n).toBe(0);
+    const sale = await sell(s, { ...body, payments: [{ method: "card", amount: quote.body.due }] });
+    expect(sale.status).toBe(201);
+    expect(sale.body).toMatchObject({ status: "paid", subtotal: quote.body.subtotal, discountTotal: quote.body.discountTotal, taxTotal: quote.body.taxTotal, tipTotal: "12.50", total: quote.body.total, taxes: quote.body.taxes });
+    expect(sale.body.items.map((i: { total: string }) => i.total)).toEqual(quote.body.items.map((i: { total: string }) => i.total));
+    expect(Number(quote.body.due)).toBeCloseTo(Number(quote.body.total) - 100, 2);
+  });
+
+  it("India: CGST + SGST inside the price; checks the same as a sale; needs pos.sell", async () => {
+    const s = await salonIn(h);
+    const r = await call(h, "POST", "/sales/quote", { token: s.token, body: { items: [cut(s)] } });
+    expect(r.body).toMatchObject({ total: "500.00", due: "500.00", deposit: "0.00" });
+    expect(r.body.taxes.map((t: { code: string }) => t.code)).toEqual(["CGST", "SGST"]);
+    const other = await salonIn(h);
+    const bad = await call(h, "POST", "/sales/quote", { token: s.token, body: { items: [{ type: "service", refId: other.svc.cut }] } });
+    expect([bad.status, bad.body.error.fields]).toEqual([404, { "items.0.refId": ["Service not found"] }]);
+    const empty = await call(h, "POST", "/sales/quote", { token: s.token, body: { items: [] } });
+    expect([empty.status, empty.body.error.fields]).toEqual([400, { items: ["Add something to sell"] }]);
+    const stylist = await joinAs(h, s.token, "staff");
+    expect((await call(h, "POST", "/sales/quote", { token: stylist.token, body: { items: [cut(s)] } })).status).toBe(403);
+  });
+});
+
+describe("product lookup at the till", () => {
+  it("by words or an exact barcode; only active retail products of this salon", async () => {
+    const s = await ontario();
+    const other = await salonIn(h);
+    const [argan] = (await q("INSERT INTO products (tenant_id, name, brand, sku, barcode, sell_price) VALUES ($1, 'Argan oil', 'Moroccan Co', 'AO-100', '0123456789012', 35) RETURNING id", [s.tenantId]));
+    await q("INSERT INTO products (tenant_id, name, sell_price, is_active) VALUES ($1, 'Old wax', 9, false)", [s.tenantId]);
+    await q("INSERT INTO products (tenant_id, name, sell_price, is_retail) VALUES ($1, 'Backbar developer', 9, false)", [s.tenantId]);
+    await q("INSERT INTO products (tenant_id, name, sell_price) VALUES ($1, 'Argan elsewhere', 9)", [other.tenantId]);
+    const find = async (query: string) => (await call(h, "GET", `/products?${query}`, { token: s.token })).body.data.map((p: { name: string }) => p.name);
+    expect(await find("")).toEqual(["Argan oil"]);
+    expect(await find("q=moroccan")).toEqual(["Argan oil"]);
+    expect(await find("q=ao-1")).toEqual(["Argan oil"]);
+    expect(await find("barcode=0123456789012")).toEqual(["Argan oil"]);
+    expect(await find("barcode=0123456789")).toEqual([]);
+    expect(await find("q=wax")).toEqual([]);
+    const one = (await call(h, "GET", "/products?barcode=0123456789012", { token: s.token })).body.data[0];
+    expect(one).toEqual({ id: argan.id, name: "Argan oil", brand: "Moroccan Co", sku: "AO-100", barcode: "0123456789012", sellPrice: "35.00", taxRateId: null });
+    const stylist = await joinAs(h, s.token, "staff");
+    expect((await call(h, "GET", "/products", { token: stylist.token })).status).toBe(403);
+    expect((await call(h, "GET", "/products?limit=0", { token: s.token })).status).toBe(400);
+  });
+});

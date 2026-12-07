@@ -7,6 +7,8 @@ import {
   saleListSchema,
   type SalePaymentsInput,
   salePaymentsSchema,
+  type SaleQuoteInput,
+  saleQuoteSchema,
   type SaleRefundInput,
   saleRefundSchema,
   type SaleVoidInput,
@@ -33,6 +35,13 @@ export class SalesController {
   create(@Auth() a: AuthContext, @Body(new ZodPipe(saleCreateSchema)) body: SaleCreate, @Headers("idempotency-key") key?: string) {
     const t = a as TenantAuth;
     return this.idem.run({ tenantId: t.tenantId, userId: t.userId, route: "sales.create" }, key, body, () => this.sales.create(t, body));
+  }
+
+  /** The money of a cart, for the POS screen; nothing is saved. */
+  @Post("quote")
+  @HttpCode(200)
+  quote(@Auth() a: AuthContext, @Body(new ZodPipe(saleQuoteSchema)) body: SaleQuoteInput) {
+    return this.sales.quote(a as TenantAuth, body);
   }
 
   @Get()

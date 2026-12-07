@@ -1,0 +1,223 @@
+/* POS terminal (PLAN.md §2G "POS & checkout"): the theme's cards, buttons and inputs; only the layout is new. */
+.pos-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .pos-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.pos-catalog-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.pos-catalog-head .grow {
+  flex: 1;
+  min-width: 200px;
+}
+.pos-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+.pos-tile {
+  width: 100%;
+  min-height: 72px;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  background: var(--card, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.pos-tile:hover {
+  background: var(--soft);
+}
+.pos-tile:active {
+  transform: scale(0.98);
+}
+.pos-tile small,
+.pos-tile .muted {
+  font-size: 12px;
+}
+.pos-cart {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 14px;
+}
+.pos-client {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.pos-client-find {
+  display: grid;
+  gap: 6px;
+}
+.pos-pick-list {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.pos-pick-list button {
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pos-pick-list button:hover {
+  background: var(--soft);
+}
+.pos-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.pos-line {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pos-line-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pos-line-main .grow {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.pos-line-total {
+  min-width: 80px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pos-line-more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pos-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pos-qty span {
+  min-width: 22px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pos .input.sm,
+.pos-cart .input.sm {
+  height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+  width: auto;
+}
+.pos-discount {
+  display: grid;
+  gap: 4px;
+}
+.pos-discount-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pos-discount-row .input {
+  max-width: 110px;
+}
+.pos-extras {
+  display: grid;
+  grid-template-columns: 1fr 120px;
+  gap: 12px;
+  align-items: end;
+}
+.pos-totals {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.pos-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-row dt,
+.pos-row dd {
+  margin: 0;
+}
+.pos-row dd {
+  font-variant-numeric: tabular-nums;
+}
+.pos-grand {
+  font-size: 18px;
+  font-weight: 700;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.pos-actions {
+  display: flex;
+  gap: 8px;
+}
+.pos-actions .grow {
+  flex: 1;
+  justify-content: center;
+}
+.pos-pays {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pos-pay {
+  display: grid;
+  grid-template-columns: 140px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.pos-add-pay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.pos-cart select.input.sm {
+  padding-right: 30px;
+  min-width: 140px;
+}

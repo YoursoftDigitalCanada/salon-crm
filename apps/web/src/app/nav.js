@@ -5,6 +5,7 @@ export const NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: 'grid', rail: true, top: true, hint: 'Your day at a glance' },
   { id: 'deals', label: 'Leads', icon: 'board', rail: true, hint: 'Lead pipeline', module: 'crm', perms: ['clients.view', 'clients.edit'] },
   { id: 'contacts', label: 'Clients', icon: 'user', rail: true, hint: 'Clients and staff', module: 'crm', perms: ['clients.view', 'clients.own'] },
+  { id: 'pos', label: 'Checkout', icon: 'receipt', rail: true, hint: 'Ring up a sale', module: 'pos', perms: ['pos.sell'] },
   { id: 'analytics', label: 'Reports', icon: 'pie', rail: true, hint: 'Revenue, bookings and team', perms: ['reports.all', 'reports.own'] },
   { id: 'activity', label: 'Activity', icon: 'bell', rail: true, hint: 'Everything that happened' },
   { id: 'calendar', label: 'Calendar', icon: 'calendar', rail: true, hint: 'Appointments', module: 'bookings', perms: ['appointments.all', 'appointments.own'] },

@@ -79,6 +79,10 @@ export const saleCreateSchema = z.object({
 });
 export type SaleCreate = z.infer<typeof saleCreateSchema>;
 
+/** POST /sales/quote: what a cart comes to (the POS screen shows it as the cart changes); nothing is saved. */
+export const saleQuoteSchema = saleCreateSchema.omit({ payments: true });
+export type SaleQuoteInput = z.infer<typeof saleQuoteSchema>;
+
 /** POST /sales/:id/payments */
 export const salePaymentsSchema = z.object({ payments: z.array(salePaymentSchema).min(1, "Add a payment").max(6, "At most 6 payments") });
 export type SalePaymentsInput = z.infer<typeof salePaymentsSchema>;
@@ -154,3 +158,11 @@ export const registerListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export type RegisterListQuery = z.infer<typeof registerListSchema>;
+
+/** GET /products (the till's lookup until inventory, Phase 9, adds managing them): by words or an exact barcode. */
+export const productLookupSchema = z.object({
+  q: z.string().trim().max(60).optional(),
+  barcode: z.string().trim().min(1).max(64).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(40),
+});
+export type ProductLookupQuery = z.infer<typeof productLookupSchema>;

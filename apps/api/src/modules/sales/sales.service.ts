@@ -5,7 +5,7 @@
 import { BadGatewayException, BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { PG, pgErrorCode, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { type Discount, fromCents, indiaGst, localToInstant, saleTotals, type TaxComponent, toCents } from "@salon/domain";
-import { type DiscountInput, STATUS_ACTIONS, type SaleCreate, type SaleListQuery, type SalePaymentInput, type SaleRefundInput } from "@salon/shared";
+import { type DiscountInput, STATUS_ACTIONS, type SaleCreate, type SaleListQuery, type SalePaymentInput, type SaleQuoteInput, type SaleRefundInput } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
@@ -178,6 +178,124 @@ export class SalesService {
     };
   }
 
+  /**
+   * What a cart costs: the branch, the client (a booking's own), a paid booking deposit, and each line's price (a
+   * stylist's own price, a price typed at the till), tax parts and totals. Used to ring up a sale and to quote one.
+   */
+  private async price(tx: Tx, a: TenantAuth, d: Omit<SaleCreate, "payments">, lock: boolean) {
+    let completeVisit: string | null = null;
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { country: true } });
+    const india = tenant.country === "IN";
+    if (!india && d.placeOfSupply) throw invalid("Only for salons in India", "placeOfSupply");
+    if (!india && d.clientGstin) throw invalid("Only for salons in India", "clientGstin");
+
+    const branch = d.branchId
+      ? await tx.branch.findFirst({ where: { tenantId: a.tenantId, id: d.branchId, deletedAt: null } })
+      : await tx.branch.findFirst({ where: { tenantId: a.tenantId, isDefault: true, deletedAt: null } });
+    if (!branch) throw notFound("Branch", "branchId");
+    if (!branch.isActive) throw invalid("This branch is closed", "branchId");
+    if (india && d.placeOfSupply && !branch.region) throw invalid("Set this branch's state first (Settings → Branches)", "placeOfSupply");
+    const interState = Boolean(india && d.placeOfSupply && branch.region && d.placeOfSupply !== branch.region);
+
+    // The booking being checked out (locked so two tills can't check it out at once).
+    let clientId = d.clientId ?? null;
+    let deposit: { cents: number; provider: string | null; paymentId: string | null } | null = null;
+    if (d.appointmentId) {
+      if (lock) await tx.$queryRaw`SELECT id FROM appointments WHERE tenant_id = ${a.tenantId}::uuid AND id = ${d.appointmentId}::uuid FOR UPDATE`;
+      const appt = await tx.appointment.findFirst({ where: { tenantId: a.tenantId, id: d.appointmentId, deletedAt: null } });
+      if (!appt) throw notFound("Appointment", "appointmentId");
+      if (appt.status === "cancelled" || appt.status === "no_show")
+        throw new ConflictException({ code: "INVALID_STATUS", message: `A ${appt.status.replace("_", "-")} appointment can't be checked out` });
+      const live = await tx.sale.findFirst({ where: { tenantId: a.tenantId, appointmentId: appt.id, deletedAt: null, status: { not: "void" } }, select: { id: true } });
+      if (live) throw new ConflictException({ code: "ALREADY_CHECKED_OUT", message: "This appointment already has a sale", details: { saleId: live.id } });
+      if (clientId && appt.clientId && clientId !== appt.clientId) throw invalid("This isn't the client of the appointment", "clientId");
+      clientId = clientId ?? appt.clientId;
+      if (appt.depositStatus === "paid" && new Prisma.Decimal(appt.depositAmount).gt(0))
+        deposit = { cents: cents(appt.depositAmount), provider: appt.depositProvider, paymentId: appt.depositPaymentId };
+      if (COMPLETABLE.includes(appt.status)) completeVisit = appt.id;
+    }
+    if (clientId && !(await tx.client.findFirst({ where: { tenantId: a.tenantId, id: clientId, deletedAt: null }, select: { id: true } })))
+      throw notFound("Client", "clientId");
+
+    // What is sold, at what price, with which tax.
+    const tax = await this.taxFor(tx, a.tenantId);
+    const lines = [];
+    for (const [i, it] of d.items.entries()) {
+      if (it.staffId && !(await tx.staff.findFirst({ where: { tenantId: a.tenantId, id: it.staffId, deletedAt: null }, select: { id: true } })))
+        throw notFound("Staff member", `items.${i}.staffId`);
+      let name: string;
+      let price: Prisma.Decimal;
+      let rateId: string | null;
+      let code: string | null;
+      if (it.type === "service") {
+        const s = await tx.service.findFirst({ where: { tenantId: a.tenantId, id: it.refId, deletedAt: null } });
+        if (!s) throw notFound("Service", `items.${i}.refId`);
+        const own = it.staffId ? await tx.staffService.findFirst({ where: { tenantId: a.tenantId, staffId: it.staffId, serviceId: s.id }, select: { priceOverride: true } }) : null;
+        name = s.name;
+        price = own?.priceOverride ?? s.price;
+        rateId = s.taxRateId;
+        code = s.sacCode;
+      } else {
+        const p = await tx.product.findFirst({ where: { tenantId: a.tenantId, id: it.refId, deletedAt: null } });
+        if (!p || !p.isActive) throw notFound("Product", `items.${i}.refId`);
+        name = p.name;
+        price = p.sellPrice;
+        rateId = p.taxRateId;
+        code = p.hsnCode;
+      }
+      const t = tax(it.type, rateId);
+      let parts: TaxComponent[] = t?.parts ?? [];
+      // India: a plain GST rate becomes CGST + SGST, or IGST for a client from another state.
+      if (india && t && parts.length === 1 && parts[0]!.code === "TAX") parts = indiaGst(t.rate.rate.toString(), interState);
+      lines.push({
+        input: { key: String(i), unitPriceCents: it.unitPrice !== undefined ? toCents(it.unitPrice) : cents(price), qty: it.qty, discount: discountOf(it.discount), components: parts, inclusive: t?.rate.isInclusive ?? false },
+        item: it,
+        name,
+        code,
+        listPrice: money(price),
+        rate: parts.reduce((s, c) => s.plus(new Prisma.Decimal(c.rate)), new Prisma.Decimal(0)),
+      });
+    }
+    const totals = saleTotals(
+      lines.map((l) => l.input),
+      { cartDiscount: discountOf(d.cartDiscount), tipCents: d.tip !== undefined ? toCents(d.tip) : 0 },
+    );
+    return { branch, india, clientId, deposit, completeVisit, lines, totals };
+  }
+
+  /** POST /sales/quote: the money of a cart as the sale would charge it; nothing is saved or locked. */
+  quote(a: TenantAuth, d: SaleQuoteInput) {
+    return this.tx(a, async (tx) => {
+      const { lines, totals, deposit } = await this.price(tx, a, d, false);
+      const depositCents = deposit?.cents ?? 0;
+      return {
+        items: lines.map((l, i) => {
+          const r = totals.lines[i]!;
+          return {
+            name: l.name,
+            qty: l.item.qty,
+            unitPrice: fromCents(l.input.unitPriceCents),
+            listPrice: l.listPrice,
+            discount: fromCents(r.lineDiscountCents + r.cartDiscountCents),
+            tax: fromCents(r.taxCents),
+            taxRate: l.rate.toFixed(4).replace(/\.?0+$/, ""),
+            taxInclusive: l.input.inclusive,
+            total: fromCents(r.totalCents),
+          };
+        }),
+        taxes: totals.taxes.map((x) => ({ code: x.code, name: x.name, rate: x.rate, base: fromCents(x.baseCents), amount: fromCents(x.taxCents) })),
+        subtotal: fromCents(totals.subtotalCents),
+        discountTotal: fromCents(totals.discountCents),
+        taxTotal: fromCents(totals.taxCents),
+        tipTotal: fromCents(totals.tipCents),
+        total: fromCents(totals.totalCents),
+        /** A paid booking deposit, already counted towards the total. */
+        deposit: fromCents(Math.min(depositCents, totals.totalCents)),
+        due: fromCents(Math.max(0, totals.totalCents - depositCents)),
+      };
+    });
+  }
+
   /** POST /sales */
   async create(a: TenantAuth, d: SaleCreate): Promise<SaleView & { change: string; appointmentStatus?: string }> {
     let changeCents = 0;
@@ -185,82 +303,8 @@ export class SalesService {
     let out: SaleView;
     try {
       out = await this.tx(a, async (tx) => {
-        const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { country: true } });
-        const india = tenant.country === "IN";
-        if (!india && d.placeOfSupply) throw invalid("Only for salons in India", "placeOfSupply");
-        if (!india && d.clientGstin) throw invalid("Only for salons in India", "clientGstin");
-
-        const branch = d.branchId
-          ? await tx.branch.findFirst({ where: { tenantId: a.tenantId, id: d.branchId, deletedAt: null } })
-          : await tx.branch.findFirst({ where: { tenantId: a.tenantId, isDefault: true, deletedAt: null } });
-        if (!branch) throw notFound("Branch", "branchId");
-        if (!branch.isActive) throw invalid("This branch is closed", "branchId");
-        if (india && d.placeOfSupply && !branch.region) throw invalid("Set this branch's state first (Settings → Branches)", "placeOfSupply");
-        const interState = Boolean(india && d.placeOfSupply && branch.region && d.placeOfSupply !== branch.region);
-
-        // The booking being checked out (locked so two tills can't check it out at once).
-        let clientId = d.clientId ?? null;
-        let deposit: { cents: number; provider: string | null; paymentId: string | null } | null = null;
-        if (d.appointmentId) {
-          await tx.$queryRaw`SELECT id FROM appointments WHERE tenant_id = ${a.tenantId}::uuid AND id = ${d.appointmentId}::uuid FOR UPDATE`;
-          const appt = await tx.appointment.findFirst({ where: { tenantId: a.tenantId, id: d.appointmentId, deletedAt: null } });
-          if (!appt) throw notFound("Appointment", "appointmentId");
-          if (appt.status === "cancelled" || appt.status === "no_show")
-            throw new ConflictException({ code: "INVALID_STATUS", message: `A ${appt.status.replace("_", "-")} appointment can't be checked out` });
-          const live = await tx.sale.findFirst({ where: { tenantId: a.tenantId, appointmentId: appt.id, deletedAt: null, status: { not: "void" } }, select: { id: true } });
-          if (live) throw new ConflictException({ code: "ALREADY_CHECKED_OUT", message: "This appointment already has a sale", details: { saleId: live.id } });
-          if (clientId && appt.clientId && clientId !== appt.clientId) throw invalid("This isn't the client of the appointment", "clientId");
-          clientId = clientId ?? appt.clientId;
-          if (appt.depositStatus === "paid" && new Prisma.Decimal(appt.depositAmount).gt(0))
-            deposit = { cents: cents(appt.depositAmount), provider: appt.depositProvider, paymentId: appt.depositPaymentId };
-          if (COMPLETABLE.includes(appt.status)) completeVisit = appt.id;
-        }
-        if (clientId && !(await tx.client.findFirst({ where: { tenantId: a.tenantId, id: clientId, deletedAt: null }, select: { id: true } })))
-          throw notFound("Client", "clientId");
-
-        // What is sold, at what price, with which tax.
-        const tax = await this.taxFor(tx, a.tenantId);
-        const lines = [];
-        for (const [i, it] of d.items.entries()) {
-          if (it.staffId && !(await tx.staff.findFirst({ where: { tenantId: a.tenantId, id: it.staffId, deletedAt: null }, select: { id: true } })))
-            throw notFound("Staff member", `items.${i}.staffId`);
-          let name: string;
-          let price: Prisma.Decimal;
-          let rateId: string | null;
-          let code: string | null;
-          if (it.type === "service") {
-            const s = await tx.service.findFirst({ where: { tenantId: a.tenantId, id: it.refId, deletedAt: null } });
-            if (!s) throw notFound("Service", `items.${i}.refId`);
-            const own = it.staffId ? await tx.staffService.findFirst({ where: { tenantId: a.tenantId, staffId: it.staffId, serviceId: s.id }, select: { priceOverride: true } }) : null;
-            name = s.name;
-            price = own?.priceOverride ?? s.price;
-            rateId = s.taxRateId;
-            code = s.sacCode;
-          } else {
-            const p = await tx.product.findFirst({ where: { tenantId: a.tenantId, id: it.refId, deletedAt: null } });
-            if (!p || !p.isActive) throw notFound("Product", `items.${i}.refId`);
-            name = p.name;
-            price = p.sellPrice;
-            rateId = p.taxRateId;
-            code = p.hsnCode;
-          }
-          const t = tax(it.type, rateId);
-          let parts: TaxComponent[] = t?.parts ?? [];
-          // India: a plain GST rate becomes CGST + SGST, or IGST for a client from another state.
-          if (india && t && parts.length === 1 && parts[0]!.code === "TAX") parts = indiaGst(t.rate.rate.toString(), interState);
-          lines.push({
-            input: { key: String(i), unitPriceCents: it.unitPrice !== undefined ? toCents(it.unitPrice) : cents(price), qty: it.qty, discount: discountOf(it.discount), components: parts, inclusive: t?.rate.isInclusive ?? false },
-            item: it,
-            name,
-            code,
-            listPrice: money(price),
-            rate: parts.reduce((s, c) => s.plus(new Prisma.Decimal(c.rate)), new Prisma.Decimal(0)),
-          });
-        }
-        const totals = saleTotals(
-          lines.map((l) => l.input),
-          { cartDiscount: discountOf(d.cartDiscount), tipCents: d.tip !== undefined ? toCents(d.tip) : 0 },
-        );
+        const { branch, india, clientId, deposit, lines, totals, ...priced } = await this.price(tx, a, d, true);
+        completeVisit = priced.completeVisit;
 
         // Payments: a paid booking deposit first, then the till's.
         const depositCents = deposit?.cents ?? 0;

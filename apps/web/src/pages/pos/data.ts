@@ -1,0 +1,131 @@
+/** The POS screen's cart and what the API returns for it (apps/api/src/modules/sales). Money is text with 2 decimals. */
+
+export type DiscountDraft = { type: 'percent'; value: string } | { type: 'fixed'; amount: string }
+
+export interface CartLine {
+  key: string
+  type: 'service' | 'product'
+  refId: string
+  name: string
+  qty: number
+  staffId: string | null
+  discount: DiscountDraft | null
+}
+
+export interface Cart {
+  clientId: string | null
+  appointmentId: string | null
+  lines: CartLine[]
+  cartDiscount: DiscountDraft | null
+  tip: string
+}
+
+export const emptyCart = (): Cart => ({ clientId: null, appointmentId: null, lines: [], cartDiscount: null, tip: '' })
+
+export interface Product {
+  id: string
+  name: string
+  brand: string | null
+  sku: string | null
+  barcode: string | null
+  sellPrice: string
+  taxRateId: string | null
+}
+
+export interface TaxLine {
+  code: string
+  name: string
+  rate: string
+  base: string
+  amount: string
+}
+
+export interface Quote {
+  items: { name: string; qty: number; unitPrice: string; listPrice: string; discount: string; tax: string; taxRate: string; taxInclusive: boolean; total: string }[]
+  taxes: TaxLine[]
+  subtotal: string
+  discountTotal: string
+  taxTotal: string
+  tipTotal: string
+  total: string
+  deposit: string
+  due: string
+}
+
+export interface Sale {
+  id: string
+  invoiceNo: string | null
+  status: 'open' | 'paid' | 'partially_paid' | 'refunded' | 'void'
+  total: string
+  paidTotal: string
+  balance: string
+  change?: string
+  appointmentStatus?: string
+  client: { id: string; name: string | null } | null
+}
+
+export const TILL_METHODS = ['cash', 'card', 'upi', 'bank'] as const
+export type TillMethod = (typeof TILL_METHODS)[number]
+export interface PaymentDraft {
+  method: TillMethod
+  amount: string
+}
+
+let n = 0
+const nextKey = () => `l${++n}`
+
+/** Add a service or product: the same item with no stylist or discount of its own just counts up. */
+export function addLine(cart: Cart, item: { type: CartLine['type']; refId: string; name: string }): Cart {
+  const same = cart.lines.find((l) => l.type === item.type && l.refId === item.refId && !l.staffId && !l.discount)
+  if (same) return { ...cart, lines: cart.lines.map((l) => (l === same ? { ...l, qty: Math.min(999, l.qty + 1) } : l)) }
+  return { ...cart, lines: [...cart.lines, { key: nextKey(), ...item, qty: 1, staffId: null, discount: null }] }
+}
+
+export const updateLine = (cart: Cart, key: string, patch: Partial<CartLine>): Cart => ({
+  ...cart,
+  lines: cart.lines.map((l) => (l.key === key ? { ...l, ...patch, qty: Math.max(1, Math.min(999, patch.qty ?? l.qty)) } : l)),
+})
+
+export const removeLine = (cart: Cart, key: string): Cart => ({ ...cart, lines: cart.lines.filter((l) => l.key !== key) })
+
+/** A money field as typed: "12", "12.5", "12.50" are fine; anything else is not. */
+export const isMoney = (v: string) => /^\d{1,8}(?:\.\d{1,2})?$/.test(v.trim())
+const isPercent = (v: string) => /^\d{1,3}(?:\.\d{1,2})?$/.test(v.trim()) && Number(v) <= 100
+
+/** A discount ready to send, or null when it's empty or not valid yet (the field shows the error). */
+export function discountBody(d: DiscountDraft | null) {
+  if (!d) return null
+  if (d.type === 'percent') return isPercent(d.value) && Number(d.value) > 0 ? { type: 'percent' as const, value: d.value.trim() } : null
+  return isMoney(d.amount) && Number(d.amount) > 0 ? { type: 'fixed' as const, amount: d.amount.trim() } : null
+}
+
+/** POST /sales/quote and POST /sales take the same cart. */
+export function cartBody(cart: Cart, branchId?: string) {
+  return {
+    ...(branchId ? { branchId } : {}),
+    clientId: cart.clientId,
+    appointmentId: cart.appointmentId,
+    items: cart.lines.map((l) => ({ type: l.type, refId: l.refId, qty: l.qty, staffId: l.staffId, discount: discountBody(l.discount) })),
+    cartDiscount: discountBody(cart.cartDiscount),
+    ...(isMoney(cart.tip) && Number(cart.tip) > 0 ? { tip: cart.tip.trim() } : {}),
+  }
+}
+
+const toCents = (v: string) => Math.round(Number(v) * 100)
+const fromCents = (c: number) => (c / 100).toFixed(2)
+
+/** Where the payments stand against what's due: still to pay, and cash change (only cash can go over). */
+export function tally(due: string, payments: PaymentDraft[]) {
+  const dueC = toCents(due)
+  const valid = payments.filter((p) => isMoney(p.amount) && Number(p.amount) > 0)
+  const all = valid.reduce((a, p) => a + toCents(p.amount), 0)
+  const nonCash = valid.filter((p) => p.method !== 'cash').reduce((a, p) => a + toCents(p.amount), 0)
+  return {
+    paid: fromCents(all),
+    left: fromCents(Math.max(0, dueC - all)),
+    change: fromCents(Math.max(0, all - dueC)),
+    /** Card, UPI or bank over what's due would need a refund: the API refuses it. */
+    tooMuchNonCash: nonCash > dueC,
+    complete: all >= dueC,
+  }
+}

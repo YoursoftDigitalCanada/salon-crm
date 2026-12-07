@@ -68,6 +68,7 @@ import { DevDnsController, DomainController, TlsAskController } from "./modules/
 import { DomainsService } from "./modules/domains/domains.service";
 import { PaymentsService } from "./modules/payments/payments.service";
 import { SalesController } from "./modules/sales/sales.controller";
+import { ProductsController } from "./modules/sales/products.controller";
 import { RegisterController } from "./modules/sales/register.controller";
 import { RegisterService } from "./modules/sales/register.service";
 import { SalesService } from "./modules/sales/sales.service";
@@ -117,6 +118,7 @@ export class AppModule {
         DomainController,
         SalesController,
         RegisterController,
+        ProductsController,
         TlsAskController,
         DevDnsController,
       ],

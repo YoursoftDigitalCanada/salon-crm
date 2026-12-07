@@ -8,6 +8,7 @@ import Dashboard from './Dashboard'
 const loaders = {
   deals: () => import('./Deals'),
   contacts: () => import('./clients'),
+  pos: () => import('./pos/index.tsx'),
   analytics: () => import('./Analytics'),
   activity: () => import('./Activity'),
   calendar: () => import('./calendar/index.tsx'),
