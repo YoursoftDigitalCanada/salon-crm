@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import { PG, pgErrorCode, type PrismaClient, tenantBySlug, type Tx, withTenant } from "@salon/db";
-import { type BUSINESS_TYPES, countryForZone, defaultCurrency, defaultTax, PRESETS } from "@salon/shared";
+import { type BUSINESS_TYPES, countryForZone, defaultCurrency, defaultTax, isReservedSlug, PRESETS } from "@salon/shared";
 import { PRISMA } from "../../infra/infra.module";
 
 export interface NewTenant {
@@ -40,13 +40,15 @@ export class TenantSetupService {
   /** A free slug: the requested one (409 if taken) or the name's slug with -2, -3… or a random suffix. */
   async pickSlug(requested: string | undefined, businessName: string): Promise<string> {
     if (requested) {
+      // Our own host names (app., api., www. …) are never a salon's subdomain.
+      if (isReservedSlug(requested)) throw new ConflictException({ code: "SLUG_TAKEN", message: "That booking link is taken", fields: { slug: ["That booking link is taken"] } });
       if (await tenantBySlug(this.prisma, requested)) throw new ConflictException({ code: "SLUG_TAKEN", message: "That booking link is taken", fields: { slug: ["That booking link is taken"] } });
       return requested;
     }
     const base = slugify(businessName);
     for (let i = 1; i <= 20; i++) {
       const candidate = i === 1 ? base : `${base.slice(0, 44)}-${i}`;
-      if (!(await tenantBySlug(this.prisma, candidate))) return candidate;
+      if (!isReservedSlug(candidate) && !(await tenantBySlug(this.prisma, candidate))) return candidate;
     }
     return `${base.slice(0, 40)}-${randomBytes(3).toString("hex")}`;
   }

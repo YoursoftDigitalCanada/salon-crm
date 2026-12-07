@@ -26,6 +26,14 @@ export function tenantByHost(prisma: PrismaClient, host: string): Promise<string
   return one(prisma.$queryRaw`SELECT app_tenant_by_host(${h}) AS id`);
 }
 
+/**
+ * Let go of another salon's claim on `host` if it was never verified (PLAN.md §4 "Custom domains"): an unverified claim
+ * gives no rights, so it can't block the salon that really owns the domain. A verified claim is never touched.
+ */
+export async function releaseUnverifiedDomain(db: PrismaClient | Tx, host: string, exceptTenantId: string): Promise<void> {
+  await db.$executeRaw`SELECT app_release_unverified_domain(${host.toLowerCase()}, ${exceptTenantId}::uuid)`;
+}
+
 export function tenantByPhoneNumber(prisma: PrismaClient, e164: string): Promise<string | null> {
   if (!E164_RE.test(e164)) return Promise.resolve(null);
   return one(prisma.$queryRaw`SELECT app_tenant_by_phone_number(${e164}) AS id`);

@@ -64,6 +64,8 @@ import { BusinessController } from "./modules/business/business.controller";
 import { BusinessService } from "./modules/business/business.service";
 import { StorageModule } from "./modules/storage/storage.module";
 import { DevPayController, PaymentsController, PaymentWebhooksController } from "./modules/payments/payments.controller";
+import { DevDnsController, DomainController, TlsAskController } from "./modules/domains/domains.controller";
+import { DomainsService } from "./modules/domains/domains.service";
 import { PaymentsService } from "./modules/payments/payments.service";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
@@ -108,6 +110,9 @@ export class AppModule {
         PaymentsController,
         PaymentWebhooksController,
         DevPayController,
+        DomainController,
+        TlsAskController,
+        DevDnsController,
       ],
       providers: [
         {
@@ -157,6 +162,7 @@ export class AppModule {
         VerificationService,
         ReviewsService,
         PaymentsService,
+        DomainsService,
       ],
     };
   }

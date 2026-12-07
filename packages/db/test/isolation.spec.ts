@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { createPrisma } from "../src/client";
 import { PG } from "../src/errors";
-import { myTenants, tenantByHost, tenantByInvitation, tenantByManageToken, tenantByPhoneNumber, tenantBySlug, tenantByWaPhoneId } from "../src/lookups";
+import { myTenants, releaseUnverifiedDomain, tenantByHost, tenantByInvitation, tenantByManageToken, tenantByPhoneNumber, tenantBySlug, tenantByWaPhoneId } from "../src/lookups";
 import { DEMO } from "../src/seed/demo";
 import { assertTenantId, InvalidTenantError, withTenant, withUser } from "../src/tenant";
 import { closeHarness, expectPgError, openHarness, PLATFORM_TABLES, tenantColumnTables, type Harness } from "./support";
@@ -208,6 +208,27 @@ describe("tenant lookups (no tenant context needed)", () => {
     expect(await tenantByHost(h.app, "book.glowstudio.in.")).toBe(A);
     expect(await tenantByHost(h.app, "")).toBeNull();
     expect(await tenantByHost(h.app, "other.example.com")).toBeNull();
+  });
+
+  it("another salon's claim on a domain is let go only while unverified; never its own, never a verified one", async () => {
+    await h.admin.tenant.update({ where: { id: A }, data: { customDomain: "book.claimed.example", domainVerifiedAt: null } });
+    // From B's own context (the app role can't see or change A's row directly).
+    const seen = await withTenant(h.app, B, (tx) => tx.tenant.findMany({ where: { customDomain: "book.claimed.example" } }));
+    expect(seen).toEqual([]);
+    // Its own claim is kept.
+    await withTenant(h.app, A, (tx) => releaseUnverifiedDomain(tx, "book.claimed.example", A));
+    expect((await h.admin.tenant.findUniqueOrThrow({ where: { id: A } })).customDomain).toBe("book.claimed.example");
+    // Verified: kept.
+    await h.admin.tenant.update({ where: { id: A }, data: { domainVerifiedAt: new Date() } });
+    await withTenant(h.app, B, (tx) => releaseUnverifiedDomain(tx, "BOOK.claimed.example", B));
+    expect((await h.admin.tenant.findUniqueOrThrow({ where: { id: A } })).customDomain).toBe("book.claimed.example");
+    // Unverified: let go, and nothing else changes.
+    await h.admin.tenant.update({ where: { id: A }, data: { domainVerifiedAt: null } });
+    await withTenant(h.app, B, (tx) => releaseUnverifiedDomain(tx, "book.claimed.example", B));
+    const a = await h.admin.tenant.findUniqueOrThrow({ where: { id: A } });
+    expect(a.customDomain).toBeNull();
+    expect(a.slug).toBe("glow-studio");
+    await h.admin.tenant.update({ where: { id: A }, data: { customDomain: null, domainVerifiedAt: null } });
   });
 
   it("finds by inbound phone number and WhatsApp phone_number_id", async () => {

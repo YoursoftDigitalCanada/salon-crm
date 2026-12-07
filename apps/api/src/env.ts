@@ -57,6 +57,15 @@ export const envSchema = baseEnvSchema.extend({
    * the way the provider does; live = the providers' APIs. Default: live in production, fake elsewhere.
    */
   PAYMENTS_MODE: z.enum(["fake", "live"]).optional(),
+  /**
+   * Salons' own domains (Settings → Online booking): ownership is checked with a DNS TXT record. fake = no network,
+   * records come from POST /dev/dns; live = real DNS. Default: live in production, fake elsewhere.
+   */
+  DNS_MODE: z.enum(["fake", "live"]).optional(),
+  /** What a salon's domain points at with a CNAME (default: the booking site's host). */
+  CUSTOM_DOMAIN_TARGET: z.string().regex(/^[a-z0-9.-]+$/i, "CUSTOM_DOMAIN_TARGET: a host name").optional(),
+  /** For a bare domain (glowstudio.ca, which can't have a CNAME): the server's IPv4 address for an A record. */
+  CUSTOM_DOMAIN_IPV4: z.string().ip({ version: "v4" }).optional(),
   /** Redis key prefix for BullMQ queues; every process that shares the queues must share the database and storage. */
   QUEUE_PREFIX: z
     .string()
@@ -81,6 +90,7 @@ export const envSchema = baseEnvSchema.extend({
 export type Env = z.infer<typeof envSchema> & {
   COOKIE_SECURE: boolean;
   PAYMENTS_MODE: "fake" | "live";
+  DNS_MODE: "fake" | "live";
 };
 
 export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
@@ -104,9 +114,11 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
   const production = env.NODE_ENV === "production";
   if (production && env.PAYMENTS_MODE === "fake")
     throw new Error("PAYMENTS_MODE=fake is for development and tests only");
+  if (production && env.DNS_MODE === "fake") throw new Error("DNS_MODE=fake is for development and tests only");
   return {
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? production,
     PAYMENTS_MODE: env.PAYMENTS_MODE ?? (production ? "live" : "fake"),
+    DNS_MODE: env.DNS_MODE ?? (production ? "live" : "fake"),
   };
 };

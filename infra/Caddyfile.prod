@@ -1,0 +1,54 @@
+# Production routing and TLS (PLAN.md §3 "Proxy / TLS", §4 "Custom domains"). Set in the environment of the caddy
+# container: DOMAIN (yourcrm.com) and ACME_EMAIL (where Let's Encrypt sends expiry notices). Not validated locally (no
+# Caddy on the build machine): `caddy validate --config /etc/caddy/Caddyfile` runs on the first deploy (GO_LIVE.md §4).
+{
+	email {$ACME_EMAIL}
+	# Salon subdomains and salons' own domains get a certificate the first time someone visits, but only after the API
+	# says yes: a real salon's {slug}.DOMAIN or a verified custom domain. Caddy adds ?domain=<name> to this URL.
+	on_demand_tls {
+		ask http://api:4000/api/v1/internal/tls-allowed
+	}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+app.{$DOMAIN} {
+	import common
+	reverse_proxy web:80
+}
+
+api.{$DOMAIN} {
+	import common
+	# The certificate check is for Caddy on the internal network only.
+	@internal path /api/v1/internal/*
+	respond @internal 404
+	reverse_proxy api:4000
+}
+
+voice.{$DOMAIN} {
+	import common
+	reverse_proxy voice:4100
+}
+
+book.{$DOMAIN} {
+	import common
+	reverse_proxy booking:80
+}
+
+# Everything else: {slug}.DOMAIN and salons' own domains (book.glowstudio.ca). The booking site works out the salon
+# from the host name; the ask endpoint above decides who gets a certificate.
+https:// {
+	import common
+	tls {
+		on_demand
+	}
+	reverse_proxy booking:80
+}

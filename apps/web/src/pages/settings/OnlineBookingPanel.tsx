@@ -5,6 +5,8 @@ import QRCode from 'qrcode'
 import { Card, CardHead, Icon, Segmented } from '../../components/typed'
 import { api } from '../../lib/api'
 import { HEX, iframeSnippet, widgetSnippet, type WidgetMode } from '../../lib/embed'
+import { useAuth } from '../../app/auth'
+import DomainCard from './DomainCard'
 import { PanelPending, Pick } from './common'
 import '../../styles/pages/settings-salon.css'
 
@@ -49,6 +51,7 @@ function save(name: string, href: string) {
  */
 export default function OnlineBookingPanel() {
   const { t } = useTranslation()
+  const { can } = useAuth()
   const q = useQuery({ queryKey: ['settings', 'business'], queryFn: () => api<Business>('/business') })
   const [qr, setQr] = useState<{ url: string; svg: string } | null>(null)
   const [mode, setMode] = useState<WidgetMode>('button')
@@ -180,6 +183,8 @@ export default function OnlineBookingPanel() {
           </details>
         </div>
       </Card>
+
+      {can('settings.manage') ? <DomainCard /> : null}
     </div>
   )
 }

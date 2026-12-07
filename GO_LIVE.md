@@ -17,7 +17,7 @@ Status: **built** = the code is there and the mock is in use today; **Phase N** 
 
 | # | Service | Used for | Where to get the keys | `.env` | Status |
 |---|---|---|---|---|---|
-| 1 | Domain on **Cloudflare DNS** | All hostnames, salon subdomains | Buy the domain, add it to Cloudflare | (DNS, §3) | — |
+| 1 | Domain on **Cloudflare DNS** + Let's Encrypt (through Caddy, no account) | All hostnames, salon subdomains `{slug}.yourcrm.com`, salons' own domains | Buy the domain, add it to Cloudflare. Certificates: Caddy gets them itself; give it an email for expiry notices | `DNS_MODE=live` (default in production), `CUSTOM_DOMAIN_TARGET=book.yourcrm.com`, optional `CUSTOM_DOMAIN_IPV4` (VPS IP, for salons using a bare domain); on the caddy container: `DOMAIN`, `ACME_EMAIL` | subdomains + custom domains built (`infra/Caddyfile.prod`) |
 | 2 | **VPS** (Ubuntu, Docker) | Runs api, voice, worker, web, booking, Caddy | Any provider; 4 vCPU / 8 GB to start | (server) | Phase 17 |
 | 3 | **Postgres 16 + pgvector** | Database | On the VPS (Docker image `pgvector/pgvector:pg16`) or managed | `DATABASE_URL`, `DATABASE_ADMIN_URL`, `DATABASE_OWNER_URL` | built |
 | 4 | **Redis** | Queues, rate limits, live updates | On the VPS (Docker) or managed | `REDIS_URL` | built |
@@ -63,7 +63,7 @@ Status: **built** = the code is there and the mock is in use today; **Phase N** 
 | `files` | CNAME (R2 custom domain) | set up from the R2 bucket page | Public files (logos) |
 | Resend records | TXT / MX / CNAME | exactly as Resend shows for your sending domain (SPF, DKIM, return path) | Email deliverability |
 | `_dmarc` | TXT | `v=DMARC1; p=none; rua=mailto:you@yourcrm.com` (tighten later) | Email deliverability |
-| A salon's own domain | CNAME (by the salon, at their DNS) | `book.yourcrm.com` | Custom booking domain; approved only after the salon verifies it in Settings |
+| A salon's own domain | CNAME (by the salon, at their DNS) | `book.yourcrm.com` (= `CUSTOM_DOMAIN_TARGET`); a bare domain (glowstudio.ca) uses an A record to `CUSTOM_DOMAIN_IPV4` | Custom booking domain. The salon also adds `_salon-verify.<domain>` TXT `salon-verify=…`; both records are shown in Settings → Online booking, and certificates are issued only after it verifies there |
 
 Proxy (orange cloud) off for `*` and `book` so Caddy can answer the certificate challenges.
 
@@ -80,7 +80,15 @@ Proxy (orange cloud) off for `*` and `book` so Caddy can answer the certificate 
    pnpm test:live
    ```
    `pnpm test:live` reports each service as passed, failed or skipped (skipped = its keys or test target are missing). Every line must say passed before launch.
-5. **Live runs that only work on the real server** (Phase 17 builds and tests them locally first; PLAN.md review log #27):
+5. On the server, check the proxy config (it could not be validated on the build machine, which has no Caddy) and the certificate check:
+   ```bash
+   docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+   ```
+   ```bash
+   docker compose exec caddy wget -qO- "http://api:4000/api/v1/internal/tls-allowed?domain=example.com"
+   ```
+   The first must say `Valid configuration`; the second must fail with 404 (example.com is not a salon's). From outside, `https://api.yourcrm.com/api/v1/internal/tls-allowed?domain=x` must also be 404. Then open a test salon's `https://{slug}.yourcrm.com`: the first visit takes a few seconds while Caddy gets the certificate.
+6. **Live runs that only work on the real server** (Phase 17 builds and tests them locally first; PLAN.md review log #27):
    - [ ] Production deploy on the VPS (deploy script + compose file), then the smoke test.
    - [ ] Backup and restore drill on the real server.
    - [ ] Sentry receives a test error from each app; Grafana dashboards and uptime alerts fire on a test outage.
