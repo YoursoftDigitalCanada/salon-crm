@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addLine, cartBody, discountBody, emptyCart, removeLine, tally, updateLine } from './data'
+import { addLine, cartBody, discountBody, emptyCart, overShort, removeLine, tally, updateLine } from './data'
 
 describe('the POS cart', () => {
   it('adds, counts up the same item, updates and removes lines', () => {
@@ -58,5 +58,16 @@ describe('sales history helpers', () => {
   it('a refund of everything sends no lines; a refund of lines sends only those picked', () => {
     expect(refundBody('all', { a: 1 }, { tip: true, restock: true, reason: ' Unhappy ' })).toEqual({ reason: 'Unhappy', restock: true })
     expect(refundBody('lines', { a: 2, b: 0 }, { tip: false, restock: false, reason: 'x' })).toEqual({ items: [{ itemId: 'a', qty: 2 }], tip: false, restock: false, reason: 'x' })
+  })
+})
+
+describe('overShort', () => {
+  it('counted minus expected in cents: over is +, short is −; nothing until the count is an amount', () => {
+    expect(overShort('675.50', '675.50')).toBe(0)
+    expect(overShort('700', '675.50')).toBe(2450)
+    expect(overShort('0.29', '0.30')).toBe(-1)
+    expect(overShort('', '10.00')).toBeNull()
+    expect(overShort('12.345', '10.00')).toBeNull()
+    expect(overShort('-5', '10.00')).toBeNull()
   })
 })

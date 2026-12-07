@@ -50,6 +50,7 @@ export function ChargeModal({
     onSuccess: (s) => {
       void qc.invalidateQueries({ queryKey: ['sales'] })
       void qc.invalidateQueries({ queryKey: ['calendar'] })
+      void qc.invalidateQueries({ queryKey: ['register'] })
       onDone(s)
     },
   })

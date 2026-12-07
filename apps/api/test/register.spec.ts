@@ -191,11 +191,15 @@ describe("who runs the register", () => {
     const stylist = await joinAs(h, s.token, "staff");
     const r = await open(s, { openingCash: "50" }, desk.token);
     expect(r.status).toBe(201);
-    expect(r.body.openedBy).toBeTruthy();
+    // Who did what, by name (the till shows people, not ids).
+    expect(r.body).toMatchObject({ openedBy: expect.any(String), openedByName: "receptionist", closedByName: null });
     expect((await cash(s, r.body.id, { type: "cash_in", amount: "5", reason: "x" }, stylist.token)).status).toBe(403);
+    const moved = await cash(s, r.body.id, { type: "cash_in", amount: "5", reason: "Change from the bank" }, desk.token);
+    expect(moved.body.movements[0]).toMatchObject({ createdByName: "receptionist", reason: "Change from the bank" });
     expect((await call(h, "GET", "/register-sessions/current", { token: stylist.token })).status).toBe(403);
     expect((await call(h, "GET", "/register-sessions/current", {})).status).toBe(401);
-    expect((await close(s, r.body.id, { closingCash: "50" }, desk.token)).status).toBe(200);
+    const closed = await close(s, r.body.id, { closingCash: "55" }, desk.token);
+    expect([closed.status, closed.body.closedByName, closed.body.difference]).toEqual([200, "receptionist", "0.00"]);
     await q("UPDATE tenants SET enabled_modules = array_remove(enabled_modules, 'pos') WHERE id = $1", [s.tenantId]);
     for (const k of await h.redis.keys(`mc:${s.tenantId}:*`)) await h.redis.del(k);
     const off = await open(s);

@@ -121,8 +121,18 @@ export class RegisterService {
     };
   }
 
+  /** Names of the salon's people who opened, closed or moved cash (only this salon's members are looked up). */
+  private async names(tx: Tx, tenantId: string, ids: (string | null)[]) {
+    const want = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+    if (!want.length) return new Map<string, string>();
+    const rows = await tx.membership.findMany({ where: { tenantId, userId: { in: want } }, select: { userId: true, user: { select: { name: true } } } });
+    return new Map(rows.map((r) => [r.userId, r.user.name]));
+  }
+
   private async present(tx: Tx, s: SessionRow) {
     const report = s.status === "closed" && s.report ? (s.report as unknown as ZReport) : await this.report(tx, s, new Date());
+    const who = await this.names(tx, s.tenantId, [s.openedBy, s.closedBy, ...s.cashMovements.map((m) => m.createdBy)]);
+    const name = (id: string | null) => (id ? (who.get(id) ?? null) : null);
     return {
       id: s.id,
       branchId: s.branchId,
@@ -132,11 +142,13 @@ export class RegisterService {
       expectedCash: s.status === "closed" ? money(s.expectedCash) : report.expectedCash,
       difference: s.status === "closed" && s.closingCash && s.expectedCash ? fromCents(cents(s.closingCash) - cents(s.expectedCash)) : null,
       openedBy: s.openedBy,
+      openedByName: name(s.openedBy),
       openedAt: s.openedAt.toISOString(),
       closedBy: s.closedBy,
+      closedByName: name(s.closedBy),
       closedAt: s.closedAt?.toISOString() ?? null,
       note: s.closeNote,
-      movements: s.cashMovements.map((m) => ({ id: m.id, type: m.type, amount: money(m.amount)!, reason: m.reason, createdBy: m.createdBy, createdAt: m.createdAt.toISOString() })),
+      movements: s.cashMovements.map((m) => ({ id: m.id, type: m.type, amount: money(m.amount)!, reason: m.reason, createdBy: m.createdBy, createdByName: name(m.createdBy), createdAt: m.createdAt.toISOString() })),
       report,
     };
   }

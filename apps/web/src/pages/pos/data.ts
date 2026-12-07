@@ -171,3 +171,46 @@ export function refundBody(mode: 'all' | 'lines', picked: Record<string, number>
     .map(([itemId, qty]) => ({ itemId, qty }))
   return mode === 'all' ? { reason: o.reason.trim(), restock: o.restock } : { items, tip: o.tip, restock: o.restock, reason: o.reason.trim() }
 }
+
+/* ---------------- cash register (GET /register-sessions…) ---------------- */
+
+export interface ZReport {
+  from: string
+  to: string
+  openingCash: string
+  methods: { method: string; payments: number; taken: string; refunded: string; net: string }[]
+  takenTotal: string
+  refundedTotal: string
+  cashIn: string
+  cashOut: string
+  expectedCash: string
+  sales: { count: number; voided: number; subtotal: string; discounts: string; tax: string; tips: string; total: string; taxes: { code: string; name: string; rate: string; amount: string }[] }
+  countedCash?: string
+  difference?: string
+}
+export interface RegisterSession {
+  id: string
+  branchId: string
+  status: 'open' | 'closed'
+  openingCash: string
+  closingCash: string | null
+  expectedCash: string | null
+  difference: string | null
+  openedByName: string | null
+  openedAt: string
+  closedByName: string | null
+  closedAt: string | null
+  note: string | null
+  movements: { id: string; type: 'cash_in' | 'cash_out'; amount: string; reason: string; createdByName: string | null; createdAt: string }[]
+  report: ZReport
+}
+export interface RegisterList {
+  data: RegisterSession[]
+  next: string | null
+}
+
+/** Counted minus expected, exactly (in cents): + is over, − is short. Null until the count is a valid amount. */
+export function overShort(counted: string, expected: string): number | null {
+  if (!isMoney(counted)) return null
+  return Math.round(Number(counted) * 100) - Math.round(Number(expected) * 100)
+}

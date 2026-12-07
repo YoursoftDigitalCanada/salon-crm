@@ -22,6 +22,7 @@ import {
   updateLine,
 } from './data'
 import { SalesHistory } from './History'
+import { RegisterPage } from './Register'
 import { useMoney } from './money'
 import { ChargeModal, DoneModal, Row } from './Pay'
 import './pos.css'
@@ -37,9 +38,10 @@ type Tab = 'services' | 'products'
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** /pos: the till; /pos/<appointment id>: checking out that booking; /pos/history: sales so far. */
+/** /pos: the till; /pos/<appointment id>: checking out that booking; /pos/history: sales so far; /pos/register: the cash register. */
 export default function Pos({ param }: { param?: string }) {
   if (param === 'history') return <SalesHistory />
+  if (param === 'register') return <RegisterPage />
   const appointmentId = param && UUID.test(param) ? param : undefined
   return <PosPage key={appointmentId ?? 'new'} appointmentId={appointmentId} />
 }
@@ -129,6 +131,9 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
   return (
     <>
       <PageHead title={t('pos.title')} sub={t('pos.sub')}>
+        <button type="button" className="btn ghost" onClick={() => go('pos', 'register')}>
+          <Icon name="dollar" size={16} /> {t('pos.register.title')}
+        </button>
         <button type="button" className="btn ghost" onClick={() => go('pos', 'history')}>
           <Icon name="receipt" size={16} /> {t('pos.history.open')}
         </button>

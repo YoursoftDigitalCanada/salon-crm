@@ -358,3 +358,98 @@
   flex: 1;
   min-width: 0;
 }
+
+/* cash register */
+.pos-register-card {
+  margin-bottom: 16px;
+}
+.pos-register-open .st-inline,
+.pos-receipt-send .st-inline {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+}
+.pos-register-open .st-inline .input {
+  flex: 1;
+  min-width: 0;
+}
+.pos-register-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.pos-moves {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.pos-moves li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pos-moves li > span {
+  display: grid;
+  flex: 1;
+}
+.pos-diff {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.pos-diff.even {
+  background: color-mix(in srgb, var(--green, #16a34a) 12%, transparent);
+}
+.pos-diff.over {
+  background: color-mix(in srgb, var(--blue, #2563eb) 12%, transparent);
+}
+.pos-diff.short {
+  background: color-mix(in srgb, var(--red, #dc2626) 12%, transparent);
+}
+.pos-z h4 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #6b7280);
+}
+.pos-z h4:first-child {
+  margin-top: 0;
+}
+.pos-z-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pos-z-table th,
+.pos-z-table td {
+  padding: 6px 4px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.pos-z-table th:first-child {
+  text-align: left;
+}
+
+/* Printing the Z-report: only the report, on the till's roll or a page. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .pos-z-print,
+  .pos-z-print * {
+    visibility: visible;
+  }
+  .pos-z-print {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: 80mm;
+    color: #000;
+  }
+}
