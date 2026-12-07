@@ -634,6 +634,8 @@ model Sale sales tenant file=pos
   client_gstin text?
   created_by uuid? -> User setnull
   closed_at ts?
+  taxes json default="[]"
+  note text?
   @@unique([tenantId, invoiceNo])
   @@index([tenantId, createdAt])
   @@index([tenantId, clientId])
@@ -655,6 +657,8 @@ model SaleItem sale_items tenant file=pos
   total money
   staff_id uuid? -> Staff setnull
   commission_amount money default=0
+  taxes json default="{}"
+  tax_inclusive bool default=false
 
 model Payment payments tenant file=pos
   sale_id uuid -> Sale cascade

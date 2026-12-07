@@ -78,6 +78,8 @@ model Sale {
   createdBy         String?          @map("created_by") @db.Uuid
   createdByRel      User?            @relation("Sale_createdBy", fields: [createdBy], references: [id], onDelete: SetNull)
   closedAt          DateTime?        @map("closed_at") @db.Timestamptz(3)
+  taxes             Json             @default("[]")
+  note              String?
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime?        @map("deleted_at") @db.Timestamptz(3)
@@ -115,6 +117,8 @@ model SaleItem {
   staffId          String?      @map("staff_id") @db.Uuid
   staff            Staff?       @relation("SaleItem_staffId", fields: [staffId], references: [id], onDelete: SetNull)
   commissionAmount Decimal      @default(0) @map("commission_amount") @db.Decimal(12, 2)
+  taxes            Json         @default("{}")
+  taxInclusive     Boolean      @default(false) @map("tax_inclusive")
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(3)

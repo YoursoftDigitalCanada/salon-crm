@@ -1,0 +1,94 @@
+import { z } from "zod";
+import { optionalText, priceSchema } from "./onboarding";
+
+/** POS sales (PLAN.md §2G "POS & checkout", §5.7). Money is sent as text with up to 2 decimals ("49.99"). */
+
+const uuid = (what: string) => z.string().uuid(`Not a valid ${what}`);
+
+/** 12.5 → 12.5 % off; a fixed discount is an amount of money. */
+export const discountSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("percent"),
+    value: z
+      .union([z.string(), z.number()])
+      .transform((v) => String(v).trim())
+      .refine((v) => /^\d{1,3}(?:\.\d{1,2})?$/.test(v) && Number(v) <= 100, "Between 0 and 100 %, up to 2 decimals"),
+  }),
+  z.object({ type: z.literal("fixed"), amount: priceSchema }),
+]);
+export type DiscountInput = z.infer<typeof discountSchema>;
+
+export const SALE_ITEM_TYPES = ["service", "product"] as const;
+
+export const saleItemSchema = z.object({
+  type: z.enum(SALE_ITEM_TYPES),
+  /** The service or product sold. */
+  refId: uuid("item"),
+  qty: z.number().int("A whole number").min(1, "At least 1").max(999, "At most 999").default(1),
+  /** A price other than the menu's (a "from" price, a stylist's own price agreed with the client). */
+  unitPrice: priceSchema.optional(),
+  /** Who did the service or sold the product (commissions). */
+  staffId: uuid("staff member").nullable().optional(),
+  discount: discountSchema.nullable().optional(),
+});
+export type SaleItemInput = z.infer<typeof saleItemSchema>;
+
+/** Ways to pay at the till for now; gift cards, wallet and loyalty points come with those features. */
+export const TILL_METHODS = ["cash", "card", "upi", "bank", "online"] as const;
+
+export const salePaymentSchema = z.object({
+  method: z.enum(TILL_METHODS),
+  /** For cash, what the client handed over: more than due gives change. */
+  amount: priceSchema.refine((v) => Number(v) > 0, "More than 0"),
+  reference: optionalText(100),
+});
+export type SalePaymentInput = z.infer<typeof salePaymentSchema>;
+
+/**
+ * POST /sales: ring up a sale. With payments that cover the total it is paid and gets its invoice number at once;
+ * otherwise it stays open (or part paid) for more payments.
+ */
+export const saleCreateSchema = z.object({
+  branchId: uuid("branch").optional(),
+  clientId: uuid("client").nullable().optional(),
+  /** Checking out a booking: its client, and its paid deposit counts as paid. */
+  appointmentId: uuid("appointment").nullable().optional(),
+  items: z.array(saleItemSchema).min(1, "Add something to sell").max(100, "At most 100 lines"),
+  cartDiscount: discountSchema.nullable().optional(),
+  tip: priceSchema.optional(),
+  payments: z.array(salePaymentSchema).max(6, "At most 6 payments").default([]),
+  /** India: the client's state (2-letter code) when it differs from the branch's: IGST instead of CGST + SGST. */
+  placeOfSupply: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, "A 2-letter state code")
+    .nullable()
+    .optional(),
+  /** India B2B: the client's GSTIN, printed on the invoice. */
+  clientGstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Not a valid GSTIN")
+    .nullable()
+    .optional(),
+  note: optionalText(500),
+});
+export type SaleCreate = z.infer<typeof saleCreateSchema>;
+
+/** POST /sales/:id/payments */
+export const salePaymentsSchema = z.object({ payments: z.array(salePaymentSchema).min(1, "Add a payment").max(6, "At most 6 payments") });
+export type SalePaymentsInput = z.infer<typeof salePaymentsSchema>;
+
+/** GET /sales */
+export const saleListSchema = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional(),
+  clientId: uuid("client").optional(),
+  status: z.enum(["open", "paid", "partially_paid", "refunded", "void"]).optional(),
+  q: z.string().trim().max(60).optional(),
+  before: uuid("sale").optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type SaleListQuery = z.infer<typeof saleListSchema>;

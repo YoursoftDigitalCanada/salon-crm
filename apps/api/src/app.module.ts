@@ -67,6 +67,8 @@ import { DevPayController, PaymentsController, PaymentWebhooksController } from 
 import { DevDnsController, DomainController, TlsAskController } from "./modules/domains/domains.controller";
 import { DomainsService } from "./modules/domains/domains.service";
 import { PaymentsService } from "./modules/payments/payments.service";
+import { SalesController } from "./modules/sales/sales.controller";
+import { SalesService } from "./modules/sales/sales.service";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
@@ -111,6 +113,7 @@ export class AppModule {
         PaymentWebhooksController,
         DevPayController,
         DomainController,
+        SalesController,
         TlsAskController,
         DevDnsController,
       ],
@@ -163,6 +166,7 @@ export class AppModule {
         ReviewsService,
         PaymentsService,
         DomainsService,
+        SalesService,
       ],
     };
   }
