@@ -40,6 +40,8 @@ export const envSchema = baseEnvSchema.extend({
   STORAGE_PUBLIC_URL: z.string().url().optional(),
   R2_ENDPOINT: z.string().url().optional(),
   R2_BUCKET: z.string().optional(),
+  /** Bucket for private files (client photos, consent forms): no public access, read only through the API. */
+  R2_PRIVATE_BUCKET: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
 });
@@ -52,7 +54,7 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     throw new Error("RESEND_API_KEY is required when MAIL_TRANSPORT=resend");
   }
   if (env.STORAGE_DRIVER === "r2") {
-    const missing = (["R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "STORAGE_PUBLIC_URL"] as const).filter((k) => !env[k]);
+    const missing = (["R2_ENDPOINT", "R2_BUCKET", "R2_PRIVATE_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "STORAGE_PUBLIC_URL"] as const).filter((k) => !env[k]);
     if (missing.length) throw new Error(`${missing.join(", ")} required when STORAGE_DRIVER=r2`);
   }
   return { ...env, COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === "production" };

@@ -75,7 +75,7 @@ describe("clients: create, read, update, remove", () => {
     const a = await add(o.token, { firstName: "Mother", phone: "+919800000002" });
     const dup = await call(h, "POST", "/clients", { token: o.token, body: { firstName: "Kid", phone: "+919800000002" } });
     expect(dup.status).toBe(409);
-    expect(dup.body.error).toMatchObject({ code: "PHONE_TAKEN", fields: { phone: ["Another client has this phone number"] } });
+    expect(dup.body.error).toMatchObject({ code: "PHONE_TAKEN", fields: { phone: ["Another client has this phone number"] }, details: { clientId: a.id } });
     const b = await add(o.token, { firstName: "Kid" });
     expect((await call(h, "PATCH", `/clients/${b.id}`, { token: o.token, body: { phone: "+919800000002" } })).status).toBe(409);
     // Saving your own number again is not a clash.

@@ -70,11 +70,18 @@ export interface Res {
 const WORKER = Number(process.env.JEST_WORKER_ID ?? 0) & 255;
 const RUN = `${process.pid.toString(36)}w${WORKER}`;
 
+/**
+ * Jest loads this file again for every spec file, so a plain counter starts over in each suite while the Redis rate
+ * limits (sign-ups per IP, …) carry over from the suites that ran before in the same worker. The suite's load time
+ * keeps its addresses apart from those (suites in one worker run one after another); the worker id keeps workers apart.
+ */
+const LOADED = Date.now();
 let ipCounter = 1;
-/** A fresh client IP per call site, so rate limits don't bleed between tests (or between parallel workers). */
+/** A fresh client IP per call site, so rate limits don't bleed between tests, suites or parallel workers. */
 export function freshIp(): string {
   ipCounter++;
-  return `10.${WORKER}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
+  const hex = (n: number) => (n & 0xffff).toString(16);
+  return `fd00::${hex(WORKER)}:${hex(Math.floor(LOADED / 0x10000))}:${hex(LOADED)}:${hex(ipCounter)}`;
 }
 
 export async function call(

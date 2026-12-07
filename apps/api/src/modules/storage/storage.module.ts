@@ -6,7 +6,7 @@ import { ENV } from "../../infra/infra.module";
 import { IMAGE_TYPES, type ImageExt } from "./image";
 import { LocalStorageProvider } from "./local-storage.provider";
 import { S3StorageProvider } from "./s3-storage.provider";
-import { STORAGE, type StorageProvider } from "./storage.provider";
+import { PRIVATE_PREFIX, STORAGE, type StorageProvider } from "./storage.provider";
 
 /**
  * Serves LocalStorageProvider files (dev, tests, and any install without R2). With R2 the bucket's public URL serves them
@@ -21,7 +21,8 @@ export class FilesController {
   async get(@Req() req: FastifyRequest, @Res() reply: FastifyReply) {
     const key = (req.params as { "*"?: string })["*"] ?? "";
     const ext = key.slice(key.lastIndexOf(".") + 1) as ImageExt;
-    if (!(this.storage instanceof LocalStorageProvider) || !(ext in IMAGE_TYPES)) throw new NotFoundException({ code: "NOT_FOUND", message: "No such file" });
+    // Private files (client photos, documents) never come out of this public route.
+    if (!(this.storage instanceof LocalStorageProvider) || !(ext in IMAGE_TYPES) || key.startsWith(PRIVATE_PREFIX)) throw new NotFoundException({ code: "NOT_FOUND", message: "No such file" });
     let body: Buffer | null = null;
     try {
       body = await this.storage.read(key);

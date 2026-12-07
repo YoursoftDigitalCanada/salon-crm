@@ -13,7 +13,7 @@ import fastifyHelmet from "@fastify/helmet";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 export interface ApiErrorBody {
-  error: { code: string; message: string; fields?: Record<string, string[]>; requestId?: string };
+  error: { code: string; message: string; fields?: Record<string, string[]>; details?: Record<string, unknown>; requestId?: string };
 }
 
 const CODE_BY_STATUS: Record<number, string> = {
@@ -48,7 +48,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const r = (typeof res === "object" && res !== null ? res : { message: res }) as Record<string, unknown>;
       const code = typeof r.code === "string" ? r.code : CODE_BY_STATUS[status] ?? "ERROR";
       const msg = Array.isArray(r.message) ? r.message.join("; ") : String(r.message ?? exception.message);
-      body = { error: { code, message: msg, ...(r.fields ? { fields: r.fields as Record<string, string[]> } : {}) } };
+      // `details`: machine-readable extras a client can act on (the clashing record's id, a fresh count). Never internals.
+      const details = r.details && typeof r.details === "object" && !Array.isArray(r.details) ? (r.details as Record<string, unknown>) : null;
+      body = { error: { code, message: msg, ...(r.fields ? { fields: r.fields as Record<string, string[]> } : {}), ...(details ? { details } : {}) } };
       // Limiters pass retryAfter (seconds); it becomes the standard header, not part of the body.
       if (typeof r.retryAfter === "number" && r.retryAfter > 0) void reply.header("retry-after", String(Math.ceil(r.retryAfter)));
     } else if (isFastifyError(exception)) {

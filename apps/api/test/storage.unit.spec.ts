@@ -39,7 +39,7 @@ describe("storage keys", () => {
 
 describe("storage env", () => {
   it("R2 needs its endpoint, bucket, keys and public URL", () => {
-    expect(() => testEnv({ STORAGE_DRIVER: "r2" })).toThrow(/R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, STORAGE_PUBLIC_URL required/);
+    expect(() => testEnv({ STORAGE_DRIVER: "r2" })).toThrow(/R2_ENDPOINT, R2_BUCKET, R2_PRIVATE_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, STORAGE_PUBLIC_URL required/);
     expect(testEnv().STORAGE_DRIVER).toBe("local");
   });
 });

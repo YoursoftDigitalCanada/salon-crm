@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
 import { ZodPipe } from "@salon/server-kit";
 import {
+  type ClientBulk,
+  clientBulkSchema,
   type ClientCreate,
   clientCreateSchema,
   type ClientListQuery,
@@ -11,6 +13,10 @@ import {
   clientNoteUpdateSchema,
   type ClientUpdate,
   clientUpdateSchema,
+  type SegmentCreate,
+  segmentCreateSchema,
+  type SegmentUpdate,
+  segmentUpdateSchema,
   type TagCreate,
   tagCreateSchema,
   type TagUpdate,
@@ -35,6 +41,13 @@ export class ClientsController {
   @Get("clients")
   list(@Auth() a: AuthContext, @Query(new ZodPipe(clientListQuerySchema)) q: ClientListQuery) {
     return this.clients.list(t(a), q);
+  }
+
+  @RequirePerm("clients.edit")
+  @Post("clients/bulk")
+  @HttpCode(200)
+  bulk(@Auth() a: AuthContext, @Body(new ZodPipe(clientBulkSchema)) body: ClientBulk) {
+    return this.clients.bulk(t(a), body);
   }
 
   @Get("clients/:id")
@@ -126,5 +139,36 @@ export class ClientsController {
   @HttpCode(204)
   async removeTag(@Auth() a: AuthContext, @Param("id", id) tid: string) {
     await this.clients.removeTag(t(a), tid);
+  }
+
+  /* saved segments */
+
+  @Get("segments")
+  segments(@Auth() a: AuthContext) {
+    return this.clients.listSegments(t(a));
+  }
+
+  @Get("segments/:id")
+  segment(@Auth() a: AuthContext, @Param("id", id) sid: string) {
+    return this.clients.getSegment(t(a), sid);
+  }
+
+  @RequirePerm("clients.edit")
+  @Post("segments")
+  createSegment(@Auth() a: AuthContext, @Body(new ZodPipe(segmentCreateSchema)) body: SegmentCreate) {
+    return this.clients.createSegment(t(a), body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Patch("segments/:id")
+  updateSegment(@Auth() a: AuthContext, @Param("id", id) sid: string, @Body(new ZodPipe(segmentUpdateSchema)) body: SegmentUpdate) {
+    return this.clients.updateSegment(t(a), sid, body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Delete("segments/:id")
+  @HttpCode(204)
+  async removeSegment(@Auth() a: AuthContext, @Param("id", id) sid: string) {
+    await this.clients.removeSegment(t(a), sid);
   }
 }

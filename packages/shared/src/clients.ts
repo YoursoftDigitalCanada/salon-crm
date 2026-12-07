@@ -83,6 +83,8 @@ export const clientListQuerySchema = z.intersection(
   z.object({
     sort: z.enum(CLIENT_SORTS).default("name"),
     dir: z.enum(["asc", "desc"]).optional(),
+    /** A saved segment's filter, combined with any filter given here. */
+    segmentId: z.string().uuid().optional(),
     page: num(1, 100_000).default(1),
     limit: num(1, 100).default(50),
   }),
@@ -107,3 +109,33 @@ export const clientNoteCreateSchema = z.object({
 export const clientNoteUpdateSchema = clientNoteCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
 export type ClientNoteCreate = z.infer<typeof clientNoteCreateSchema>;
 export type ClientNoteUpdate = z.infer<typeof clientNoteUpdateSchema>;
+
+/* ---------------- saved segments and bulk actions ---------------- */
+
+export const segmentCreateSchema = z.object({ name: name(80), filter: clientFilterSchema });
+export const segmentUpdateSchema = segmentCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type SegmentCreate = z.infer<typeof segmentCreateSchema>;
+export type SegmentUpdate = z.infer<typeof segmentUpdateSchema>;
+
+export const BULK_ACTIONS = ["tag", "untag", "delete", "optOut"] as const;
+export const BULK_MAX_IDS = 1000;
+/**
+ * One action on many clients: the ticked ones (`ids`), or everyone matching a filter ("select all 2,340"). With a
+ * filter the caller says how many it expects, so a list that changed in between never surprises them.
+ */
+export const clientBulkSchema = z
+  .object({
+    action: z.enum(BULK_ACTIONS),
+    ids: z.array(uuid("client")).min(1, "Pick at least one client").max(BULK_MAX_IDS, `At most ${BULK_MAX_IDS} at once; use a filter for more`).optional(),
+    filter: clientFilterSchema.optional(),
+    expectedCount: z.number().int().min(0).optional(),
+    tagId: uuid("tag").optional(),
+    channel: z.enum(OPT_IN_CHANNELS).optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (!!b.ids === !!b.filter) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ids"], message: "Give either the clients or a filter" });
+    if (b.filter && !b.ids && b.expectedCount === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["expectedCount"], message: "Required with a filter" });
+    if ((b.action === "tag" || b.action === "untag") && !b.tagId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["tagId"], message: "Pick a tag" });
+    if (b.action === "optOut" && !b.channel) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["channel"], message: "Pick a channel" });
+  });
+export type ClientBulk = z.infer<typeof clientBulkSchema>;

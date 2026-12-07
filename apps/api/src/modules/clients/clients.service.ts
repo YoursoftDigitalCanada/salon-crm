@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { PG, pgErrorCode, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
-import type { ClientCreate, ClientFilter, ClientListQuery, ClientNoteCreate, ClientNoteUpdate, ClientUpdate, TagCreate, TagUpdate } from "@salon/shared";
+import { type ClientBulk, type ClientCreate, type ClientFilter, clientFilterSchema, type ClientListQuery, type ClientNoteCreate, type ClientNoteUpdate, type ClientUpdate, type SegmentCreate, type SegmentUpdate, type TagCreate, type TagUpdate } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
@@ -9,7 +9,7 @@ import { PRISMA } from "../../infra/infra.module";
 const notFound = (what: string, field?: string) =>
   new NotFoundException({ code: "NOT_FOUND", message: `${what} not found`, ...(field ? { fields: { [field]: [`${what} not found`] } } : {}) });
 const phoneTaken = (clientId?: string) =>
-  new ConflictException({ code: "PHONE_TAKEN", message: "Another client has this phone number", fields: { phone: ["Another client has this phone number"] }, ...(clientId ? { clientId } : {}) });
+  new ConflictException({ code: "PHONE_TAKEN", message: "Another client has this phone number", fields: { phone: ["Another client has this phone number"] }, ...(clientId ? { details: { clientId } } : {}) });
 
 const clientInclude = { clientTags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } } } as const satisfies Prisma.ClientInclude;
 type ClientRow = Prisma.ClientGetPayload<{ include: typeof clientInclude }>;
@@ -116,6 +116,11 @@ export class ClientsService {
     return out;
   }
 
+  /** 404 unless this caller may see that client (other salons, removed clients and, for staff, other people's clients). */
+  async visible(tx: Tx, a: TenantAuth, id: string) {
+    return this.client(tx, a, id);
+  }
+
   private async client(tx: Tx, a: TenantAuth, id: string) {
     const c = await tx.client.findFirst({ where: { AND: [{ tenantId: a.tenantId, id, deletedAt: null }, this.scope(a)] }, include: clientInclude });
     if (!c) throw notFound("Client");
@@ -194,7 +199,9 @@ export class ClientsService {
 
   list(a: TenantAuth, q: ClientListQuery) {
     return this.tx(a, async (tx) => {
-      const where = await this.where(tx, a, q);
+      const where: Prisma.ClientWhereInput = q.segmentId
+        ? { AND: [await this.where(tx, a, q), await this.where(tx, a, (await this.segment(tx, a.tenantId, q.segmentId, "segmentId")).filter)] }
+        : await this.where(tx, a, q);
       const dir = q.dir ?? (q.sort === "name" ? "asc" : "desc");
       const orderBy: Prisma.ClientOrderByWithRelationInput[] =
         q.sort === "name"
@@ -403,5 +410,110 @@ export class ClientsService {
       },
       clientId,
     );
+  }
+
+  /* ---------------- saved segments ---------------- */
+
+  /** A segment's stored filter, read through today's schema (a key it no longer knows is dropped, never trusted). */
+  private async segment(tx: Tx, tenantId: string, id: string, field?: string) {
+    const s = await tx.segment.findFirst({ where: { tenantId, id, deletedAt: null } });
+    if (!s) throw notFound("Segment", field);
+    const p = clientFilterSchema.safeParse(s.filter);
+    return { row: s, filter: p.success ? p.data : {} };
+  }
+
+  private async segmentOut(tx: Tx, a: TenantAuth, s: { row: Prisma.SegmentGetPayload<object>; filter: ClientFilter }) {
+    return { id: s.row.id, name: s.row.name, filter: s.filter, clients: await tx.client.count({ where: await this.where(tx, a, s.filter) }), createdAt: s.row.createdAt };
+  }
+
+  private async segmentNameFree(tx: Tx, tenantId: string, name: string, except?: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:segment-names`}, 0))`;
+    const clash = await tx.segment.findFirst({ where: { tenantId, deletedAt: null, name: { equals: name, mode: "insensitive" }, ...(except ? { id: { not: except } } : {}) } });
+    if (clash) throw new ConflictException({ code: "NAME_TAKEN", message: "A segment with this name already exists", fields: { name: ["A segment with this name already exists"] } });
+  }
+
+  /** Tag ids inside a filter must be this salon's (a foreign id would just match nobody, but saying so is clearer). */
+  private async checkFilter(tx: Tx, tenantId: string, f: ClientFilter) {
+    if (f.tagIds?.length) {
+      const ids = [...new Set(f.tagIds)];
+      if ((await tx.tag.count({ where: { tenantId, id: { in: ids }, deletedAt: null } })) !== ids.length) throw notFound("Tag", "filter.tagIds");
+    }
+    if (f.preferredStaffId && !(await tx.staff.findFirst({ where: { tenantId, id: f.preferredStaffId, deletedAt: null }, select: { id: true } })))
+      throw notFound("Staff member", "filter.preferredStaffId");
+  }
+
+  listSegments(a: TenantAuth) {
+    return this.tx(a, async (tx) => {
+      const rows = await tx.segment.findMany({ where: { tenantId: a.tenantId, deletedAt: null }, orderBy: { name: "asc" } });
+      const out = [];
+      for (const row of rows) {
+        const p = clientFilterSchema.safeParse(row.filter);
+        out.push(await this.segmentOut(tx, a, { row, filter: p.success ? p.data : {} }));
+      }
+      return { data: out };
+    });
+  }
+
+  getSegment(a: TenantAuth, id: string) {
+    return this.tx(a, async (tx) => this.segmentOut(tx, a, await this.segment(tx, a.tenantId, id)));
+  }
+
+  createSegment(a: TenantAuth, d: SegmentCreate) {
+    return this.change(a, "segment.create", "segment", async (tx) => {
+      await this.segmentNameFree(tx, a.tenantId, d.name);
+      await this.checkFilter(tx, a.tenantId, d.filter);
+      const row = await tx.segment.create({ data: { tenantId: a.tenantId, name: d.name, filter: d.filter as Prisma.InputJsonValue } });
+      return { out: await this.segmentOut(tx, a, { row, filter: d.filter }), entityId: row.id, diff: { after: { name: d.name, filter: d.filter } } as Prisma.InputJsonValue };
+    });
+  }
+
+  updateSegment(a: TenantAuth, id: string, d: SegmentUpdate) {
+    return this.change(a, "segment.update", "segment", async (tx) => {
+      const before = await this.segment(tx, a.tenantId, id);
+      if (d.name !== undefined) await this.segmentNameFree(tx, a.tenantId, d.name, id);
+      if (d.filter) await this.checkFilter(tx, a.tenantId, d.filter);
+      const row = await tx.segment.update({ where: { id }, data: { ...(d.name !== undefined ? { name: d.name } : {}), ...(d.filter ? { filter: d.filter as Prisma.InputJsonValue } : {}) } });
+      return {
+        out: await this.segmentOut(tx, a, { row, filter: d.filter ?? before.filter }),
+        entityId: id,
+        diff: { from: { name: before.row.name, filter: before.filter }, to: { name: row.name, filter: d.filter ?? before.filter } } as Prisma.InputJsonValue,
+      };
+    });
+  }
+
+  /** Campaigns that used it keep their history (the link is kept on the soft-deleted row). */
+  removeSegment(a: TenantAuth, id: string) {
+    return this.change(a, "segment.delete", "segment", async (tx) => {
+      const s = await this.segment(tx, a.tenantId, id);
+      await tx.segment.update({ where: { id }, data: { deletedAt: new Date() } });
+      return { out: undefined, entityId: id, diff: { before: { name: s.row.name } } };
+    });
+  }
+
+  /* ---------------- bulk actions ---------------- */
+
+  bulk(a: TenantAuth, d: ClientBulk) {
+    return this.change(a, `client.bulk.${d.action}`, "client", async (tx) => {
+      if (d.filter) await this.checkFilter(tx, a.tenantId, d.filter);
+      const where: Prisma.ClientWhereInput = d.ids ? { AND: [{ tenantId: a.tenantId, deletedAt: null, id: { in: [...new Set(d.ids)] } }, this.scope(a)] } : await this.where(tx, a, d.filter!);
+      // Ids from another salon, or already removed, are simply not matched (never an error that confirms they exist).
+      const ids = (await tx.client.findMany({ where, select: { id: true } })).map((r) => r.id);
+      if (d.filter && ids.length !== d.expectedCount)
+        throw new ConflictException({ code: "COUNT_CHANGED", message: `The list changed: ${ids.length} clients match now, not ${d.expectedCount}`, details: { matched: ids.length } });
+      let affected = 0;
+      if (d.action === "tag" || d.action === "untag") {
+        if (!(await tx.tag.findFirst({ where: { tenantId: a.tenantId, id: d.tagId!, deletedAt: null }, select: { id: true } }))) throw notFound("Tag", "tagId");
+        affected =
+          d.action === "tag"
+            ? (await tx.clientTag.createMany({ data: ids.map((clientId) => ({ tenantId: a.tenantId, clientId, tagId: d.tagId! })), skipDuplicates: true })).count
+            : (await tx.clientTag.deleteMany({ where: { tenantId: a.tenantId, tagId: d.tagId!, clientId: { in: ids } } })).count;
+      } else if (d.action === "delete") {
+        affected = (await tx.client.updateMany({ where: { tenantId: a.tenantId, id: { in: ids }, deletedAt: null }, data: { deletedAt: new Date() } })).count;
+      } else {
+        const col = `optIn${d.channel![0]!.toUpperCase()}${d.channel!.slice(1)}` as "optInMarketing";
+        affected = (await tx.client.updateMany({ where: { tenantId: a.tenantId, id: { in: ids }, [col]: true }, data: { [col]: false } })).count;
+      }
+      return { out: { matched: ids.length, affected }, diff: { action: d.action, tagId: d.tagId ?? null, channel: d.channel ?? null, matched: ids.length, affected, ids } };
+    });
   }
 }
