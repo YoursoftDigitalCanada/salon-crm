@@ -228,3 +228,50 @@ export const clientExportSchema = z
     if (v.ids && (v.filter || v.segmentId)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ids"], message: "Give either the clients or a filter" });
   });
 export type ClientExport = z.infer<typeof clientExportSchema>;
+
+/* ---------------- consent forms ---------------- */
+
+export const CONSENT_BODY_MAX = 20_000;
+/** A drawn signature as a PNG data URL; about 500 KB of image at most. */
+export const SIGNATURE_MAX_CHARS = 700_000;
+
+/** The form's text is typed as plain text (blank line = new paragraph); it is stored as escaped HTML. */
+export const consentFormCreateSchema = z.object({
+  name: name(120),
+  body: z.string().trim().min(1, "Required").max(CONSENT_BODY_MAX, `At most ${CONSENT_BODY_MAX} characters`),
+  isActive: z.boolean().optional(),
+});
+export const consentFormUpdateSchema = consentFormCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type ConsentFormCreate = z.infer<typeof consentFormCreateSchema>;
+export type ConsentFormUpdate = z.infer<typeof consentFormUpdateSchema>;
+
+export const consentSignSchema = z.object({
+  formId: uuid("form"),
+  signature: z
+    .string()
+    .max(SIGNATURE_MAX_CHARS, "The signature image is too large")
+    .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, "Sign in the box"),
+});
+export type ConsentSign = z.infer<typeof consentSignSchema>;
+
+const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const UNESC: Record<string, string> = Object.fromEntries(Object.entries(ESC).map(([k, v]) => [v, k]));
+
+/** Plain text → safe HTML: everything escaped, paragraphs on blank lines, line breaks kept. */
+export function consentTextToHtml(text: string): string {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .split(/\n\s*\n/)
+    .map((p) => `<p>${p.trim().replace(/[&<>"']/g, (c) => ESC[c]!).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
+/** The reverse of consentTextToHtml, for editing. */
+export function consentHtmlToText(html: string): string {
+  return html
+    .replace(/^<p>|<\/p>$/g, "")
+    .split("</p><p>")
+    .map((p) => p.replace(/<br>/g, "\n").replace(/&(amp|lt|gt|quot|#39);/g, (e) => UNESC[e]!))
+    .join("\n\n");
+}

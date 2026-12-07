@@ -1,4 +1,4 @@
-import { birthdaySchema, clientCreateSchema, clientFilterSchema, clientListQuerySchema, tagCreateSchema } from "../src";
+import { birthdaySchema, clientCreateSchema, clientFilterSchema, clientListQuerySchema, consentHtmlToText, consentTextToHtml, tagCreateSchema } from "../src";
 
 describe("client schemas", () => {
   it("birthday: real dates from 1900 up to today", () => {
@@ -29,5 +29,15 @@ describe("client schemas", () => {
   it("tag: name required, colour as #rrggbb, lower-cased", () => {
     expect(tagCreateSchema.parse({ name: " VIP ", color: "#AABBCC" })).toEqual({ name: "VIP", color: "#aabbcc" });
     expect(tagCreateSchema.safeParse({ name: "VIP", color: "blue" }).success).toBe(false);
+  });
+});
+
+describe("consent form text", () => {
+  it("escapes everything and keeps paragraphs and line breaks, both ways", () => {
+    const text = 'I agree to a patch test <b>48h</b> before colour.\nI\'ll tell staff about allergies & "sensitivities".\n\nSigned below.';
+    const html = consentTextToHtml(`  ${text}\r\n\r\n\r\n`.replace("\n\nSigned", "\r\n \r\nSigned"));
+    expect(html).toBe("<p>I agree to a patch test &lt;b&gt;48h&lt;/b&gt; before colour.<br>I&#39;ll tell staff about allergies &amp; &quot;sensitivities&quot;.</p><p>Signed below.</p>");
+    expect(consentHtmlToText(html)).toBe(text);
+    expect(consentTextToHtml("<script>alert(1)</script>")).not.toContain("<script>");
   });
 });

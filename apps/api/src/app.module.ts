@@ -28,6 +28,8 @@ import { ClientImportController } from "./modules/clients/import.controller";
 import { ClientImportService } from "./modules/clients/import.service";
 import { ClientExportController } from "./modules/clients/export.controller";
 import { ClientExportService } from "./modules/clients/export.service";
+import { ConsentController } from "./modules/clients/consent.controller";
+import { ConsentService } from "./modules/clients/consent.service";
 import { ClientTimelineService } from "./modules/clients/timeline.service";
 import { StaffController } from "./modules/staff/staff.controller";
 import { StaffService } from "./modules/staff/staff.service";
@@ -51,7 +53,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, StorageModule],
-      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController, ClientsController, ClientFilesController, ClientImportController, ClientExportController],
+      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController, ClientsController, ClientFilesController, ClientImportController, ClientExportController, ConsentController],
       providers: [
         {
           provide: HEALTH_OPTIONS,
@@ -80,6 +82,7 @@ export class AppModule {
         ClientMergeService,
         ClientImportService,
         ClientExportService,
+        ConsentService,
         ClientTimelineService,
         BusinessService,
         RealtimeService,

@@ -13,6 +13,7 @@ import { CLIENT_FILE_MAX_BYTES, extOf, FILE_TYPES, type FileKind, sniffFile } fr
 const bad = (message: string) => new BadRequestException({ code: "VALIDATION_ERROR", message, fields: { file: [message] } });
 const gone = () => new NotFoundException({ code: "NOT_FOUND", message: "File not found" });
 const HOUR = 3_600_000;
+export type SignedRoute = "client-files" | "consent-signatures";
 
 /**
  * Client photos and documents. They are private: stored under PRIVATE_PREFIX (never publicly served), listed only to
@@ -34,14 +35,24 @@ export class ClientFilesService {
     this.key = createHmac("sha256", env.JWT_ACCESS_SECRET).update("client-file-links").digest();
   }
 
-  private sign(tenantId: string, fileId: string, exp: number) {
-    return createHmac("sha256", this.key).update(`${tenantId}.${fileId}.${exp}`).digest("base64url");
+  /** The route is signed too, so a link to one kind of private file can't open another kind. */
+  private sign(route: SignedRoute, tenantId: string, id: string, exp: number) {
+    return createHmac("sha256", this.key).update(`${route}.${tenantId}.${id}.${exp}`).digest("base64url");
   }
 
   /** A link valid for one to two hours; it stays the same within an hour, so the browser can cache the picture. */
-  link(tenantId: string, fileId: string, now = Date.now()) {
+  link(tenantId: string, id: string, route: SignedRoute = "client-files", now = Date.now()) {
     const exp = (Math.floor(now / HOUR) + 2) * HOUR;
-    return `${this.env.API_PUBLIC_URL.replace(/\/$/, "")}/api/v1/client-files/${fileId}?t=${tenantId}&e=${exp}&s=${this.sign(tenantId, fileId, exp)}`;
+    return `${this.env.API_PUBLIC_URL.replace(/\/$/, "")}/api/v1/${route}/${id}?t=${tenantId}&e=${exp}&s=${this.sign(route, tenantId, id, exp)}`;
+  }
+
+  /** The salon a signed link belongs to, or null for any bad, expired or tampered link. */
+  verify(route: SignedRoute, id: string, q: { t?: string; e?: string; s?: string }): string | null {
+    const exp = Number(q.e);
+    if (!q.t || !q.s || !Number.isFinite(exp) || exp < Date.now() || !/^[0-9a-f-]{36}$/.test(q.t)) return null;
+    const want = Buffer.from(this.sign(route, q.t, id, exp));
+    const got = Buffer.from(q.s);
+    return want.length === got.length && timingSafeEqual(want, got) ? q.t : null;
   }
 
   private out(f: Prisma.ClientFileGetPayload<object>, tenantId: string) {
@@ -115,12 +126,9 @@ export class ClientFilesService {
 
   /** The bytes behind a signed link; any bad, expired or foreign link is a plain 404. */
   async open(fileId: string, q: { t?: string; e?: string; s?: string }): Promise<{ body: Buffer; type: string } | null> {
-    const exp = Number(q.e);
-    if (!q.t || !q.s || !Number.isFinite(exp) || exp < Date.now() || !/^[0-9a-f-]{36}$/.test(q.t)) return null;
-    const want = Buffer.from(this.sign(q.t, fileId, exp));
-    const got = Buffer.from(q.s);
-    if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
-    const f = await withTenant(this.prisma, q.t, (tx) => tx.clientFile.findFirst({ where: { tenantId: q.t, id: fileId, deletedAt: null, client: { deletedAt: null } } }));
+    const t = this.verify("client-files", fileId, q);
+    if (!t) return null;
+    const f = await withTenant(this.prisma, t, (tx) => tx.clientFile.findFirst({ where: { tenantId: t, id: fileId, deletedAt: null, client: { deletedAt: null } } }));
     const ext = f ? extOf(f.url) : null;
     if (!f || !ext) return null;
     const body = await this.storage.read(f.url);
