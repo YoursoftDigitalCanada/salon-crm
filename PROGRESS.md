@@ -1,8 +1,8 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar)**
-- Current phase: **7 — Public booking**, in progress. Done: public booking API and booking site (full flow, OTP, Turnstile mocked, waitlist), manage link (view / cancel / reschedule, .ics, Google Calendar link), confirmation email, reviews (API, post-visit request, review page). Canadian defaults for new salons, French (fr-CA). Online deposits on the salon's own Stripe account (Razorpay for India). Salon mini-site (reviews, team, hours, map link). Dashboard Reviews page and review settings. Embeddable widget and QR code. Salon subdomains and custom domains (Caddy on-demand TLS).
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking)**
+- Current phase: **8 — POS**, just started (checkout, Canadian GST/HST/PST/QST and Indian GST, payment links on the salon's own Stripe / Razorpay).
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
 - Tests (last full `pnpm verify`, end of Phase 7): 448 API, 90 database on real Postgres, 181 shared, 53 domain, 52 web, 10 booking site, 48 other packages + 180 E2E, all green
 - Mocked until go-live (each switches to the real service by `.env` alone; see GO_LIVE.md):
@@ -102,6 +102,18 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 7 — APPROVED 2026-12-07 17:17
+- Commit `phase 7: Public booking` with annotated tag `phase-7-done`; tracker ticked (`tracker: phase 7 done`).
+- Built: public booking API and booking site (full flow, OTP, Turnstile, waitlist), manage link (view / cancel / reschedule,
+  .ics, Google Calendar link), confirmation email, reviews (post-visit request, review page, dashboard Reviews page), Canadian
+  defaults for new salons and French (fr-CA), deposits on the salon's own Stripe account (Razorpay for India), salon mini-site,
+  embeddable widget and QR code, salon subdomains and custom domains with Caddy on-demand TLS.
+- `pnpm verify` green from a clean build: API 448, db 90, shared 181, domain 53, server-kit 27, voice 13, worker 8, web 52,
+  booking 10 (882 unit/integration) and 180 E2E (every phase so far).
+- MOCKED until go-live (switch by `.env` alone): Turnstile (test key), SMS codes (captured), deposits (`PAYMENTS_MODE=fake`
+  local checkout), DNS checks for custom domains (`DNS_MODE=fake`).
+- Not validated locally: `infra/Caddyfile.prod` (no Caddy or Docker here); GO_LIVE.md §4 step 5 validates it on the server.
 
 ## Phase 6 — APPROVED 2026-12-07 13:40
 - Commit `phase 6: Appointments & calendar` with annotated tag `phase-6-done`; tracker ticked (`tracker: phase 6 done`).
