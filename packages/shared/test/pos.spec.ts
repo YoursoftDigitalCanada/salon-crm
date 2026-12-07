@@ -1,4 +1,4 @@
-import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, membershipPlanCreateSchema, membershipPlanUpdateSchema, packageCreateSchema, packageUpdateSchema, walletAdjustSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
+import { cashMovementSchema, normalizeGiftCode, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, membershipPlanCreateSchema, membershipPlanUpdateSchema, packageCreateSchema, packageUpdateSchema, walletAdjustSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
 
 const errs = (r: { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
@@ -173,5 +173,23 @@ describe("memberships", () => {
   it("the till sells one period of a plan", () => {
     expect(saleCreateSchema.parse({ items: [{ type: "membership", refId: PLAN }] }).items[0]).toEqual({ type: "membership", refId: PLAN });
     expect(errs(saleCreateSchema.safeParse({ items: [{ type: "membership", refId: "x" }] }))).toEqual({ "items.0.refId": "Not a valid membership plan" });
+  });
+});
+
+describe("gift cards", () => {
+  it("the till sells a gift card for up to 2000 and takes one as a way to pay", () => {
+    expect(saleCreateSchema.parse({ items: [{ type: "gift_card", amount: 50 }] }).items[0]).toEqual({ type: "gift_card", amount: "50" });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ type: "gift_card", amount: "2000.01" }] }))).toEqual({ "items.0.amount": "At most 2000" });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ type: "gift_card", amount: "0" }] }))).toEqual({ "items.0.amount": "More than 0" });
+    expect(saleCreateSchema.parse({ items: [ITEM], payments: [{ method: "gift_card", amount: "10", reference: "ABCD-EFGH-JKMN" }] }).payments[0]).toMatchObject({ method: "gift_card" });
+  });
+
+  it("a code is 12 letters and digits as typed, kept in groups of 4; look-alike characters never make one", () => {
+    expect(normalizeGiftCode("abcd efgh-jkmn")).toBe("ABCD-EFGH-JKMN");
+    expect(normalizeGiftCode(" 2345-6789-ABCD ")).toBe("2345-6789-ABCD");
+    expect(normalizeGiftCode("ABCD-EFGH-JKM")).toBeNull();
+    expect(normalizeGiftCode("ABCD-EFGH-JKM0")).toBeNull();
+    expect(normalizeGiftCode("ABCD-EFGH-JKMI")).toBeNull();
+    expect(normalizeGiftCode(null)).toBeNull();
   });
 });

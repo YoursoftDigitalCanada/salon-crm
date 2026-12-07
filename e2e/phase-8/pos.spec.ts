@@ -164,6 +164,6 @@ test.describe("POS terminal", () => {
     await page.getByRole("list", { name: "Services" }).getByRole("button", { name: /Blow-dry/ }).click();
     await page.getByRole("button", { name: /^Charge/ }).click();
     const methods = await page.getByRole("dialog").getByLabel("Way of paying 1").locator("option").allTextContents();
-    expect(methods).toEqual(["Cash", "Card", "Bank transfer"]);
+    expect(methods).toEqual(["Cash", "Card", "Bank transfer", "Gift card"]);
   });
 });

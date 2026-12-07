@@ -136,6 +136,7 @@ function SaleModal({ id, onClose }: { id: string; onClose: () => void }) {
         total={s.total}
         clientId={s.client?.id}
         topsUp={s.items.some((i) => i.type === 'wallet')}
+        sellsGiftCard={s.items.some((i) => i.type === 'gift_card')}
         money={money}
         submit={(payments, key) => api<Sale>(`/sales/${s.id}/payments`, { body: { payments }, headers: { 'Idempotency-Key': key } })}
         onClose={() => setStep(null)}

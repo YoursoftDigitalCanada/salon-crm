@@ -49,7 +49,7 @@ test.describe("client wallet", () => {
     await page.getByRole("button", { name: /Charge .*100\.00/ }).click();
     let pay = page.getByRole("dialog");
     // The wallet can't pay for its own top-up.
-    await expect(pay.getByLabel("Way of paying 1").locator("option")).toHaveText(["Cash", "Card", "Bank transfer"]);
+    await expect(pay.getByLabel("Way of paying 1").locator("option")).toHaveText(["Cash", "Card", "Bank transfer", "Gift card"]);
     await pay.getByLabel("Way of paying 1").selectOption("card");
     await pay.getByRole("button", { name: "Complete the sale" }).click();
     await expect(page.getByRole("dialog").getByText("Sale complete")).toBeVisible();

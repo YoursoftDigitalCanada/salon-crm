@@ -1620,7 +1620,8 @@
       "bank": "Transferencia",
       "online": "Pagado en línea",
       "loyalty": "Puntos",
-      "wallet": "Saldo del monedero"
+      "wallet": "Saldo del monedero",
+      "gift_card": "Tarjeta regalo"
     },
     "booking": "Cobrando la cita {{ref}} · {{name}}",
     "notThisBooking": "No es esta cita",
@@ -1963,7 +1964,45 @@
     "noPlansBody": "Los responsables los crean en Membresías.",
     "membershipNeedsClient": "Elige al cliente: la membresía es suya al pagarse.",
     "membershipLine": "Membresía · un periodo desde el pago",
-    "memberOff": "miembro −{{pct}} %"
+    "memberOff": "miembro −{{pct}} %",
+    "giftCard": {
+      "line": "Tarjeta regalo",
+      "sell": "Vender una tarjeta regalo",
+      "hint": "Su código se da al pagarse · sin impuestos ahora (se aplican a lo que pague)",
+      "amount": "Importe de la tarjeta regalo",
+      "codeN": "Código de tarjeta regalo {{n}}",
+      "check": "Comprobar",
+      "holds": "{{code}} tiene {{amount}}",
+      "refunded": "La tarjeta regalo {{code}} se reembolsó",
+      "issued": "Tarjetas regalo vendidas"
+    },
+    "giftCards": {
+      "title": "Tarjetas regalo",
+      "sub": "Cada tarjeta regalo vendida, lo que le queda y lo que pagó",
+      "search": "Código o comprador",
+      "show": "Mostrar",
+      "list": "Tarjetas regalo",
+      "filter": {
+        "all": "Todas",
+        "active": "Con saldo",
+        "used_up": "Agotadas",
+        "refunded": "Reembolsadas"
+      },
+      "status": {
+        "active": "Activa",
+        "used_up": "Agotada",
+        "refunded": "Reembolsada"
+      },
+      "holds": "Quedan {{balance}} de {{initial}}",
+      "boughtBy": "comprada por {{name}}",
+      "none": "Aún no hay tarjetas regalo",
+      "noneFound": "Ninguna tarjeta coincide",
+      "noneBody": "Vende una en caja (Vender una tarjeta regalo): el código va en el recibo.",
+      "sold": "Vendida el {{date}} en {{invoice}}",
+      "uses": "Lo que pagó",
+      "givenBack": "{{amount}} devueltos",
+      "unused": "Aún sin usar."
+    }
   },
   "commissions": {
     "title": "Comisiones",

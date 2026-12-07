@@ -1620,7 +1620,8 @@
       "bank": "Virement",
       "online": "Payé en ligne",
       "loyalty": "Points",
-      "wallet": "Crédit portefeuille"
+      "wallet": "Crédit portefeuille",
+      "gift_card": "Carte-cadeau"
     },
     "booking": "Encaissement du rendez-vous {{ref}} · {{name}}",
     "notThisBooking": "Pas ce rendez-vous",
@@ -1963,7 +1964,45 @@
     "noPlansBody": "Les responsables les créent dans Abonnements.",
     "membershipNeedsClient": "Choisissez le client : l'abonnement est à lui une fois payé.",
     "membershipLine": "Abonnement · une période à partir du paiement",
-    "memberOff": "membre −{{pct}} %"
+    "memberOff": "membre −{{pct}} %",
+    "giftCard": {
+      "line": "Carte-cadeau",
+      "sell": "Vendre une carte-cadeau",
+      "hint": "Son code est donné une fois payée · pas de taxe maintenant (elle s'applique à ce qu'elle paie)",
+      "amount": "Montant de la carte-cadeau",
+      "codeN": "Code de la carte-cadeau {{n}}",
+      "check": "Vérifier",
+      "holds": "{{code}} contient {{amount}}",
+      "refunded": "La carte-cadeau {{code}} a été remboursée",
+      "issued": "Cartes-cadeaux vendues"
+    },
+    "giftCards": {
+      "title": "Cartes-cadeaux",
+      "sub": "Chaque carte-cadeau vendue, ce qu'il reste dessus et ce qu'elle a payé",
+      "search": "Code ou acheteur",
+      "show": "Afficher",
+      "list": "Cartes-cadeaux",
+      "filter": {
+        "all": "Toutes",
+        "active": "Avec un solde",
+        "used_up": "Épuisées",
+        "refunded": "Remboursées"
+      },
+      "status": {
+        "active": "Active",
+        "used_up": "Épuisée",
+        "refunded": "Remboursée"
+      },
+      "holds": "{{balance}} restant sur {{initial}}",
+      "boughtBy": "achetée par {{name}}",
+      "none": "Pas encore de carte-cadeau",
+      "noneFound": "Aucune carte ne correspond",
+      "noneBody": "Vendez-en une en caisse (Vendre une carte-cadeau) : le code est sur le reçu.",
+      "sold": "Vendue le {{date}} sur {{invoice}}",
+      "uses": "Ce qu'elle a payé",
+      "givenBack": "{{amount}} rendus",
+      "unused": "Pas encore utilisée."
+    }
   },
   "commissions": {
     "title": "Commissions",

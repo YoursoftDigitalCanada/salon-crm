@@ -7,9 +7,9 @@ export interface CartLine {
   /**
    * `wallet`: credit put on the client's wallet (`amount`; no quantity, stylist or discount). `package`: a package of
    * sessions sold to the client (no stylist or discount). `membership`: one period of a membership plan (one, no
-   * stylist or discount).
+   * stylist or discount). `gift_card`: a gift card for `amount` (no quantity, stylist or discount; no client needed).
    */
-  type: 'service' | 'product' | 'wallet' | 'package' | 'membership'
+  type: 'service' | 'product' | 'wallet' | 'package' | 'membership' | 'gift_card'
   refId: string
   amount?: string
   /** A service paid for by one of the client's packages: it costs nothing and takes no discount. */
@@ -76,17 +76,22 @@ export interface Sale {
   change?: string
   appointmentStatus?: string
   client: { id: string; name: string | null; phone?: string | null } | null
+  /** The lines (a gift card's name carries its code once paid). */
+  items?: { type: string; name: string; total: string }[]
 }
 
 export const TILL_METHODS = ['cash', 'card', 'upi', 'bank'] as const
 /**
  * `loyalty`: the client's points (offered only when the salon has loyalty on and the sale has a client); `wallet`: the
- * client's wallet credit (when they have some, and the sale doesn't top it up).
+ * client's wallet credit (when they have some, and the sale doesn't top it up); `gift_card`: a gift card by its code
+ * (`reference`), on any sale that doesn't sell one.
  */
-export type TillMethod = (typeof TILL_METHODS)[number] | 'loyalty' | 'wallet'
+export type TillMethod = (typeof TILL_METHODS)[number] | 'loyalty' | 'wallet' | 'gift_card'
 export interface PaymentDraft {
   method: TillMethod
   amount: string
+  /** A gift card's code. */
+  reference?: string
 }
 
 let n = 0
@@ -100,6 +105,12 @@ export function addLine(cart: Cart, item: { type: CartLine['type']; refId: strin
   if (same) return { ...cart, lines: cart.lines.map((l) => (l === same ? { ...l, qty: Math.min(999, l.qty + 1) } : l)) }
   return { ...cart, lines: [...cart.lines, { key: nextKey(), ...item, qty: 1, staffId: null, discount: null }] }
 }
+
+/** A gift card, its amount typed on the line. */
+export const addGiftCard = (cart: Cart, name: string): Cart => ({
+  ...cart,
+  lines: [...cart.lines, { key: nextKey(), type: 'gift_card', refId: '', amount: '', name, qty: 1, staffId: null, discount: null }],
+})
 
 /** Credit for the client's wallet, its amount typed on the line. */
 export const addCredit = (cart: Cart, name: string): Cart => ({
@@ -134,6 +145,23 @@ export interface SessionPackage {
 
 // Under 'settings': a change made anywhere (settings.changed) refreshes this list, the till's included.
 export const PACKAGES_KEY = ['settings', 'packages'] as const
+
+/** A gift card (GET /gift-cards). */
+export interface GiftCard {
+  id: string
+  code: string
+  initialAmount: string
+  balance: string
+  status: 'active' | 'used_up' | 'refunded'
+  client: { id: string; name: string } | null
+  saleId: string | null
+  invoiceNo: string | null
+  createdAt: string
+}
+/** GET /gift-cards/:code: the card with what it paid for. */
+export interface GiftCardDetail extends GiftCard {
+  uses: { saleId: string; invoiceNo: string | null; amount: string; givenBack: string; at: string }[]
+}
 
 /** A membership plan (GET /membership-plans). */
 export interface MembershipPlan {
@@ -210,7 +238,7 @@ export function cartBody(cart: Cart, branchId?: string) {
     clientId: cart.clientId,
     appointmentId: cart.appointmentId,
     items: cart.lines.map((l) =>
-      l.type === 'wallet'
+      l.type === 'wallet' || l.type === 'gift_card'
         ? { type: l.type, amount: (l.amount ?? '').trim() }
         : l.type === 'membership'
           ? { type: l.type, refId: l.refId }
@@ -255,7 +283,7 @@ export interface SaleDetail extends Sale {
   tipTotal: string
   refundedTotal: string
   taxes: TaxLine[]
-  items: { id: string; type: 'service' | 'product' | 'wallet' | 'package' | 'membership'; name: string; qty: number; unitPrice: string; discount: string; tax: string; total: string; staffId: string | null; refundedQty: number }[]
+  items: { id: string; type: 'service' | 'product' | 'wallet' | 'package' | 'membership' | 'gift_card'; name: string; qty: number; unitPrice: string; discount: string; tax: string; total: string; staffId: string | null; refundedQty: number }[]
   payments: { id: string; method: string; amount: string; reference: string | null; status: string; refunded: string; createdAt: string }[]
   refunds: { id: string; paymentId: string; itemId: string | null; qty: number; amount: string; reason: string | null; restock: boolean; createdAt: string }[]
   note: string | null

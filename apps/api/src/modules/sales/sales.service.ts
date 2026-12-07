@@ -15,6 +15,7 @@ import { PaymentsService } from "../payments/payments.service";
 import { partsOf } from "../setup/setup.service";
 import { settleCommissions } from "./commissions.service";
 import { couponForCart } from "./coupons.service";
+import { checkGiftCardPayments, GIFT_CARD_LINE, settleGiftCards, spendGiftCards } from "./gift-cards.service";
 import { invalidMembership, memberBenefits, settleMemberships } from "./memberships.service";
 import { checkPackageUse, settlePackages } from "./packages.service";
 import { pointsFor, settleLoyalty, spendPoints } from "./loyalty.service";
@@ -250,6 +251,19 @@ export class SalesService {
         });
         continue;
       }
+      // A gift card: its face value, paid now and spent later by its code; no tax (charged on what it pays for),
+      // discount or stylist. Anyone can buy one, with or without a client.
+      if (raw.type === "gift_card") {
+        lines.push({
+          input: { key: String(i), unitPriceCents: toCents(raw.amount), qty: 1, discount: null, components: [] as TaxComponent[], inclusive: false },
+          item: { type: "gift_card" as const, refId: null as string | null, qty: 1, staffId: null as string | null, unitPrice: undefined as string | undefined, clientPackageId: null as string | null },
+          name: GIFT_CARD_LINE,
+          code: null,
+          listPrice: money(raw.amount),
+          rate: new Prisma.Decimal(0),
+        });
+        continue;
+      }
       // A package of sessions: for a client, at the package's price, taxed as the salon's services are.
       if (raw.type === "package") {
         if (!clientId) throw invalid("Choose the client first: the package is theirs", `items.${i}.refId`);
@@ -343,9 +357,10 @@ export class SalesService {
     await checkPackageUse(tx, a.tenantId, clientId, uses, lock);
     // A coupon the client brings: on the lines it is for, from its least spend (what is left after line discounts).
     // Discounts and coupons are on what is sold, never on wallet credit.
-    const goods = lines.filter((l) => l.item.type !== "wallet");
+    const goods = lines.filter((l) => l.item.type !== "wallet" && l.item.type !== "gift_card");
     const onlyGoods = goods.length < lines.length ? goods.map((l) => l.input.key) : null;
-    if ((d.couponCode || d.cartDiscount) && !goods.length) throw invalid("A discount can't go on wallet credit", d.couponCode ? "couponCode" : "cartDiscount");
+    if ((d.couponCode || d.cartDiscount) && !goods.length)
+      throw invalid(lines.some((l) => l.item.type === "wallet") ? "A discount can't go on wallet credit" : "A discount can't go on a gift card", d.couponCode ? "couponCode" : "cartDiscount");
     let coupon: Awaited<ReturnType<typeof couponForCart>> | null = null;
     if (d.couponCode) {
       if (d.cartDiscount) throw invalid("A coupon or a cart discount, not both", "couponCode");
@@ -354,7 +369,7 @@ export class SalesService {
         tx,
         a.tenantId,
         d.couponCode,
-        lines.flatMap((l, i) => (l.item.type === "wallet" || l.item.type === "package" || l.item.type === "membership" ? [] : [{ key: l.input.key, type: l.item.type, afterLineCents: bare.lines[i]!.grossCents - bare.lines[i]!.lineDiscountCents }])),
+        lines.flatMap((l, i) => (l.item.type === "wallet" || l.item.type === "gift_card" || l.item.type === "package" || l.item.type === "membership" ? [] : [{ key: l.input.key, type: l.item.type, afterLineCents: bare.lines[i]!.grossCents - bare.lines[i]!.lineDiscountCents }])),
         { lock, tz: tenant.timezone },
       );
     }
@@ -434,6 +449,7 @@ export class SalesService {
         const points = pointsCents ? await pointsFor(tx, a.tenantId, clientId, pointsCents, totals.totalCents) : 0;
         const walletCents = settled.rows.filter((r) => r.method === "wallet").reduce((x, r) => x + r.cents, 0);
         if (walletCents) await checkWalletPayment(tx, a.tenantId, clientId, walletCents, lines.some((l) => l.item.type === "wallet"));
+        const giftCards = await checkGiftCardPayments(tx, a.tenantId, settled.rows, lines.some((l) => l.item.type === "gift_card"));
         const paidCents = depositCents + settled.rows.reduce((s, r) => s + r.cents, 0);
         const paid = paidCents >= totals.totalCents;
         const status = paid ? "paid" : paidCents > 0 ? "partially_paid" : "open";
@@ -533,8 +549,10 @@ export class SalesService {
         });
         if (points) await spendPoints(tx, a.tenantId, clientId!, sale.id, points, a.userId || null);
         if (walletCents) await spendWallet(tx, a.tenantId, clientId!, sale.id, walletCents, a.userId || null);
+        await spendGiftCards(tx, a.tenantId, sale.id, giftCards);
         await settlePackages(tx, a.tenantId, sale.id, "sale");
         await settleMemberships(tx, a.tenantId, sale.id, "sale");
+        await settleGiftCards(tx, a.tenantId, sale.id, "sale");
         if (!paid) completeVisit = null;
         else {
           await settleCommissions(tx, a.tenantId, sale.id, "sale");
@@ -587,6 +605,7 @@ export class SalesService {
       const points = pointsCents ? await pointsFor(tx, a.tenantId, s.clientId, pointsCents, cents(s.total), earlier) : 0;
       const walletCents = settled.rows.filter((r) => r.method === "wallet").reduce((x, r) => x + r.cents, 0);
       if (walletCents) await checkWalletPayment(tx, a.tenantId, s.clientId, walletCents, s.saleItems.some((i) => i.itemType === "wallet"));
+      const giftCards = await checkGiftCardPayments(tx, a.tenantId, settled.rows, s.saleItems.some((i) => i.itemType === "gift_card"));
       const paidCents = cents(s.paidTotal) + settled.rows.reduce((x, r) => x + r.cents, 0);
       const paid = paidCents >= cents(s.total);
       const t0 = Date.now();
@@ -613,12 +632,14 @@ export class SalesService {
       });
       if (points) await spendPoints(tx, a.tenantId, s.clientId!, s.id, points, a.userId || null);
       if (walletCents) await spendWallet(tx, a.tenantId, s.clientId!, s.id, walletCents, a.userId || null);
+      await spendGiftCards(tx, a.tenantId, s.id, giftCards);
       if (paid) {
         await settleCommissions(tx, a.tenantId, s.id, "sale");
         await settleLoyalty(tx, a.tenantId, s.id, "sale");
         await settleWallet(tx, a.tenantId, s.id, "sale");
         await settlePackages(tx, a.tenantId, s.id, "sale");
         await settleMemberships(tx, a.tenantId, s.id, "sale");
+        await settleGiftCards(tx, a.tenantId, s.id, "sale");
       }
       if (paid && s.appointmentId) {
         const appt = await tx.appointment.findFirst({ where: { tenantId: a.tenantId, id: s.appointmentId, deletedAt: null }, select: { status: true } });
@@ -748,6 +769,7 @@ export class SalesService {
       await settleWallet(tx, a.tenantId, s.id, "refund");
       await settlePackages(tx, a.tenantId, s.id, "refund");
       await settleMemberships(tx, a.tenantId, s.id, "refund");
+      await settleGiftCards(tx, a.tenantId, s.id, "refund");
       await this.audit.write(tx, {
         tenantId: a.tenantId,
         userId: a.userId || null,
@@ -791,6 +813,7 @@ export class SalesService {
       await settleWallet(tx, a.tenantId, s.id, "void");
       await settlePackages(tx, a.tenantId, s.id, "void");
       await settleMemberships(tx, a.tenantId, s.id, "void");
+      await settleGiftCards(tx, a.tenantId, s.id, "void");
       // The coupon's use is given back (a sale rung up by mistake didn't use it).
       if (s.couponId) await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(used_count - 1, 0), updated_at = now() WHERE tenant_id = ${a.tenantId}::uuid AND id = ${s.couponId}::uuid`;
       await this.audit.write(tx, {

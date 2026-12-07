@@ -50,6 +50,14 @@ const membershipItemSchema = z.object({
   refId: uuid("membership plan"),
 });
 
+/** The most one gift card can be sold for. */
+export const GIFT_CARD_MAX = 2_000;
+/** A gift card sold for its face value (a code to spend later; no tax now, no discount). */
+const giftCardItemSchema = z.object({
+  type: z.literal("gift_card"),
+  amount: amount.refine((v) => Number(v) > 0, "More than 0").refine((v) => Number(v) <= GIFT_CARD_MAX, `At most ${GIFT_CARD_MAX}`),
+});
+
 /** The most credit one top-up can add to a client's wallet. */
 export const WALLET_TOP_UP_MAX = 10_000;
 /** Credit put on the client's wallet, paid for now and spent later (no tax, no discount). */
@@ -58,15 +66,15 @@ const walletItemSchema = z.object({
   amount: amount.refine((v) => Number(v) > 0, "More than 0").refine((v) => Number(v) <= WALLET_TOP_UP_MAX, `At most ${WALLET_TOP_UP_MAX}`),
 });
 
-export const saleItemSchema = z.discriminatedUnion("type", [catalogItemSchema, packageItemSchema, membershipItemSchema, walletItemSchema]);
+export const saleItemSchema = z.discriminatedUnion("type", [catalogItemSchema, packageItemSchema, membershipItemSchema, walletItemSchema, giftCardItemSchema]);
 export type SaleItemInput = z.infer<typeof saleItemSchema>;
 export type CatalogItemInput = z.infer<typeof catalogItemSchema>;
 
 /**
- * Ways to pay at the till; gift cards come with that feature. `loyalty`: the client's points, by their worth;
- * `wallet`: credit the client holds at the salon.
+ * Ways to pay at the till. `loyalty`: the client's points, by their worth; `wallet`: credit the client holds at the
+ * salon; `gift_card`: a gift card, its code in `reference`.
  */
-export const TILL_METHODS = ["cash", "card", "upi", "bank", "online", "loyalty", "wallet"] as const;
+export const TILL_METHODS = ["cash", "card", "upi", "bank", "online", "loyalty", "wallet", "gift_card"] as const;
 
 export const salePaymentSchema = z.object({
   method: z.enum(TILL_METHODS),
@@ -496,3 +504,24 @@ export const membershipPlanListSchema = z.object({
   status: z.enum(["active", "inactive"]).optional(),
 });
 export type MembershipPlanListQuery = z.infer<typeof membershipPlanListSchema>;
+
+/* ---------------- gift cards (PLAN.md §2G "gift cards") ---------------- */
+
+/** Letters and digits a gift card code is made of: no 0/O, 1/I, to read out over the phone. */
+export const GIFT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** A code as typed ("abcd efgh-jkmn") as kept ("ABCD-EFGH-JKMN"); null when it can't be one. */
+export function normalizeGiftCode(v: string | null | undefined): string | null {
+  const raw = (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (raw.length !== 12 || [...raw].some((c) => !GIFT_CODE_ALPHABET.includes(c))) return null;
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
+}
+
+export const GIFT_CARD_STATUSES = ["active", "used_up", "refunded"] as const;
+
+/** GET /gift-cards */
+export const giftCardListSchema = z.object({
+  q: z.string().trim().max(40).optional(),
+  status: z.enum(GIFT_CARD_STATUSES).optional(),
+});
+export type GiftCardListQuery = z.infer<typeof giftCardListSchema>;

@@ -132,6 +132,7 @@ model SaleItem {
   refunds           Refund[]           @relation("Refund_saleItemId")
   clientPackages    ClientPackage[]    @relation("ClientPackage_saleItemId")
   clientMemberships ClientMembership[] @relation("ClientMembership_saleItemId")
+  giftCards         GiftCard[]         @relation("GiftCard_saleItemId")
   commissions       Commission[]       @relation("Commission_saleItemId")
 
   @@unique([tenantId, id])
@@ -153,6 +154,8 @@ model Payment {
   status            PaymentStatus @default(succeeded)
   receivedBy        String?       @map("received_by") @db.Uuid
   receivedByRel     User?         @relation("Payment_receivedBy", fields: [receivedBy], references: [id], onDelete: SetNull)
+  giftCardId        String?       @map("gift_card_id") @db.Uuid
+  giftCard          GiftCard?     @relation("Payment_giftCardId", fields: [giftCardId], references: [id], onDelete: SetNull)
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime?     @map("deleted_at") @db.Timestamptz(3)
@@ -160,6 +163,7 @@ model Payment {
 
   @@unique([tenantId, id])
   @@index([tenantId])
+  @@index([tenantId, giftCardId])
   @@map("payments")
 }
 
@@ -301,13 +305,17 @@ model GiftCard {
   expiresAt     DateTime? @map("expires_at") @db.Timestamptz(3)
   saleId        String?   @map("sale_id") @db.Uuid
   sale          Sale?     @relation("GiftCard_saleId", fields: [saleId], references: [id], onDelete: SetNull)
+  saleItemId    String?   @map("sale_item_id") @db.Uuid
+  saleItem      SaleItem? @relation("GiftCard_saleItemId", fields: [saleItemId], references: [id], onDelete: SetNull)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+  payments      Payment[] @relation("Payment_giftCardId")
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@index([tenantId])
+  @@index([tenantId, clientId])
   @@map("gift_cards")
 }
 

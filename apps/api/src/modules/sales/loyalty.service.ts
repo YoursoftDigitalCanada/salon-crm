@@ -68,7 +68,7 @@ export async function settleLoyalty(tx: Tx, tenantId: string, saleId: string, re
     where: { tenantId, id: saleId },
     include: {
       // Wallet top-ups are credit for later: points come when the credit is spent.
-      saleItems: { where: { deletedAt: null, itemType: { not: "wallet" } }, select: { id: true, qty: true, total: true, tax: true } },
+      saleItems: { where: { deletedAt: null, itemType: { notIn: ["wallet", "gift_card"] } }, select: { id: true, qty: true, total: true, tax: true } },
       payments: { where: { deletedAt: null }, include: { refunds: { where: { deletedAt: null }, select: { saleItemId: true, qty: true, amount: true } } } },
     },
   });

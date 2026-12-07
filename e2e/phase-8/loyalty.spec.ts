@@ -101,7 +101,7 @@ test.describe("loyalty points", () => {
     await s.send("post", `/clients/${s.client.id}/loyalty`, { points: 400, note: "Welcome" });
     await s.send("put", "/loyalty-settings", { enabled: false, earnPerUnit: "1", pointValue: "0.05", minRedeem: 0, maxRedeemPct: 100 });
     const pay = await chargeCutFor(page);
-    await expect(pay.getByLabel("Way of paying 1").locator("option")).toHaveText(["Cash", "Card", "Bank transfer"]);
+    await expect(pay.getByLabel("Way of paying 1").locator("option")).toHaveText(["Cash", "Card", "Bank transfer", "Gift card"]);
     await expect(pay.getByTestId("client-points")).toHaveCount(0);
     await expect(pay.getByRole("button", { name: "Points" })).toHaveCount(0);
   });

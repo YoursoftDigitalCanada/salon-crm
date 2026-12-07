@@ -7,7 +7,7 @@ import { Alert, useErrorText } from '../../auth/kit'
 import { Chip, Icon, Modal } from '../../components/typed'
 import { api, ApiError } from '../../lib/api'
 import { cx } from '../../lib/format'
-import { isMoney, type PaymentDraft, type Sale, tally, TILL_METHODS, type TillMethod } from './data'
+import { type GiftCardDetail, isMoney, type PaymentDraft, type Sale, tally, TILL_METHODS, type TillMethod } from './data'
 import { ReceiptActions } from './Receipt'
 
 /** The payment step and the money formatting shared by the till and sales history. */
@@ -28,6 +28,7 @@ export function ChargeModal({
   total,
   clientId,
   topsUp = false,
+  sellsGiftCard = false,
   submit,
   money,
   onClose,
@@ -39,6 +40,8 @@ export function ChargeModal({
   clientId?: string | null
   /** The sale puts credit on the client's wallet (so the wallet can't pay for it). */
   topsUp?: boolean
+  /** The sale sells a gift card (so no gift card can pay for it). */
+  sellsGiftCard?: boolean
   submit: (payments: PaymentDraft[], key: string) => Promise<Sale>
   money: (v: string | number) => string
   onClose: () => void
@@ -65,7 +68,7 @@ export function ChargeModal({
     enabled: Boolean(clientId && can('clients.view')),
   })
   const credit = !topsUp && wallet.data && Number(wallet.data.balance) > 0 ? wallet.data.balance : null
-  const methods: TillMethod[] = [...TILL_METHODS.filter((m) => m !== 'upi' || india), ...(usable ? (['loyalty'] as const) : []), ...(credit ? (['wallet'] as const) : [])]
+  const methods: TillMethod[] = [...TILL_METHODS.filter((m) => m !== 'upi' || india), ...(usable ? (['loyalty'] as const) : []), ...(credit ? (['wallet'] as const) : []), ...(sellsGiftCard ? [] : (['gift_card'] as const))]
   const [payments, setPayments] = useState<PaymentDraft[]>([{ method: 'cash', amount: due }])
   // One key per checkout: a double tap or a retry after a dropped connection rings up one sale.
   const [key] = useState(() => crypto.randomUUID())
@@ -135,6 +138,7 @@ export function ChargeModal({
             <button type="button" className="btn sm ghost" aria-label={t('pos.removePayment', { n: i + 1 })} onClick={() => setPayments((l) => l.filter((_, j) => j !== i))}>
               <Icon name="close" size={14} />
             </button>
+            {p.method === 'gift_card' ? <GiftCardCode n={i + 1} value={p.reference ?? ''} onChange={(reference) => set(i, { reference })} onBalance={(b) => set(i, { amount: (Math.min(Math.round(Number(p.amount || sum.left) * 100) || Infinity, Math.round(Number(b) * 100)) / 100).toFixed(2) })} money={money} /> : null}
           </li>
         ))}
       </ul>
@@ -157,6 +161,35 @@ export function ChargeModal({
       {!sum.complete && !sum.tooMuchNonCash ? <Alert tone="info">{t('pos.partHint')}</Alert> : null}
       {sell.error ? <Alert tone="error">{conflict ? t('pos.alreadyCheckedOut') : errorText(sell.error)}</Alert> : null}
     </Modal>
+  )
+}
+
+/** A gift card's code on a payment, and Check: what the card holds (the amount drops to it if it holds less). */
+function GiftCardCode({ n, value, onChange, onBalance, money }: { n: number; value: string; onChange: (v: string) => void; onBalance: (balance: string) => void; money: (v: string) => string }) {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const [state, setState] = useState<{ ok: boolean; text: string } | null>(null)
+  const check = useMutation({
+    mutationFn: () => api<GiftCardDetail>(`/gift-cards/${encodeURIComponent(value.trim())}`),
+    onSuccess: (c) => {
+      if (c.status === 'refunded') return setState({ ok: false, text: t('pos.giftCard.refunded', { code: c.code }) })
+      setState({ ok: Number(c.balance) > 0, text: t('pos.giftCard.holds', { code: c.code, amount: money(c.balance) }) })
+      if (Number(c.balance) > 0) onBalance(c.balance)
+    },
+    onError: (err) => setState({ ok: false, text: errorText(err) }),
+  })
+  return (
+    <div className="pos-gift-code">
+      <input className="input" autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX" aria-label={t('pos.giftCard.codeN', { n })} value={value} onChange={(e) => (onChange(e.target.value), setState(null))} />
+      <button type="button" className="btn sm" disabled={!value.trim() || check.isPending} onClick={() => check.mutate()}>
+        {t('pos.giftCard.check')}
+      </button>
+      {state ? (
+        <small className={state.ok ? 'muted' : 'field-error'} data-testid="gift-balance">
+          {state.text}
+        </small>
+      ) : null}
+    </div>
   )
 }
 
@@ -188,6 +221,17 @@ export function DoneModal({ sale, money, onNext, nextLabel }: { sale: Sale; mone
         </p>
       ) : null}
       {sale.appointmentStatus === 'completed' ? <Chip tone="green">{t('pos.visitCompleted')}</Chip> : null}
+      {sale.items?.some((i) => i.type === 'gift_card') ? (
+        <ul className="pos-gift-codes" aria-label={t('pos.giftCard.issued')} data-testid="gift-codes">
+          {sale.items
+            .filter((i) => i.type === 'gift_card')
+            .map((i, k) => (
+              <li key={k}>
+                <Icon name="gift" size={14} /> <strong>{i.name}</strong> <span className="muted">{money(i.total)}</span>
+              </li>
+            ))}
+        </ul>
+      ) : null}
       <ReceiptActions sale={sale} />
     </Modal>
   )

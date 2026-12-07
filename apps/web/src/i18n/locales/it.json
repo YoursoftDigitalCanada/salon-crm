@@ -1620,7 +1620,8 @@
       "bank": "Bonifico",
       "online": "Pagato online",
       "loyalty": "Punti",
-      "wallet": "Credito portafoglio"
+      "wallet": "Credito portafoglio",
+      "gift_card": "Carta regalo"
     },
     "booking": "Incasso dell'appuntamento {{ref}} · {{name}}",
     "notThisBooking": "Non questo appuntamento",
@@ -1963,7 +1964,45 @@
     "noPlansBody": "I responsabili li creano in Abbonamenti.",
     "membershipNeedsClient": "Scegli il cliente: l'abbonamento è suo una volta pagato.",
     "membershipLine": "Abbonamento · un periodo dal pagamento",
-    "memberOff": "iscritto −{{pct}} %"
+    "memberOff": "iscritto −{{pct}} %",
+    "giftCard": {
+      "line": "Carta regalo",
+      "sell": "Vendi una carta regalo",
+      "hint": "Il codice arriva una volta pagata · niente tasse ora (si applicano a ciò che paga)",
+      "amount": "Importo della carta regalo",
+      "codeN": "Codice carta regalo {{n}}",
+      "check": "Verifica",
+      "holds": "{{code}} contiene {{amount}}",
+      "refunded": "La carta regalo {{code}} è stata rimborsata",
+      "issued": "Carte regalo vendute"
+    },
+    "giftCards": {
+      "title": "Carte regalo",
+      "sub": "Ogni carta regalo venduta, quanto contiene ancora e cosa ha pagato",
+      "search": "Codice o acquirente",
+      "show": "Mostra",
+      "list": "Carte regalo",
+      "filter": {
+        "all": "Tutte",
+        "active": "Con credito",
+        "used_up": "Esaurite",
+        "refunded": "Rimborsate"
+      },
+      "status": {
+        "active": "Attiva",
+        "used_up": "Esaurita",
+        "refunded": "Rimborsata"
+      },
+      "holds": "Restano {{balance}} su {{initial}}",
+      "boughtBy": "comprata da {{name}}",
+      "none": "Ancora nessuna carta regalo",
+      "noneFound": "Nessuna carta corrisponde",
+      "noneBody": "Vendine una alla cassa (Vendi una carta regalo): il codice è sulla ricevuta.",
+      "sold": "Venduta il {{date}} su {{invoice}}",
+      "uses": "Cosa ha pagato",
+      "givenBack": "{{amount}} restituiti",
+      "unused": "Non ancora usata."
+    }
   },
   "commissions": {
     "title": "Commissioni",

@@ -1620,7 +1620,8 @@
       "bank": "Bank transfer",
       "online": "Paid online",
       "loyalty": "Points",
-      "wallet": "Wallet credit"
+      "wallet": "Wallet credit",
+      "gift_card": "Gift card"
     },
     "booking": "Checking out booking {{ref}} · {{name}}",
     "notThisBooking": "Not this booking",
@@ -1963,7 +1964,45 @@
     "noPlansBody": "Owners make them under Memberships.",
     "membershipNeedsClient": "Choose the client: the membership is theirs once paid.",
     "membershipLine": "Membership · one period from when it's paid",
-    "memberOff": "member −{{pct}} %"
+    "memberOff": "member −{{pct}} %",
+    "giftCard": {
+      "line": "Gift card",
+      "sell": "Sell a gift card",
+      "hint": "Its code is given once paid · no tax now (tax is on what it pays for)",
+      "amount": "Gift card amount",
+      "codeN": "Gift card code {{n}}",
+      "check": "Check",
+      "holds": "{{code}} holds {{amount}}",
+      "refunded": "Gift card {{code}} was refunded",
+      "issued": "Gift cards sold"
+    },
+    "giftCards": {
+      "title": "Gift cards",
+      "sub": "Every gift card sold, what it still holds and what it paid for",
+      "search": "Code or buyer",
+      "show": "Show",
+      "list": "Gift cards",
+      "filter": {
+        "all": "All",
+        "active": "With money",
+        "used_up": "Used up",
+        "refunded": "Refunded"
+      },
+      "status": {
+        "active": "Active",
+        "used_up": "Used up",
+        "refunded": "Refunded"
+      },
+      "holds": "{{balance}} of {{initial}} left",
+      "boughtBy": "bought by {{name}}",
+      "none": "No gift cards yet",
+      "noneFound": "No gift cards match",
+      "noneBody": "Sell one at the till (Sell a gift card): the code is on the receipt.",
+      "sold": "Sold {{date}} on {{invoice}}",
+      "uses": "What it paid for",
+      "givenBack": "{{amount}} given back",
+      "unused": "Not used yet."
+    }
   },
   "commissions": {
     "title": "Commissions",

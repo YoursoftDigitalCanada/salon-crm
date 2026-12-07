@@ -10,6 +10,7 @@ import { type Appointment, useServices, useStaff } from '../calendar/data'
 import { type Client, type Page, useNav } from '../clients/data'
 import {
   addCredit,
+  addGiftCard,
   addLine,
   type Cart,
   cartBody,
@@ -32,6 +33,7 @@ import {
 } from './data'
 import { CouponsPage } from './Coupons'
 import { useBenefits } from './benefits'
+import { GiftCardsPage } from './GiftCards'
 import { MembershipsPage } from './Memberships'
 import { PackagesPage } from './Packages'
 import { SalesHistory } from './History'
@@ -53,7 +55,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * /pos: the till; /pos/<appointment id>: checking out that booking; /pos/history: sales so far; /pos/register: the
- * cash register; /pos/coupons: the salon's coupon codes; /pos/packages: its packages of sessions; /pos/memberships: its membership plans.
+ * cash register; /pos/coupons: the salon's coupon codes; /pos/packages: its packages of sessions; /pos/memberships: its membership plans; /pos/gift-cards: gift cards sold.
  */
 export default function Pos({ param }: { param?: string }) {
   if (param === 'history') return <SalesHistory />
@@ -61,6 +63,7 @@ export default function Pos({ param }: { param?: string }) {
   if (param === 'coupons') return <CouponsPage />
   if (param === 'packages') return <PackagesPage />
   if (param === 'memberships') return <MembershipsPage />
+  if (param === 'gift-cards') return <GiftCardsPage />
   const appointmentId = param && UUID.test(param) ? param : undefined
   return <PosPage key={appointmentId ?? 'new'} appointmentId={appointmentId} />
 }
@@ -184,6 +187,9 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
         <button type="button" className="btn ghost" onClick={() => go('pos', 'memberships')}>
           <Icon name="crown" size={16} /> {t('pos.memberships.title')}
         </button>
+        <button type="button" className="btn ghost" onClick={() => go('pos', 'gift-cards')}>
+          <Icon name="gift" size={16} /> {t('pos.giftCards.title')}
+        </button>
         <button type="button" className="btn ghost" onClick={() => go('pos', 'register')}>
           <Icon name="dollar" size={16} /> {t('pos.register.title')}
         </button>
@@ -268,11 +274,16 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
 
         <Card className="pos-cart" aria-label={t('pos.cart')}>
           <ClientPick client={client} onPick={setClient} />
-          {client ? (
-            <button type="button" className="btn sm ghost pos-add-credit" onClick={() => setCart((c) => addCredit(c, t('pos.walletLine')))}>
-              <Icon name="plus" size={14} /> {t('pos.addCredit')}
+          <div className="pos-add-extras">
+            {client ? (
+              <button type="button" className="btn sm ghost pos-add-credit" onClick={() => setCart((c) => addCredit(c, t('pos.walletLine')))}>
+                <Icon name="plus" size={14} /> {t('pos.addCredit')}
+              </button>
+            ) : null}
+            <button type="button" className="btn sm ghost pos-add-credit" onClick={() => setCart((c) => addGiftCard(c, t('pos.giftCard.line')))}>
+              <Icon name="gift" size={14} /> {t('pos.giftCard.sell')}
             </button>
-          ) : null}
+          </div>
           {cart.lines.length ? (
             <ul className="pos-lines" aria-label={t('pos.lines')}>
               {cart.lines.map((l, i) => (
@@ -359,6 +370,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
           total={q.total}
           clientId={body.clientId}
           topsUp={cart.lines.some((l) => l.type === 'wallet')}
+          sellsGiftCard={cart.lines.some((l) => l.type === 'gift_card')}
           submit={(payments, key) => api<Sale>('/sales', { body: { ...body, payments }, headers: { 'Idempotency-Key': key } })}
           money={money}
           onClose={() => setCharging(false)}
@@ -504,19 +516,19 @@ function LineRow({
         </div>
       </li>
     )
-  if (line.type === 'wallet')
+  if (line.type === 'wallet' || line.type === 'gift_card')
     return (
       <li className="pos-line" data-testid="pos-line" aria-label={line.name}>
         <div className="pos-line-main">
           <div className="grow">
             <strong>{line.name}</strong>
-            <small className="muted">{t('pos.creditHint')}</small>
+            <small className="muted">{t(line.type === 'gift_card' ? 'pos.giftCard.hint' : 'pos.creditHint')}</small>
           </div>
           <input
             className={cx('input sm pos-credit', line.amount && !isMoney(line.amount) && 'invalid')}
             inputMode="decimal"
             placeholder="0.00"
-            aria-label={t('pos.creditAmount')}
+            aria-label={t(line.type === 'gift_card' ? 'pos.giftCard.amount' : 'pos.creditAmount')}
             value={line.amount ?? ''}
             onChange={(e) => onChange({ amount: e.target.value })}
           />

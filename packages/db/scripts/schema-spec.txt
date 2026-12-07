@@ -677,6 +677,8 @@ model Payment payments tenant file=pos
   provider_payment_id text?
   status Enum:PaymentStatus default=succeeded
   received_by uuid? -> User setnull
+  gift_card_id uuid? -> GiftCard setnull
+  @@index([tenantId, giftCardId])
 
 model Refund refunds tenant file=pos
   payment_id uuid -> Payment restrict
@@ -737,7 +739,9 @@ model GiftCard gift_cards tenant file=pos
   client_id uuid? -> Client setnull
   expires_at ts?
   sale_id uuid? -> Sale setnull
+  sale_item_id uuid? -> SaleItem setnull
   @@unique([tenantId, code])
+  @@index([tenantId, clientId])
 
 model LoyaltyEntry loyalty_ledger tenant nosoft file=pos
   client_id uuid -> Client cascade

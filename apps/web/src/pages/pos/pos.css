@@ -644,3 +644,36 @@
   gap: 6px;
   margin: 0 0 8px;
 }
+
+/* Gift cards */
+.pos-add-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 8px;
+}
+.pos-add-extras .pos-add-credit {
+  margin: 0;
+}
+.pos-gift-code {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pos-gift-code .input {
+  max-width: 200px;
+  font-family: var(--mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+}
+.pos-gift-codes {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.pos-gift-codes strong {
+  letter-spacing: 0.04em;
+}

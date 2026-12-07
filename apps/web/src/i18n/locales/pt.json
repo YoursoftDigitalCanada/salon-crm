@@ -1620,7 +1620,8 @@
       "bank": "Transferência",
       "online": "Pago online",
       "loyalty": "Pontos",
-      "wallet": "Crédito da carteira"
+      "wallet": "Crédito da carteira",
+      "gift_card": "Cartão-presente"
     },
     "booking": "Cobrando a marcação {{ref}} · {{name}}",
     "notThisBooking": "Não é esta marcação",
@@ -1963,7 +1964,45 @@
     "noPlansBody": "Os responsáveis criam em Assinaturas.",
     "membershipNeedsClient": "Escolha o cliente: a assinatura é dele quando paga.",
     "membershipLine": "Assinatura · um período a partir do pagamento",
-    "memberOff": "membro −{{pct}} %"
+    "memberOff": "membro −{{pct}} %",
+    "giftCard": {
+      "line": "Cartão-presente",
+      "sell": "Vender um cartão-presente",
+      "hint": "O código sai quando pago · sem imposto agora (incide sobre o que ele pagar)",
+      "amount": "Valor do cartão-presente",
+      "codeN": "Código do cartão-presente {{n}}",
+      "check": "Verificar",
+      "holds": "{{code}} tem {{amount}}",
+      "refunded": "O cartão-presente {{code}} foi reembolsado",
+      "issued": "Cartões-presente vendidos"
+    },
+    "giftCards": {
+      "title": "Cartões-presente",
+      "sub": "Cada cartão-presente vendido, o que ainda tem e o que pagou",
+      "search": "Código ou comprador",
+      "show": "Mostrar",
+      "list": "Cartões-presente",
+      "filter": {
+        "all": "Todos",
+        "active": "Com saldo",
+        "used_up": "Esgotados",
+        "refunded": "Reembolsados"
+      },
+      "status": {
+        "active": "Ativo",
+        "used_up": "Esgotado",
+        "refunded": "Reembolsado"
+      },
+      "holds": "Restam {{balance}} de {{initial}}",
+      "boughtBy": "comprado por {{name}}",
+      "none": "Ainda sem cartões-presente",
+      "noneFound": "Nenhum cartão corresponde",
+      "noneBody": "Venda um no caixa (Vender um cartão-presente): o código sai no recibo.",
+      "sold": "Vendido em {{date}} na {{invoice}}",
+      "uses": "O que pagou",
+      "givenBack": "{{amount}} devolvidos",
+      "unused": "Ainda não usado."
+    }
   },
   "commissions": {
     "title": "Comissões",
