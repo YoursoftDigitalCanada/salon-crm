@@ -197,6 +197,13 @@
   flex: 1;
   justify-content: center;
 }
+.pos-points {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  color: var(--muted, inherit);
+}
 .pos-pays {
   list-style: none;
   margin: 0 0 10px;

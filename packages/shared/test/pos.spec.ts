@@ -1,4 +1,4 @@
-import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
+import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
 
 const errs = (r: { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
@@ -84,5 +84,27 @@ describe("coupons", () => {
   it("the till sends a coupon code tidied; empty means none", () => {
     expect(saleCreateSchema.parse({ items: [ITEM], couponCode: " summer10 " }).couponCode).toBe("SUMMER10");
     expect(saleCreateSchema.parse({ items: [ITEM], couponCode: "" }).couponCode).toBeNull();
+  });
+});
+
+describe("loyalty", () => {
+  it("settings: points per 1.00 up to 2 decimals, a point worth more than 0, whole-number limits; the defaults pass", () => {
+    expect(loyaltySettingsSchema.parse(LOYALTY_DEFAULTS)).toEqual(LOYALTY_DEFAULTS);
+    expect(loyaltySettingsSchema.parse({ ...LOYALTY_DEFAULTS, earnPerUnit: 2.5, pointValue: 0.1 })).toMatchObject({ earnPerUnit: "2.5", pointValue: "0.1" });
+    expect(errs(loyaltySettingsSchema.safeParse({ ...LOYALTY_DEFAULTS, earnPerUnit: "1.234" }))).toEqual({ earnPerUnit: "0 to 1000, up to 2 decimals" });
+    expect(errs(loyaltySettingsSchema.safeParse({ ...LOYALTY_DEFAULTS, earnPerUnit: "1001" }))).toEqual({ earnPerUnit: "0 to 1000, up to 2 decimals" });
+    expect(errs(loyaltySettingsSchema.safeParse({ ...LOYALTY_DEFAULTS, pointValue: "0" }))).toEqual({ pointValue: "More than 0" });
+    expect(errs(loyaltySettingsSchema.safeParse({ ...LOYALTY_DEFAULTS, minRedeem: 1.5, maxRedeemPct: 101 }))).toEqual({ minRedeem: "A whole number", maxRedeemPct: "At most 100 %" });
+    expect(errs(loyaltySettingsSchema.safeParse({ ...LOYALTY_DEFAULTS, minRedeem: Number.NaN }))).toEqual({ minRedeem: "A whole number" });
+  });
+
+  it("an adjustment is a whole number, not 0, with a note", () => {
+    expect(loyaltyAdjustSchema.parse({ points: -20, note: " Typo " })).toEqual({ points: -20, note: "Typo" });
+    expect(errs(loyaltyAdjustSchema.safeParse({ points: 0, note: "x" }))).toEqual({ points: "Not 0" });
+    expect(errs(loyaltyAdjustSchema.safeParse({ points: 1.5, note: "" }))).toEqual({ points: "A whole number", note: "Required" });
+  });
+
+  it("points are a way to pay at the till", () => {
+    expect(saleCreateSchema.parse({ items: [ITEM], payments: [{ method: "loyalty", amount: "5" }] }).payments[0]!.method).toBe("loyalty");
   });
 });

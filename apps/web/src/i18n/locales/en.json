@@ -710,6 +710,21 @@
       "receiptFooter": "Footer",
       "receiptFooterHint": "Printed at the bottom. Empty: \"Thank you for your visit!\"",
       "receiptFooterExample": "Exchanges on products within 14 days with this receipt"
+    },
+    "loyalty": {
+      "title": "Loyalty points",
+      "sub": "Clients earn points on what they spend and pay with them at the till",
+      "enabled": "Loyalty points on",
+      "enabledHint": "Clients earn points on paid sales and can pay with them",
+      "earnPerUnit": "Points per 1.00 spent",
+      "earnPerUnitHint": "Before tax, after discounts; not on what's paid with points",
+      "pointValue": "A point is worth",
+      "pointValueHint": "Taken off the sale when a client pays with points",
+      "minRedeem": "Fewest points to pay with",
+      "minRedeemHint": "0: any number",
+      "maxRedeemPct": "Most of a sale points can pay (%)",
+      "maxRedeemPctHint": "100: the whole sale",
+      "example": "Spending {{spend}} earns {{points}} points, worth {{worth}} at the till (from {{min}} points at a time)."
     }
   },
   "clients": {
@@ -870,7 +885,8 @@
         "notes": "Notes",
         "files": "Photos & files",
         "consent": "Consent",
-        "duplicates": "Duplicates"
+        "duplicates": "Duplicates",
+        "loyalty": "Loyalty"
       }
     },
     "timeline": {
@@ -1109,6 +1125,27 @@
       "clients_other": "{{count}} clients",
       "sure": "Remove it?",
       "remove": "Remove"
+    },
+    "loyalty": {
+      "balance_one": "{{count}} point",
+      "balance_other": "{{count}} points",
+      "worth": "Worth {{amount}} at the till",
+      "off": "Loyalty is off",
+      "adjust": "Adjust points",
+      "points": "Points to add or take off",
+      "pointsHint": "e.g. 50, or -20 to take off",
+      "note": "Why",
+      "save": "Save",
+      "history": "Points history",
+      "empty": "No points yet",
+      "reason": {
+        "earn": "Earned",
+        "redeem": "Paid with",
+        "redeem_back": "Given back",
+        "refund": "Refund",
+        "void": "Void",
+        "adjust": "Adjusted"
+      }
     }
   },
   "calendar": {
@@ -1532,7 +1569,8 @@
       "card": "Card",
       "upi": "UPI",
       "bank": "Bank transfer",
-      "online": "Paid online"
+      "online": "Paid online",
+      "loyalty": "Points"
     },
     "booking": "Checking out booking {{ref}} · {{name}}",
     "notThisBooking": "Not this booking",
@@ -1763,7 +1801,9 @@
       "active": "Active (the till takes it)",
       "deleteTitle": "Delete coupon {{code}}?",
       "deleteBody": "The code stops working at once. Past sales keep showing it."
-    }
+    },
+    "points_one": "{{count}} point (worth {{worth}})",
+    "points_other": "{{count}} points (worth {{worth}})"
   },
   "commissions": {
     "title": "Commissions",

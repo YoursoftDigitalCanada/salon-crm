@@ -710,6 +710,21 @@
       "receiptFooter": "Piè di pagina",
       "receiptFooterHint": "Stampato in fondo. Vuoto: «Grazie per la visita!»",
       "receiptFooterExample": "Cambio prodotti entro 14 giorni con questa ricevuta"
+    },
+    "loyalty": {
+      "title": "Punti fedeltà",
+      "sub": "I clienti guadagnano punti su quanto spendono e pagano con essi alla cassa",
+      "enabled": "Punti fedeltà attivi",
+      "enabledHint": "I clienti guadagnano punti sulle vendite pagate e possono pagare con essi",
+      "earnPerUnit": "Punti per ogni 1,00 speso",
+      "earnPerUnitHint": "Prima delle tasse, dopo gli sconti; non su quanto pagato con punti",
+      "pointValue": "Un punto vale",
+      "pointValueHint": "Scalato dalla vendita quando il cliente paga con i punti",
+      "minRedeem": "Punti minimi per pagare",
+      "minRedeemHint": "0: qualsiasi numero",
+      "maxRedeemPct": "Quota massima di una vendita in punti (%)",
+      "maxRedeemPctHint": "100: tutta la vendita",
+      "example": "Spendere {{spend}} fa guadagnare {{points}} punti, che valgono {{worth}} alla cassa (da {{min}} punti alla volta)."
     }
   },
   "clients": {
@@ -870,7 +885,8 @@
         "notes": "Note",
         "files": "Foto e file",
         "consent": "Consenso",
-        "duplicates": "Duplicati"
+        "duplicates": "Duplicati",
+        "loyalty": "Fedeltà"
       }
     },
     "timeline": {
@@ -1109,6 +1125,27 @@
       "clients_other": "{{count}} clienti",
       "sure": "Rimuovere?",
       "remove": "Rimuovi"
+    },
+    "loyalty": {
+      "balance_one": "{{count}} punto",
+      "balance_other": "{{count}} punti",
+      "worth": "Valgono {{amount}} alla cassa",
+      "off": "La fedeltà è disattivata",
+      "adjust": "Modifica punti",
+      "points": "Punti da aggiungere o togliere",
+      "pointsHint": "es. 50, o -20 per togliere",
+      "note": "Motivo",
+      "save": "Salva",
+      "history": "Storico punti",
+      "empty": "Ancora nessun punto",
+      "reason": {
+        "earn": "Guadagnati",
+        "redeem": "Pagato con",
+        "redeem_back": "Restituiti",
+        "refund": "Rimborso",
+        "void": "Annullo",
+        "adjust": "Modificati"
+      }
     }
   },
   "calendar": {
@@ -1532,7 +1569,8 @@
       "card": "Carta",
       "upi": "UPI",
       "bank": "Bonifico",
-      "online": "Pagato online"
+      "online": "Pagato online",
+      "loyalty": "Punti"
     },
     "booking": "Incasso dell'appuntamento {{ref}} · {{name}}",
     "notThisBooking": "Non questo appuntamento",
@@ -1763,7 +1801,9 @@
       "active": "Attivo (la cassa lo accetta)",
       "deleteTitle": "Eliminare il coupon {{code}}?",
       "deleteBody": "Il codice smette subito di funzionare. Le vendite passate continuano a mostrarlo."
-    }
+    },
+    "points_one": "{{count}} punto (vale {{worth}})",
+    "points_other": "{{count}} punti (valgono {{worth}})"
   },
   "commissions": {
     "title": "Commissioni",

@@ -68,7 +68,8 @@ export interface Sale {
 }
 
 export const TILL_METHODS = ['cash', 'card', 'upi', 'bank'] as const
-export type TillMethod = (typeof TILL_METHODS)[number]
+/** `loyalty`: the client's points (offered only when the salon has loyalty on and the sale has a client). */
+export type TillMethod = (typeof TILL_METHODS)[number] | 'loyalty'
 export interface PaymentDraft {
   method: TillMethod
   amount: string

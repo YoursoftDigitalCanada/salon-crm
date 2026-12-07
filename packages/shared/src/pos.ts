@@ -36,8 +36,8 @@ export const saleItemSchema = z.object({
 });
 export type SaleItemInput = z.infer<typeof saleItemSchema>;
 
-/** Ways to pay at the till for now; gift cards, wallet and loyalty points come with those features. */
-export const TILL_METHODS = ["cash", "card", "upi", "bank", "online"] as const;
+/** Ways to pay at the till; gift cards and wallet come with those features. `loyalty`: the client's points, by their worth. */
+export const TILL_METHODS = ["cash", "card", "upi", "bank", "online", "loyalty"] as const;
 
 export const salePaymentSchema = z.object({
   method: z.enum(TILL_METHODS),
@@ -334,3 +334,35 @@ export type CommissionListQuery = z.infer<typeof commissionListSchema>;
 /** POST /commissions/payout: a stylist's commission for a month is paid out (what isn't marked paid yet). */
 export const commissionPayoutSchema = z.object({ period: periodSchema, staffId: uuid("staff member") });
 export type CommissionPayoutInput = z.infer<typeof commissionPayoutSchema>;
+
+/* ---------------- loyalty points (PLAN.md §2G "Loyalty points") ---------------- */
+
+/**
+ * Settings → Loyalty: clients earn `earnPerUnit` points for each 1.00 they spend (before tax, after discounts; not on
+ * what they pay with points); a point is worth `pointValue` at the till, from `minRedeem` points at a time, for at most
+ * `maxRedeemPct` % of a sale.
+ */
+export const loyaltySettingsSchema = z.object({
+  enabled: z.boolean(),
+  earnPerUnit: z
+    .union([z.string(), z.number()])
+    .transform((v) => String(v).trim())
+    .refine((v) => /^\d{1,4}(?:\.\d{1,2})?$/.test(v) && Number(v) <= 1000, "0 to 1000, up to 2 decimals"),
+  pointValue: priceSchema.refine((v) => Number(v) > 0, "More than 0").refine((v) => Number(v) <= 1000, "At most 1000"),
+  minRedeem: z.number({ invalid_type_error: "A whole number", required_error: "Required" }).int("A whole number").min(0, "0 or more").max(1_000_000, "Too large"),
+  maxRedeemPct: z.number({ invalid_type_error: "A whole number", required_error: "Required" }).int("A whole number").min(1, "At least 1 %").max(100, "At most 100 %"),
+});
+export type LoyaltySettings = z.infer<typeof loyaltySettingsSchema>;
+export const LOYALTY_DEFAULTS: LoyaltySettings = { enabled: false, earnPerUnit: "1", pointValue: "0.05", minRedeem: 100, maxRedeemPct: 100 };
+
+/** POST /clients/:id/loyalty: points given (goodwill, a birthday) or taken off by hand, with why. */
+export const loyaltyAdjustSchema = z.object({
+  points: z
+    .number()
+    .int("A whole number")
+    .min(-1_000_000, "Too large")
+    .max(1_000_000, "Too large")
+    .refine((v) => v !== 0, "Not 0"),
+  note: z.string().trim().min(1, "Required").max(200, "At most 200 characters"),
+});
+export type LoyaltyAdjustInput = z.infer<typeof loyaltyAdjustSchema>;

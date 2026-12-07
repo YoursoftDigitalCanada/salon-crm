@@ -15,6 +15,7 @@ import { PaymentsService } from "../payments/payments.service";
 import { partsOf } from "../setup/setup.service";
 import { settleCommissions } from "./commissions.service";
 import { couponForCart } from "./coupons.service";
+import { pointsFor, settleLoyalty, spendPoints } from "./loyalty.service";
 import { RegisterService } from "./register.service";
 
 const notFound = (what: string, field?: string) =>
@@ -340,6 +341,9 @@ export class SalesService {
           });
         const settled = settle(d.payments, totals.totalCents - depositCents);
         changeCents = settled.changeCents;
+        // Paid with the client's points: checked (and the client locked) before anything is written.
+        const pointsCents = settled.rows.filter((r) => r.method === "loyalty").reduce((x, r) => x + r.cents, 0);
+        const points = pointsCents ? await pointsFor(tx, a.tenantId, clientId, pointsCents, totals.totalCents) : 0;
         const paidCents = depositCents + settled.rows.reduce((s, r) => s + r.cents, 0);
         const paid = paidCents >= totals.totalCents;
         const status = paid ? "paid" : paidCents > 0 ? "partially_paid" : "open";
@@ -436,8 +440,12 @@ export class SalesService {
               : {}),
           },
         });
+        if (points) await spendPoints(tx, a.tenantId, clientId!, sale.id, points, a.userId || null);
         if (!paid) completeVisit = null;
-        else await settleCommissions(tx, a.tenantId, sale.id, "sale");
+        else {
+          await settleCommissions(tx, a.tenantId, sale.id, "sale");
+          await settleLoyalty(tx, a.tenantId, sale.id, "sale");
+        }
         return presentSale(await tx.sale.findUniqueOrThrow({ where: { id: sale.id }, include }));
       });
     } catch (err) {
@@ -479,6 +487,9 @@ export class SalesService {
       const due = cents(s.total) - cents(s.paidTotal);
       const settled = settle(payments, due);
       changeCents = settled.changeCents;
+      const pointsCents = settled.rows.filter((r) => r.method === "loyalty").reduce((x, r) => x + r.cents, 0);
+      const earlier = s.payments.filter((p) => p.method === "loyalty").reduce((x, p) => x + cents(p.amount), 0);
+      const points = pointsCents ? await pointsFor(tx, a.tenantId, s.clientId, pointsCents, cents(s.total), earlier) : 0;
       const paidCents = cents(s.paidTotal) + settled.rows.reduce((x, r) => x + r.cents, 0);
       const paid = paidCents >= cents(s.total);
       const t0 = Date.now();
@@ -503,7 +514,11 @@ export class SalesService {
         ip: a.ip,
         diff: { payments: settled.rows.map((r) => ({ method: r.method, amount: fromCents(r.cents) })), paid },
       });
-      if (paid) await settleCommissions(tx, a.tenantId, s.id, "sale");
+      if (points) await spendPoints(tx, a.tenantId, s.clientId!, s.id, points, a.userId || null);
+      if (paid) {
+        await settleCommissions(tx, a.tenantId, s.id, "sale");
+        await settleLoyalty(tx, a.tenantId, s.id, "sale");
+      }
       if (paid && s.appointmentId) {
         const appt = await tx.appointment.findFirst({ where: { tenantId: a.tenantId, id: s.appointmentId, deletedAt: null }, select: { status: true } });
         if (appt && COMPLETABLE.includes(appt.status)) completeVisit = s.appointmentId;
@@ -628,6 +643,7 @@ export class SalesService {
       if (full) await tx.sale.update({ where: { id: s.id }, data: { status: "refunded" } });
       // Money back takes back that share of the stylists' commission.
       await settleCommissions(tx, a.tenantId, s.id, "refund");
+      await settleLoyalty(tx, a.tenantId, s.id, "refund");
       await this.audit.write(tx, {
         tenantId: a.tenantId,
         userId: a.userId || null,
@@ -667,6 +683,7 @@ export class SalesService {
       if (back > 0) await this.giveBack(tx, a, s, [{ itemId: null, qty: 0, cents: back }], `Void: ${reason}`, false, deposit);
       await tx.sale.update({ where: { id: s.id }, data: { status: "void", closedAt: s.closedAt ?? new Date() } });
       await settleCommissions(tx, a.tenantId, s.id, "void");
+      await settleLoyalty(tx, a.tenantId, s.id, "void");
       // The coupon's use is given back (a sale rung up by mistake didn't use it).
       if (s.couponId) await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(used_count - 1, 0), updated_at = now() WHERE tenant_id = ${a.tenantId}::uuid AND id = ${s.couponId}::uuid`;
       await this.audit.write(tx, {

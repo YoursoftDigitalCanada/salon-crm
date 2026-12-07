@@ -733,6 +733,10 @@ model LoyaltyEntry loyalty_ledger tenant nosoft file=pos
   reason text
   ref_type text?
   ref_id uuid?
+  note text?
+  created_by uuid? -> User setnull
+  @@index([tenantId, clientId, createdAt])
+  @@index([tenantId, refId])
 
 model WalletEntry wallet_ledger tenant nosoft file=pos
   client_id uuid -> Client cascade

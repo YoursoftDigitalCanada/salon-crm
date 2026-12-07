@@ -77,7 +77,7 @@ describe("merge", () => {
     await q("INSERT INTO appointments (tenant_id, branch_id, client_id, ref_code, starts_at, ends_at) VALUES ($1, $2, $3, 'M1', now() + interval '1 day', now() + interval '1 day 1 hour')", [t, branch, dupe.id]);
     const camp = (await q("INSERT INTO campaigns (tenant_id, name, channel) VALUES ($1, 'Diwali', 'whatsapp') RETURNING id", [t]))[0].id;
     await q("INSERT INTO campaign_recipients (tenant_id, campaign_id, client_id) VALUES ($1, $2, $3), ($1, $2, $4)", [t, camp, keep.id, dupe.id]);
-    await q("INSERT INTO loyalty_ledger (tenant_id, client_id, points, reason) VALUES ($1, $2, 40, 'visit')", [t, dupe.id]);
+    await q("INSERT INTO loyalty_ledger (tenant_id, client_id, points, reason, note) VALUES ($1, $2, 40, 'adjust', 'Welcome')", [t, dupe.id]);
     await q("UPDATE clients SET loyalty_points = 40, wallet_balance = 250, no_show_count = 1 WHERE id = $1", [dupe.id]);
     await q("UPDATE clients SET loyalty_points = 10 WHERE id = $1", [keep.id]);
 

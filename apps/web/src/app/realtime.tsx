@@ -47,6 +47,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       void qc.invalidateQueries({ queryKey: ['sales'] })
       void qc.invalidateQueries({ queryKey: ['register'] })
       void qc.invalidateQueries({ queryKey: ['commissions'] })
+      // A client's visits, spend and loyalty points move with their sales.
+      void qc.invalidateQueries({ queryKey: ['clients'] })
     })
     s.on('commissions.changed', () => void qc.invalidateQueries({ queryKey: ['commissions'] }))
     s.on('register.changed', () => void qc.invalidateQueries({ queryKey: ['register'] }))

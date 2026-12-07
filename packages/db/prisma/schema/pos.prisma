@@ -292,19 +292,24 @@ model GiftCard {
 }
 
 model LoyaltyEntry {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId  String   @map("tenant_id") @db.Uuid
-  clientId  String   @map("client_id") @db.Uuid
-  client    Client   @relation("LoyaltyEntry_clientId", fields: [clientId], references: [id], onDelete: Cascade)
-  points    Int
-  reason    String
-  refType   String?  @map("ref_type")
-  refId     String?  @map("ref_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  clientId     String   @map("client_id") @db.Uuid
+  client       Client   @relation("LoyaltyEntry_clientId", fields: [clientId], references: [id], onDelete: Cascade)
+  points       Int
+  reason       String
+  refType      String?  @map("ref_type")
+  refId        String?  @map("ref_id") @db.Uuid
+  note         String?
+  createdBy    String?  @map("created_by") @db.Uuid
+  createdByRel User?    @relation("LoyaltyEntry_createdBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
   @@index([tenantId])
+  @@index([tenantId, clientId, createdAt])
+  @@index([tenantId, refId])
   @@map("loyalty_ledger")
 }
 

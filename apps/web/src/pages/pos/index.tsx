@@ -293,6 +293,8 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
       {charging && q ? (
         <ChargeModal
           due={q.due}
+          total={q.total}
+          clientId={body.clientId}
           submit={(payments, key) => api<Sale>('/sales', { body: { ...body, payments }, headers: { 'Idempotency-Key': key } })}
           money={money}
           onClose={() => setCharging(false)}

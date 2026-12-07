@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { LoyaltySettings } from '@salon/shared'
 import { useAuth } from '../../app/auth'
 import { Alert, useErrorText } from '../../auth/kit'
 import { Chip, Icon, Modal } from '../../components/typed'
-import { ApiError } from '../../lib/api'
+import { api, ApiError } from '../../lib/api'
 import { cx } from '../../lib/format'
 import { isMoney, type PaymentDraft, type Sale, tally, TILL_METHODS, type TillMethod } from './data'
 import { ReceiptActions } from './Receipt'
@@ -24,12 +25,17 @@ export function Row({ label, value, grand, testId }: { label: string; value: str
 /** Take payment of `due`: one or more ways; `submit` sends them (a new sale, or the rest of an open one). */
 export function ChargeModal({
   due,
+  total,
+  clientId,
   submit,
   money,
   onClose,
   onDone,
 }: {
   due: string
+  /** The whole sale (points pay at most a share of it); the client whose points can pay. */
+  total?: string
+  clientId?: string | null
   submit: (payments: PaymentDraft[], key: string) => Promise<Sale>
   money: (v: string | number) => string
   onClose: () => void
@@ -40,7 +46,16 @@ export function ChargeModal({
   const qc = useQueryClient()
   const { session } = useAuth()
   const india = session?.tenant?.country === 'IN'
-  const methods = TILL_METHODS.filter((m) => m !== 'upi' || india)
+  const { can } = useAuth()
+  // The client's points, when the salon has loyalty on.
+  const loyalty = useQuery({ queryKey: ['settings', 'loyalty'], queryFn: () => api<LoyaltySettings>('/loyalty-settings'), enabled: Boolean(clientId) })
+  const points = useQuery({
+    queryKey: ['clients', clientId, 'loyalty'],
+    queryFn: () => api<{ balance: number; worth: string }>(`/clients/${clientId}/loyalty`),
+    enabled: Boolean(clientId && loyalty.data?.enabled && can('clients.view')),
+  })
+  const usable = loyalty.data?.enabled && points.data && points.data.balance >= loyalty.data.minRedeem && points.data.balance > 0
+  const methods: TillMethod[] = [...TILL_METHODS.filter((m) => m !== 'upi' || india), ...(usable ? (['loyalty'] as const) : [])]
   const [payments, setPayments] = useState<PaymentDraft[]>([{ method: 'cash', amount: due }])
   // One key per checkout: a double tap or a retry after a dropped connection rings up one sale.
   const [key] = useState(() => crypto.randomUUID())
@@ -55,7 +70,14 @@ export function ChargeModal({
     },
   })
   const set = (i: number, p: Partial<PaymentDraft>) => setPayments((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)))
-  const addMethod = (method: TillMethod) => setPayments((l) => [...l, { method, amount: sum.left }])
+  /** Points pay in whole points, up to what the client has and the salon's share of the sale. */
+  const pointsAmount = (left: string) => {
+    if (!loyalty.data || !points.data) return left
+    const step = Math.round(Number(loyalty.data.pointValue) * 100)
+    const cap = Math.min(Math.round(Number(left) * 100), Math.round(Number(points.data.worth) * 100), Math.floor((Math.round(Number(total ?? due) * 100) * loyalty.data.maxRedeemPct) / 100))
+    return (Math.floor(cap / step) * step / 100).toFixed(2)
+  }
+  const addMethod = (method: TillMethod) => setPayments((l) => [...l, { method, amount: method === 'loyalty' ? pointsAmount(sum.left) : sum.left }])
   const conflict = sell.error instanceof ApiError && (sell.error.code === 'ALREADY_CHECKED_OUT' || sell.error.code === 'INVALID_STATUS')
 
   return (
@@ -77,6 +99,11 @@ export function ChargeModal({
         </>
       }
     >
+      {usable && points.data ? (
+        <p className="pos-points" data-testid="client-points">
+          <Icon name="star" size={14} /> {t('pos.points', { count: points.data.balance, worth: money(points.data.worth) })}
+        </p>
+      ) : null}
       <ul className="pos-pays" aria-label={t('pos.payments')}>
         {payments.map((p, i) => (
           <li key={i} className="pos-pay">

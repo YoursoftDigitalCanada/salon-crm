@@ -240,6 +240,23 @@
   white-space: pre-wrap;
 }
 
+/* Loyalty */
+.cl-loyalty-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cl-loyalty-head strong {
+  font-size: 1.25rem;
+}
+.cl-points {
+  color: var(--green, inherit);
+}
+.cl-points.neg {
+  color: var(--red, #e5484d);
+}
+
 /* Files */
 .cl-file-grid {
   list-style: none;
