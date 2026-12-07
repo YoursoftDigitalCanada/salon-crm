@@ -1,0 +1,109 @@
+import { z } from "zod";
+import { optionalText } from "./onboarding";
+import { dateSchema } from "./setup";
+import { e164Schema } from "./validation";
+
+/** Clients CRM (PLAN.md §6 "CRM / Clients", §5.4). */
+
+const name = (max: number) => z.string().trim().min(1, "Required").max(max, `At most ${max} characters`);
+const uuid = (what: string) => z.string().uuid(`Pick a ${what}`);
+const phone = z.union([e164Schema, z.literal("").transform(() => null)]).nullable().optional();
+const email = z.union([z.string().trim().toLowerCase().email("Enter a valid email address").max(254), z.literal("").transform(() => null)]).nullable().optional();
+
+export const GENDERS = ["female", "male", "other", "unspecified"] as const;
+export const NOTE_KINDS = ["note", "formula", "allergy", "medical"] as const;
+export const OPT_IN_CHANNELS = ["marketing", "whatsapp", "sms", "email"] as const;
+
+/**
+ * A birthday: a real date, not before 1900 and not in the future (Pronto's rule). "Future" allows one day of slack,
+ * since today in the salon's zone can be tomorrow in UTC.
+ */
+export const birthdaySchema = dateSchema.refine((v) => v >= "1900-01-01" && Date.parse(`${v}T00:00:00Z`) <= Date.now() + 86_400_000, "Enter a valid birthday");
+
+export const clientCreateSchema = z.object({
+  firstName: name(80),
+  lastName: optionalText(80),
+  phone,
+  email,
+  gender: z.enum(GENDERS).optional(),
+  birthday: z.union([birthdaySchema, z.literal("").transform(() => null)]).nullable().optional(),
+  address: optionalText(300),
+  source: optionalText(60),
+  referredByClientId: uuid("client").nullable().optional(),
+  notes: optionalText(2000),
+  preferredStaffId: uuid("staff member").nullable().optional(),
+  locale: z.enum(["en", "hi", "es", "pt", "it"]).nullable().optional(),
+  optInMarketing: z.boolean().optional(),
+  optInWhatsapp: z.boolean().optional(),
+  optInSms: z.boolean().optional(),
+  optInEmail: z.boolean().optional(),
+  tagIds: z.array(uuid("tag")).max(50, "At most 50 tags").optional(),
+});
+export const clientUpdateSchema = clientCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type ClientCreate = z.infer<typeof clientCreateSchema>;
+export type ClientUpdate = z.infer<typeof clientUpdateSchema>;
+
+/* ---------------- list filters (also what a saved segment stores) ---------------- */
+
+const csvIds = z
+  .union([z.array(z.string()), z.string()])
+  .transform((v) => (Array.isArray(v) ? v : v.split(",")).map((s) => s.trim()).filter(Boolean))
+  .pipe(z.array(z.string().uuid("Not a valid id")).max(50));
+const num = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+const money = z.coerce.number().min(0).max(100_000_000);
+
+/** Who to show: every condition must hold. Stored as a segment's filter, so only add optional keys. */
+export const clientFilterSchema = z
+  .object({
+    q: z.string().trim().max(100).optional(),
+    tagIds: csvIds.optional(),
+    gender: z.enum(GENDERS).optional(),
+    preferredStaffId: z.string().uuid().optional(),
+    optIn: z.enum(OPT_IN_CHANNELS).optional(),
+    birthdayMonth: num(1, 12).optional(),
+    minVisits: num(0, 100_000).optional(),
+    maxVisits: num(0, 100_000).optional(),
+    minSpent: money.optional(),
+    /** Seen within / not seen for this many days ("lapsed 60 days" = notSeenDays 60). Never-seen clients count as not seen. */
+    seenWithinDays: num(1, 3650).optional(),
+    notSeenDays: num(1, 3650).optional(),
+    createdFrom: dateSchema.optional(),
+    createdTo: dateSchema.optional(),
+  })
+  .superRefine((f, ctx) => {
+    if (f.minVisits !== undefined && f.maxVisits !== undefined && f.maxVisits < f.minVisits)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["maxVisits"], message: "Less than the minimum" });
+    if (f.createdFrom && f.createdTo && f.createdTo < f.createdFrom) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["createdTo"], message: "Ends before it starts" });
+  });
+export type ClientFilter = z.infer<typeof clientFilterSchema>;
+
+export const CLIENT_SORTS = ["name", "createdAt", "lastVisitAt", "totalSpent", "visitsCount"] as const;
+export const clientListQuerySchema = z.intersection(
+  clientFilterSchema,
+  z.object({
+    sort: z.enum(CLIENT_SORTS).default("name"),
+    dir: z.enum(["asc", "desc"]).optional(),
+    page: num(1, 100_000).default(1),
+    limit: num(1, 100).default(50),
+  }),
+);
+export type ClientListQuery = z.infer<typeof clientListQuerySchema>;
+
+/* ---------------- tags and notes ---------------- */
+
+export const tagCreateSchema = z.object({
+  name: name(40),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #7c5cff").transform((c) => c.toLowerCase()).nullable().optional(),
+});
+export const tagUpdateSchema = tagCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type TagCreate = z.infer<typeof tagCreateSchema>;
+export type TagUpdate = z.infer<typeof tagUpdateSchema>;
+
+export const clientNoteCreateSchema = z.object({
+  body: z.string().trim().min(1, "Required").max(5000, "At most 5000 characters"),
+  kind: z.enum(NOTE_KINDS).optional(),
+  isPinned: z.boolean().optional(),
+});
+export const clientNoteUpdateSchema = clientNoteCreateSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type ClientNoteCreate = z.infer<typeof clientNoteCreateSchema>;
+export type ClientNoteUpdate = z.infer<typeof clientNoteUpdateSchema>;

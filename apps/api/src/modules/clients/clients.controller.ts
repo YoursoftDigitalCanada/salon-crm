@@ -1,0 +1,130 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
+import { ZodPipe } from "@salon/server-kit";
+import {
+  type ClientCreate,
+  clientCreateSchema,
+  type ClientListQuery,
+  clientListQuerySchema,
+  type ClientNoteCreate,
+  clientNoteCreateSchema,
+  type ClientNoteUpdate,
+  clientNoteUpdateSchema,
+  type ClientUpdate,
+  clientUpdateSchema,
+  type TagCreate,
+  tagCreateSchema,
+  type TagUpdate,
+  tagUpdateSchema,
+} from "@salon/shared";
+import { z } from "zod";
+import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { ClientsService } from "./clients.service";
+
+const id = new ParseUUIDPipe();
+const t = (a: AuthContext) => a as TenantAuth;
+const tagBody = z.object({ tagId: z.string().uuid("Pick a tag") });
+
+/**
+ * PLAN.md §6 "CRM / Clients" and §8 routes. Reading needs `clients.view` (every client) or `clients.own` (staff: their
+ * own clients), checked in the service; changes need `clients.edit`.
+ */
+@Controller()
+export class ClientsController {
+  constructor(private readonly clients: ClientsService) {}
+
+  @Get("clients")
+  list(@Auth() a: AuthContext, @Query(new ZodPipe(clientListQuerySchema)) q: ClientListQuery) {
+    return this.clients.list(t(a), q);
+  }
+
+  @Get("clients/:id")
+  get(@Auth() a: AuthContext, @Param("id", id) cid: string) {
+    return this.clients.get(t(a), cid);
+  }
+
+  @RequirePerm("clients.edit")
+  @Post("clients")
+  create(@Auth() a: AuthContext, @Body(new ZodPipe(clientCreateSchema)) body: ClientCreate) {
+    return this.clients.create(t(a), body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Patch("clients/:id")
+  update(@Auth() a: AuthContext, @Param("id", id) cid: string, @Body(new ZodPipe(clientUpdateSchema)) body: ClientUpdate) {
+    return this.clients.update(t(a), cid, body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Delete("clients/:id")
+  @HttpCode(204)
+  async remove(@Auth() a: AuthContext, @Param("id", id) cid: string) {
+    await this.clients.remove(t(a), cid);
+  }
+
+  /* tags on a client */
+
+  @RequirePerm("clients.edit")
+  @Post("clients/:id/tags")
+  @HttpCode(200)
+  tag(@Auth() a: AuthContext, @Param("id", id) cid: string, @Body(new ZodPipe(tagBody)) body: z.infer<typeof tagBody>) {
+    return this.clients.addTag(t(a), cid, body.tagId);
+  }
+
+  @RequirePerm("clients.edit")
+  @Delete("clients/:id/tags/:tagId")
+  untag(@Auth() a: AuthContext, @Param("id", id) cid: string, @Param("tagId", id) tagId: string) {
+    return this.clients.untag(t(a), cid, tagId);
+  }
+
+  /* notes */
+
+  @Get("clients/:id/notes")
+  notes(@Auth() a: AuthContext, @Param("id", id) cid: string) {
+    return this.clients.listNotes(t(a), cid);
+  }
+
+  @RequirePerm("clients.edit")
+  @Post("clients/:id/notes")
+  addNote(@Auth() a: AuthContext, @Param("id", id) cid: string, @Body(new ZodPipe(clientNoteCreateSchema)) body: ClientNoteCreate) {
+    return this.clients.addNote(t(a), cid, body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Patch("clients/:id/notes/:noteId")
+  updateNote(@Auth() a: AuthContext, @Param("id", id) cid: string, @Param("noteId", id) nid: string, @Body(new ZodPipe(clientNoteUpdateSchema)) body: ClientNoteUpdate) {
+    return this.clients.updateNote(t(a), cid, nid, body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Delete("clients/:id/notes/:noteId")
+  @HttpCode(204)
+  async removeNote(@Auth() a: AuthContext, @Param("id", id) cid: string, @Param("noteId", id) nid: string) {
+    await this.clients.removeNote(t(a), cid, nid);
+  }
+
+  /* the salon's tags */
+
+  @Get("tags")
+  tags(@Auth() a: AuthContext) {
+    return this.clients.listTags(t(a));
+  }
+
+  @RequirePerm("clients.edit")
+  @Post("tags")
+  createTag(@Auth() a: AuthContext, @Body(new ZodPipe(tagCreateSchema)) body: TagCreate) {
+    return this.clients.createTag(t(a), body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Patch("tags/:id")
+  updateTag(@Auth() a: AuthContext, @Param("id", id) tid: string, @Body(new ZodPipe(tagUpdateSchema)) body: TagUpdate) {
+    return this.clients.updateTag(t(a), tid, body);
+  }
+
+  @RequirePerm("clients.edit")
+  @Delete("tags/:id")
+  @HttpCode(204)
+  async removeTag(@Auth() a: AuthContext, @Param("id", id) tid: string) {
+    await this.clients.removeTag(t(a), tid);
+  }
+}

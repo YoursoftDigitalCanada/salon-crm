@@ -19,6 +19,8 @@ import { MeController } from "./modules/me/me.controller";
 import { OnboardingController } from "./modules/onboarding/onboarding.controller";
 import { CatalogController } from "./modules/catalog/catalog.controller";
 import { CatalogService } from "./modules/catalog/catalog.service";
+import { ClientsController } from "./modules/clients/clients.controller";
+import { ClientsService } from "./modules/clients/clients.service";
 import { StaffController } from "./modules/staff/staff.controller";
 import { StaffService } from "./modules/staff/staff.service";
 import { BusinessController } from "./modules/business/business.controller";
@@ -41,7 +43,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, StorageModule],
-      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController],
+      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController, ClientsController],
       providers: [
         {
           provide: HEALTH_OPTIONS,
@@ -65,6 +67,7 @@ export class AppModule {
         SetupService,
         CatalogService,
         StaffService,
+        ClientsService,
         BusinessService,
         RealtimeService,
       ],
