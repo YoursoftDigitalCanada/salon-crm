@@ -8,6 +8,7 @@ import { MailService } from "../../src/modules/mail/mail.service";
 import { S3StorageProvider } from "../../src/modules/storage/s3-storage.provider";
 import Stripe from "stripe";
 import { RazorpayDeposits, StripeDeposits } from "../../src/modules/payments/providers";
+import { type Fetch, msg91SendSms, telegramBotInfo, telegramSend, twilioSendSms, viberBotInfo, viberSend } from "@salon/channels";
 
 const ENV_FILE = resolve(__dirname, "../../../../.env");
 if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
@@ -226,9 +227,38 @@ describe("Payments", () => {
 });
 // Arrive with their phases; each becomes a real check like the ones above when its provider is built.
 describe("Messaging", () => {
-  it.todo("Twilio SMS: a real text to LIVE_TEST_PHONE and its delivery status callback (Phase 10)");
-  it.todo("MSG91 (India): a DLT template text to LIVE_TEST_PHONE (Phase 10)");
-  it.todo("Telegram and Viber: a message to a test chat (Phase 10)");
+  // A salon's own accounts (Settings → Channels), here as LIVE_TEST_* keys: each text or message is a real one.
+  const live: Fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+  when(has("LIVE_TEST_TWILIO_ACCOUNT_SID", "LIVE_TEST_TWILIO_AUTH_TOKEN", "LIVE_TEST_TWILIO_FROM", "LIVE_TEST_PHONE"))(
+    "Twilio SMS: a real text to LIVE_TEST_PHONE",
+    async () => {
+      const acct = { accountSid: e.LIVE_TEST_TWILIO_ACCOUNT_SID!, authToken: e.LIVE_TEST_TWILIO_AUTH_TOKEN!, from: e.LIVE_TEST_TWILIO_FROM! };
+      const r = await twilioSendSms(live, acct, { to: e.LIVE_TEST_PHONE!, body: `Salon CRM live test ${stamp()}` });
+      expect(r.providerId).toMatch(/^SM/);
+    },
+  );
+  when(has("LIVE_TEST_MSG91_AUTHKEY", "LIVE_TEST_MSG91_TEMPLATE_ID", "LIVE_TEST_PHONE"))(
+    "MSG91 (India): a DLT template text to LIVE_TEST_PHONE",
+    async () => {
+      const r = await msg91SendSms(live, { authKey: e.LIVE_TEST_MSG91_AUTHKEY!, templateId: e.LIVE_TEST_MSG91_TEMPLATE_ID! }, { to: e.LIVE_TEST_PHONE!, body: `Salon CRM live test ${stamp()}` });
+      expect(r.providerId).toBeTruthy();
+    },
+  );
+  when(has("LIVE_TEST_TELEGRAM_BOT_TOKEN", "LIVE_TEST_TELEGRAM_CHAT_ID"))(
+    "Telegram: the bot answers getMe and sends a message to the test chat",
+    async () => {
+      const bot = await telegramBotInfo(live, e.LIVE_TEST_TELEGRAM_BOT_TOKEN!);
+      expect(bot.username).toBeTruthy();
+      expect((await telegramSend(live, e.LIVE_TEST_TELEGRAM_BOT_TOKEN!, e.LIVE_TEST_TELEGRAM_CHAT_ID!, `Salon CRM live test ${stamp()}`)).providerId).toBeTruthy();
+    },
+  );
+  when(has("LIVE_TEST_VIBER_TOKEN", "LIVE_TEST_VIBER_USER_ID"))(
+    "Viber: the bot's account info and a message to the test user",
+    async () => {
+      expect((await viberBotInfo(live, e.LIVE_TEST_VIBER_TOKEN!)).name).toBeTruthy();
+      expect((await viberSend(live, e.LIVE_TEST_VIBER_TOKEN!, e.LIVE_TEST_VIBER_USER_ID!, `Salon CRM live test ${stamp()}`, "Salon CRM")).providerId).toBeTruthy();
+    },
+  );
   it.todo(
     "Meta WhatsApp: an approved template to LIVE_TEST_PHONE and its status webhook (Phase 11)",
   );

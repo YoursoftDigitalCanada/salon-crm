@@ -753,16 +753,24 @@
         "authToken": "बॉट टोकन"
       },
       "sms": {
-        "title": "SMS (Twilio)",
-        "sub": "आपके अपने Twilio नंबर से क्लाइंट्स को SMS",
-        "how": "Twilio Console से Account SID, Auth Token और भेजने वाला नंबर (या Messaging Service) कॉपी करें।",
+        "title": "टेक्स्ट संदेश (SMS)",
+        "sub": "आपके अपने Twilio नंबर से, या भारत में MSG91 के ज़रिए, ग्राहकों को SMS",
         "accountSid": "Account SID",
         "authToken": "Auth Token",
         "from": "भेजने वाला (नंबर या Messaging Service SID)",
         "inbound": "आने वाले SMS का URL",
         "inboundHint": "Twilio Console में अपना नंबर खोलें, और Messaging में \"A message comes in\" को इस URL पर सेट करें (Webhook, HTTP POST)। तब ग्राहकों के SMS, और STOP, इनबॉक्स में आएँगे।",
         "copy": "कॉपी करें",
-        "copied": "कॉपी हो गया"
+        "copied": "कॉपी हो गया",
+        "how_twilio": "Twilio Console से Account SID, Auth Token और भेजने वाला नंबर (या Messaging Service) कॉपी करें।",
+        "provider": "किसके ज़रिए भेजें",
+        "how_msg91": "MSG91 में ऐसा DLT-स्वीकृत टेम्पलेट लें जिसका पूरा टेक्स्ट एक वेरिएबल (##var##) हो, और उसकी टेम्पलेट id कॉपी करें; authkey API में है। हर संदेश उसी वेरिएबल में जाता है। MSG91 के SMS एकतरफ़ा हैं: जवाब इनबॉक्स में नहीं आते।",
+        "authKey": "Authkey",
+        "templateId": "DLT टेम्पलेट id",
+        "providers": {
+          "twilio": "Twilio",
+          "msg91": "MSG91 (भारत)"
+        }
       }
     }
   },

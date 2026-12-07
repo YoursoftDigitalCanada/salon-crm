@@ -9,27 +9,55 @@ export type OwnChannel = (typeof OWN_CHANNELS)[number];
 
 const token = (re: RegExp, hint: string) => z.string().trim().max(300).regex(re, hint);
 
-export const channelConnectSchema = z.discriminatedUnion("channel", [
-  z.object({
-    channel: z.literal("telegram"),
-    /** From @BotFather: the bot's id, a colon, then its secret (Telegram's "123456:ABC-DEF…"). */
-    botToken: token(/^\d{5,}:[A-Za-z0-9_-]{20,}$/, "Paste the token @BotFather gave you: digits, a colon, then letters and digits"),
-  }),
-  z.object({
-    channel: z.literal("viber"),
-    /** From the Viber bot's admin panel. */
-    authToken: token(/^[A-Za-z0-9-]{20,}$/, "Paste the bot's token from the Viber admin panel"),
-  }),
-  z.object({
-    channel: z.literal("sms"),
-    provider: z.literal("twilio"),
-    /** Twilio Console → Account info. */
-    accountSid: token(/^AC[0-9a-fA-F]{32}$/, "The Account SID starts with AC and has 34 characters"),
-    authToken: token(/^[0-9a-fA-F]{32}$/, "The Auth Token has 32 letters and digits"),
-    /** A Twilio number (E.164) or a Messaging Service SID. */
-    from: token(/^(\+[1-9]\d{6,14}|MG[0-9a-fA-F]{32})$/, "A Twilio number in international format (+14165550100) or a Messaging Service SID (MG…)"),
-  }),
-]);
+/** Who sends a salon's texts: Twilio (Canada and most countries) or MSG91 (India, through a DLT-approved template). */
+export const SMS_PROVIDERS = ["twilio", "msg91"] as const;
+export type SmsProvider = (typeof SMS_PROVIDERS)[number];
+
+const twilioFields = {
+  /** Twilio Console → Account info. */
+  accountSid: token(/^AC[0-9a-fA-F]{32}$/, "The Account SID starts with AC and has 34 characters"),
+  authToken: token(/^[0-9a-fA-F]{32}$/, "The Auth Token has 32 letters and digits"),
+  /** A Twilio number (E.164) or a Messaging Service SID. */
+  from: token(/^(\+[1-9]\d{6,14}|MG[0-9a-fA-F]{32})$/, "A Twilio number in international format (+14165550100) or a Messaging Service SID (MG…)"),
+};
+const msg91Fields = {
+  /** MSG91 panel → API → authkey. */
+  authKey: token(/^[A-Za-z0-9]{10,100}$/, "Paste the authkey from MSG91: letters and digits"),
+  /** The DLT-approved template (MSG91's template id) with one variable, ##var##, for the whole message. */
+  templateId: token(/^[A-Za-z0-9]{6,64}$/, "Paste the template id from MSG91: letters and digits"),
+};
+const ALL_SMS = { ...twilioFields, ...msg91Fields };
+
+export const channelConnectSchema = z
+  .discriminatedUnion("channel", [
+    z.object({
+      channel: z.literal("telegram"),
+      /** From @BotFather: the bot's id, a colon, then its secret (Telegram's "123456:ABC-DEF…"). */
+      botToken: token(/^\d{5,}:[A-Za-z0-9_-]{20,}$/, "Paste the token @BotFather gave you: digits, a colon, then letters and digits"),
+    }),
+    z.object({
+      channel: z.literal("viber"),
+      /** From the Viber bot's admin panel. */
+      authToken: token(/^[A-Za-z0-9-]{20,}$/, "Paste the bot's token from the Viber admin panel"),
+    }),
+    // One provider's fields, all of them (zod 3 can't nest a second discriminated union, so checked below).
+    z.object({
+      channel: z.literal("sms"),
+      provider: z.enum(SMS_PROVIDERS),
+      accountSid: twilioFields.accountSid.optional(),
+      authToken: twilioFields.authToken.optional(),
+      from: twilioFields.from.optional(),
+      authKey: msg91Fields.authKey.optional(),
+      templateId: msg91Fields.templateId.optional(),
+    }),
+  ])
+  .superRefine((d, ctx) => {
+    if (d.channel !== "sms") return;
+    const need = Object.keys(d.provider === "twilio" ? twilioFields : msg91Fields) as (keyof typeof ALL_SMS)[];
+    for (const k of need) if (!d[k]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: "Required" });
+    for (const k of Object.keys(ALL_SMS) as (keyof typeof ALL_SMS)[])
+      if (!need.includes(k) && d[k] !== undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: `Not used with ${d.provider === "twilio" ? "Twilio" : "MSG91"}` });
+  });
 export type ChannelConnectInput = z.infer<typeof channelConnectSchema>;
 
 /** POST /channels/sms/test: one text to this number. */

@@ -2,7 +2,7 @@
 // bot, Viber bot and Twilio account in Settings → Channels. The token is checked with the provider and the webhook set
 // (CHANNELS_MODE=fake answers as they do and keeps what was sent); keys are kept encrypted and never shown or audited.
 // Webhook calls get in only with the salon's Telegram secret or Viber signature.
-import { createHmac, randomInt } from "node:crypto";
+import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { call, type Harness, joinAs, openHarness, register as signUp } from "./support";
 
 let h: Harness;
@@ -33,10 +33,10 @@ describe("channel accounts", () => {
     expect(before.body).toEqual({
       fake: true,
       data: [
-        { channel: "telegram", connected: false, hint: null, connectedAt: null, inboundUrl: null },
-        { channel: "viber", connected: false, hint: null, connectedAt: null, inboundUrl: null },
+        { channel: "telegram", connected: false, hint: null, provider: null, connectedAt: null, inboundUrl: null },
+        { channel: "viber", connected: false, hint: null, provider: null, connectedAt: null, inboundUrl: null },
         // Twilio's incoming texts: the URL the salon sets on its number (review log #49).
-        { channel: "sms", connected: false, hint: null, connectedAt: null, inboundUrl: `http://api.test/api/v1/hooks/sms/${o.tenantId}` },
+        { channel: "sms", connected: false, hint: null, provider: null, connectedAt: null, inboundUrl: `http://api.test/api/v1/hooks/sms/${o.tenantId}` },
       ],
     });
     const r = await call(h, "PUT", "/channels/telegram", { token: o.token, body: { channel: "telegram", botToken: tgToken(id) } });
@@ -102,9 +102,9 @@ describe("channel accounts", () => {
   it("connects Twilio and sends a test text from the salon's number; replacing keeps one account", async () => {
     const o = await register(h);
     const sid = SID();
-    expect((await call(h, "POST", "/channels/sms/test", { token: o.token, body: { to: "+14165550100" } })).body.error.message).toBe("Connect Twilio first");
+    expect((await call(h, "POST", "/channels/sms/test", { token: o.token, body: { to: "+14165550100" } })).body.error.message).toBe("Connect a text provider first");
     const r = await call(h, "PUT", "/channels/sms", { token: o.token, body: { channel: "sms", provider: "twilio", accountSid: sid, authToken: AUTH, from: "+16475550123" } });
-    expect(r.body.data[2]).toMatchObject({ connected: true, hint: "+16475550123" });
+    expect(r.body.data[2]).toMatchObject({ connected: true, hint: "+16475550123", provider: "twilio" });
     const t = await call(h, "POST", "/channels/sms/test", { token: o.token, body: { to: "+14165550100" } });
     expect(t.status).toBe(200);
     expect(t.body.providerId).toMatch(/^SM/);
@@ -121,6 +121,41 @@ describe("channel accounts", () => {
     expect(refused.status).toBe(400);
     expect(refused.body.error.fields.to).toEqual(["The text wasn't sent: Authenticate (Twilio 20003)"]);
     expect((await call(h, "POST", "/channels/sms/test", { token: o.token, body: { to: "416" } })).status).toBe(400);
+  });
+
+  it("connects MSG91 (India): texts go through its DLT template, one-way; switching from Twilio replaces it", async () => {
+    const o = await register(h);
+    const key = "412345AbCdEf0123456789";
+    const tpl = `64f0c3a1${randomBytes(8).toString("hex")}`;
+    // Its own fields only, each checked.
+    const bad = await call(h, "PUT", "/channels/sms", { token: o.token, body: { channel: "sms", provider: "msg91", authKey: key, from: "+16475550123" } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fields).toEqual({ templateId: ["Required"], from: ["Not used with MSG91"] });
+
+    await call(h, "PUT", "/channels/sms", { token: o.token, body: { channel: "sms", provider: "twilio", accountSid: SID(), authToken: AUTH, from: "+16475550123" } });
+    const r = await call(h, "PUT", "/channels/sms", { token: o.token, body: { channel: "sms", provider: "msg91", authKey: key, templateId: tpl } });
+    expect(r.status).toBe(200);
+    // No incoming texts with MSG91: no URL to set, and the Twilio hook lets nothing in.
+    expect(r.body.data[2]).toEqual(expect.objectContaining({ connected: true, hint: `MSG91 · ${tpl}`, provider: "msg91", inboundUrl: null }));
+    expect(JSON.stringify(r.body)).not.toContain(key);
+    const rows = await h.owner.query("SELECT count(*)::int AS n FROM channel_accounts WHERE tenant_id = $1 AND channel = 'sms' AND deleted_at IS NULL", [o.tenantId]);
+    expect(rows.rows[0].n).toBe(1);
+    const hook = await h.app.inject({ method: "POST", url: `/api/v1/hooks/sms/${o.tenantId}`, headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": "x" }, payload: "From=%2B919812345678&Body=hi" });
+    expect(hook.statusCode).toBe(401);
+
+    // The test text: the flow API, the number without +, the message in the template's one variable.
+    const t = await call(h, "POST", "/channels/sms/test", { token: o.token, body: { to: "+919812345678" } });
+    expect(t.status).toBe(200);
+    expect(t.body.providerId).toMatch(/^[0-9a-f]{24}$/);
+    const texts = await sent("msg91", tpl);
+    expect(texts[0]!.body).toMatchObject({ template_id: tpl, short_url: "0" });
+    expect(texts[0]!.body.recipients).toEqual([{ mobiles: "919812345678", VAR1: expect.stringMatching(/: this test shows texts to your clients will come from this number\.$/) }]);
+
+    // A key MSG91 refuses: said on the number field, as with Twilio.
+    await call(h, "PUT", "/channels/sms", { token: o.token, body: { channel: "sms", provider: "msg91", authKey: "0".repeat(20), templateId: tpl } });
+    const refused = await call(h, "POST", "/channels/sms/test", { token: o.token, body: { to: "+919812345678" } });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.fields.to).toEqual(["The text wasn't sent: Invalid authentication key (MSG91)"]);
   });
 
   it("owners and managers (settings.manage), not the front desk; each salon its own", async () => {

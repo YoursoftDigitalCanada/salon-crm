@@ -6,9 +6,9 @@ export const FAKE_BOX = "dev:channels";
 
 /** What the stand-in kept: one call that would have gone to a provider. */
 export interface FakeCall {
-  provider: "telegram" | "viber" | "twilio";
+  provider: "telegram" | "viber" | "twilio" | "msg91";
   method: string;
-  /** The bot or account it was for (the Telegram bot id, the Twilio account SID, the Viber token's last 4). */
+  /** The bot or account it was for (the Telegram bot id, the Twilio account SID, the Viber token's last 4, the MSG91 template id). */
   account: string;
   body: Record<string, unknown>;
   at: string;
@@ -19,7 +19,7 @@ const answer = (status: number, body: unknown) => ({ ok: status < 400, status, t
 /**
  * CHANNELS_MODE=fake: answers as Telegram, Viber and Twilio do, without the network, and keeps every call in Redis
  * (GET /dev/channels) so tests and the dev outbox can see what would have been sent. A bot token whose secret part
- * starts with "rejected", or a Twilio auth token of all zeros, is refused as a wrong one would be, so that path can be tried.
+ * starts with "rejected", or a Twilio auth token or MSG91 authkey of all zeros, is refused as a wrong one would be, so that path can be tried.
  * Telegram messages to chat "429" are rate-limited (try again later) and to chat "403" refused as a bot the client
  * blocked (no point trying again), so the notification log's retries can be tried too.
  */
@@ -69,6 +69,13 @@ export function fakeChannels(redis: Redis): Fetch {
       const body = Object.fromEntries(new URLSearchParams(init?.body ?? ""));
       await keep({ provider: "twilio", method: "Messages", account: sid, body });
       return answer(201, { sid: `SM${randomUUID().replace(/-/g, "")}`, status: "queued" });
+    }
+    if (u.hostname === "control.msg91.com" && u.pathname === "/api/v5/flow") {
+      const body = json();
+      // MSG91's reference shows only its success answer; a refusal here is our stand-in's, with its error 207's words.
+      if (/^0+$/.test(init?.headers?.authkey ?? "")) return answer(401, { type: "error", message: "Invalid authentication key" });
+      await keep({ provider: "msg91", method: "flow", account: String(body.template_id ?? ""), body });
+      return answer(200, { type: "success", message: randomUUID().replace(/-/g, "").slice(0, 24) });
     }
     return answer(404, {});
   };

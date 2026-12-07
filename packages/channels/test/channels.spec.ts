@@ -10,6 +10,8 @@ import {
   telegramSend,
   telegramSetWebhook,
   telegramWebhookSecret,
+  msg91Mobile,
+  msg91SendSms,
   twilioSendSms,
   twilioSignature,
   twilioStatus,
@@ -147,5 +149,29 @@ describe("Viber", () => {
     expect(verifyViberSignature("other", body, sig)).toBe(false);
     expect(parseViberCallback(JSON.parse(body))).toEqual({ token: "1", userId: "u1", name: "Asha", text: "hi" });
     expect(parseViberCallback({ event: "subscribed", user: { id: "u1" } })).toBeNull();
+  });
+});
+
+describe("MSG91 (India)", () => {
+  const acct = { authKey: "key123", templateId: "tpl456" };
+  it("sends through the flow API: authkey header, the template, the number without +, the message in VAR1, no short links", async () => {
+    const { f, calls } = fake([200, { type: "success", message: "5e1e93cad6fc054d8e759a5b" }]);
+    expect(await msg91SendSms(f, acct, { to: "+919812345678", body: "Hi & bye" })).toEqual({ providerId: "5e1e93cad6fc054d8e759a5b", status: "queued" });
+    expect(calls[0]!.url).toBe("https://control.msg91.com/api/v5/flow");
+    expect(calls[0]!.init!.method).toBe("POST");
+    expect(calls[0]!.init!.headers).toEqual({ accept: "application/json", authkey: "key123", "content-type": "application/json" });
+    expect(JSON.parse(calls[0]!.init!.body!)).toEqual({ template_id: "tpl456", short_url: "0", recipients: [{ mobiles: "919812345678", VAR1: "Hi & bye" }] });
+    expect(msg91Mobile("+14165550100")).toBe("14165550100");
+  });
+  it("anything but a success is a failure: its message when given, retried only on a 5xx, 429 or no answer", async () => {
+    let e = await fails(msg91SendSms(fake([200, { type: "error", message: "Invalid authentication key" }]).f, acct, { to: "+91", body: "x" }));
+    expect(e).toMatchObject({ message: "Invalid authentication key (MSG91)", retryable: false });
+    e = await fails(msg91SendSms(fake([401, { type: "error", message: "Unauthorized" }]).f, acct, { to: "+91", body: "x" }));
+    expect(e).toMatchObject({ message: "Unauthorized (MSG91)", retryable: false });
+    e = await fails(msg91SendSms(fake([502, "<html>bad gateway</html>"]).f, acct, { to: "+91", body: "x" }));
+    expect(e).toMatchObject({ message: "MSG91 answered 502", retryable: true });
+    expect((await fails(msg91SendSms(fake([429, {}]).f, acct, { to: "+91", body: "x" }))).retryable).toBe(true);
+    expect((await fails(msg91SendSms(fake(new Error("ETIMEDOUT")).f, acct, { to: "+91", body: "x" }))).message).toBe("MSG91 could not be reached: ETIMEDOUT");
+    expect((await fails(msg91SendSms(fake([200, { type: "success" }]).f, acct, { to: "+91", body: "x" }))).message).toBe("MSG91 answered 200");
   });
 });

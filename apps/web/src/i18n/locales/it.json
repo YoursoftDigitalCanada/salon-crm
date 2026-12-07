@@ -753,16 +753,24 @@
         "authToken": "Token del bot"
       },
       "sms": {
-        "title": "SMS (Twilio)",
-        "sub": "SMS ai tuoi clienti dal tuo numero Twilio",
-        "how": "Nella console Twilio copia l’Account SID e l’Auth Token, e il numero (o Messaging Service) da cui inviare.",
+        "title": "SMS",
+        "sub": "SMS ai tuoi clienti dal tuo numero Twilio, o tramite MSG91 in India",
         "accountSid": "Account SID",
         "authToken": "Auth Token",
         "from": "Mittente (numero o SID del Messaging Service)",
         "inbound": "URL degli SMS in arrivo",
         "inboundHint": "Nella console Twilio, apri il tuo numero e, in Messaging, imposta «A message comes in» su questo URL (Webhook, HTTP POST). Gli SMS dei clienti, e STOP, arriveranno nella posta in arrivo.",
         "copy": "Copia",
-        "copied": "Copiato"
+        "copied": "Copiato",
+        "how_twilio": "Nella console Twilio copia l’Account SID e l’Auth Token, e il numero (o Messaging Service) da cui inviare.",
+        "provider": "Inviati tramite",
+        "how_msg91": "In MSG91, fai approvare (DLT) un modello il cui testo sia una sola variabile (##var##) e copiane l'id; l'authkey è in API. Ogni messaggio va in quella variabile. Gli SMS MSG91 sono solo in uscita: le risposte non arrivano nella posta in arrivo.",
+        "authKey": "Authkey",
+        "templateId": "Id del modello DLT",
+        "providers": {
+          "twilio": "Twilio",
+          "msg91": "MSG91 (India)"
+        }
       }
     }
   },

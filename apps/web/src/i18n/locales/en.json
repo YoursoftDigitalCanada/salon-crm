@@ -753,16 +753,24 @@
         "authToken": "Bot token"
       },
       "sms": {
-        "title": "Text messages (Twilio)",
-        "sub": "Texts to your clients from your own Twilio number",
-        "how": "In the Twilio Console, copy the Account SID and Auth Token, and the number (or Messaging Service) texts come from.",
+        "title": "Text messages",
+        "sub": "Texts to your clients from your own Twilio number, or through MSG91 in India",
         "accountSid": "Account SID",
         "authToken": "Auth Token",
         "from": "From (number or Messaging Service SID)",
         "inbound": "Incoming texts URL",
         "inboundHint": "In the Twilio Console, open your number, and under Messaging set \"A message comes in\" to this URL (Webhook, HTTP POST). Clients' texts, and STOP, then reach the Inbox.",
         "copy": "Copy",
-        "copied": "Copied"
+        "copied": "Copied",
+        "how_twilio": "In the Twilio Console, copy the Account SID and Auth Token, and the number (or Messaging Service) texts come from.",
+        "provider": "Sent through",
+        "how_msg91": "In MSG91, get a DLT-approved template whose text is one variable (##var##) and copy its template id; the authkey is under API. Every message goes in that variable. MSG91 texts are one-way: replies don't reach the Inbox.",
+        "authKey": "Authkey",
+        "templateId": "DLT template id",
+        "providers": {
+          "twilio": "Twilio",
+          "msg91": "MSG91 (India)"
+        }
       }
     }
   },

@@ -6,7 +6,7 @@
 // blocked bot, a channel not connected) fails at once with the reason. A failed message can be sent again by hand.
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { ChannelError, telegramEscape, telegramSend, twilioSendSms, viberSend } from "@salon/channels";
+import { ChannelError, msg91SendSms, telegramEscape, telegramSend, twilioSendSms, viberSend } from "@salon/channels";
 import { type Channel, type MessageStatus, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
@@ -137,8 +137,9 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       case "sms": {
         const acct = await this.channels.account(tx, tenantId, "sms");
         const text = m.link ? `${m.body}\n${m.link}` : m.body;
+        if (acct?.cfg.channel === "sms" && acct.cfg.provider === "msg91") return msg91SendSms(f, acct.cfg, { to: m.recipient, body: text }).catch(failed);
         if (acct?.cfg.channel === "sms") return twilioSendSms(f, acct.cfg, { to: m.recipient, body: text }).catch(failed);
-        // No Twilio account of its own: the platform's sender (MOCKED until the platform has one).
+        // No text provider of its own: the platform's sender (MOCKED until the platform has one).
         await this.sms.send({ to: m.recipient, text, kind: `notify:${m.event}`, tenantId }).catch(failed);
         return { providerId: null };
       }
@@ -226,7 +227,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * POST /channels/sms/test (Settings → Channels): a test text from the salon's Twilio number, sent now and once, and
+   * POST /channels/sms/test (Settings → Channels): a test text through the salon's Twilio number or MSG91, sent now and once, and
    * kept in the log like any other message (so a failed one can be sent again from there).
    */
   async testText(a: TenantAuth, to: string) {
@@ -235,7 +236,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       a.tenantId,
       async (tx) => {
         const acct = await this.channels.account(tx, a.tenantId, "sms");
-        if (acct?.cfg.channel !== "sms") throw new ConflictException({ code: "NOT_CONNECTED", message: "Connect Twilio first" });
+        if (acct?.cfg.channel !== "sms") throw new ConflictException({ code: "NOT_CONNECTED", message: "Connect a text provider first" });
         return (await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true } })).name;
       },
       { userId: a.userId },
@@ -255,7 +256,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     );
     const o = id ? await this.attempt(a.tenantId, id, { once: true }) : null;
     if (o?.status !== "sent") {
-      const message = `The text wasn't sent: ${o?.error ?? "Twilio didn't answer"}`;
+      const message = `The text wasn't sent: ${o?.error ?? "the provider didn't answer"}`;
       throw new BadRequestException({ code: "CHANNEL_SEND_FAILED", message, fields: { to: [message] } });
     }
     return { sent: true, providerId: o.providerId, id };

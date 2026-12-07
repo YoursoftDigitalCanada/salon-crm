@@ -1,10 +1,10 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { channelConnectSchema, channelTestSchema, type OwnChannel } from '@salon/shared'
+import { channelConnectSchema, channelTestSchema, type OwnChannel, SMS_PROVIDERS, type SmsProvider } from '@salon/shared'
 import { useAuth } from '../../app/auth'
 import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth/kit'
-import { Card, CardHead, Chip, Icon } from '../../components/typed'
+import { Card, CardHead, Chip, Icon, Segmented } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm, PanelPending } from './common'
 import '../../styles/pages/settings-salon.css'
@@ -14,6 +14,8 @@ interface Channel {
   connected: boolean
   /** The bot's @username, the Viber bot's name, or the Twilio number. */
   hint: string | null
+  /** Texts: who sends them. */
+  provider: SmsProvider | null
   connectedAt: string | null
   /** Texts: the URL Twilio posts incoming texts to (set by hand on the number); null for the bots, which are set up when connected. */
   inboundUrl: string | null
@@ -25,14 +27,19 @@ interface Channels {
 }
 const KEY = ['settings', 'channels'] as const
 const ICON: Record<OwnChannel, string> = { telegram: 'send', viber: 'chat', sms: 'phone' }
-/** The fields each channel's form asks for, in order. */
-const FIELDS: Record<OwnChannel, { name: string; secret: boolean; placeholder?: string }[]> = {
+type Field = { name: string; secret: boolean; placeholder?: string }
+/** The fields each channel's form asks for, in order (texts: each provider's own). */
+const FIELDS: Record<'telegram' | 'viber' | SmsProvider, Field[]> = {
   telegram: [{ name: 'botToken', secret: true, placeholder: '123456789:AA…' }],
   viber: [{ name: 'authToken', secret: true }],
-  sms: [
+  twilio: [
     { name: 'accountSid', secret: false, placeholder: 'AC…' },
     { name: 'authToken', secret: true },
     { name: 'from', secret: false, placeholder: '+14165550100' },
+  ],
+  msg91: [
+    { name: 'authKey', secret: true },
+    { name: 'templateId', secret: false },
   ],
 }
 
@@ -75,7 +82,7 @@ export default function ChannelsPanel() {
             </ul>
           ) : null}
           {c.channel === 'sms' && c.connected && c.inboundUrl ? <InboundUrl url={c.inboundUrl} /> : null}
-          <ConnectForm channel={c.channel} connected={c.connected} />
+          <ConnectForm channel={c.channel} connected={c.connected} current={c.provider} />
           {c.channel === 'sms' && c.connected ? <TestText /> : null}
         </Card>
       ))}
@@ -92,8 +99,9 @@ export default function ChannelsPanel() {
   )
 }
 
-function ConnectForm({ channel, connected }: { channel: OwnChannel; connected: boolean }) {
+function ConnectForm({ channel, connected, current }: { channel: OwnChannel; connected: boolean; current: SmsProvider | null }) {
   const { t } = useTranslation()
+  const [provider, setProvider] = useState<SmsProvider>(current ?? 'twilio')
   const errorText = useErrorText()
   const qc = useQueryClient()
   const [v, setV] = useState<Record<string, string>>({})
@@ -104,7 +112,7 @@ function ConnectForm({ channel, connected }: { channel: OwnChannel; connected: b
   })
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    const p = channelConnectSchema.safeParse({ channel, ...(channel === 'sms' ? { provider: 'twilio' } : {}), ...v })
+    const p = channelConnectSchema.safeParse({ channel, ...(channel === 'sms' ? { provider } : {}), ...v })
     if (!p.success) return setErrors(zodFields(p.error.issues))
     setErrors({})
     try {
@@ -120,8 +128,23 @@ function ConnectForm({ channel, connected }: { channel: OwnChannel; connected: b
     <form className="form st-fields" onSubmit={onSubmit} noValidate aria-label={label}>
       {failure ? <Alert tone="error">{failure}</Alert> : null}
       {save.isSuccess ? <Alert tone="success">{t('settings.channels.saved')}</Alert> : null}
-      <small className="field-hint">{t(`settings.channels.${channel}.how`)}</small>
-      {FIELDS[channel].map((f) => (
+      {channel === 'sms' ? (
+        <div className="field">
+          <span className="field-label">{t('settings.channels.sms.provider')}</span>
+          <Segmented
+            label={t('settings.channels.sms.provider')}
+            value={provider}
+            onChange={(p: SmsProvider) => {
+              setProvider(p)
+              setV({})
+              setErrors({})
+            }}
+            items={SMS_PROVIDERS.map((p) => ({ value: p, label: t(`settings.channels.sms.providers.${p}`) }))}
+          />
+        </div>
+      ) : null}
+      <small className="field-hint">{t(channel === 'sms' ? `settings.channels.sms.how_${provider}` : `settings.channels.${channel}.how`)}</small>
+      {FIELDS[channel === 'sms' ? provider : channel].map((f) => (
         <TextField
           key={f.name}
           label={t(`settings.channels.${channel}.${f.name}`)}

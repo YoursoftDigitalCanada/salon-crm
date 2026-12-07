@@ -31,10 +31,13 @@ import { fakeChannels } from "./fake";
 export type ChannelConfig =
   | { channel: "telegram"; botToken: string; username: string }
   | { channel: "viber"; authToken: string; name: string; uri: string }
-  | { channel: "sms"; provider: "twilio"; accountSid: string; authToken: string; from: string };
+  | { channel: "sms"; provider: "twilio"; accountSid: string; authToken: string; from: string }
+  | { channel: "sms"; provider: "msg91"; authKey: string; templateId: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAMES: Record<OwnChannel, string> = { telegram: "Telegram", viber: "Viber", sms: "Twilio" };
+/** Who a channel's errors are about: for texts, the salon's provider. */
+const nameOf = (channel: OwnChannel, provider?: string) => (channel === "sms" && provider === "msg91" ? "MSG91" : NAMES[channel]);
 
 /** The global fetch, with a time limit (a provider that doesn't answer in 10 s counts as down). */
 const liveFetch: Fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
@@ -79,34 +82,39 @@ export class ChannelsService {
     let hint: string | null = null;
     if (a?.cfg.channel === "telegram") hint = `@${a.cfg.username}`;
     if (a?.cfg.channel === "viber") hint = a.cfg.name;
-    if (a?.cfg.channel === "sms") hint = a.cfg.from;
-    return { channel, connected: Boolean(a), hint, connectedAt: a ? a.updatedAt.toISOString() : null };
+    if (a?.cfg.channel === "sms") hint = a.cfg.provider === "twilio" ? a.cfg.from : `MSG91 · ${a.cfg.templateId}`;
+    return { channel, connected: Boolean(a), hint, provider: a?.cfg.channel === "sms" ? a.cfg.provider : null, connectedAt: a ? a.updatedAt.toISOString() : null };
   }
 
-  /** Where Twilio sends the salon's incoming texts: set by hand on the number in Twilio (the bots' are set for them). */
-  private inbound(channel: OwnChannel, tenantId: string) {
-    return channel === "sms" ? this.webhookUrl("sms", tenantId) : null;
+  /**
+   * Where Twilio sends the salon's incoming texts: set by hand on the number in Twilio (the bots' are set for them).
+   * MSG91 texts are one-way here (its reference has no incoming-text callback we use), so none.
+   */
+  private inbound(channel: OwnChannel, tenantId: string, a: Awaited<ReturnType<ChannelsService["account"]>>) {
+    return channel === "sms" && !(a?.cfg.channel === "sms" && a.cfg.provider === "msg91") ? this.webhookUrl("sms", tenantId) : null;
   }
 
   /** GET /channels */
   async list(a: TenantAuth) {
     const accounts = await withTenant(this.prisma, a.tenantId, (tx) => Promise.all(OWN_CHANNELS.map((c) => this.account(tx, a.tenantId, c))), { userId: a.userId });
-    return { fake: this.fake, data: OWN_CHANNELS.map((c, i) => ({ ...this.describe(c, accounts[i]!), inboundUrl: this.inbound(c, a.tenantId) })) };
+    return { fake: this.fake, data: OWN_CHANNELS.map((c, i) => ({ ...this.describe(c, accounts[i]!), inboundUrl: this.inbound(c, a.tenantId, accounts[i]!) })) };
   }
 
-  private rejected(channel: OwnChannel, err: unknown): never {
+  private rejected(channel: OwnChannel, err: unknown, provider?: string): never {
     this.log.warn(`${channel} check failed: ${String(err)}`);
     if (err instanceof ChannelError && err.retryable)
-      throw new BadRequestException({ code: "CHANNEL_UNREACHABLE", message: `${NAMES[channel]} didn't answer. Try again in a minute.` });
-    throw new BadRequestException({ code: "CHANNEL_REJECTED", message: `${NAMES[channel]} didn't accept this token. Check it and try again.` });
+      throw new BadRequestException({ code: "CHANNEL_UNREACHABLE", message: `${nameOf(channel, provider)} didn't answer. Try again in a minute.` });
+    throw new BadRequestException({ code: "CHANNEL_REJECTED", message: `${nameOf(channel, provider)} didn't accept this token. Check it and try again.` });
   }
 
-  /** Checks the token with the provider: the bot's name, or nothing to check (Twilio: the test text checks it). */
+  /** Checks the token with the provider: the bot's name, or nothing to check (texts: the test text checks the keys). */
   private async check(d: ChannelConnectInput): Promise<ChannelConfig> {
     try {
       if (d.channel === "telegram") return { ...d, username: (await telegramBotInfo(this.fetch, d.botToken)).username };
       if (d.channel === "viber") return { ...d, ...(await viberBotInfo(this.fetch, d.authToken)) };
-      return d;
+      // The schema has checked that the provider's own fields, and only those, are there.
+      if (d.provider === "msg91") return { channel: "sms", provider: "msg91", authKey: d.authKey!, templateId: d.templateId! };
+      return { channel: "sms", provider: "twilio", accountSid: d.accountSid!, authToken: d.authToken!, from: d.from! };
     } catch (err) {
       this.rejected(d.channel, err);
     }
@@ -158,7 +166,7 @@ export class ChannelsService {
       this.log.warn(`${d.channel} webhook not set for ${a.tenantId}: ${String(err)}`);
       throw new BadRequestException({
         code: "CHANNEL_WEBHOOK_FAILED",
-        message: `${NAMES[d.channel]} accepted the token but couldn't reach this server (${err instanceof Error ? err.message : "no answer"}). Try again.`,
+        message: `${nameOf(d.channel)} accepted the token but couldn't reach this server (${err instanceof Error ? err.message : "no answer"}). Try again.`,
       });
     }
     this.realtime.toTenant(a.tenantId, "settings.changed", { area: "channels" });
@@ -213,7 +221,7 @@ export class ChannelsService {
   async smsHook(tenantId: string, params: Record<string, string | string[] | undefined>, signature: string | undefined) {
     if (!UUID.test(tenantId)) throw new UnauthorizedException();
     const acct = await withTenant(this.prisma, tenantId, (tx) => this.account(tx, tenantId, "sms"));
-    if (acct?.cfg.channel !== "sms" || !verifyTwilioSignature(acct.cfg.authToken, this.webhookUrl("sms", tenantId), params, signature)) throw new UnauthorizedException();
+    if (acct?.cfg.channel !== "sms" || acct.cfg.provider !== "twilio" || !verifyTwilioSignature(acct.cfg.authToken, this.webhookUrl("sms", tenantId), params, signature)) throw new UnauthorizedException();
     return true;
   }
 }
