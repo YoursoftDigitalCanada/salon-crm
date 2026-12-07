@@ -102,7 +102,31 @@ function build(kind: string, to: string, app: string, link: string, t: Body): Ma
   };
 }
 
+/** A message written elsewhere (a notification's text): its lines as paragraphs, and a button when it has a link. */
+function message(kind: string, to: string, app: string, subject: string, body: string, link?: string | null): Mail {
+  const paras = body
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 16px;font-size:15px;color:#111827;line-height:1.6;">${esc(p).replace(/\n/g, "<br />")}</p>`)
+    .join("");
+  const button = link
+    ? `<p style="margin:8px 0 0;"><a href="${esc(link)}" style="display:inline-block;background:#6c63f0;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Open</a></p>`
+    : "";
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;padding:40px 16px;"><tr><td align="center">
+    <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;border:1px solid #e5e7eb;"><tr><td style="padding:32px;">${paras}${button}</td></tr></table>
+    <p style="margin:16px 0 0;font-size:12px;color:#9ca3af;">${esc(app)}</p>
+  </td></tr></table>
+</body>
+</html>`;
+  return { to, kind, link: link ?? undefined, subject, html, text: `${body}\n${link ? `\n${link}\n` : ""}` };
+}
+
 export const mails = {
+  /** A notification's own text (notification log, PLAN.md review log #41). */
+  message,
   verifyEmail: (app: string, to: string, name: string, link: string) =>
     build("verify_email", to, app, link, {
       subject: `Confirm your email for ${app}`,

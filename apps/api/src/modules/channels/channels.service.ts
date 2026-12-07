@@ -3,14 +3,13 @@
 // the provider, the bot's webhook is pointed at us, and the keys are kept encrypted (never shown again, never in the
 // audit log). Sending through them comes with the notification log; the webhooks here only let genuine calls in.
 import { createHmac } from "node:crypto";
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import {
   ChannelError,
   type Fetch,
   telegramBotInfo,
   telegramSetWebhook,
   telegramWebhookSecret,
-  twilioSendSms,
   verifyTelegramWebhook,
   verifyViberSignature,
   viberBotInfo,
@@ -182,27 +181,6 @@ export class ChannelsService {
       throw new NotFoundException({ code: "NOT_FOUND", message: `${NAMES[channel]} isn't connected` });
     this.realtime.toTenant(a.tenantId, "settings.changed", { area: "channels" });
     return this.list(a);
-  }
-
-  /** POST /channels/sms/test: one text through the salon's Twilio account, to check the keys and the number. */
-  async testSms(a: TenantAuth, to: string) {
-    const { acct, salon } = await withTenant(
-      this.prisma,
-      a.tenantId,
-      async (tx) => ({
-        acct: await this.account(tx, a.tenantId, "sms"),
-        salon: (await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true } })).name,
-      }),
-      { userId: a.userId },
-    );
-    if (acct?.cfg.channel !== "sms") throw new ConflictException({ code: "NOT_CONNECTED", message: "Connect Twilio first" });
-    try {
-      const r = await twilioSendSms(this.fetch, acct.cfg, { to, body: `${salon}: this test shows texts to your clients will come from this number.` });
-      return { sent: true, providerId: r.providerId };
-    } catch (err) {
-      const message = err instanceof ChannelError ? err.message : "Twilio didn't answer";
-      throw new BadRequestException({ code: "CHANNEL_SEND_FAILED", message: `The text wasn't sent: ${message}`, fields: { to: [`The text wasn't sent: ${message}`] } });
-    }
   }
 
   /* ---------------- webhooks: only genuine calls get in ---------------- */

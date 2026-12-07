@@ -1,0 +1,309 @@
+// The notification log (PLAN.md §2I "Notification log with status + retry", §5.9 notification_log; review log #41).
+// Every message to a client or the team goes through here: it is written to the log first (once per dedupe key, so a
+// reminder is never sent twice), then sent from a queue through the salon's own channel (Settings → Channels) or the
+// platform's sender (email; texts when the salon has no Twilio account). A send that can get better by trying again
+// (the provider is busy or down) is tried again after 30 s, 2 min and 10 min; one that can't (a wrong number, a
+// blocked bot, a channel not connected) fails at once with the reason. A failed message can be sent again by hand.
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { ChannelError, telegramEscape, telegramSend, twilioSendSms, viberSend } from "@salon/channels";
+import { type Channel, type MessageStatus, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
+import { AuditService } from "../../common/audit.service";
+import type { TenantAuth } from "../../common/auth-context";
+import { RealtimeService } from "../../common/realtime.service";
+import type { Env } from "../../env";
+import { ENV, PRISMA } from "../../infra/infra.module";
+import { openQueue, type OpenQueue } from "../../infra/queues";
+import { ChannelsService } from "../channels/channels.service";
+import { MailService } from "../mail/mail.service";
+import { mails } from "../mail/templates";
+import { SmsService } from "../sms/sms.service";
+
+const QUEUE = "notifications";
+/** The waits before each automatic retry: 4 tries in all. */
+export const RETRY_AFTER_MS = [30_000, 120_000, 600_000];
+const MAX_TRIES = RETRY_AFTER_MS.length + 1;
+const PAGE = 50;
+
+export interface Notice {
+  /** What it is about: booking_confirmed, reminder_24h, channel_test… */
+  event: string;
+  channel: Channel;
+  /** An email, an E.164 number, a Telegram chat id or a Viber user id. */
+  recipient: string;
+  /** Once per salon: a second notice with the same key is dropped (e.g. reminder_24h:{appointment}:sms). */
+  dedupeKey: string;
+  subject?: string | null;
+  body: string;
+  link?: string | null;
+  clientId?: string | null;
+  appointmentId?: string | null;
+}
+type Job = { tenantId: string; id: string };
+type Outcome = { status: MessageStatus; error: string | null; providerId: string | null };
+
+/** Why a send failed, in words for the log; and whether trying again can help. */
+class SendFailure extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+@Injectable()
+export class NotifyService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger("Notify");
+  private q?: OpenQueue<Job>;
+
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly channels: ChannelsService,
+    private readonly mail: MailService,
+    private readonly sms: SmsService,
+    private readonly audit: AuditService,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  onModuleInit() {
+    this.q = openQueue<Job>(this.env, QUEUE, (d) => this.attempt(d.tenantId, d.id).then(() => undefined), this.log);
+    void this.resume();
+  }
+
+  async onModuleDestroy() {
+    await this.q?.close();
+  }
+
+  /** After a restart (or Redis lost its jobs), messages still waiting are queued again. */
+  private async resume() {
+    try {
+      const rows = await this.prisma.$queryRaw<{ tenant_id: string; id: string; next_attempt_at: Date | null }[]>`
+        SELECT tenant_id, id, next_attempt_at FROM app_notifications_waiting(500)`;
+      for (const r of rows) await this.kick(r.tenant_id, r.id, r.next_attempt_at ? Math.max(0, r.next_attempt_at.getTime() - Date.now()) : 0);
+    } catch (err) {
+      this.log.warn(`waiting messages not resumed: ${String(err)}`);
+    }
+  }
+
+  /** Puts a message in the log, inside the caller's transaction. Returns null when its dedupe key was used already. */
+  async add(tx: Tx, tenantId: string, n: Notice): Promise<string | null> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      INSERT INTO notification_log (tenant_id, client_id, appointment_id, event, channel, recipient, dedupe_key, subject, body, link, updated_at)
+      VALUES (${tenantId}::uuid, ${n.clientId ?? null}::uuid, ${n.appointmentId ?? null}::uuid, ${n.event}, ${n.channel}::"Channel",
+              ${n.recipient}, ${n.dedupeKey}, ${n.subject ?? null}, ${n.body}, ${n.link ?? null}, now())
+      ON CONFLICT (tenant_id, dedupe_key) DO NOTHING
+      RETURNING id`;
+    return rows[0]?.id ?? null;
+  }
+
+  /** Sends it soon (after the caller's transaction commits). Never throws. */
+  async kick(tenantId: string, id: string, delay = 0): Promise<void> {
+    try {
+      await this.q?.queue.add("send", { tenantId, id }, { delay, jobId: `notify-${id}-${Date.now()}` });
+    } catch (err) {
+      this.log.warn(`message ${id} not queued (it is resumed on restart): ${String(err)}`);
+    }
+  }
+
+  /** Logs and sends one message in its own transaction (for callers that have none). */
+  async notify(tenantId: string, n: Notice): Promise<string | null> {
+    const id = await withTenant(this.prisma, tenantId, (tx) => this.add(tx, tenantId, n));
+    if (id) await this.kick(tenantId, id);
+    return id;
+  }
+
+  /** Where it goes and how: the salon's own channel, or the platform's sender. */
+  private async send(tx: Tx, tenantId: string, m: { channel: Channel; recipient: string; subject: string | null; body: string; link: string | null; event: string }): Promise<{ providerId: string | null }> {
+    const f = this.channels.fetch;
+    const failed = (err: unknown): never => {
+      if (err instanceof ChannelError) throw new SendFailure(err.message, err.retryable);
+      throw new SendFailure(err instanceof Error ? err.message : String(err), true);
+    };
+    switch (m.channel) {
+      case "email": {
+        const salon = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } })).name;
+        await this.mail.send(mails.message(`notify:${m.event}`, m.recipient, salon, m.subject ?? salon, m.body, m.link)).catch(failed);
+        return { providerId: null };
+      }
+      case "sms": {
+        const acct = await this.channels.account(tx, tenantId, "sms");
+        const text = m.link ? `${m.body}\n${m.link}` : m.body;
+        if (acct?.cfg.channel === "sms") return twilioSendSms(f, acct.cfg, { to: m.recipient, body: text }).catch(failed);
+        // No Twilio account of its own: the platform's sender (MOCKED until the platform has one).
+        await this.sms.send({ to: m.recipient, text, kind: `notify:${m.event}`, tenantId }).catch(failed);
+        return { providerId: null };
+      }
+      case "telegram": {
+        const acct = await this.channels.account(tx, tenantId, "telegram");
+        if (acct?.cfg.channel !== "telegram") throw new SendFailure("Telegram isn't connected (Settings → Channels)", false);
+        const html = telegramEscape(m.body) + (m.link ? `\n\n${telegramEscape(m.link)}` : "");
+        return telegramSend(f, acct.cfg.botToken, m.recipient, html).catch(failed);
+      }
+      case "viber": {
+        const acct = await this.channels.account(tx, tenantId, "viber");
+        if (acct?.cfg.channel !== "viber") throw new SendFailure("Viber isn't connected (Settings → Channels)", false);
+        const salon = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } })).name;
+        return viberSend(f, acct.cfg.authToken, m.recipient, m.link ? `${m.body}\n${m.link}` : m.body, salon).catch(failed);
+      }
+      default:
+        throw new SendFailure(m.channel === "whatsapp" ? "WhatsApp isn't set up yet" : `Messages can't go by ${m.channel}`, false);
+    }
+  }
+
+  /**
+   * One try at a message still waiting (or failed, when sent again by hand): under a row lock, so two workers never send
+   * it twice. Returns what happened, or null when there was nothing to do.
+   */
+  async attempt(tenantId: string, id: string, opts: { byHand?: boolean; once?: boolean } = {}): Promise<Outcome | null> {
+    const byHand = opts.byHand ?? false;
+    const out = await withTenant(
+      this.prisma,
+      tenantId,
+      async (tx) => {
+        const rows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM notification_log WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid
+            AND status = ${byHand ? "failed" : "queued"}::"MessageStatus" FOR UPDATE SKIP LOCKED`;
+        if (!rows.length) return null;
+        const m = await tx.notificationLog.findUniqueOrThrow({ where: { id } });
+        const tries = m.attempts + 1;
+        let o: Outcome;
+        let retryIn: number | null = null;
+        try {
+          const r = await this.send(tx, tenantId, m);
+          o = { status: "sent", error: null, providerId: r.providerId };
+        } catch (err) {
+          const f = err instanceof SendFailure ? err : new SendFailure(String(err), true);
+          // By hand: one try now, then the automatic ones if they're left.
+          if (f.retryable && !opts.once && tries < MAX_TRIES) retryIn = RETRY_AFTER_MS[tries - 1] ?? null;
+          o = { status: retryIn !== null ? "queued" : "failed", error: f.message.slice(0, 500), providerId: null };
+        }
+        await tx.notificationLog.update({
+          where: { id },
+          data: {
+            status: o.status,
+            error: o.error,
+            providerId: o.providerId,
+            attempts: tries,
+            ...(o.status === "sent" ? { sentAt: new Date() } : {}),
+            nextAttemptAt: retryIn !== null ? new Date(Date.now() + retryIn) : null,
+          },
+        });
+        return { o, retryIn };
+      },
+      { timeout: 30_000 },
+    );
+    if (!out) return null;
+    if (out.retryIn !== null) await this.kick(tenantId, id, out.retryIn);
+    this.realtime.toTenant(tenantId, "notifications.log", { id, status: out.o.status });
+    return out.o;
+  }
+
+  /**
+   * POST /channels/sms/test (Settings → Channels): a test text from the salon's Twilio number, sent now and once, and
+   * kept in the log like any other message (so a failed one can be sent again from there).
+   */
+  async testText(a: TenantAuth, to: string) {
+    const salon = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const acct = await this.channels.account(tx, a.tenantId, "sms");
+        if (acct?.cfg.channel !== "sms") throw new ConflictException({ code: "NOT_CONNECTED", message: "Connect Twilio first" });
+        return (await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true } })).name;
+      },
+      { userId: a.userId },
+    );
+    const id = await withTenant(
+      this.prisma,
+      a.tenantId,
+      (tx) =>
+        this.add(tx, a.tenantId, {
+          event: "channel_test",
+          channel: "sms",
+          recipient: to,
+          dedupeKey: `channel_test:${randomUUID()}`,
+          body: `${salon}: this test shows texts to your clients will come from this number.`,
+        }),
+      { userId: a.userId },
+    );
+    const o = id ? await this.attempt(a.tenantId, id, { once: true }) : null;
+    if (o?.status !== "sent") {
+      const message = `The text wasn't sent: ${o?.error ?? "Twilio didn't answer"}`;
+      throw new BadRequestException({ code: "CHANNEL_SEND_FAILED", message, fields: { to: [message] } });
+    }
+    return { sent: true, providerId: o.providerId, id };
+  }
+
+  /* ---------------- the log screen ---------------- */
+
+  private view(r: Prisma.NotificationLogGetPayload<{ include: { client: { select: { id: true; firstName: true; lastName: true } } } }>) {
+    return {
+      id: r.id,
+      event: r.event,
+      channel: r.channel,
+      recipient: r.recipient,
+      client: r.client ? { id: r.client.id, name: [r.client.firstName, r.client.lastName].filter(Boolean).join(" ") } : null,
+      subject: r.subject,
+      body: r.body,
+      status: r.status,
+      error: r.error,
+      attempts: r.attempts,
+      nextAttemptAt: r.nextAttemptAt?.toISOString() ?? null,
+      sentAt: r.sentAt?.toISOString() ?? null,
+      createdAt: r.createdAt.toISOString(),
+    };
+  }
+
+  /** GET /messaging/log: newest first, 50 a page, by status, channel, or recipient / text. */
+  list(a: TenantAuth, f: { status?: MessageStatus; channel?: Channel; q?: string; before?: string }) {
+    return withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        const q = f.q?.trim();
+        const rows = await tx.notificationLog.findMany({
+          where: {
+            tenantId: a.tenantId,
+            ...(f.status ? { status: f.status } : {}),
+            ...(f.channel ? { channel: f.channel } : {}),
+            ...(q ? { OR: [{ recipient: { contains: q, mode: "insensitive" } }, { body: { contains: q, mode: "insensitive" } }, { event: { contains: q, mode: "insensitive" } }] } : {}),
+            ...(f.before ? { createdAt: { lt: new Date(f.before) } } : {}),
+          },
+          include: { client: { select: { id: true, firstName: true, lastName: true } } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: PAGE + 1,
+        });
+        const page = rows.slice(0, PAGE);
+        const counts = await tx.notificationLog.groupBy({ by: ["status"], where: { tenantId: a.tenantId }, _count: true });
+        return {
+          data: page.map((r) => this.view(r)),
+          next: rows.length > PAGE ? page[page.length - 1]!.createdAt.toISOString() : null,
+          counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
+        };
+      },
+      { userId: a.userId },
+    );
+  }
+
+  /** POST /messaging/log/:id/retry: a failed message, sent again as it was. */
+  async retry(a: TenantAuth, id: string) {
+    const row = await withTenant(this.prisma, a.tenantId, (tx) => tx.notificationLog.findFirst({ where: { id, tenantId: a.tenantId } }), { userId: a.userId });
+    if (!row) throw new NotFoundException({ code: "NOT_FOUND", message: "Message not found" });
+    if (row.status !== "failed") throw new BadRequestException({ code: "NOT_FAILED", message: "Only a failed message can be sent again" });
+    await withTenant(
+      this.prisma,
+      a.tenantId,
+      (tx) => this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: "notification.retry", entity: "notification_log", entityId: id, ip: a.ip, diff: { event: row.event, channel: row.channel } }),
+      { userId: a.userId },
+    );
+    await this.attempt(a.tenantId, id, { byHand: true });
+    return withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => this.view(await tx.notificationLog.findUniqueOrThrow({ where: { id }, include: { client: { select: { id: true, firstName: true, lastName: true } } } })),
+      { userId: a.userId },
+    );
+  }
+}

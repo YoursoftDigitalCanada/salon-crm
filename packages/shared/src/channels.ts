@@ -36,3 +36,15 @@ export type ChannelConnectInput = z.infer<typeof channelConnectSchema>;
 export const channelTestSchema = z.object({
   to: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, "Use international format, e.g. +14165550100"),
 });
+
+/** The notification log (PLAN.md §2I "Notification log with status + retry"): what was sent to whom, and how it went. */
+export const MESSAGE_CHANNELS = ["email", "sms", "telegram", "viber", "whatsapp"] as const;
+export const LOG_STATUSES = ["queued", "sent", "delivered", "read", "failed"] as const;
+export const messageLogQuerySchema = z.object({
+  status: z.enum(LOG_STATUSES).optional(),
+  channel: z.enum(MESSAGE_CHANNELS).optional(),
+  q: z.string().trim().max(100).optional(),
+  /** The `next` of the page before: older messages than this. */
+  before: z.string().datetime().optional(),
+});
+export type MessageLogQuery = z.infer<typeof messageLogQuerySchema>;

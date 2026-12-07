@@ -2435,5 +2435,53 @@
         "sellPrice": "बिक्री मूल्य"
       }
     }
+  },
+  "messaging": {
+    "title": "ऑटोमेशन",
+    "sub": "आपके क्लाइंट और टीम को भेजा गया हर संदेश, और उसका हाल",
+    "tabs": {
+      "automations": "ऑटोमेशन",
+      "log": "संदेश लॉग"
+    },
+    "search": "प्राप्तकर्ता या टेक्स्ट से खोजें",
+    "status": "स्थिति",
+    "allStatuses": "सभी स्थितियाँ",
+    "channel": "चैनल",
+    "allChannels": "सभी चैनल",
+    "statuses": {
+      "queued": "प्रतीक्षा में",
+      "sent": "भेजा गया",
+      "delivered": "पहुँचा",
+      "read": "पढ़ा गया",
+      "failed": "विफल"
+    },
+    "channels": {
+      "email": "ईमेल",
+      "sms": "SMS",
+      "telegram": "Telegram",
+      "viber": "Viber",
+      "whatsapp": "WhatsApp"
+    },
+    "col": {
+      "when": "कब",
+      "to": "किसे",
+      "message": "संदेश",
+      "status": "स्थिति",
+      "actions": "कार्रवाई"
+    },
+    "events": {
+      "channel_test": "टेस्ट SMS",
+      "booking_confirmed": "बुकिंग की पुष्टि"
+    },
+    "nextTry_one": "{{time}} फिर कोशिश (1 बार कोशिश हुई)",
+    "nextTry_other": "{{time}} फिर कोशिश ({{count}} बार कोशिश हुई)",
+    "retry": "फिर भेजें",
+    "retryTo": "{{to}} को फिर भेजें",
+    "retried": "फिर भेजा गया",
+    "retryFailed": "अब भी नहीं भेजा जा सका",
+    "none": "अभी कोई संदेश नहीं",
+    "noneBody": "रिमाइंडर, पुष्टि और टेस्ट SMS भेजे जाने के बाद यहाँ दिखते हैं।",
+    "noneFound": "कोई संदेश मेल नहीं खाता",
+    "more": "पुराने दिखाएँ"
   }
 }

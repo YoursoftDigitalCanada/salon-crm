@@ -17,7 +17,7 @@ const loaders = {
   inbox: () => import('./Inbox'),
   tasks: () => import('./Tasks'),
   messages: () => import('./Messages'),
-  workflows: () => import('./Workflows'),
+  workflows: () => import('./workflows/index.tsx'),
   integrations: () => import('./Integrations'),
   settings: () => import('./Settings'),
 }

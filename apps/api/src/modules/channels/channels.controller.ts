@@ -6,6 +6,7 @@ import type { Redis } from "ioredis";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
+import { NotifyService } from "../messaging/notify.service";
 import { ChannelsService } from "./channels.service";
 import { FAKE_BOX, type FakeCall } from "./fake";
 
@@ -17,7 +18,10 @@ const channelOf = (c: string): OwnChannel => {
 /** Settings → Channels (PLAN.md §2I). Owners and whoever manages settings. */
 @Controller("channels")
 export class ChannelsController {
-  constructor(private readonly channels: ChannelsService) {}
+  constructor(
+    private readonly channels: ChannelsService,
+    private readonly notify: NotifyService,
+  ) {}
 
   @RequirePerm("settings.manage")
   @Get()
@@ -42,7 +46,7 @@ export class ChannelsController {
   @Post("sms/test")
   @HttpCode(200)
   test(@Auth() a: AuthContext, @Body(new ZodPipe(channelTestSchema)) d: { to: string }) {
-    return this.channels.testSms(a as TenantAuth, d.to);
+    return this.notify.testText(a as TenantAuth, d.to);
   }
 }
 

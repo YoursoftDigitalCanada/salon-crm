@@ -57,6 +57,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('inventory.changed', () => void qc.invalidateQueries({ queryKey: ['inventory'] }))
     // The bell: something new for someone in this salon (low stock).
     s.on('notifications.changed', () => void qc.invalidateQueries({ queryKey: ['notifications'] }))
+    // The message log: a message sent, failed or tried again.
+    s.on('notifications.log', () => void qc.invalidateQueries({ queryKey: ['messaging'] }))
     // The waitlist: an offer made, taken, passed on or run out.
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
     s.on('walk_ins.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'walk-ins'] }))

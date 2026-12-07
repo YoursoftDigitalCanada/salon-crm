@@ -2435,5 +2435,53 @@
         "sellPrice": "Prezzo di vendita"
       }
     }
+  },
+  "messaging": {
+    "title": "Automazioni",
+    "sub": "Ogni messaggio inviato ai clienti e al team, e com’è andato",
+    "tabs": {
+      "automations": "Automazioni",
+      "log": "Registro messaggi"
+    },
+    "search": "Cerca per destinatario o testo",
+    "status": "Stato",
+    "allStatuses": "Tutti gli stati",
+    "channel": "Canale",
+    "allChannels": "Tutti i canali",
+    "statuses": {
+      "queued": "In attesa",
+      "sent": "Inviato",
+      "delivered": "Consegnato",
+      "read": "Letto",
+      "failed": "Non riuscito"
+    },
+    "channels": {
+      "email": "E-mail",
+      "sms": "SMS",
+      "telegram": "Telegram",
+      "viber": "Viber",
+      "whatsapp": "WhatsApp"
+    },
+    "col": {
+      "when": "Quando",
+      "to": "A",
+      "message": "Messaggio",
+      "status": "Stato",
+      "actions": "Azioni"
+    },
+    "events": {
+      "channel_test": "SMS di prova",
+      "booking_confirmed": "Prenotazione confermata"
+    },
+    "nextTry_one": "Nuovo tentativo {{time}} (1 tentativo)",
+    "nextTry_other": "Nuovo tentativo {{time}} ({{count}} tentativi)",
+    "retry": "Invia di nuovo",
+    "retryTo": "Invia di nuovo a {{to}}",
+    "retried": "Inviato di nuovo",
+    "retryFailed": "Non è ancora stato possibile inviarlo",
+    "none": "Ancora nessun messaggio",
+    "noneBody": "Promemoria, conferme e SMS di prova compaiono qui una volta inviati.",
+    "noneFound": "Nessun messaggio corrisponde",
+    "more": "Più vecchi"
   }
 }

@@ -2435,5 +2435,53 @@
         "sellPrice": "Prix de vente"
       }
     }
+  },
+  "messaging": {
+    "title": "Automatisations",
+    "sub": "Chaque message envoyé à vos clients et à votre équipe, et son résultat",
+    "tabs": {
+      "automations": "Automatisations",
+      "log": "Journal des messages"
+    },
+    "search": "Rechercher par destinataire ou texte",
+    "status": "Statut",
+    "allStatuses": "Tous les statuts",
+    "channel": "Canal",
+    "allChannels": "Tous les canaux",
+    "statuses": {
+      "queued": "En attente",
+      "sent": "Envoyé",
+      "delivered": "Remis",
+      "read": "Lu",
+      "failed": "Échec"
+    },
+    "channels": {
+      "email": "E-mail",
+      "sms": "SMS",
+      "telegram": "Telegram",
+      "viber": "Viber",
+      "whatsapp": "WhatsApp"
+    },
+    "col": {
+      "when": "Quand",
+      "to": "À",
+      "message": "Message",
+      "status": "Statut",
+      "actions": "Actions"
+    },
+    "events": {
+      "channel_test": "SMS de test",
+      "booking_confirmed": "Réservation confirmée"
+    },
+    "nextTry_one": "Nouvel essai {{time}} (1 essai)",
+    "nextTry_other": "Nouvel essai {{time}} ({{count}} essais)",
+    "retry": "Renvoyer",
+    "retryTo": "Renvoyer à {{to}}",
+    "retried": "Renvoyé",
+    "retryFailed": "Il n'a toujours pas pu être envoyé",
+    "none": "Aucun message pour le moment",
+    "noneBody": "Les rappels, confirmations et SMS de test apparaissent ici une fois envoyés.",
+    "noneFound": "Aucun message ne correspond",
+    "more": "Plus anciens"
   }
 }

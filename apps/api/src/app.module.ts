@@ -105,6 +105,8 @@ import { LowStockService } from "./modules/inventory/low-stock.service";
 import { InventoryIoController } from "./modules/inventory/inventory-io.controller";
 import { ChannelHooksController, ChannelsController, DevChannelsController } from "./modules/channels/channels.controller";
 import { ChannelsService } from "./modules/channels/channels.service";
+import { MessagingController } from "./modules/messaging/messaging.controller";
+import { NotifyService } from "./modules/messaging/notify.service";
 import { InventoryIoService } from "./modules/inventory/inventory-io.service";
 import { NotificationsController } from "./modules/me/notifications.controller";
 import { SetupController } from "./modules/setup/setup.controller";
@@ -164,6 +166,7 @@ export class AppModule {
         ChannelsController,
         ChannelHooksController,
         DevChannelsController,
+        MessagingController,
         PurchasingController,
         StocktakeController,
         NotificationsController,
@@ -245,6 +248,7 @@ export class AppModule {
         LowStockService,
         InventoryIoService,
         ChannelsService,
+        NotifyService,
       ],
     };
   }

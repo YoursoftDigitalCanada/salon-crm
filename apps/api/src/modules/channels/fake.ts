@@ -20,6 +20,8 @@ const answer = (status: number, body: unknown) => ({ ok: status < 400, status, t
  * CHANNELS_MODE=fake: answers as Telegram, Viber and Twilio do, without the network, and keeps every call in Redis
  * (GET /dev/channels) so tests and the dev outbox can see what would have been sent. A bot token whose secret part
  * starts with "rejected", or a Twilio auth token of all zeros, is refused as a wrong one would be, so that path can be tried.
+ * Telegram messages to chat "429" are rate-limited (try again later) and to chat "403" refused as a bot the client
+ * blocked (no point trying again), so the notification log's retries can be tried too.
  */
 export function fakeChannels(redis: Redis): Fetch {
   const keep = async (c: Omit<FakeCall, "at">) => {
@@ -43,6 +45,10 @@ export function fakeChannels(redis: Redis): Fetch {
       if (method === "getMe") return answer(200, { ok: true, result: { id: Number(id), is_bot: true, first_name: "Salon bot", username: `salon_${id}_bot` } });
       await keep({ provider: "telegram", method, account: id, body });
       if (method === "setWebhook") return answer(200, { ok: true, result: true, description: "Webhook was set" });
+      if (method === "sendMessage" && body.chat_id === "429")
+        return answer(429, { ok: false, error_code: 429, description: "Too Many Requests: retry after 30", parameters: { retry_after: 30 } });
+      if (method === "sendMessage" && body.chat_id === "403")
+        return answer(403, { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" });
       if (method === "sendMessage") return answer(200, { ok: true, result: { message_id: Math.floor(Math.random() * 1e9) } });
       return answer(404, { ok: false, error_code: 404, description: "Not Found" });
     }

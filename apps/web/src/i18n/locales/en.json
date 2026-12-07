@@ -2435,5 +2435,53 @@
         "sellPrice": "Sell price"
       }
     }
+  },
+  "messaging": {
+    "title": "Automations",
+    "sub": "Every message sent to your clients and team, and how it went",
+    "tabs": {
+      "automations": "Automations",
+      "log": "Message log"
+    },
+    "search": "Search by recipient or text",
+    "status": "Status",
+    "allStatuses": "All statuses",
+    "channel": "Channel",
+    "allChannels": "All channels",
+    "statuses": {
+      "queued": "Waiting",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "failed": "Failed"
+    },
+    "channels": {
+      "email": "Email",
+      "sms": "Text",
+      "telegram": "Telegram",
+      "viber": "Viber",
+      "whatsapp": "WhatsApp"
+    },
+    "col": {
+      "when": "When",
+      "to": "To",
+      "message": "Message",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "events": {
+      "channel_test": "Test text",
+      "booking_confirmed": "Booking confirmed"
+    },
+    "nextTry_one": "Trying again {{time}} (tried once)",
+    "nextTry_other": "Trying again {{time}} (tried {{count}} times)",
+    "retry": "Send again",
+    "retryTo": "Send again to {{to}}",
+    "retried": "Sent again",
+    "retryFailed": "It still couldn't be sent",
+    "none": "No messages yet",
+    "noneBody": "Reminders, confirmations and test texts show up here once they are sent.",
+    "noneFound": "No messages match",
+    "more": "Show older"
   }
 }

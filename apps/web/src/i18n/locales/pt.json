@@ -2435,5 +2435,53 @@
         "sellPrice": "Preço de venda"
       }
     }
+  },
+  "messaging": {
+    "title": "Automações",
+    "sub": "Cada mensagem enviada aos seus clientes e à equipe, e como foi",
+    "tabs": {
+      "automations": "Automações",
+      "log": "Registro de mensagens"
+    },
+    "search": "Pesquisar por destinatário ou texto",
+    "status": "Status",
+    "allStatuses": "Todos os status",
+    "channel": "Canal",
+    "allChannels": "Todos os canais",
+    "statuses": {
+      "queued": "Aguardando",
+      "sent": "Enviada",
+      "delivered": "Entregue",
+      "read": "Lida",
+      "failed": "Falhou"
+    },
+    "channels": {
+      "email": "E-mail",
+      "sms": "SMS",
+      "telegram": "Telegram",
+      "viber": "Viber",
+      "whatsapp": "WhatsApp"
+    },
+    "col": {
+      "when": "Quando",
+      "to": "Para",
+      "message": "Mensagem",
+      "status": "Status",
+      "actions": "Ações"
+    },
+    "events": {
+      "channel_test": "SMS de teste",
+      "booking_confirmed": "Reserva confirmada"
+    },
+    "nextTry_one": "Nova tentativa {{time}} (1 tentativa)",
+    "nextTry_other": "Nova tentativa {{time}} ({{count}} tentativas)",
+    "retry": "Reenviar",
+    "retryTo": "Reenviar para {{to}}",
+    "retried": "Reenviada",
+    "retryFailed": "Ainda não foi possível enviar",
+    "none": "Nenhuma mensagem ainda",
+    "noneBody": "Lembretes, confirmações e SMS de teste aparecem aqui depois de enviados.",
+    "noneFound": "Nenhuma mensagem encontrada",
+    "more": "Ver anteriores"
   }
 }

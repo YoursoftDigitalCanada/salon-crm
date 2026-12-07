@@ -917,7 +917,13 @@ model NotificationLog notification_log tenant nosoft file=messaging
   provider_id text?
   attempts int default=0
   dedupe_key text
+  subject text?
+  body text default=""
+  link text?
+  sent_at ts?
+  next_attempt_at ts?
   @@unique([tenantId, dedupeKey])
+  @@index([tenantId, createdAt(sort: Desc)])
 
 model Workflow workflows tenant file=messaging
   name text

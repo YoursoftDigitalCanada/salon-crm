@@ -103,12 +103,18 @@ model NotificationLog {
   providerId    String?       @map("provider_id")
   attempts      Int           @default(0)
   dedupeKey     String        @map("dedupe_key")
+  subject       String?
+  body          String        @default("")
+  link          String?
+  sentAt        DateTime?     @map("sent_at") @db.Timestamptz(3)
+  nextAttemptAt DateTime?     @map("next_attempt_at") @db.Timestamptz(3)
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
   @@unique([tenantId, dedupeKey])
   @@index([tenantId])
+  @@index([tenantId, createdAt(sort: Desc)])
   @@map("notification_log")
 }
 

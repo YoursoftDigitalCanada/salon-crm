@@ -32,7 +32,7 @@ describe("client timeline", () => {
     await q("INSERT INTO calls (tenant_id, client_id, direction, from_e164, to_e164, provider, status, duration_s, started_at) VALUES ($1,$2,'inbound','+919800000001','+918000000000','exotel','completed',95,$3)", [t, clientId, at(-7)]);
     const form = (await q("INSERT INTO consent_forms (tenant_id, name, body_html) VALUES ($1,'Chemical services','<p>x</p>') RETURNING id", [t]))[0].id;
     await q("INSERT INTO consent_signatures (tenant_id, form_id, client_id, signature_url, signed_at) VALUES ($1,$2,$3,'private/x.png',$4)", [t, form, clientId, at(-6)]);
-    await q("INSERT INTO notification_log (tenant_id, client_id, event, channel, recipient, dedupe_key, status, created_at) VALUES ($1,$2,'appointment.reminder','whatsapp','+919800000001','k1','delivered',$3)", [t, clientId, at(-5)]);
+    await q("INSERT INTO notification_log (tenant_id, client_id, event, channel, recipient, dedupe_key, status, created_at, sent_at) VALUES ($1,$2,'appointment.reminder','whatsapp','+919800000001','k1','delivered',$3,$3)", [t, clientId, at(-5)]);
     // Removed things stay out.
     await q("INSERT INTO sales (tenant_id, branch_id, client_id, status, total, closed_at, deleted_at) VALUES ($1,$2,$3,'void',1,$4,now())", [t, branch, clientId, at(-4)]);
   });

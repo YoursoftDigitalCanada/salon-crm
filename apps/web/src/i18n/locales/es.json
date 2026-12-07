@@ -2435,5 +2435,53 @@
         "sellPrice": "Precio de venta"
       }
     }
+  },
+  "messaging": {
+    "title": "Automatizaciones",
+    "sub": "Cada mensaje enviado a tus clientes y a tu equipo, y cómo fue",
+    "tabs": {
+      "automations": "Automatizaciones",
+      "log": "Registro de mensajes"
+    },
+    "search": "Buscar por destinatario o texto",
+    "status": "Estado",
+    "allStatuses": "Todos los estados",
+    "channel": "Canal",
+    "allChannels": "Todos los canales",
+    "statuses": {
+      "queued": "En espera",
+      "sent": "Enviado",
+      "delivered": "Entregado",
+      "read": "Leído",
+      "failed": "Fallido"
+    },
+    "channels": {
+      "email": "Correo",
+      "sms": "SMS",
+      "telegram": "Telegram",
+      "viber": "Viber",
+      "whatsapp": "WhatsApp"
+    },
+    "col": {
+      "when": "Cuándo",
+      "to": "Para",
+      "message": "Mensaje",
+      "status": "Estado",
+      "actions": "Acciones"
+    },
+    "events": {
+      "channel_test": "SMS de prueba",
+      "booking_confirmed": "Reserva confirmada"
+    },
+    "nextTry_one": "Nuevo intento {{time}} (1 intento)",
+    "nextTry_other": "Nuevo intento {{time}} ({{count}} intentos)",
+    "retry": "Reenviar",
+    "retryTo": "Reenviar a {{to}}",
+    "retried": "Reenviado",
+    "retryFailed": "Todavía no se pudo enviar",
+    "none": "Aún no hay mensajes",
+    "noneBody": "Los recordatorios, confirmaciones y SMS de prueba aparecen aquí una vez enviados.",
+    "noneFound": "Ningún mensaje coincide",
+    "more": "Ver anteriores"
   }
 }

@@ -1,0 +1,40 @@
+/* Automations → Message log (Phase 10). */
+.msg-tabs {
+  margin-bottom: 14px;
+}
+.msg-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.msg-filters > :first-child {
+  flex: 1;
+  min-width: 220px;
+}
+.msg-table td small {
+  display: block;
+}
+.msg-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.msg-table .nowrap {
+  white-space: nowrap;
+}
+.msg-body small {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-error {
+  color: var(--red);
+  max-width: 280px;
+}
+.msg-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
+}
