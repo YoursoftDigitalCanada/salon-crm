@@ -898,6 +898,26 @@
       "ready_other": "{{count}} clienti pronti da scaricare.",
       "download": "Scarica",
       "failed": "L'esportazione non è riuscita. Riprova."
+    },
+    "labels": {
+      "button": "Etichette e segmenti",
+      "title": "Etichette e segmenti",
+      "sub": "Rimuovere un'etichetta la toglie da tutti i clienti. Rimuovere un segmento non tocca i suoi clienti.",
+      "tags": "Etichette",
+      "segments": "Segmenti salvati",
+      "noTags": "Ancora nessuna etichetta.",
+      "noSegments": "Nessun segmento salvato. Filtra l'elenco e scegli \"Salva come segmento\".",
+      "name": "Nome",
+      "color": "Colore",
+      "addTag": "Aggiungi etichetta",
+      "editTag": "Modifica etichetta {{name}}",
+      "removeTag": "Rimuovi etichetta {{name}}",
+      "editSegment": "Rinomina segmento {{name}}",
+      "removeSegment": "Rimuovi segmento {{name}}",
+      "clients_one": "{{count}} cliente",
+      "clients_other": "{{count}} clienti",
+      "sure": "Rimuovere?",
+      "remove": "Rimuovi"
     }
   }
 }

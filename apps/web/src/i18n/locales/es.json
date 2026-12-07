@@ -898,6 +898,26 @@
       "ready_other": "{{count}} clientes listos para descargar.",
       "download": "Descargar",
       "failed": "La exportación ha fallado. Inténtalo de nuevo."
+    },
+    "labels": {
+      "button": "Etiquetas y segmentos",
+      "title": "Etiquetas y segmentos",
+      "sub": "Quitar una etiqueta la quita de todos los clientes. Quitar un segmento no afecta a sus clientes.",
+      "tags": "Etiquetas",
+      "segments": "Segmentos guardados",
+      "noTags": "Aún no hay etiquetas.",
+      "noSegments": "No hay segmentos guardados. Filtra la lista y elige \"Guardar como segmento\".",
+      "name": "Nombre",
+      "color": "Color",
+      "addTag": "Añadir etiqueta",
+      "editTag": "Editar la etiqueta {{name}}",
+      "removeTag": "Quitar la etiqueta {{name}}",
+      "editSegment": "Renombrar el segmento {{name}}",
+      "removeSegment": "Quitar el segmento {{name}}",
+      "clients_one": "{{count}} cliente",
+      "clients_other": "{{count}} clientes",
+      "sure": "¿Quitarlo?",
+      "remove": "Quitar"
     }
   }
 }

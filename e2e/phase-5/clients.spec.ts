@@ -134,6 +134,64 @@ test.describe("Clients list", () => {
       "true",
     );
   });
+  test("tags and segments: add, rename and remove them; a segment is saved from the current filters", async ({
+    page,
+  }) => {
+    const owner = await registerOwner(page);
+    await post(page, owner.token, "/clients", { firstName: "Anna", lastName: "Fernandes" });
+    await post(page, owner.token, "/clients", { firstName: "Bela", lastName: "Shah" });
+    await openClients(page);
+
+    await page.getByRole("button", { name: "Tags & segments" }).click();
+    const dialog = page.getByRole("dialog", { name: "Tags and segments" });
+    await expect(dialog.getByText("No tags yet.")).toBeVisible();
+    const add = dialog.getByRole("form", { name: "Add tag" });
+    await add.getByRole("button", { name: "Add tag" }).click();
+    await expect(add.getByText("Required")).toBeVisible();
+    await add.getByLabel("Name").fill("VIP");
+    await add.getByRole("button", { name: "Add tag" }).click();
+    await expect(dialog.getByText("0 clients")).toBeVisible();
+    await add.getByLabel("Name").fill("vip");
+    await add.getByRole("button", { name: "Add tag" }).click();
+    await expect(add.getByText("A tag with this name already exists")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Edit tag VIP" }).click();
+    const edit = dialog.getByRole("form", { name: "Edit tag VIP" });
+    await edit.getByLabel("Name").fill("Gold");
+    await edit.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog.getByRole("button", { name: "Edit tag Gold" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    // Save the current search as a segment, then manage it.
+    await page.getByPlaceholder("Search name, phone or email").fill("anna");
+    await expect(page.getByText("1–1 of 1")).toBeVisible();
+    await page.getByRole("button", { name: "Save as segment" }).click();
+    const save = page.getByRole("dialog", { name: "Save these filters as a segment" });
+    await save.getByLabel("Segment name").fill("Annas");
+    await save.getByRole("button", { name: "Save segment" }).click();
+    await expect(save).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Tags & segments" }).click();
+    await expect(dialog.getByText("1 client", { exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Rename segment Annas" }).click();
+    await dialog
+      .getByRole("form", { name: "Rename segment Annas" })
+      .getByLabel("Name")
+      .fill("Anna and friends");
+    await dialog
+      .getByRole("form", { name: "Rename segment Annas" })
+      .getByRole("button", { name: "Save changes" })
+      .click();
+    await dialog.getByRole("button", { name: "Remove segment Anna and friends" }).click();
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(dialog.getByText(/No saved segments/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove tag Gold" }).click();
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(dialog.getByText("No tags yet.")).toBeVisible();
+    expect(
+      await (await page.request.get(`${API}/segments`, { headers: headers(owner.token) })).json(),
+    ).toMatchObject({ data: [] });
+  });
 });
 
 test.describe("Client profile", () => {

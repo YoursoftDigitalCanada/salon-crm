@@ -95,13 +95,11 @@ test.describe("Acceptance #10", () => {
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Import clients", level: 1 })).toBeVisible();
     await expect(page.getByLabel("Coming from")).toHaveValue("fresha");
-    await page
-      .getByTestId("import-file")
-      .setInputFiles({
-        name: "fresha-clients.csv",
-        mimeType: "text/csv",
-        buffer: csv([HEADERS, ...data]),
-      });
+    await page.getByTestId("import-file").setInputFiles({
+      name: "fresha-clients.csv",
+      mimeType: "text/csv",
+      buffer: csv([HEADERS, ...data]),
+    });
     await expect(page.getByText("5000 rows in fresha-clients.csv")).toBeVisible();
     await expect(page.getByLabel("Import column Mobile Number as")).toHaveValue("phone");
     await expect(page.getByLabel("Import column Date of Birth as")).toHaveValue("birthday");

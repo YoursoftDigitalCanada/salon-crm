@@ -10,6 +10,7 @@ import { cx } from '../../lib/format'
 import { Confirm } from '../settings/common'
 import { AddClient } from './ClientForm'
 import { ExportClients } from './ExportClients'
+import { ManageLabels } from './ManageLabels'
 import { type Client, clientKeys, hueOf, useNav, type ListQuery, type Page, queryString, useClientCount, useSegments, useTags, type View, VIEWS, viewFilter } from './data'
 import '../../styles/pages/contacts.css'
 import './clients.css'
@@ -156,6 +157,7 @@ export default function ClientsPage() {
   const [adding, setAdding] = useState(false)
   const [saving, setSaving] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [labels, setLabels] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   // Typing settles for a moment before the list is asked again.
@@ -290,6 +292,11 @@ export default function ClientsPage() {
         <button type="button" className="btn ghost" onClick={() => go('contacts', 'duplicates')}>
           <Icon name="layers" size={16} /> {t('clients.dupes.title')}
         </button>
+        {canEdit ? (
+          <button type="button" className="btn ghost" onClick={() => setLabels(true)}>
+            <Icon name="tag" size={16} /> {t('clients.labels.button')}
+          </button>
+        ) : null}
         {canEdit ? (
           <button type="button" className="btn" onClick={() => go('contacts', 'import')}>
             <Icon name="upload" size={16} /> {t('clients.import.button')}
@@ -522,6 +529,7 @@ export default function ClientsPage() {
         ) : null}
       </Card>
 
+      {labels ? <ManageLabels onClose={() => setLabels(false)} /> : null}
       {exporting ? <ExportClients filter={filter} segmentId={segmentId || undefined} ids={allMatching ? null : sel.size ? [...sel] : null} matching={total} onClose={() => setExporting(false)} /> : null}
       {adding ? (
         <AddClient

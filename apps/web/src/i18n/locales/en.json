@@ -898,6 +898,26 @@
       "ready_other": "{{count}} clients are ready to download.",
       "download": "Download",
       "failed": "The export failed. Try again."
+    },
+    "labels": {
+      "button": "Tags & segments",
+      "title": "Tags and segments",
+      "sub": "Removing a tag takes it off every client. Removing a segment leaves its clients alone.",
+      "tags": "Tags",
+      "segments": "Saved segments",
+      "noTags": "No tags yet.",
+      "noSegments": "No saved segments. Filter the list and choose \"Save as segment\".",
+      "name": "Name",
+      "color": "Colour",
+      "addTag": "Add tag",
+      "editTag": "Edit tag {{name}}",
+      "removeTag": "Remove tag {{name}}",
+      "editSegment": "Rename segment {{name}}",
+      "removeSegment": "Remove segment {{name}}",
+      "clients_one": "{{count}} client",
+      "clients_other": "{{count}} clients",
+      "sure": "Remove it?",
+      "remove": "Remove"
     }
   }
 }
