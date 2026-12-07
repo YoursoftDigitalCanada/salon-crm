@@ -888,7 +888,8 @@
         "duplicates": "Duplicati",
         "loyalty": "Fedeltà",
         "wallet": "Portafoglio",
-        "packages": "Pacchetti"
+        "packages": "Pacchetti",
+        "memberships": "Abbonamenti"
       }
     },
     "timeline": {
@@ -1180,6 +1181,20 @@
       "until": "Da usare entro il {{date}}",
       "noEnd": "Senza scadenza",
       "left": "{{name}}: {{left}} di {{total}} rimaste"
+    },
+    "memberships": {
+      "until": "iscritto fino al {{date}}",
+      "notMember": "Non iscritto ora",
+      "list": "Periodi di abbonamento",
+      "status": {
+        "active": "In corso",
+        "upcoming": "Inizia dopo",
+        "ended": "Finito",
+        "refunded": "Rimborsato"
+      },
+      "period": "{{from}} – {{to}}",
+      "empty": "Ancora nessun abbonamento",
+      "emptyBody": "Vendine uno alla cassa (Abbonamenti) dopo aver scelto il cliente."
     }
   },
   "calendar": {
@@ -1904,7 +1919,51 @@
     "payWithPackage": "Paga {{name}} con un pacchetto",
     "noPackage": "Non da un pacchetto",
     "fromPackage_one": "Da {{name}} (ne resta {{count}})",
-    "fromPackage_other": "Da {{name}} (ne restano {{count}})"
+    "fromPackage_other": "Da {{name}} (ne restano {{count}})",
+    "memberships": {
+      "title": "Abbonamenti",
+      "sub": "Piani pagati al mese o all'anno, con uno sconto finché si è iscritti",
+      "new": "Nuovo piano",
+      "newSub": "Un prezzo al mese o all'anno, e lo sconto per gli iscritti",
+      "search": "Nome del piano",
+      "show": "Mostra",
+      "list": "Piani di abbonamento",
+      "members_one": "{{count}} iscritto ora",
+      "members_other": "{{count}} iscritti ora",
+      "per": {
+        "month": "{{price}} al mese",
+        "year": "{{price}} all'anno"
+      },
+      "none": "Ancora nessun piano",
+      "noneFound": "Nessun piano corrisponde",
+      "noneBody": "Offri ad esempio Oro a 49 al mese con il 10 % su ogni servizio.",
+      "saved": "Piano {{name}} salvato",
+      "created": "Piano {{name}} creato",
+      "delete": "Elimina piano",
+      "create": "Crea piano",
+      "name": "Nome",
+      "price": "Prezzo di un periodo",
+      "interval": "Pagato",
+      "monthly": "Mensile",
+      "yearly": "Annuale",
+      "servicesPct": "Sconto servizi (%)",
+      "productsPct": "Sconto prodotti (%)",
+      "pctHint": "Vuoto: nessuno sconto",
+      "description": "Nota",
+      "active": "In vendita (la cassa lo propone)",
+      "changeNote": "Un nuovo prezzo vale per i periodi venduti da ora; lo sconto cambia per tutti gli iscritti insieme.",
+      "deleteTitle": "Eliminare il piano {{name}}?",
+      "deleteBody": "La cassa smette di proporlo. Gli iscritti tengono lo sconto fino alla fine del periodo.",
+      "offServices": "{{pct}} % sui servizi",
+      "offProducts": "{{pct}} % sui prodotti"
+    },
+    "membershipsTab": "Abbonamenti",
+    "searchMemberships": "Cerca un piano",
+    "noPlans": "Nessun piano in vendita",
+    "noPlansBody": "I responsabili li creano in Abbonamenti.",
+    "membershipNeedsClient": "Scegli il cliente: l'abbonamento è suo una volta pagato.",
+    "membershipLine": "Abbonamento · un periodo dal pagamento",
+    "memberOff": "iscritto −{{pct}} %"
   },
   "commissions": {
     "title": "Commissioni",

@@ -888,7 +888,8 @@
         "duplicates": "Duplicates",
         "loyalty": "Loyalty",
         "wallet": "Wallet",
-        "packages": "Packages"
+        "packages": "Packages",
+        "memberships": "Memberships"
       }
     },
     "timeline": {
@@ -1180,6 +1181,20 @@
       "until": "Use by {{date}}",
       "noEnd": "No end date",
       "left": "{{name}}: {{left}} of {{total}} left"
+    },
+    "memberships": {
+      "until": "member until {{date}}",
+      "notMember": "Not a member now",
+      "list": "Membership periods",
+      "status": {
+        "active": "Running",
+        "upcoming": "Starts later",
+        "ended": "Ended",
+        "refunded": "Refunded"
+      },
+      "period": "{{from}} – {{to}}",
+      "empty": "No memberships yet",
+      "emptyBody": "Sell one at the till (Memberships) once the client is chosen."
     }
   },
   "calendar": {
@@ -1904,7 +1919,51 @@
     "payWithPackage": "Pay for {{name}} with a package",
     "noPackage": "Not from a package",
     "fromPackage_one": "From {{name}} ({{count}} left)",
-    "fromPackage_other": "From {{name}} ({{count}} left)"
+    "fromPackage_other": "From {{name}} ({{count}} left)",
+    "memberships": {
+      "title": "Memberships",
+      "sub": "Plans clients pay for a month or a year at a time, for money off while they're members",
+      "new": "New plan",
+      "newSub": "A price a month or a year, and what members get off",
+      "search": "Plan name",
+      "show": "Show",
+      "list": "Membership plans",
+      "members_one": "{{count}} member now",
+      "members_other": "{{count}} members now",
+      "per": {
+        "month": "{{price}} a month",
+        "year": "{{price}} a year"
+      },
+      "none": "No membership plans yet",
+      "noneFound": "No plans match",
+      "noneBody": "Offer, say, Gold at 49 a month for 10 % off every service.",
+      "saved": "Plan {{name}} saved",
+      "created": "Plan {{name}} made",
+      "delete": "Delete plan",
+      "create": "Make plan",
+      "name": "Name",
+      "price": "Price for one period",
+      "interval": "Paid",
+      "monthly": "Monthly",
+      "yearly": "Yearly",
+      "servicesPct": "Off services (%)",
+      "productsPct": "Off products (%)",
+      "pctHint": "Empty: nothing off",
+      "description": "Note",
+      "active": "On sale (the till offers it)",
+      "changeNote": "New prices apply to periods sold from now; what members get off changes for every member at once.",
+      "deleteTitle": "Delete plan {{name}}?",
+      "deleteBody": "The till stops offering it. Members keep their discount until their period ends.",
+      "offServices": "{{pct}} % off services",
+      "offProducts": "{{pct}} % off products"
+    },
+    "membershipsTab": "Memberships",
+    "searchMemberships": "Find a plan",
+    "noPlans": "No membership plans on sale",
+    "noPlansBody": "Owners make them under Memberships.",
+    "membershipNeedsClient": "Choose the client: the membership is theirs once paid.",
+    "membershipLine": "Membership · one period from when it's paid",
+    "memberOff": "member −{{pct}} %"
   },
   "commissions": {
     "title": "Commissions",

@@ -44,6 +44,12 @@ const packageItemSchema = z.object({
   qty: z.number().int("A whole number").min(1, "At least 1").max(20, "At most 20").default(1),
 });
 
+/** A membership plan sold to the client: they're a member for one period once the sale is paid. */
+const membershipItemSchema = z.object({
+  type: z.literal("membership"),
+  refId: uuid("membership plan"),
+});
+
 /** The most credit one top-up can add to a client's wallet. */
 export const WALLET_TOP_UP_MAX = 10_000;
 /** Credit put on the client's wallet, paid for now and spent later (no tax, no discount). */
@@ -52,7 +58,7 @@ const walletItemSchema = z.object({
   amount: amount.refine((v) => Number(v) > 0, "More than 0").refine((v) => Number(v) <= WALLET_TOP_UP_MAX, `At most ${WALLET_TOP_UP_MAX}`),
 });
 
-export const saleItemSchema = z.discriminatedUnion("type", [catalogItemSchema, packageItemSchema, walletItemSchema]);
+export const saleItemSchema = z.discriminatedUnion("type", [catalogItemSchema, packageItemSchema, membershipItemSchema, walletItemSchema]);
 export type SaleItemInput = z.infer<typeof saleItemSchema>;
 export type CatalogItemInput = z.infer<typeof catalogItemSchema>;
 
@@ -449,3 +455,44 @@ export const packageListSchema = z.object({
   status: z.enum(["active", "inactive"]).optional(),
 });
 export type PackageListQuery = z.infer<typeof packageListSchema>;
+
+/* ---------------- memberships (PLAN.md §2G "memberships") ---------------- */
+
+export const MEMBERSHIP_INTERVALS = ["month", "year"] as const;
+export type MembershipInterval = (typeof MEMBERSHIP_INTERVALS)[number];
+
+const pct = z
+  .union([z.string(), z.number()], { invalid_type_error: "A percent from 0 to 100" })
+  .transform((v) => String(v).trim())
+  .refine((v) => /^\d{1,3}(?:\.\d{1,2})?$/.test(v) && Number(v) <= 100, "A percent from 0 to 100")
+  .transform((v) => Number(v));
+
+/** What members get while their membership runs: a percent off services and off products at the till. */
+export const membershipBenefitsSchema = z
+  .object({ servicesPct: pct.default(0), productsPct: pct.default(0) })
+  .refine((b) => b.servicesPct > 0 || b.productsPct > 0, { message: "Give members something off", path: ["servicesPct"] });
+
+const planFields = {
+  name: z.string().trim().min(1, "Required").max(80, "At most 80 characters"),
+  description: optionalText(300),
+  /** What the client pays for one period. */
+  price: amount.refine((v) => Number(v) > 0, "More than 0"),
+  interval: z.enum(MEMBERSHIP_INTERVALS, { errorMap: () => ({ message: "Monthly or yearly" }) }),
+  benefits: membershipBenefitsSchema,
+  isActive: z.boolean(),
+};
+
+/** POST /membership-plans */
+export const membershipPlanCreateSchema = z.object({ ...planFields, isActive: planFields.isActive.default(true) });
+export type MembershipPlanCreate = z.infer<typeof membershipPlanCreateSchema>;
+
+/** PATCH /membership-plans/:id: only what changes. Periods already sold keep their dates. */
+export const membershipPlanUpdateSchema = z.object(planFields).partial();
+export type MembershipPlanUpdate = z.infer<typeof membershipPlanUpdateSchema>;
+
+/** GET /membership-plans */
+export const membershipPlanListSchema = z.object({
+  q: z.string().trim().max(80).optional(),
+  status: z.enum(["active", "inactive"]).optional(),
+});
+export type MembershipPlanListQuery = z.infer<typeof membershipPlanListSchema>;

@@ -1,4 +1,4 @@
-import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, packageCreateSchema, packageUpdateSchema, walletAdjustSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
+import { cashMovementSchema, couponCreateSchema, couponUpdateSchema, LOYALTY_DEFAULTS, loyaltyAdjustSchema, loyaltySettingsSchema, membershipPlanCreateSchema, membershipPlanUpdateSchema, packageCreateSchema, packageUpdateSchema, walletAdjustSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
 
 const errs = (r: { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
@@ -143,5 +143,35 @@ describe("packages", () => {
     expect(errs(saleCreateSchema.safeParse({ items: [{ type: "package", refId: SVC, qty: 21 }] }))).toEqual({ "items.0.qty": "At most 20" });
     expect(saleCreateSchema.parse({ items: [{ ...ITEM, clientPackageId: SVC }] }).items[0]).toMatchObject({ clientPackageId: SVC });
     expect(errs(saleCreateSchema.safeParse({ items: [{ ...ITEM, clientPackageId: "x" }] }))).toEqual({ "items.0.clientPackageId": "Not a valid package" });
+  });
+});
+
+describe("memberships", () => {
+  const PLAN = "8a0c6f1e-3c1b-4a8e-9a55-1b2c3d4e5f63";
+  it("a plan: a name, a price above 0 a month or a year, and a percent off services and/or products", () => {
+    expect(membershipPlanCreateSchema.parse({ name: " Gold ", price: 49, interval: "month", benefits: { servicesPct: "10", productsPct: 5.5 } })).toEqual({
+      name: "Gold",
+      price: "49",
+      interval: "month",
+      benefits: { servicesPct: 10, productsPct: 5.5 },
+      isActive: true,
+    });
+    expect(membershipPlanCreateSchema.parse({ name: "x", price: "1", interval: "year", benefits: { productsPct: 5 } }).benefits).toEqual({ servicesPct: 0, productsPct: 5 });
+    expect(errs(membershipPlanCreateSchema.safeParse({ name: "", price: "0", interval: "week", benefits: {} }))).toEqual({
+      name: "Required",
+      price: "More than 0",
+      interval: "Monthly or yearly",
+      "benefits.servicesPct": "Give members something off",
+    });
+    expect(errs(membershipPlanCreateSchema.safeParse({ name: "x", price: "1", interval: "month", benefits: { servicesPct: "101", productsPct: "1.234" } }))).toEqual({
+      "benefits.servicesPct": "A percent from 0 to 100",
+      "benefits.productsPct": "A percent from 0 to 100",
+    });
+    expect(membershipPlanUpdateSchema.parse({ isActive: false })).toEqual({ isActive: false });
+  });
+
+  it("the till sells one period of a plan", () => {
+    expect(saleCreateSchema.parse({ items: [{ type: "membership", refId: PLAN }] }).items[0]).toEqual({ type: "membership", refId: PLAN });
+    expect(errs(saleCreateSchema.safeParse({ items: [{ type: "membership", refId: "x" }] }))).toEqual({ "items.0.refId": "Not a valid membership plan" });
   });
 });

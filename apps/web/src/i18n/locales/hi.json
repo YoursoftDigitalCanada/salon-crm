@@ -888,7 +888,8 @@
         "duplicates": "डुप्लिकेट",
         "loyalty": "लॉयल्टी",
         "wallet": "वॉलेट",
-        "packages": "पैकेज"
+        "packages": "पैकेज",
+        "memberships": "मेंबरशिप"
       }
     },
     "timeline": {
@@ -1180,6 +1181,20 @@
       "until": "{{date}} तक इस्तेमाल करें",
       "noEnd": "कोई आख़िरी तारीख़ नहीं",
       "left": "{{name}}: {{total}} में से {{left}} बचे"
+    },
+    "memberships": {
+      "until": "{{date}} तक मेंबर",
+      "notMember": "अभी मेंबर नहीं",
+      "list": "मेंबरशिप की अवधियाँ",
+      "status": {
+        "active": "चालू",
+        "upcoming": "बाद में शुरू",
+        "ended": "ख़त्म",
+        "refunded": "रिफ़ंड"
+      },
+      "period": "{{from}} – {{to}}",
+      "empty": "अभी कोई मेंबरशिप नहीं",
+      "emptyBody": "क्लाइंट चुनने के बाद काउंटर पर (मेंबरशिप) बेचें।"
     }
   },
   "calendar": {
@@ -1904,7 +1919,51 @@
     "payWithPackage": "{{name}} का भुगतान पैकेज से",
     "noPackage": "पैकेज से नहीं",
     "fromPackage_one": "{{name}} से ({{count}} बचा)",
-    "fromPackage_other": "{{name}} से ({{count}} बचे)"
+    "fromPackage_other": "{{name}} से ({{count}} बचे)",
+    "memberships": {
+      "title": "मेंबरशिप",
+      "sub": "महीने या साल के हिसाब से भुगतान वाले प्लान, मेंबर रहने तक छूट के साथ",
+      "new": "नया प्लान",
+      "newSub": "महीने या साल का दाम, और मेंबर को कितनी छूट",
+      "search": "प्लान का नाम",
+      "show": "दिखाएँ",
+      "list": "मेंबरशिप प्लान",
+      "members_one": "अभी {{count}} मेंबर",
+      "members_other": "अभी {{count}} मेंबर",
+      "per": {
+        "month": "{{price}} प्रति माह",
+        "year": "{{price}} प्रति वर्ष"
+      },
+      "none": "अभी कोई प्लान नहीं",
+      "noneFound": "कोई प्लान नहीं मिला",
+      "noneBody": "जैसे गोल्ड, 49 प्रति माह, हर सेवा पर 10 % छूट।",
+      "saved": "प्लान {{name}} सेव हुआ",
+      "created": "प्लान {{name}} बना",
+      "delete": "प्लान हटाएँ",
+      "create": "प्लान बनाएँ",
+      "name": "नाम",
+      "price": "एक अवधि का दाम",
+      "interval": "भुगतान",
+      "monthly": "मासिक",
+      "yearly": "वार्षिक",
+      "servicesPct": "सेवाओं पर छूट (%)",
+      "productsPct": "प्रोडक्ट पर छूट (%)",
+      "pctHint": "ख़ाली: कोई छूट नहीं",
+      "description": "नोट",
+      "active": "बिक्री पर (काउंटर पर दिखेगा)",
+      "changeNote": "नया दाम अब से बिकने वाली अवधियों पर लागू होगा; छूट सभी मेंबर के लिए एक साथ बदलेगी।",
+      "deleteTitle": "प्लान {{name}} हटाएँ?",
+      "deleteBody": "काउंटर पर यह अब नहीं दिखेगा। मेंबर अपनी अवधि ख़त्म होने तक छूट पाते रहेंगे।",
+      "offServices": "सेवाओं पर {{pct}} % छूट",
+      "offProducts": "प्रोडक्ट पर {{pct}} % छूट"
+    },
+    "membershipsTab": "मेंबरशिप",
+    "searchMemberships": "प्लान खोजें",
+    "noPlans": "बिक्री पर कोई प्लान नहीं",
+    "noPlansBody": "मालिक इन्हें मेंबरशिप में बनाते हैं।",
+    "membershipNeedsClient": "क्लाइंट चुनें: भुगतान के बाद मेंबरशिप उनकी होगी।",
+    "membershipLine": "मेंबरशिप · भुगतान से एक अवधि",
+    "memberOff": "मेंबर −{{pct}} %"
   },
   "commissions": {
     "title": "कमीशन",

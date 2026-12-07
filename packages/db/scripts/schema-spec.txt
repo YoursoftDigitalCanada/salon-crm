@@ -714,15 +714,21 @@ model ClientPackage client_packages tenant file=pos
 
 model MembershipPlan membership_plans tenant file=pos
   name text
+  description text?
   price money
   interval text default="month"
   benefits json default="{}"
+  is_active bool default=true
 
 model ClientMembership client_memberships tenant file=pos
   client_id uuid -> Client cascade
   plan_id uuid -> MembershipPlan restrict
   status text default="active"
+  starts_at ts?
   current_period_end ts?
+  sale_id uuid? -> Sale setnull
+  sale_item_id uuid? -> SaleItem setnull
+  @@index([tenantId, clientId])
 
 model GiftCard gift_cards tenant file=pos
   code citext

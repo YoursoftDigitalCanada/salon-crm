@@ -18,6 +18,8 @@ import {
   type DiscountDraft,
   dropPackageUses,
   emptyCart,
+  MEMBERSHIPS_KEY,
+  type MembershipPlan,
   PACKAGES_KEY,
   isMoney,
   type Product,
@@ -29,6 +31,8 @@ import {
   updateLine,
 } from './data'
 import { CouponsPage } from './Coupons'
+import { useBenefits } from './benefits'
+import { MembershipsPage } from './Memberships'
 import { PackagesPage } from './Packages'
 import { SalesHistory } from './History'
 import { RegisterPage } from './Register'
@@ -36,7 +40,7 @@ import { useMoney } from './money'
 import { ChargeModal, DoneModal, Row } from './Pay'
 import './pos.css'
 
-type Tab = 'services' | 'products' | 'packages'
+type Tab = 'services' | 'products' | 'packages' | 'memberships'
 
 
 /**
@@ -49,13 +53,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * /pos: the till; /pos/<appointment id>: checking out that booking; /pos/history: sales so far; /pos/register: the
- * cash register; /pos/coupons: the salon's coupon codes; /pos/packages: its packages of sessions.
+ * cash register; /pos/coupons: the salon's coupon codes; /pos/packages: its packages of sessions; /pos/memberships: its membership plans.
  */
 export default function Pos({ param }: { param?: string }) {
   if (param === 'history') return <SalesHistory />
   if (param === 'register') return <RegisterPage />
   if (param === 'coupons') return <CouponsPage />
   if (param === 'packages') return <PackagesPage />
+  if (param === 'memberships') return <MembershipsPage />
   const appointmentId = param && UUID.test(param) ? param : undefined
   return <PosPage key={appointmentId ?? 'new'} appointmentId={appointmentId} />
 }
@@ -67,6 +72,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
   const { go, toast } = useNav()
   const { can } = useAuth()
   const services = useServices()
+  const benefits = useBenefits()
   const staff = useStaff()
   const [tab, setTab] = useState<Tab>('services')
   const [search, setSearch] = useState('')
@@ -107,6 +113,11 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
     queryFn: () => api<{ data: SessionPackage[] }>('/packages?status=active').then((r) => r.data),
     enabled: tab === 'packages',
   })
+  const plans = useQuery({
+    queryKey: [...MEMBERSHIPS_KEY, 'till'],
+    queryFn: () => api<{ data: MembershipPlan[] }>('/membership-plans?status=active').then((r) => r.data),
+    enabled: tab === 'memberships',
+  })
   // The client's packages with sessions left: a service line can be paid for from one.
   const owned = useQuery({
     queryKey: ['clients', client?.id, 'packages'],
@@ -134,7 +145,7 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
     e.preventDefault()
     const code = search.trim()
     if (!code) return
-    if (tab === 'packages') return
+    if (tab === 'packages' || tab === 'memberships') return
     if (tab === 'services') {
       if (shownServices.length === 1) {
         add({ type: 'service', refId: shownServices[0]!.id, name: shownServices[0]!.name })
@@ -169,6 +180,9 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
         </button>
         <button type="button" className="btn ghost" onClick={() => go('pos', 'packages')}>
           <Icon name="layers" size={16} /> {t('pos.packages.title')}
+        </button>
+        <button type="button" className="btn ghost" onClick={() => go('pos', 'memberships')}>
+          <Icon name="crown" size={16} /> {t('pos.memberships.title')}
         </button>
         <button type="button" className="btn ghost" onClick={() => go('pos', 'register')}>
           <Icon name="dollar" size={16} /> {t('pos.register.title')}
@@ -208,13 +222,16 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
                 { value: 'services', label: t('pos.services') },
                 { value: 'products', label: t('pos.products') },
                 { value: 'packages', label: t('pos.packagesTab') },
+                { value: 'memberships', label: t('pos.membershipsTab') },
               ]}
             />
             <form onSubmit={(e) => void scan(e)} className="grow" role="search">
-              <SearchInput value={search} onChange={setSearch} placeholder={tab === 'products' ? t('pos.searchProducts') : tab === 'packages' ? t('pos.searchPackages') : t('pos.searchServices')} />
+              <SearchInput value={search} onChange={setSearch} placeholder={tab === 'products' ? t('pos.searchProducts') : tab === 'packages' ? t('pos.searchPackages') : tab === 'memberships' ? t('pos.searchMemberships') : t('pos.searchServices')} />
             </form>
           </div>
-          {tab === 'packages' ? (
+          {tab === 'memberships' ? (
+            <PlanTiles list={(plans.data ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle))} loading={!plans.isSuccess} hasClient={Boolean(client)} money={money} onAdd={(p) => add({ type: 'membership', refId: p.id, name: p.name })} />
+          ) : tab === 'packages' ? (
             <PackageTiles list={(packages.data ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle))} loading={!packages.isSuccess} hasClient={Boolean(client)} money={money} onAdd={(p) => add({ type: 'package', refId: p.id, name: p.name })} />
           ) : tab === 'services' ? (
             shownServices.length ? (
@@ -275,7 +292,13 @@ function PosPage({ appointmentId }: { appointmentId?: string }) {
             <Empty icon="receipt" title={t('pos.emptyCart')} body={t('pos.emptyCartBody')} />
           )}
 
+          {q?.member ? (
+            <p className="pos-member" data-testid="pos-member">
+              <Icon name="crown" size={15} /> <strong>{q.member.plans.join(', ')}</strong> <span className="muted">{benefits(q.member)}</span>
+            </p>
+          ) : null}
           {cart.lines.some((l) => l.type === 'package') && !client ? <Alert tone="info">{t('pos.packageNeedsClient')}</Alert> : null}
+          {cart.lines.some((l) => l.type === 'membership') && !client ? <Alert tone="info">{t('pos.membershipNeedsClient')}</Alert> : null}
           {cart.lines.length ? (
             <div className="pos-extras">
               {cart.coupon ? null : <DiscountField label={t('pos.cartDiscount')} value={cart.cartDiscount} onChange={(d) => setCart((c) => ({ ...c, cartDiscount: d }))} />}
@@ -388,6 +411,30 @@ function ClientPick({ client, onPick }: { client: Client | null; onPick: (c: Cli
   )
 }
 
+/** The salon's membership plans on sale: one tap puts one period in the cart (the chosen client's once paid). */
+function PlanTiles({ list, loading, hasClient, money, onAdd }: { list: MembershipPlan[]; loading: boolean; hasClient: boolean; money: (v: string) => string; onAdd: (p: MembershipPlan) => void }) {
+  const { t } = useTranslation()
+  const benefits = useBenefits()
+  if (!list.length) return <Empty icon="crown" title={loading ? t('common.loading') : t('pos.noPlans')} body={loading ? undefined : t('pos.noPlansBody')} />
+  return (
+    <>
+      {hasClient ? null : <small className="muted">{t('pos.membershipNeedsClient')}</small>}
+      <ul className="pos-tiles" aria-label={t('pos.membershipsTab')}>
+        {list.map((p) => (
+          <li key={p.id}>
+            <button type="button" className="pos-tile" onClick={() => onAdd(p)}>
+              <strong>{p.name}</strong>
+              <span className="muted">
+                {t(`pos.memberships.per.${p.interval}`, { price: money(p.price) })} · {benefits(p.benefits)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 /** The salon's packages on sale: one tap puts one in the cart (it's the chosen client's once paid). */
 function PackageTiles({ list, loading, hasClient, money, onAdd }: { list: SessionPackage[]; loading: boolean; hasClient: boolean; money: (v: string) => string; onAdd: (p: SessionPackage) => void }) {
   const { t } = useTranslation()
@@ -431,23 +478,25 @@ function LineRow({
 }) {
   const { t } = useTranslation()
   const [discounting, setDiscounting] = useState(Boolean(line.discount))
-  if (line.type === 'package')
+  if (line.type === 'package' || line.type === 'membership')
     return (
       <li className="pos-line" data-testid="pos-line" aria-label={line.name}>
         <div className="pos-line-main">
           <div className="grow">
             <strong>{line.name}</strong>
-            <small className="muted">{quoted ? `${money(quoted.unitPrice)} · ${t('pos.packageLine')}` : t('pos.packageLine')}</small>
+            <small className="muted">{[quoted ? money(quoted.unitPrice) : null, t(line.type === 'membership' ? 'pos.membershipLine' : 'pos.packageLine')].filter(Boolean).join(' · ')}</small>
           </div>
-          <div className="pos-qty" role="group" aria-label={t('pos.qtyOf', { name: line.name })}>
-            <button type="button" className="btn sm ghost" aria-label={t('pos.less')} disabled={line.qty <= 1} onClick={() => onChange({ qty: line.qty - 1 })}>
-              <Icon name="minus" size={14} />
-            </button>
-            <span data-testid="qty">{line.qty}</span>
-            <button type="button" className="btn sm ghost" aria-label={t('pos.more')} disabled={line.qty >= 20} onClick={() => onChange({ qty: line.qty + 1 })}>
-              <Icon name="plus" size={14} />
-            </button>
-          </div>
+          {line.type === 'package' ? (
+            <div className="pos-qty" role="group" aria-label={t('pos.qtyOf', { name: line.name })}>
+              <button type="button" className="btn sm ghost" aria-label={t('pos.less')} disabled={line.qty <= 1} onClick={() => onChange({ qty: line.qty - 1 })}>
+                <Icon name="minus" size={14} />
+              </button>
+              <span data-testid="qty">{line.qty}</span>
+              <button type="button" className="btn sm ghost" aria-label={t('pos.more')} disabled={line.qty >= 20} onClick={() => onChange({ qty: line.qty + 1 })}>
+                <Icon name="plus" size={14} />
+              </button>
+            </div>
+          ) : null}
           <strong className="pos-line-total">{quoted ? money(quoted.total) : '…'}</strong>
           <button type="button" className="btn sm ghost" aria-label={t('pos.remove', { name: line.name })} onClick={onRemove}>
             <Icon name="close" size={14} />
@@ -484,7 +533,7 @@ function LineRow({
         <div className="grow">
           <strong>{line.name}</strong>
           <small className="muted">
-            {quoted ? `${money(quoted.unitPrice)}${Number(quoted.discount) > 0 ? ` · −${money(quoted.discount)}` : ''}` : ''}
+            {quoted ? `${money(quoted.unitPrice)}${Number(quoted.discount) > 0 ? ` · −${money(quoted.discount)}` : ''}${quoted.memberPct > 0 ? ` · ${t('pos.memberOff', { pct: quoted.memberPct })}` : ''}` : ''}
           </small>
         </div>
         <div className="pos-qty" role="group" aria-label={t('pos.qtyOf', { name: line.name })}>

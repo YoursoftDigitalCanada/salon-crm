@@ -635,3 +635,12 @@
   align-items: center;
   gap: 6px;
 }
+
+/* Memberships */
+.pos-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}

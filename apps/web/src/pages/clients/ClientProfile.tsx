@@ -14,12 +14,13 @@ import { Files } from './profile/Files'
 import { Loyalty } from './profile/Loyalty'
 import { Notes } from './profile/Notes'
 import { Timeline } from './profile/Timeline'
+import { Memberships } from './profile/Memberships'
 import { Packages } from './profile/Packages'
 import { Wallet } from './profile/Wallet'
 import '../../styles/pages/contacts.css'
 import './clients.css'
 
-const TABS = ['timeline', 'notes', 'files', 'consent', 'loyalty', 'wallet', 'packages', 'duplicates'] as const
+const TABS = ['timeline', 'notes', 'files', 'consent', 'loyalty', 'wallet', 'packages', 'memberships', 'duplicates'] as const
 type Tab = (typeof TABS)[number]
 
 /** One client: who they are, what they're worth, and everything that happened with them. */
@@ -186,7 +187,7 @@ export default function ClientProfile({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      <Segmented label={t('clients.profile.sections')} items={TABS.filter((v) => (v !== 'loyalty' && v !== 'wallet' && v !== 'packages') || can('clients.view')).map((v) => ({ value: v, label: t(`clients.profile.tab.${v}`) }))} value={tab} onChange={setTab} className="cl-tabs" />
+      <Segmented label={t('clients.profile.sections')} items={TABS.filter((v) => !['loyalty', 'wallet', 'packages', 'memberships'].includes(v) || can('clients.view')).map((v) => ({ value: v, label: t(`clients.profile.tab.${v}`) }))} value={tab} onChange={setTab} className="cl-tabs" />
       <Card className="cl-tab-body" d={240}>
         {tab === 'timeline' ? <Timeline clientId={id} /> : null}
         {tab === 'notes' ? <Notes clientId={id} canEdit={canEdit} /> : null}
@@ -195,6 +196,7 @@ export default function ClientProfile({ id }: { id: string }) {
         {tab === 'loyalty' ? <Loyalty clientId={id} canAdjust={can('settings.manage')} /> : null}
         {tab === 'wallet' ? <Wallet clientId={id} canAdjust={can('settings.manage')} /> : null}
         {tab === 'packages' ? <Packages clientId={id} /> : null}
+        {tab === 'memberships' ? <Memberships clientId={id} /> : null}
         {tab === 'duplicates' ? (
           <Duplicates
             clientId={id}

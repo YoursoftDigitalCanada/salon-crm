@@ -77,6 +77,8 @@ import { LoyaltyController } from "./modules/sales/loyalty.controller";
 import { LoyaltyService } from "./modules/sales/loyalty.service";
 import { WalletController } from "./modules/sales/wallet.controller";
 import { WalletService } from "./modules/sales/wallet.service";
+import { MembershipsController } from "./modules/sales/memberships.controller";
+import { MembershipsService } from "./modules/sales/memberships.service";
 import { PackagesController } from "./modules/sales/packages.controller";
 import { PackagesService } from "./modules/sales/packages.service";
 import { ProductsController } from "./modules/sales/products.controller";
@@ -136,6 +138,7 @@ export class AppModule {
         LoyaltyController,
         WalletController,
         PackagesController,
+        MembershipsController,
         TlsAskController,
         DevDnsController,
       ],
@@ -194,6 +197,7 @@ export class AppModule {
         LoyaltyService,
         WalletService,
         PackagesService,
+        MembershipsService,
         RegisterService,
         ReceiptPdf,
         ReceiptService,

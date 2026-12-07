@@ -15,6 +15,7 @@ import { PaymentsService } from "../payments/payments.service";
 import { partsOf } from "../setup/setup.service";
 import { settleCommissions } from "./commissions.service";
 import { couponForCart } from "./coupons.service";
+import { invalidMembership, memberBenefits, settleMemberships } from "./memberships.service";
 import { checkPackageUse, settlePackages } from "./packages.service";
 import { pointsFor, settleLoyalty, spendPoints } from "./loyalty.service";
 import { checkWalletPayment, settleWallet, spendWallet } from "./wallet.service";
@@ -229,6 +230,8 @@ export class SalesService {
     if (clientId && !(await tx.client.findFirst({ where: { tenantId: a.tenantId, id: clientId, deletedAt: null }, select: { id: true } })))
       throw notFound("Client", "clientId");
 
+    // A member gets their plan's percent off services and products (a line's own discount replaces it).
+    const member = await memberBenefits(tx, a.tenantId, clientId);
     // What is sold, at what price, with which tax.
     const tax = await this.taxFor(tx, a.tenantId);
     const lines = [];
@@ -266,6 +269,25 @@ export class SalesService {
         });
         continue;
       }
+      // One period of a membership plan: for a client, at the plan's price, taxed as the salon's services are.
+      if (raw.type === "membership") {
+        if (!clientId) throw invalidMembership("Choose the client first: the membership is theirs", `items.${i}.refId`);
+        const p = await tx.membershipPlan.findFirst({ where: { tenantId: a.tenantId, id: raw.refId, deletedAt: null } });
+        if (!p) throw notFound("Membership plan", `items.${i}.refId`);
+        if (!p.isActive) throw invalidMembership("This membership isn't on sale", `items.${i}.refId`);
+        const t = tax("service", null);
+        let parts: TaxComponent[] = t?.parts ?? [];
+        if (india && t && parts.length === 1 && parts[0]!.code === "TAX") parts = indiaGst(t.rate.rate.toString(), interState);
+        lines.push({
+          input: { key: String(i), unitPriceCents: cents(p.price), qty: 1, discount: null, components: parts, inclusive: t?.rate.isInclusive ?? false },
+          item: { type: "membership" as const, refId: p.id as string | null, qty: 1, staffId: null, unitPrice: undefined, clientPackageId: null },
+          name: p.name,
+          code: null,
+          listPrice: money(p.price),
+          rate: parts.reduce((x, c) => x.plus(new Prisma.Decimal(c.rate)), new Prisma.Decimal(0)),
+        });
+        continue;
+      }
       const it = raw;
       if (it.clientPackageId) {
         if (it.type !== "service") throw invalid("Only a service can use a package", `items.${i}.clientPackageId`);
@@ -295,6 +317,8 @@ export class SalesService {
         code = p.hsnCode;
       }
       const t = tax(it.type, rateId);
+      // The member's percent, on a line with no discount of its own (a session from a package costs nothing anyway).
+      const memberPct = member && !it.discount && !it.clientPackageId ? (it.type === "service" ? member.servicesPct : member.productsPct) : 0;
       let parts: TaxComponent[] = t?.parts ?? [];
       // India: a plain GST rate becomes CGST + SGST, or IGST for a client from another state.
       if (india && t && parts.length === 1 && parts[0]!.code === "TAX") parts = indiaGst(t.rate.rate.toString(), interState);
@@ -304,11 +328,12 @@ export class SalesService {
           key: String(i),
           unitPriceCents: it.clientPackageId ? 0 : it.unitPrice !== undefined ? toCents(it.unitPrice) : cents(price),
           qty: it.qty,
-          discount: discountOf(it.discount),
+          discount: memberPct > 0 ? discountOf({ type: "percent", value: String(memberPct) }) : discountOf(it.discount),
           components: parts,
           inclusive: t?.rate.isInclusive ?? false,
         },
         item: { type: it.type, refId: it.refId as string | null, qty: it.qty, staffId: it.staffId ?? null, unitPrice: it.unitPrice, clientPackageId: it.clientPackageId ?? null },
+        memberPct,
         name,
         code,
         listPrice: money(price),
@@ -329,7 +354,7 @@ export class SalesService {
         tx,
         a.tenantId,
         d.couponCode,
-        lines.flatMap((l, i) => (l.item.type === "wallet" || l.item.type === "package" ? [] : [{ key: l.input.key, type: l.item.type, afterLineCents: bare.lines[i]!.grossCents - bare.lines[i]!.lineDiscountCents }])),
+        lines.flatMap((l, i) => (l.item.type === "wallet" || l.item.type === "package" || l.item.type === "membership" ? [] : [{ key: l.input.key, type: l.item.type, afterLineCents: bare.lines[i]!.grossCents - bare.lines[i]!.lineDiscountCents }])),
         { lock, tz: tenant.timezone },
       );
     }
@@ -341,13 +366,13 @@ export class SalesService {
         tipCents: d.tip !== undefined ? toCents(d.tip) : 0,
       },
     );
-    return { branch, india, clientId, deposit, completeVisit, lines, totals, coupon };
+    return { branch, india, clientId, deposit, completeVisit, lines, totals, coupon, member };
   }
 
   /** POST /sales/quote: the money of a cart as the sale would charge it; nothing is saved or locked. */
   quote(a: TenantAuth, d: SaleQuoteInput) {
     return this.tx(a, async (tx) => {
-      const { lines, totals, deposit, coupon } = await this.price(tx, a, d, false);
+      const { lines, totals, deposit, coupon, member } = await this.price(tx, a, d, false);
       const depositCents = deposit?.cents ?? 0;
       return {
         items: lines.map((l, i) => {
@@ -362,6 +387,8 @@ export class SalesService {
             taxRate: l.rate.toFixed(4).replace(/\.?0+$/, ""),
             taxInclusive: l.input.inclusive,
             total: fromCents(r.totalCents),
+            /** The member's percent taken off this line (0: none). */
+            memberPct: "memberPct" in l ? l.memberPct : 0,
           };
         }),
         taxes: totals.taxes.map((x) => ({ code: x.code, name: x.name, rate: x.rate, base: fromCents(x.baseCents), amount: fromCents(x.taxCents) })),
@@ -377,6 +404,8 @@ export class SalesService {
           ? { code: coupon.coupon.code, type: coupon.coupon.type, value: money(coupon.coupon.value), discount: fromCents(totals.lines.reduce((x, l) => x + l.cartDiscountCents, 0)) }
           : null,
         due: fromCents(Math.max(0, totals.totalCents - depositCents)),
+        /** The client's membership: what they get off and until when (null: not a member now). */
+        member: member ? { plans: member.plans, servicesPct: member.servicesPct, productsPct: member.productsPct, until: member.until.toISOString() } : null,
       };
     });
   }
@@ -505,6 +534,7 @@ export class SalesService {
         if (points) await spendPoints(tx, a.tenantId, clientId!, sale.id, points, a.userId || null);
         if (walletCents) await spendWallet(tx, a.tenantId, clientId!, sale.id, walletCents, a.userId || null);
         await settlePackages(tx, a.tenantId, sale.id, "sale");
+        await settleMemberships(tx, a.tenantId, sale.id, "sale");
         if (!paid) completeVisit = null;
         else {
           await settleCommissions(tx, a.tenantId, sale.id, "sale");
@@ -588,6 +618,7 @@ export class SalesService {
         await settleLoyalty(tx, a.tenantId, s.id, "sale");
         await settleWallet(tx, a.tenantId, s.id, "sale");
         await settlePackages(tx, a.tenantId, s.id, "sale");
+        await settleMemberships(tx, a.tenantId, s.id, "sale");
       }
       if (paid && s.appointmentId) {
         const appt = await tx.appointment.findFirst({ where: { tenantId: a.tenantId, id: s.appointmentId, deletedAt: null }, select: { status: true } });
@@ -716,6 +747,7 @@ export class SalesService {
       await settleLoyalty(tx, a.tenantId, s.id, "refund");
       await settleWallet(tx, a.tenantId, s.id, "refund");
       await settlePackages(tx, a.tenantId, s.id, "refund");
+      await settleMemberships(tx, a.tenantId, s.id, "refund");
       await this.audit.write(tx, {
         tenantId: a.tenantId,
         userId: a.userId || null,
@@ -758,6 +790,7 @@ export class SalesService {
       await settleLoyalty(tx, a.tenantId, s.id, "void");
       await settleWallet(tx, a.tenantId, s.id, "void");
       await settlePackages(tx, a.tenantId, s.id, "void");
+      await settleMemberships(tx, a.tenantId, s.id, "void");
       // The coupon's use is given back (a sale rung up by mistake didn't use it).
       if (s.couponId) await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(used_count - 1, 0), updated_at = now() WHERE tenant_id = ${a.tenantId}::uuid AND id = ${s.couponId}::uuid`;
       await this.audit.write(tx, {

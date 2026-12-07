@@ -888,7 +888,8 @@
         "duplicates": "Duplicados",
         "loyalty": "Fidelidad",
         "wallet": "Monedero",
-        "packages": "Bonos"
+        "packages": "Bonos",
+        "memberships": "Membresías"
       }
     },
     "timeline": {
@@ -1180,6 +1181,20 @@
       "until": "Usar antes del {{date}}",
       "noEnd": "Sin fecha de fin",
       "left": "{{name}}: quedan {{left}} de {{total}}"
+    },
+    "memberships": {
+      "until": "miembro hasta el {{date}}",
+      "notMember": "No es miembro ahora",
+      "list": "Periodos de membresía",
+      "status": {
+        "active": "En curso",
+        "upcoming": "Empieza después",
+        "ended": "Terminada",
+        "refunded": "Reembolsada"
+      },
+      "period": "{{from}} – {{to}}",
+      "empty": "Aún no hay membresías",
+      "emptyBody": "Vende una en caja (Membresías) tras elegir al cliente."
     }
   },
   "calendar": {
@@ -1904,7 +1919,51 @@
     "payWithPackage": "Pagar {{name}} con un bono",
     "noPackage": "Sin bono",
     "fromPackage_one": "Del bono {{name}} (queda {{count}})",
-    "fromPackage_other": "Del bono {{name}} (quedan {{count}})"
+    "fromPackage_other": "Del bono {{name}} (quedan {{count}})",
+    "memberships": {
+      "title": "Membresías",
+      "sub": "Planes que el cliente paga por mes o por año, con descuento mientras es miembro",
+      "new": "Nuevo plan",
+      "newSub": "Un precio al mes o al año, y el descuento de los miembros",
+      "search": "Nombre del plan",
+      "show": "Mostrar",
+      "list": "Planes de membresía",
+      "members_one": "{{count}} miembro ahora",
+      "members_other": "{{count}} miembros ahora",
+      "per": {
+        "month": "{{price}} al mes",
+        "year": "{{price}} al año"
+      },
+      "none": "Aún no hay planes",
+      "noneFound": "Ningún plan coincide",
+      "noneBody": "Ofrece, por ejemplo, Oro a 49 al mes con 10 % en cada servicio.",
+      "saved": "Plan {{name}} guardado",
+      "created": "Plan {{name}} creado",
+      "delete": "Eliminar plan",
+      "create": "Crear plan",
+      "name": "Nombre",
+      "price": "Precio de un periodo",
+      "interval": "Se paga",
+      "monthly": "Mensual",
+      "yearly": "Anual",
+      "servicesPct": "Descuento en servicios (%)",
+      "productsPct": "Descuento en productos (%)",
+      "pctHint": "Vacío: sin descuento",
+      "description": "Nota",
+      "active": "A la venta (la caja lo ofrece)",
+      "changeNote": "Un precio nuevo vale para los periodos vendidos desde ahora; el descuento cambia para todos los miembros a la vez.",
+      "deleteTitle": "¿Eliminar el plan {{name}}?",
+      "deleteBody": "La caja deja de ofrecerlo. Los miembros conservan su descuento hasta que acabe su periodo.",
+      "offServices": "{{pct}} % en servicios",
+      "offProducts": "{{pct}} % en productos"
+    },
+    "membershipsTab": "Membresías",
+    "searchMemberships": "Buscar un plan",
+    "noPlans": "No hay planes a la venta",
+    "noPlansBody": "Los responsables los crean en Membresías.",
+    "membershipNeedsClient": "Elige al cliente: la membresía es suya al pagarse.",
+    "membershipLine": "Membresía · un periodo desde el pago",
+    "memberOff": "miembro −{{pct}} %"
   },
   "commissions": {
     "title": "Comisiones",

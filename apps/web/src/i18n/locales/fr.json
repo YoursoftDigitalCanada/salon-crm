@@ -888,7 +888,8 @@
         "duplicates": "Doublons",
         "loyalty": "Fidélité",
         "wallet": "Portefeuille",
-        "packages": "Forfaits"
+        "packages": "Forfaits",
+        "memberships": "Abonnements"
       }
     },
     "timeline": {
@@ -1180,6 +1181,20 @@
       "until": "À utiliser avant le {{date}}",
       "noEnd": "Sans date de fin",
       "left": "{{name}} : {{left}} sur {{total}} restantes"
+    },
+    "memberships": {
+      "until": "membre jusqu'au {{date}}",
+      "notMember": "Pas membre actuellement",
+      "list": "Périodes d'abonnement",
+      "status": {
+        "active": "En cours",
+        "upcoming": "À venir",
+        "ended": "Terminé",
+        "refunded": "Remboursé"
+      },
+      "period": "{{from}} – {{to}}",
+      "empty": "Pas encore d'abonnement",
+      "emptyBody": "Vendez-en un en caisse (Abonnements) une fois le client choisi."
     }
   },
   "calendar": {
@@ -1904,7 +1919,51 @@
     "payWithPackage": "Payer {{name}} avec un forfait",
     "noPackage": "Pas sur un forfait",
     "fromPackage_one": "Sur {{name}} ({{count}} restante)",
-    "fromPackage_other": "Sur {{name}} ({{count}} restantes)"
+    "fromPackage_other": "Sur {{name}} ({{count}} restantes)",
+    "memberships": {
+      "title": "Abonnements",
+      "sub": "Des formules payées au mois ou à l'année, avec une remise tant qu'on est membre",
+      "new": "Nouvelle formule",
+      "newSub": "Un prix au mois ou à l'année, et la remise des membres",
+      "search": "Nom de la formule",
+      "show": "Afficher",
+      "list": "Formules d'abonnement",
+      "members_one": "{{count}} membre actuellement",
+      "members_other": "{{count}} membres actuellement",
+      "per": {
+        "month": "{{price}} par mois",
+        "year": "{{price}} par an"
+      },
+      "none": "Pas encore de formule",
+      "noneFound": "Aucune formule ne correspond",
+      "noneBody": "Proposez par exemple Or à 49 par mois pour 10 % sur chaque service.",
+      "saved": "Formule {{name}} enregistrée",
+      "created": "Formule {{name}} créée",
+      "delete": "Supprimer la formule",
+      "create": "Créer la formule",
+      "name": "Nom",
+      "price": "Prix d'une période",
+      "interval": "Payé",
+      "monthly": "Au mois",
+      "yearly": "À l'année",
+      "servicesPct": "Remise services (%)",
+      "productsPct": "Remise produits (%)",
+      "pctHint": "Vide : aucune remise",
+      "description": "Note",
+      "active": "En vente (proposée en caisse)",
+      "changeNote": "Un nouveau prix vaut pour les périodes vendues désormais ; la remise change pour tous les membres à la fois.",
+      "deleteTitle": "Supprimer la formule {{name}} ?",
+      "deleteBody": "La caisse ne la propose plus. Les membres gardent leur remise jusqu'à la fin de leur période.",
+      "offServices": "{{pct}} % sur les services",
+      "offProducts": "{{pct}} % sur les produits"
+    },
+    "membershipsTab": "Abonnements",
+    "searchMemberships": "Chercher une formule",
+    "noPlans": "Aucune formule en vente",
+    "noPlansBody": "Les responsables les créent dans Abonnements.",
+    "membershipNeedsClient": "Choisissez le client : l'abonnement est à lui une fois payé.",
+    "membershipLine": "Abonnement · une période à partir du paiement",
+    "memberOff": "membre −{{pct}} %"
   },
   "commissions": {
     "title": "Commissions",

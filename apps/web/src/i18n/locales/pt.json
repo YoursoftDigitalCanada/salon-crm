@@ -888,7 +888,8 @@
         "duplicates": "Duplicados",
         "loyalty": "Fidelidade",
         "wallet": "Carteira",
-        "packages": "Pacotes"
+        "packages": "Pacotes",
+        "memberships": "Assinaturas"
       }
     },
     "timeline": {
@@ -1180,6 +1181,20 @@
       "until": "Usar até {{date}}",
       "noEnd": "Sem data de fim",
       "left": "{{name}}: restam {{left}} de {{total}}"
+    },
+    "memberships": {
+      "until": "membro até {{date}}",
+      "notMember": "Não é membro agora",
+      "list": "Períodos de assinatura",
+      "status": {
+        "active": "Em curso",
+        "upcoming": "Começa depois",
+        "ended": "Encerrada",
+        "refunded": "Reembolsada"
+      },
+      "period": "{{from}} – {{to}}",
+      "empty": "Ainda sem assinaturas",
+      "emptyBody": "Venda uma no caixa (Assinaturas) depois de escolher o cliente."
     }
   },
   "calendar": {
@@ -1904,7 +1919,51 @@
     "payWithPackage": "Pagar {{name}} com um pacote",
     "noPackage": "Sem pacote",
     "fromPackage_one": "Do pacote {{name}} (resta {{count}})",
-    "fromPackage_other": "Do pacote {{name}} (restam {{count}})"
+    "fromPackage_other": "Do pacote {{name}} (restam {{count}})",
+    "memberships": {
+      "title": "Assinaturas",
+      "sub": "Planos que o cliente paga por mês ou por ano, com desconto enquanto é membro",
+      "new": "Novo plano",
+      "newSub": "Um preço por mês ou por ano, e o desconto dos membros",
+      "search": "Nome do plano",
+      "show": "Mostrar",
+      "list": "Planos de assinatura",
+      "members_one": "{{count}} membro agora",
+      "members_other": "{{count}} membros agora",
+      "per": {
+        "month": "{{price}} por mês",
+        "year": "{{price}} por ano"
+      },
+      "none": "Ainda sem planos",
+      "noneFound": "Nenhum plano corresponde",
+      "noneBody": "Ofereça, por exemplo, Ouro a 49 por mês com 10 % em todo serviço.",
+      "saved": "Plano {{name}} salvo",
+      "created": "Plano {{name}} criado",
+      "delete": "Excluir plano",
+      "create": "Criar plano",
+      "name": "Nome",
+      "price": "Preço de um período",
+      "interval": "Pago",
+      "monthly": "Mensal",
+      "yearly": "Anual",
+      "servicesPct": "Desconto em serviços (%)",
+      "productsPct": "Desconto em produtos (%)",
+      "pctHint": "Vazio: sem desconto",
+      "description": "Nota",
+      "active": "À venda (o caixa oferece)",
+      "changeNote": "Um preço novo vale para os períodos vendidos a partir de agora; o desconto muda para todos os membros de uma vez.",
+      "deleteTitle": "Excluir o plano {{name}}?",
+      "deleteBody": "O caixa deixa de oferecê-lo. Os membros mantêm o desconto até o fim do período.",
+      "offServices": "{{pct}} % em serviços",
+      "offProducts": "{{pct}} % em produtos"
+    },
+    "membershipsTab": "Assinaturas",
+    "searchMemberships": "Buscar um plano",
+    "noPlans": "Nenhum plano à venda",
+    "noPlansBody": "Os responsáveis criam em Assinaturas.",
+    "membershipNeedsClient": "Escolha o cliente: a assinatura é dele quando paga.",
+    "membershipLine": "Assinatura · um período a partir do pagamento",
+    "memberOff": "membro −{{pct}} %"
   },
   "commissions": {
     "title": "Comissões",

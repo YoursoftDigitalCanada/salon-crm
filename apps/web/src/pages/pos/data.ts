@@ -6,9 +6,10 @@ export interface CartLine {
   key: string
   /**
    * `wallet`: credit put on the client's wallet (`amount`; no quantity, stylist or discount). `package`: a package of
-   * sessions sold to the client (no stylist or discount).
+   * sessions sold to the client (no stylist or discount). `membership`: one period of a membership plan (one, no
+   * stylist or discount).
    */
-  type: 'service' | 'product' | 'wallet' | 'package'
+  type: 'service' | 'product' | 'wallet' | 'package' | 'membership'
   refId: string
   amount?: string
   /** A service paid for by one of the client's packages: it costs nothing and takes no discount. */
@@ -50,7 +51,8 @@ export interface TaxLine {
 }
 
 export interface Quote {
-  items: { name: string; qty: number; unitPrice: string; listPrice: string; discount: string; tax: string; taxRate: string; taxInclusive: boolean; total: string }[]
+  /** `memberPct`: the client's membership percent taken off this line (0: none). */
+  items: { name: string; qty: number; unitPrice: string; listPrice: string; discount: string; tax: string; taxRate: string; taxInclusive: boolean; total: string; memberPct: number }[]
   taxes: TaxLine[]
   subtotal: string
   discountTotal: string
@@ -60,6 +62,8 @@ export interface Quote {
   deposit: string
   due: string
   coupon: { code: string; type: 'percent' | 'fixed'; value: string; discount: string } | null
+  /** The client's membership now: what they get off and until when. */
+  member: { plans: string[]; servicesPct: number; productsPct: number; until: string } | null
 }
 
 export interface Sale {
@@ -90,6 +94,8 @@ const nextKey = () => `l${++n}`
 
 /** Add a service, product or package: the same item with no stylist, discount or package of its own just counts up. */
 export function addLine(cart: Cart, item: { type: CartLine['type']; refId: string; name: string }): Cart {
+  // A membership is one period a line; the same plan twice in one cart is never what was meant.
+  if (item.type === 'membership' && cart.lines.some((l) => l.type === 'membership' && l.refId === item.refId)) return cart
   const same = cart.lines.find((l) => l.type === item.type && l.refId === item.refId && !l.staffId && !l.discount && !l.clientPackageId)
   if (same) return { ...cart, lines: cart.lines.map((l) => (l === same ? { ...l, qty: Math.min(999, l.qty + 1) } : l)) }
   return { ...cart, lines: [...cart.lines, { key: nextKey(), ...item, qty: 1, staffId: null, discount: null }] }
@@ -128,6 +134,40 @@ export interface SessionPackage {
 
 // Under 'settings': a change made anywhere (settings.changed) refreshes this list, the till's included.
 export const PACKAGES_KEY = ['settings', 'packages'] as const
+
+/** A membership plan (GET /membership-plans). */
+export interface MembershipPlan {
+  id: string
+  name: string
+  description: string | null
+  price: string
+  interval: 'month' | 'year'
+  benefits: { servicesPct: number; productsPct: number }
+  isActive: boolean
+  /** Clients with a period running now. */
+  members: number
+  createdAt: string
+}
+// Under 'settings': a change made anywhere (settings.changed) refreshes it, the till's list included.
+export const MEMBERSHIPS_KEY = ['settings', 'membership-plans'] as const
+
+/** A client's memberships (GET /clients/:id/memberships). */
+export interface ClientMemberships {
+  current: { servicesPct: number; productsPct: number; plans: string[]; until: string } | null
+  data: {
+    id: string
+    planId: string
+    name: string
+    interval: 'month' | 'year'
+    benefits: { servicesPct: number; productsPct: number }
+    startsAt: string | null
+    endsAt: string | null
+    saleId: string | null
+    invoiceNo: string | null
+    status: 'active' | 'upcoming' | 'ended' | 'refunded'
+    createdAt: string
+  }[]
+}
 
 /** A client's package (GET /clients/:id/packages). */
 export interface ClientPackage {
@@ -172,7 +212,9 @@ export function cartBody(cart: Cart, branchId?: string) {
     items: cart.lines.map((l) =>
       l.type === 'wallet'
         ? { type: l.type, amount: (l.amount ?? '').trim() }
-        : l.type === 'package'
+        : l.type === 'membership'
+          ? { type: l.type, refId: l.refId }
+          : l.type === 'package'
           ? { type: l.type, refId: l.refId, qty: l.qty }
           : l.clientPackageId
             ? { type: l.type, refId: l.refId, qty: l.qty, staffId: l.staffId, discount: null, clientPackageId: l.clientPackageId }
@@ -213,7 +255,7 @@ export interface SaleDetail extends Sale {
   tipTotal: string
   refundedTotal: string
   taxes: TaxLine[]
-  items: { id: string; type: 'service' | 'product' | 'wallet' | 'package'; name: string; qty: number; unitPrice: string; discount: string; tax: string; total: string; staffId: string | null; refundedQty: number }[]
+  items: { id: string; type: 'service' | 'product' | 'wallet' | 'package' | 'membership'; name: string; qty: number; unitPrice: string; discount: string; tax: string; total: string; staffId: string | null; refundedQty: number }[]
   payments: { id: string; method: string; amount: string; reference: string | null; status: string; refunded: string; createdAt: string }[]
   refunds: { id: string; paymentId: string; itemId: string | null; qty: number; amount: string; reason: string | null; restock: boolean; createdAt: string }[]
   note: string | null
