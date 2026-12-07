@@ -51,6 +51,7 @@ import { invalidMembership, memberBenefits, settleMemberships } from "./membersh
 import { checkPackageUse, settlePackages } from "./packages.service";
 import { pointsFor, settleLoyalty, spendPoints } from "./loyalty.service";
 import { checkWalletPayment, settleWallet, spendWallet } from "./wallet.service";
+import { settleStock } from "../inventory/stock";
 import { RegisterService } from "./register.service";
 
 /** The name a wallet top-up line is kept under (on receipts and in sales history). */
@@ -873,6 +874,7 @@ export class SalesService {
         await settlePackages(tx, a.tenantId, sale.id, "sale");
         await settleMemberships(tx, a.tenantId, sale.id, "sale");
         await settleGiftCards(tx, a.tenantId, sale.id, "sale");
+        await settleStock(tx, a.tenantId, sale.id, a.userId || null);
         if (!paid) completeVisit = null;
         else {
           await settleCommissions(tx, a.tenantId, sale.id, "sale");
@@ -1148,6 +1150,7 @@ export class SalesService {
         await settlePackages(tx, a.tenantId, s.id, "sale");
         await settleMemberships(tx, a.tenantId, s.id, "sale");
         await settleGiftCards(tx, a.tenantId, s.id, "sale");
+        await settleStock(tx, a.tenantId, s.id, a.userId || null);
       }
       if (paid && s.appointmentId) {
         const appt = await tx.appointment.findFirst({
@@ -1348,6 +1351,7 @@ export class SalesService {
       await settlePackages(tx, a.tenantId, s.id, "refund");
       await settleMemberships(tx, a.tenantId, s.id, "refund");
       await settleGiftCards(tx, a.tenantId, s.id, "refund");
+      await settleStock(tx, a.tenantId, s.id, a.userId || null);
       await this.audit.write(tx, {
         tenantId: a.tenantId,
         userId: a.userId || null,
@@ -1420,6 +1424,7 @@ export class SalesService {
       await settlePackages(tx, a.tenantId, s.id, "void");
       await settleMemberships(tx, a.tenantId, s.id, "void");
       await settleGiftCards(tx, a.tenantId, s.id, "void");
+      await settleStock(tx, a.tenantId, s.id, a.userId || null);
       // The coupon's use is given back (a sale rung up by mistake didn't use it).
       if (s.couponId)
         await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(used_count - 1, 0), updated_at = now() WHERE tenant_id = ${a.tenantId}::uuid AND id = ${s.couponId}::uuid`;

@@ -63,8 +63,16 @@ import { StaffService } from "./modules/staff/staff.service";
 import { BusinessController } from "./modules/business/business.controller";
 import { BusinessService } from "./modules/business/business.service";
 import { StorageModule } from "./modules/storage/storage.module";
-import { DevPayController, PaymentsController, PaymentWebhooksController } from "./modules/payments/payments.controller";
-import { DevDnsController, DomainController, TlsAskController } from "./modules/domains/domains.controller";
+import {
+  DevPayController,
+  PaymentsController,
+  PaymentWebhooksController,
+} from "./modules/payments/payments.controller";
+import {
+  DevDnsController,
+  DomainController,
+  TlsAskController,
+} from "./modules/domains/domains.controller";
 import { DomainsService } from "./modules/domains/domains.service";
 import { PaymentsService } from "./modules/payments/payments.service";
 import { PublicReceiptController, SalesController } from "./modules/sales/sales.controller";
@@ -87,6 +95,8 @@ import { ProductsController } from "./modules/sales/products.controller";
 import { RegisterController } from "./modules/sales/register.controller";
 import { RegisterService } from "./modules/sales/register.service";
 import { SalesService } from "./modules/sales/sales.service";
+import { InventoryController } from "./modules/inventory/inventory.controller";
+import { InventoryService } from "./modules/inventory/inventory.service";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
@@ -103,7 +113,13 @@ export class AppModule {
   static forRoot(env: Env, checks?: Record<string, HealthCheck>): DynamicModule {
     return {
       module: AppModule,
-      imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, SmsModule, StorageModule],
+      imports: [
+        InfraModule.forRoot(env),
+        JwtModule.register({}),
+        MailModule,
+        SmsModule,
+        StorageModule,
+      ],
       controllers: [
         HealthController,
         AuthController,
@@ -133,6 +149,7 @@ export class AppModule {
         DomainController,
         SalesController,
         PublicReceiptController,
+        InventoryController,
         RegisterController,
         ProductsController,
         CouponsController,
@@ -205,6 +222,7 @@ export class AppModule {
         RegisterService,
         ReceiptPdf,
         ReceiptService,
+        InventoryService,
       ],
     };
   }
