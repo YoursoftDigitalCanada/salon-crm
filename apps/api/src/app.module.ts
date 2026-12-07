@@ -21,6 +21,9 @@ import { CatalogController } from "./modules/catalog/catalog.controller";
 import { CatalogService } from "./modules/catalog/catalog.service";
 import { StaffController } from "./modules/staff/staff.controller";
 import { StaffService } from "./modules/staff/staff.service";
+import { BusinessController } from "./modules/business/business.controller";
+import { BusinessService } from "./modules/business/business.service";
+import { StorageModule } from "./modules/storage/storage.module";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
@@ -37,8 +40,8 @@ export class AppModule {
   static forRoot(env: Env, checks?: Record<string, HealthCheck>): DynamicModule {
     return {
       module: AppModule,
-      imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule],
-      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController],
+      imports: [InfraModule.forRoot(env), JwtModule.register({}), MailModule, StorageModule],
+      controllers: [HealthController, AuthController, MeController, TeamController, OnboardingController, SetupController, CatalogController, StaffController, BusinessController],
       providers: [
         {
           provide: HEALTH_OPTIONS,
@@ -62,6 +65,7 @@ export class AppModule {
         SetupService,
         CatalogService,
         StaffService,
+        BusinessService,
         RealtimeService,
       ],
     };

@@ -13,3 +13,4 @@ test-results/
 apps/*/.vite/
 packages/db/generated/
 ~$*
+.data/

@@ -30,6 +30,18 @@ export const envSchema = baseEnvSchema.extend({
   GOOGLE_AUTH_URL: z.string().url().default("https://accounts.google.com/o/oauth2/v2/auth"),
   GOOGLE_TOKEN_URL: z.string().url().default("https://oauth2.googleapis.com/token"),
   GOOGLE_USERINFO_URL: z.string().url().default("https://openidconnect.googleapis.com/v1/userinfo"),
+  /**
+   * Uploaded files (logos now; photos and documents later). local = a folder on this machine, served at /api/v1/files
+   * (dev, tests, and until an R2 bucket exists); r2 = Cloudflare R2 through its S3 API.
+   */
+  STORAGE_DRIVER: z.enum(["local", "r2"]).default("local"),
+  STORAGE_LOCAL_DIR: z.string().default(".data/uploads"),
+  /** Public base URL for stored files. r2: the bucket's public URL (custom domain or r2.dev). local: defaults to API_PUBLIC_URL/api/v1/files. */
+  STORAGE_PUBLIC_URL: z.string().url().optional(),
+  R2_ENDPOINT: z.string().url().optional(),
+  R2_BUCKET: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };
@@ -38,6 +50,10 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
   const env = loadEnv(envSchema, source);
   if (env.MAIL_TRANSPORT === "resend" && !env.RESEND_API_KEY) {
     throw new Error("RESEND_API_KEY is required when MAIL_TRANSPORT=resend");
+  }
+  if (env.STORAGE_DRIVER === "r2") {
+    const missing = (["R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "STORAGE_PUBLIC_URL"] as const).filter((k) => !env[k]);
+    if (missing.length) throw new Error(`${missing.join(", ")} required when STORAGE_DRIVER=r2`);
   }
   return { ...env, COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === "production" };
 };
