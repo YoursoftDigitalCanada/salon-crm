@@ -1,0 +1,130 @@
+// WhatsApp webhooks, from Meta's reference, read 2026-12-08 (PLAN.md review log #53):
+// - verification: Meta GETs ?hub.mode=subscribe&hub.challenge=…&hub.verify_token=…; answer 200 with the challenge
+//   only when the token is ours (…/whatsapp/webhooks/create-webhook-endpoint);
+// - every POST carries `X-Hub-Signature-256: sha256=<hex>`, an HMAC-SHA256 of the raw body keyed by the app secret;
+// - the `messages` field: entry[].changes[].value has metadata.phone_number_id (which salon), and either `messages`
+//   (from a client: from, id, timestamp, type, text.body / interactive.button_reply / button) or `statuses`
+//   (sent, delivered, read, failed with errors[]) (…/whatsapp/webhooks/reference/messages).
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+/** The GET handshake: the challenge to echo back, or null when the request isn't Meta's with our verify token. */
+export function waVerifyChallenge(query: Record<string, unknown>, verifyToken: string): string | null {
+  if (!verifyToken) return null;
+  const mode = query["hub.mode"];
+  const token = query["hub.verify_token"];
+  const challenge = query["hub.challenge"];
+  if (mode !== "subscribe" || typeof token !== "string" || typeof challenge !== "string" || !challenge) return null;
+  const a = Buffer.from(token);
+  const b = Buffer.from(verifyToken);
+  return a.length === b.length && timingSafeEqual(a, b) ? challenge : null;
+}
+
+/** Checks X-Hub-Signature-256 against the raw body (the exact bytes Meta sent, before any JSON parsing). */
+export function waVerifySignature(appSecret: string, rawBody: string | Buffer, header: string | null | undefined): boolean {
+  if (!appSecret || !header || !header.startsWith("sha256=")) return false;
+  const given = Buffer.from(header.slice(7), "hex");
+  const want = createHmac("sha256", appSecret).update(rawBody).digest();
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
+export interface WaIncoming {
+  kind: "message";
+  phoneNumberId: string;
+  /** The client's number in E.164 ("+16505551234"), when Meta gives it (a user with a username may hide it). */
+  from: string | null;
+  /** Meta's business-scoped user id: always present, the stable way to know the client. */
+  userId: string | null;
+  name: string | null;
+  id: string;
+  at: Date;
+  type: string;
+  /** What the client wrote, or the title of the button they tapped. */
+  text: string | null;
+  /** The id (interactive reply) or payload (template quick reply) of a tapped button. */
+  buttonId: string | null;
+  /** The message they replied to, if any. */
+  contextId: string | null;
+}
+
+export interface WaStatus {
+  kind: "status";
+  phoneNumberId: string;
+  id: string;
+  status: "sent" | "delivered" | "read" | "failed";
+  at: Date;
+  error: { code: number; title: string } | null;
+}
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const when = (v: unknown) => new Date(Number(v) * 1000 || Date.now());
+
+/** Reads a webhook body into incoming messages and statuses; anything else (other fields, unknown shapes) is skipped. */
+export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus> {
+  const root = obj(body);
+  if (root.object !== "whatsapp_business_account") return [];
+  const out: Array<WaIncoming | WaStatus> = [];
+  for (const entry of arr(root.entry)) {
+    for (const change of arr(obj(entry).changes)) {
+      const c = obj(change);
+      if (c.field !== "messages") continue;
+      const value = obj(c.value);
+      const phoneNumberId = str(obj(value.metadata).phone_number_id);
+      if (!phoneNumberId) continue;
+      const contacts = arr(value.contacts).map(obj);
+      for (const raw of arr(value.messages)) {
+        const m = obj(raw);
+        const id = str(m.id);
+        if (!id) continue;
+        const from = str(m.from);
+        const userId = str(m.from_user_id);
+        const contact = contacts.find((k) => (from && k.wa_id === from) || (userId && k.user_id === userId)) ?? contacts[0] ?? {};
+        const type = str(m.type) ?? "unknown";
+        let text: string | null = null;
+        let buttonId: string | null = null;
+        if (type === "text") text = str(obj(m.text).body);
+        else if (type === "interactive") {
+          const i = obj(m.interactive);
+          const reply = obj(i.button_reply ?? i.list_reply);
+          text = str(reply.title);
+          buttonId = str(reply.id);
+        } else if (type === "button") {
+          const b = obj(m.button);
+          text = str(b.text);
+          buttonId = str(b.payload);
+        }
+        out.push({
+          kind: "message",
+          phoneNumberId,
+          from: from ? `+${from.replace(/^\+/, "")}` : null,
+          userId: userId ?? str(contact.user_id),
+          name: str(obj(contact.profile).name),
+          id,
+          at: when(m.timestamp),
+          type,
+          text,
+          buttonId,
+          contextId: str(obj(m.context).id),
+        });
+      }
+      for (const raw of arr(value.statuses)) {
+        const s = obj(raw);
+        const id = str(s.id);
+        const status = s.status;
+        if (!id || (status !== "sent" && status !== "delivered" && status !== "read" && status !== "failed")) continue;
+        const e = obj(arr(s.errors)[0]);
+        out.push({
+          kind: "status",
+          phoneNumberId,
+          id,
+          status,
+          at: when(s.timestamp),
+          error: status === "failed" ? { code: typeof e.code === "number" ? e.code : 0, title: str(e.title) ?? str(e.message) ?? "Failed" } : null,
+        });
+      }
+    }
+  }
+  return out;
+}

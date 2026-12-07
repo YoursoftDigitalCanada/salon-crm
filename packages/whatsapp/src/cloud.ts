@@ -1,0 +1,101 @@
+// WhatsApp Cloud API, from Meta's own reference, read 2026-12-08 (PLAN.md review log #53): neither Pronto nor the
+// agent repo has a Cloud API client (Pronto only opens wa.me links). "Send Message" is
+// POST https://graph.facebook.com/{Version}/{Phone-Number-ID}/messages with `Authorization: Bearer <token>` and a JSON
+// body { messaging_product: "whatsapp", recipient_type: "individual", to, type, ... }; success is
+// { messaging_product, contacts: [{ input, wa_id }], messages: [{ id: "wamid…" }] }. A failure is
+// { error: { message, type, code, error_data: { details }, fbtrace_id } }, handled by `code` as Meta advises
+// (developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-phone-number/message-api,
+// …/whatsapp/support/error-codes).
+import { call, ChannelError, type Fetch, retryableStatus, type SendResult } from "@salon/channels";
+
+/** The Graph API version the reference was read at. */
+export const GRAPH_VERSION = "v25.0";
+export const GRAPH_BASE = "https://graph.facebook.com";
+
+export interface WhatsAppAccount {
+  /** The business phone number's id (WhatsApp Manager → phone numbers), not the number itself. */
+  phoneNumberId: string;
+  /** A system user or Embedded Signup business token with whatsapp_business_messaging. */
+  accessToken: string;
+}
+
+/**
+ * Error codes Meta says to try again later for: throttling (4 app rate limit, 80007 account rate limit, 130429
+ * throughput, 131056 too many to one recipient), 131000 unknown ("Try again") and 131016 service unavailable.
+ * Everything else (bad token, not a WhatsApp number, outside the 24 h window, opted out of marketing…) won't get
+ * better by itself.
+ */
+export const WHATSAPP_RETRYABLE_CODES = new Set([4, 80007, 130429, 131000, 131016, 131056]);
+
+/** Our E.164 ("+16505551234") to the Cloud API's `to` (country code and number, digits). */
+export const waRecipient = (e164: string) => e164.replace(/^\+/, "");
+
+/** A template's language as the Cloud API wants it ("en_US"), from ours ("en-US", "fr-CA", "hi"). */
+export const waLanguage = (locale: string) => locale.replace("-", "_");
+
+export type TemplateParameter = { type: "text"; text: string } | { type: "payload"; payload: string };
+
+export interface TemplateComponent {
+  type: "header" | "body" | "button";
+  sub_type?: "quick_reply" | "url";
+  index?: string;
+  parameters: Array<TemplateParameter | { type: "document"; document: { link: string; filename?: string } }>;
+}
+
+export interface ReplyButton {
+  /** Comes back in the webhook when tapped; at most 256 characters. */
+  id: string;
+  /** At most 20 characters, unique in the message. */
+  title: string;
+}
+
+async function send(fetchImpl: Fetch, acct: WhatsAppAccount, to: string, message: Record<string, unknown>, base: string): Promise<SendResult> {
+  const { status, json } = await call(fetchImpl, "WhatsApp", `${base}/${GRAPH_VERSION}/${encodeURIComponent(acct.phoneNumberId)}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${acct.accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: waRecipient(to), ...message }),
+  });
+  const p = (json ?? {}) as { messages?: Array<{ id?: unknown }>; error?: { message?: unknown; code?: unknown; error_data?: { details?: unknown } } };
+  const id = p.messages?.[0]?.id;
+  if (status < 400 && typeof id === "string" && id) return { providerId: id, status: "queued" };
+  const e = p.error ?? {};
+  const code = typeof e.code === "number" ? e.code : undefined;
+  const details = typeof e.error_data?.details === "string" ? e.error_data.details : undefined;
+  const msg = typeof e.message === "string" && e.message ? e.message : `WhatsApp answered ${status}`;
+  const retryable = code !== undefined ? WHATSAPP_RETRYABLE_CODES.has(code) : retryableStatus(status);
+  throw new ChannelError(details ? `${msg}: ${details} (WhatsApp)` : `${msg} (WhatsApp)`, retryable, code !== undefined ? String(code) : undefined);
+}
+
+/** A free-form text: only inside the 24 h after the client last wrote (otherwise Meta refuses it, code 131047). */
+export function waSendText(fetchImpl: Fetch, acct: WhatsAppAccount, msg: { to: string; body: string; previewUrl?: boolean }, base = GRAPH_BASE) {
+  return send(fetchImpl, acct, msg.to, { type: "text", text: { body: msg.body, preview_url: msg.previewUrl ?? false } }, base);
+}
+
+/** An approved template, by name and language, with its variable parts. Works outside the 24 h window. */
+export function waSendTemplate(
+  fetchImpl: Fetch,
+  acct: WhatsAppAccount,
+  msg: { to: string; name: string; locale: string; components?: TemplateComponent[] },
+  base = GRAPH_BASE,
+) {
+  const template: Record<string, unknown> = { name: msg.name, language: { code: waLanguage(msg.locale), policy: "deterministic" } };
+  if (msg.components?.length) template.components = msg.components;
+  return send(fetchImpl, acct, msg.to, { type: "template", template }, base);
+}
+
+/** An interactive message with one to three reply buttons (inside the 24 h window). */
+export function waSendButtons(fetchImpl: Fetch, acct: WhatsAppAccount, msg: { to: string; body: string; buttons: ReplyButton[]; footer?: string }, base = GRAPH_BASE) {
+  if (msg.buttons.length < 1 || msg.buttons.length > 3) throw new Error("WhatsApp reply buttons: one to three");
+  for (const b of msg.buttons) {
+    if (!b.title || b.title.length > 20) throw new Error(`WhatsApp button title must be 1-20 characters: "${b.title}"`);
+    if (!b.id || b.id.length > 256 || b.id.trim() !== b.id) throw new Error(`WhatsApp button id must be 1-256 characters, no outer spaces`);
+  }
+  if (new Set(msg.buttons.map((b) => b.title)).size !== msg.buttons.length) throw new Error("WhatsApp button titles must be unique");
+  const interactive: Record<string, unknown> = {
+    type: "button",
+    body: { text: msg.body },
+    action: { buttons: msg.buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) },
+  };
+  if (msg.footer) interactive.footer = { text: msg.footer };
+  return send(fetchImpl, acct, msg.to, { type: "interactive", interactive }, base);
+}
