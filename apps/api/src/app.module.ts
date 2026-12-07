@@ -107,6 +107,7 @@ import { ChannelHooksController, ChannelsController, DevChannelsController } fro
 import { ChannelsService } from "./modules/channels/channels.service";
 import { MessagingController, TemplatesController } from "./modules/messaging/messaging.controller";
 import { TemplatesService } from "./modules/messaging/templates.service";
+import { EventsService } from "./modules/messaging/events.service";
 import { NotifyService } from "./modules/messaging/notify.service";
 import { InventoryIoService } from "./modules/inventory/inventory-io.service";
 import { NotificationsController } from "./modules/me/notifications.controller";
@@ -252,6 +253,7 @@ export class AppModule {
         ChannelsService,
         NotifyService,
         TemplatesService,
+        EventsService,
       ],
     };
   }

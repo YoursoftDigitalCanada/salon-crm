@@ -35,6 +35,7 @@ import { GcalSyncService } from "./gcal-sync.service";
 import { WaitlistOffersService } from "./waitlist-offers.service";
 import { ClassesService } from "./classes.service";
 import { slotTaken } from "./errors";
+import { EventsService } from "../messaging/events.service";
 
 export { slotTaken } from "./errors";
 const CALENDAR_LIMIT = 2000;
@@ -178,6 +179,7 @@ export class AppointmentsService {
     private readonly waitlist: WaitlistOffersService,
     private readonly gcal: GcalSyncService,
     private readonly reviews: ReviewsService,
+    private readonly events: EventsService,
   ) {}
 
   /**
@@ -339,6 +341,9 @@ export class AppointmentsService {
         a.userId ? { userId: a.userId } : {},
       );
       await this.changed(a.tenantId, changed!, out.id);
+      // The client hears of it (PLAN.md review log #43); the owners too when it came from the booking page.
+      if (out.status === "confirmed") await this.events.booking(a.tenantId, out.id, "booking_confirmed", { online: opts.mode === "online" });
+      if (opts.mode === "online") await this.events.newOnlineBooking(a.tenantId, out.id);
       return out;
     } catch (err) {
       if (pgErrorCode(err) === PG.exclusionViolation) throw slotTaken();
@@ -603,12 +608,14 @@ export class AppointmentsService {
   async setStatus(a: TenantAuth, id: string, action: StatusAction, body: StatusActionBody) {
     const rule = STATUS_ACTIONS[action];
     let changed: { branchId: string; timezone: string; instants: number[] } | null = null;
+    let prior: string | null = null;
     const out = await withTenant(
       this.prisma,
       a.tenantId,
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM appointments WHERE tenant_id = ${a.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
         const r = await this.visible(tx, a, id);
+        prior = r.status;
         const following = body.scope === "following";
         if (following && action !== "cancel")
           throw new BadRequestException({
@@ -708,6 +715,12 @@ export class AppointmentsService {
     if (changed) await this.changed(a.tenantId, changed, id);
     // A finished visit: ask the client for a review later (PLAN.md §11 "completed + 2h").
     if (changed && action === "complete") await this.reviews.visitCompleted(a.tenantId, id);
+    // The client hears of a confirmation or a cancellation (PLAN.md review log #43). Nobody signed in means the
+    // booking page's own flow (a paid deposit, or a hold run out): its confirmation already went by email, and a booking
+    // that was only ever pending isn't cancelled to the client.
+    const system = a.userId === "";
+    if (changed && action === "confirm") await this.events.booking(a.tenantId, id, "booking_confirmed", { online: system });
+    if (changed && action === "cancel" && (!system || prior !== "pending")) await this.events.booking(a.tenantId, id, "booking_cancelled");
     return out;
   }
 
@@ -727,6 +740,7 @@ export class AppointmentsService {
         message: "Only someone who sees every diary can give an appointment to another stylist",
       });
     let changed: { branchId: string; timezone: string; instants: number[] } | null = null;
+    let retimed = false;
     try {
       const out = await withTenant(
         this.prisma,
@@ -954,6 +968,7 @@ export class AppointmentsService {
             timezone: branch.timezone,
             instants: [r.startsAt.getTime(), plan[0]!.startsAt],
           };
+          retimed = r.startsAt.getTime() !== plan[0]!.startsAt;
           return presentAppointment(
             (await tx.appointment.findFirstOrThrow({ where: { id }, include })) as Row,
           );
@@ -961,6 +976,8 @@ export class AppointmentsService {
         a.userId ? { userId: a.userId } : {},
       );
       if (changed) await this.changed(a.tenantId, changed, id);
+      // A new time: the client hears of it (another stylist at the same time isn't news to them).
+      if (changed && retimed) await this.events.booking(a.tenantId, id, "booking_rescheduled");
       return out;
     } catch (err) {
       if (pgErrorCode(err) === PG.exclusionViolation) throw slotTaken();

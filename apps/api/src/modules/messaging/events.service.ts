@@ -1,0 +1,202 @@
+// Notification events for bookings (PLAN.md §2I "Events", §9 reminders.scan; review log #43). A booking made, moved or
+// cancelled, and the reminders a day and an hour before, go to the client through the notification log, in the
+// salon's text for that event, channel and language (Automations → Templates) or the default. Each goes out once per
+// channel (the log's dedupe key): a move to a new time is a new message, a second save of the same time isn't.
+//
+// Which channels: email when the client has an address, plus one chat channel: the client's Telegram or Viber when
+// they are linked and the salon's bot is connected, else a text when they have a mobile number. Online bookings already
+// get the booking page's own confirmation email (with the manage link and any deposit), so their confirmation skips
+// email. These are service messages, not marketing, so they don't wait for marketing consent (CASL, PLAN.md §2I).
+// New online bookings also tell the salon's owners by email (new_booking).
+import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { type MessageEvent, messageLocale, type MessageLocale, type TemplateChannel } from "@salon/domain";
+import { type PrismaClient, type Tx, withTenant } from "@salon/db";
+import type { Env } from "../../env";
+import { ENV, PRISMA } from "../../infra/infra.module";
+import { type OpenQueue, openQueue } from "../../infra/queues";
+import { ChannelsService } from "../channels/channels.service";
+import { NotifyService } from "./notify.service";
+import { TemplatesService } from "./templates.service";
+
+/** Pronto's reminder windows (`app/api/cron/notify`): 23–25 h before, and 45–75 min before. */
+export const REMINDER_WINDOWS = {
+  reminder_24h: { from: 23 * 3_600_000, to: 25 * 3_600_000 },
+  reminder_1h: { from: 45 * 60_000, to: 75 * 60_000 },
+} as const;
+const SCAN_EVERY_MS = 5 * 60_000;
+const QUEUE = "reminders";
+
+export type BookingEvent = "booking_confirmed" | "booking_rescheduled" | "booking_cancelled" | "reminder_24h" | "reminder_1h";
+
+/** A date and a time as a client reads them, in the branch's time zone and the message's language. */
+export function visitWhen(at: Date, timezone: string, locale: MessageLocale, country: string) {
+  const tag = `${locale}-${country}`;
+  return {
+    date: new Intl.DateTimeFormat(tag, { timeZone: timezone, weekday: "long", day: "numeric", month: "long" }).format(at),
+    time: new Intl.DateTimeFormat(tag, { timeZone: timezone, hour: "numeric", minute: "2-digit" }).format(at),
+  };
+}
+
+@Injectable()
+export class EventsService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger("Events");
+  private q?: OpenQueue<Record<string, never>>;
+
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly notify: NotifyService,
+    private readonly templates: TemplatesService,
+    private readonly channels: ChannelsService,
+  ) {}
+
+  async onModuleInit() {
+    this.q = openQueue<Record<string, never>>(this.env, QUEUE, () => this.scan().then(() => undefined), this.log);
+    try {
+      // One schedule however many API processes run: BullMQ keeps it by id.
+      await this.q.queue.upsertJobScheduler("reminders-scan", { every: SCAN_EVERY_MS }, { name: "scan", data: {} });
+    } catch (err) {
+      this.log.warn(`reminders scan not scheduled: ${String(err)}`);
+    }
+  }
+
+  async onModuleDestroy() {
+    await this.q?.close();
+  }
+
+  /** Reminders due now: every confirmed appointment starting inside a window, across salons. */
+  async scan(now = Date.now()): Promise<{ queued: number }> {
+    let queued = 0;
+    for (const [event, w] of Object.entries(REMINDER_WINDOWS) as [BookingEvent, { from: number; to: number }][]) {
+      const rows = await this.prisma.$queryRaw<{ tenant_id: string; id: string }[]>`
+        SELECT tenant_id, id FROM app_reminders_due(${new Date(now + w.from)}, ${new Date(now + w.to)}, 5000)`;
+      for (const r of rows) queued += await this.booking(r.tenant_id, r.id, event, { now });
+    }
+    return { queued };
+  }
+
+  /**
+   * Tells the client about their booking. Called after the change has committed; never throws (a message must never
+   * undo a booking). Returns how many messages were queued.
+   */
+  async booking(tenantId: string, appointmentId: string, event: BookingEvent, opts: { online?: boolean; now?: number } = {}): Promise<number> {
+    try {
+      const ids = await withTenant(this.prisma, tenantId, (tx) => this.compose(tx, tenantId, appointmentId, event, opts));
+      for (const id of ids) await this.notify.kick(tenantId, id);
+      return ids.length;
+    } catch (err) {
+      this.log.warn(`${event} for ${appointmentId} not queued: ${String(err)}`);
+      return 0;
+    }
+  }
+
+  private async compose(tx: Tx, tenantId: string, appointmentId: string, event: BookingEvent, opts: { online?: boolean; now?: number }): Promise<string[]> {
+    const now = opts.now ?? Date.now();
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true, enabledModules: true, status: true } });
+    if (!tenant.enabledModules.includes("notifications") || !["trial", "active", "past_due"].includes(tenant.status)) return [];
+    const a = await tx.appointment.findFirst({
+      where: { tenantId, id: appointmentId },
+      include: {
+        appointmentItems: { where: { deletedAt: null }, orderBy: { startsAt: "asc" }, include: { service: { select: { name: true } }, staff: { select: { name: true } } } },
+        client: { select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, deletedAt: true } },
+        branch: { select: { timezone: true, address: true, city: true } },
+      },
+    });
+    if (!a || a.deletedAt || !a.client || a.client.deletedAt) return [];
+    // Only what still holds: a cancellation for a cancelled booking, the rest for one still ahead and not cancelled.
+    if (event === "booking_cancelled" ? a.status !== "cancelled" : a.status !== "confirmed" || a.startsAt.getTime() <= now) return [];
+
+    const c = a.client;
+    const locale = messageLocale(c.locale, tenant.locale);
+    const { date, time } = visitWhen(a.startsAt, a.branch.timezone, locale, tenant.country);
+    const vars = {
+      first_name: c.firstName,
+      client_name: [c.firstName, c.lastName].filter(Boolean).join(" "),
+      salon: tenant.name,
+      service: [...new Set(a.appointmentItems.map((i) => i.service.name))].join(", "),
+      staff: [...new Set(a.appointmentItems.map((i) => i.staff.name))].join(", "),
+      date,
+      time,
+      address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
+    };
+
+    const to: { channel: TemplateChannel; recipient: string }[] = [];
+    if (c.email && !(event === "booking_confirmed" && opts.online)) to.push({ channel: "email", recipient: c.email });
+    if (c.telegramChatId && (await this.channels.account(tx, tenantId, "telegram"))) to.push({ channel: "telegram", recipient: c.telegramChatId });
+    else if (c.viberUserId && (await this.channels.account(tx, tenantId, "viber"))) to.push({ channel: "viber", recipient: c.viberUserId });
+    else if (c.phoneE164) to.push({ channel: "sms", recipient: c.phoneE164 });
+
+    // A move is a new message for each new time; the rest once per booking.
+    const key = event === "booking_rescheduled" ? `${event}:${a.id}:${a.startsAt.getTime()}` : `${event}:${a.id}`;
+    const ids: string[] = [];
+    for (const t of to) {
+      const text = await this.templates.compose(tx, tenantId, event, t.channel, locale, vars);
+      const id = await this.notify.add(tx, tenantId, {
+        event,
+        channel: t.channel,
+        recipient: t.recipient,
+        dedupeKey: `${key}:${t.channel}`,
+        subject: t.channel === "email" ? text.subject : null,
+        body: text.body,
+        clientId: c.id,
+        appointmentId: a.id,
+      });
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
+  /** A booking from the booking page: the salon's owners hear of it by email (pending or confirmed). Never throws. */
+  async newOnlineBooking(tenantId: string, appointmentId: string): Promise<number> {
+    try {
+      const ids = await withTenant(this.prisma, tenantId, async (tx) => {
+        const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true, enabledModules: true, status: true } });
+        if (!tenant.enabledModules.includes("notifications") || !["trial", "active", "past_due"].includes(tenant.status)) return [];
+        const a = await tx.appointment.findFirst({
+          where: { tenantId, id: appointmentId, deletedAt: null },
+          include: {
+            appointmentItems: { where: { deletedAt: null }, orderBy: { startsAt: "asc" }, include: { service: { select: { name: true } }, staff: { select: { name: true } } } },
+            client: { select: { firstName: true, lastName: true } },
+            branch: { select: { timezone: true } },
+          },
+        });
+        if (!a) return [];
+        const locale = messageLocale(tenant.locale);
+        return this.toOwners(tx, tenantId, "new_booking", `new_booking:${a.id}`, {
+          ...visitWhen(a.startsAt, a.branch.timezone, locale, tenant.country),
+          client_name: a.client ? [a.client.firstName, a.client.lastName].filter(Boolean).join(" ") : "",
+          salon: tenant.name,
+          service: [...new Set(a.appointmentItems.map((i) => i.service.name))].join(", "),
+          staff: [...new Set(a.appointmentItems.map((i) => i.staff.name))].join(", "),
+        }, locale, a.id);
+      });
+      for (const id of ids) await this.notify.kick(tenantId, id);
+      return ids.length;
+    } catch (err) {
+      this.log.warn(`new_booking for ${appointmentId} not queued: ${String(err)}`);
+      return 0;
+    }
+  }
+
+  /** A message to the salon's owners, by email, in the salon's language. */
+  private async toOwners(tx: Tx, tenantId: string, event: MessageEvent, key: string, vars: Record<string, string>, locale: MessageLocale, appointmentId: string | null): Promise<string[]> {
+    const owners = await tx.membership.findMany({ where: { tenantId, status: "active", role: "owner" }, select: { user: { select: { email: true } } } });
+    const text = await this.templates.compose(tx, tenantId, event, "email", locale, vars);
+    const ids: string[] = [];
+    for (const o of owners) {
+      if (!o.user.email) continue;
+      const id = await this.notify.add(tx, tenantId, {
+        event,
+        channel: "email",
+        recipient: o.user.email,
+        dedupeKey: `${key}:${o.user.email}`,
+        subject: text.subject,
+        body: text.body,
+        link: `${this.env.WEB_URL}/calendar`,
+        appointmentId,
+      });
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+}

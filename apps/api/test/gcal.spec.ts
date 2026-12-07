@@ -441,9 +441,11 @@ describe("Google Calendar sync (fake Google)", () => {
       () => live(acct),
       (l) => l.length === 0,
     );
-    const ptr = await q("SELECT gcal_event_id FROM appointment_items WHERE appointment_id = $1", [
-      before.id,
-    ]);
+    // The pointer is cleared just after the event is deleted (a second write): wait for it too.
+    const ptr = await eventually(
+      () => q("SELECT gcal_event_id FROM appointment_items WHERE appointment_id = $1", [before.id]),
+      (rows) => rows[0].gcal_event_id === null,
+    );
     expect(ptr[0].gcal_event_id).toBeNull();
   });
 
