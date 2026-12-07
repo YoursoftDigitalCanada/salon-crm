@@ -1,4 +1,4 @@
-import { bookingSettingsSchema, businessUpdateSchema, staffCreateSchema, staffServicesSchema, staffShiftsSchema, staffUpdateSchema, timeOffCreateSchema, timeOffUpdateSchema, branchCreateSchema, closureCreateSchema, closureUpdateSchema, dateSchema, taxPercentSchema, taxRateCreateSchema } from "../src";
+import { bookingSettingsSchema, businessUpdateSchema, staffCreateSchema, staffServicesSchema, staffShiftsSchema, staffUpdateSchema, timeOffCreateSchema, timeOffUpdateSchema, branchCreateSchema, closureCreateSchema, closureUpdateSchema, dateSchema, taxPercentSchema, taxPresetSchema, taxRateCreateSchema, taxRateUpdateSchema } from "../src";
 
 const booking = (over: Record<string, unknown> = {}) => ({
   slotIntervalMin: 15,
@@ -70,7 +70,26 @@ describe("booking settings", () => {
 describe("tax rates", () => {
   it.each(["0", "5", "8.875", "18", "100", "12.3456", 18])("accepts %s %%", (v) => expect(taxPercentSchema.safeParse(v).success).toBe(true));
   it.each(["100.0001", "-1", "12.34567", "1e2", "abc", ""])("refuses %s", (v) => expect(taxPercentSchema.safeParse(v).success).toBe(false));
-  it("defaults: inclusive, not the default rate", () => expect(taxRateCreateSchema.parse({ name: "GST", rate: "18" })).toEqual({ name: "GST", rate: "18", isInclusive: true, isDefault: false }));
+  it("defaults: inclusive, not a default rate, no parts", () =>
+    expect(taxRateCreateSchema.parse({ name: "GST", rate: "18" })).toEqual({ name: "GST", rate: "18", components: [], isInclusive: true, isDefault: false, isProductDefault: false }));
+  it("parts: the rate is their exact sum; given, it must match; codes are upper-cased and can't repeat", () => {
+    const parts = [
+      { code: "gst", name: "GST", rate: "5" },
+      { code: "QST", name: "QST", rate: "9.975" },
+    ];
+    expect(taxRateCreateSchema.parse({ name: "GST + QST", components: parts })).toMatchObject({ rate: "14.975", components: [{ code: "GST" }, { code: "QST" }] });
+    expect(taxRateCreateSchema.safeParse({ name: "x", rate: "14.975", components: parts }).success).toBe(true);
+    expect(taxRateCreateSchema.safeParse({ name: "x", rate: "15", components: parts }).error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([["rate", "The parts add up to 14.975 %"]]);
+    expect(taxRateCreateSchema.safeParse({ name: "x", components: [parts[0], { ...parts[0], code: "GST" }] }).error?.issues.map((i) => i.path.join("."))).toEqual(["components.1.code"]);
+    // 33.3333 × 3 = 99.9999: exact, no float drift.
+    expect(taxRateCreateSchema.parse({ name: "x", components: ["A", "B", "C"].map((code) => ({ code, name: code, rate: "33.3333" })) }).rate).toBe("99.9999");
+    expect(taxRateUpdateSchema.parse({ components: parts })).toMatchObject({ rate: "14.975" });
+    expect(taxRateUpdateSchema.parse({ components: [], rate: "5" })).toEqual({ components: [], rate: "5" });
+  });
+  it("province presets take a 2-letter code; provincial tax on services is off unless asked", () => {
+    expect(taxPresetSchema.parse({ province: " bc " })).toEqual({ province: "BC", provincialOnServices: false });
+    expect(taxPresetSchema.safeParse({ province: "British Columbia" }).success).toBe(false);
+  });
 });
 
 describe("services", () => {

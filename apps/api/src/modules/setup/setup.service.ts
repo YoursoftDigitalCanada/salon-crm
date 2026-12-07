@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
-import type { BookingSettingsInput, BranchCreate, BranchUpdate, ClosureCreate, ClosureUpdate, TaxRateCreate, TaxRateUpdate } from "@salon/shared";
+import { provinceOf, type TaxComponent } from "@salon/domain";
+import type { BookingSettingsInput, BranchCreate, BranchUpdate, ClosureCreate, ClosureUpdate, TaxPresetInput, TaxRateCreate, TaxRateUpdate } from "@salon/shared";
 import { CLOSURE_MAX_DAYS } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
@@ -23,13 +24,29 @@ const branchOut = (b: BranchRow) => ({
   city: b.city,
   phone: b.phone,
   timezone: b.timezone,
+  region: b.region,
   lat: b.lat,
   lng: b.lng,
   isDefault: b.isDefault,
   isActive: b.isActive,
 });
 const closureOut = (c: Prisma.ClosureGetPayload<object>) => ({ id: c.id, branchId: c.branchId, startsOn: fromDate(c.startsOn), endsOn: fromDate(c.endsOn), reason: c.reason });
-const taxOut = (t: Prisma.TaxRateGetPayload<object>) => ({ id: t.id, name: t.name, rate: t.rate.toString(), isInclusive: t.isInclusive, isDefault: t.isDefault });
+type TaxRow = Prisma.TaxRateGetPayload<object>;
+/** The parts of a rate; a rate saved without parts is one part named after it. */
+export const partsOf = (t: Pick<TaxRow, "name" | "rate" | "components">): TaxComponent[] => {
+  const parts = (t.components ?? []) as unknown as TaxComponent[];
+  return parts.length ? parts : [{ code: "TAX", name: t.name, rate: t.rate.toString() }];
+};
+const pct = (d: Prisma.Decimal) => d.toFixed(4).replace(/\.?0+$/, "");
+const taxOut = (t: TaxRow) => ({
+  id: t.id,
+  name: t.name,
+  rate: pct(t.rate),
+  components: partsOf(t).map((c) => ({ ...c, rate: String(c.rate) })),
+  isInclusive: t.isInclusive,
+  isDefault: t.isDefault,
+  isProductDefault: t.isProductDefault,
+});
 const hoursOut = (rows: Prisma.BusinessHourGetPayload<object>[]) =>
   Array.from({ length: 7 }, (_, weekday) => {
     const h = rows.find((x) => x.weekday === weekday);
@@ -93,6 +110,14 @@ export class SetupService {
 
   /* ---------------- branches ---------------- */
 
+  /** A Canadian salon's branch is in one of the 13 provinces and territories; elsewhere any 2-letter code is taken. */
+  private async region(tx: Tx, tenantId: string, region: string | null | undefined): Promise<string | null> {
+    if (!region) return null;
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { country: true } });
+    if (t.country === "CA" && !provinceOf(region)) throw invalid("VALIDATION_ERROR", "Pick a province or territory", "region");
+    return region;
+  }
+
   private async branch(tx: Tx, tenantId: string, id: string) {
     const b = await tx.branch.findFirst({ where: { tenantId, id, deletedAt: null } });
     if (!b) throw notFound("Branch");
@@ -128,6 +153,7 @@ export class SetupService {
           city: d.city ?? null,
           phone: d.phone ?? null,
           timezone: d.timezone,
+          region: await this.region(tx, a.tenantId, d.region),
           lat: d.lat ?? null,
           lng: d.lng ?? null,
           isActive: d.isActive ?? true,
@@ -165,6 +191,7 @@ export class SetupService {
           ...(d.city !== undefined ? { city: d.city } : {}),
           ...(d.phone !== undefined ? { phone: d.phone } : {}),
           ...(d.timezone !== undefined ? { timezone: d.timezone } : {}),
+          ...(d.region !== undefined ? { region: await this.region(tx, a.tenantId, d.region) } : {}),
           ...(d.lat !== undefined ? { lat: d.lat } : {}),
           ...(d.lng !== undefined ? { lng: d.lng } : {}),
           ...(d.isActive !== undefined ? { isActive: d.isActive } : {}),
@@ -291,40 +318,105 @@ export class SetupService {
     }));
   }
 
+  /** Clear the old default(s) this rate is about to take over (under the per-salon lock). */
+  private async takeDefaults(tx: Tx, tenantId: string, d: { isDefault?: boolean; isProductDefault?: boolean }, except?: string) {
+    if (!d.isDefault && !d.isProductDefault) return;
+    await this.lockDefaults(tx, tenantId, "tax");
+    const others = { tenantId, ...(except ? { id: { not: except } } : {}) };
+    if (d.isDefault) await tx.taxRate.updateMany({ where: { ...others, isDefault: true }, data: { isDefault: false } });
+    if (d.isProductDefault) await tx.taxRate.updateMany({ where: { ...others, isProductDefault: true }, data: { isProductDefault: false } });
+  }
+
   createTaxRate(a: TenantAuth, d: TaxRateCreate) {
     return this.change(a, "tax", "tax_rate.create", async (tx) => {
-      if (d.isDefault) {
-        await this.lockDefaults(tx, a.tenantId, "tax");
-        await tx.taxRate.updateMany({ where: { tenantId: a.tenantId, isDefault: true }, data: { isDefault: false } });
-      }
-      const t = await tx.taxRate.create({ data: { tenantId: a.tenantId, name: d.name, rate: new Prisma.Decimal(d.rate), isInclusive: d.isInclusive, isDefault: d.isDefault } });
+      await this.takeDefaults(tx, a.tenantId, d);
+      const t = await tx.taxRate.create({
+        data: {
+          tenantId: a.tenantId,
+          name: d.name,
+          rate: new Prisma.Decimal(d.rate),
+          components: d.components as unknown as Prisma.InputJsonValue,
+          isInclusive: d.isInclusive,
+          isDefault: d.isDefault,
+          isProductDefault: d.isProductDefault,
+        },
+      });
       return { out: taxOut(t), entityId: t.id };
     });
   }
 
   updateTaxRate(a: TenantAuth, id: string, d: TaxRateUpdate) {
     return this.change(a, "tax", "tax_rate.update", async (tx) => {
-      if (d.isDefault) await this.lockDefaults(tx, a.tenantId, "tax");
+      await this.takeDefaults(tx, a.tenantId, d, id);
       const t = await tx.taxRate.findFirst({ where: { tenantId: a.tenantId, id, deletedAt: null } });
       if (!t) throw notFound("Tax rate");
-      if (d.isDefault && !t.isDefault) await tx.taxRate.updateMany({ where: { tenantId: a.tenantId, isDefault: true }, data: { isDefault: false } });
+      // A rate made of parts changes through its parts, so the receipt lines and the total can't disagree.
+      const hasParts = ((t.components ?? []) as unknown[]).length > 0;
+      if (d.rate !== undefined && d.components === undefined && hasParts && !new Prisma.Decimal(d.rate).equals(t.rate))
+        throw invalid("VALIDATION_ERROR", "This rate is made of parts: change the parts instead", "rate");
       const next = await tx.taxRate.update({
         where: { id: t.id },
         data: {
           ...(d.name !== undefined ? { name: d.name } : {}),
           ...(d.rate !== undefined ? { rate: new Prisma.Decimal(d.rate) } : {}),
+          ...(d.components !== undefined ? { components: d.components as unknown as Prisma.InputJsonValue } : {}),
           ...(d.isInclusive !== undefined ? { isInclusive: d.isInclusive } : {}),
           ...(d.isDefault !== undefined ? { isDefault: d.isDefault } : {}),
+          ...(d.isProductDefault !== undefined ? { isProductDefault: d.isProductDefault } : {}),
         },
       });
       return { out: taxOut(next), entityId: t.id, diff: d as Prisma.InputJsonValue };
     });
   }
 
+  /**
+   * POST /tax-rates/presets: a Canadian salon's rates for its province (PLAN.md §0 "Sales tax"). Services get GST or
+   * HST (plus QST in Quebec, and the provincial tax elsewhere only when asked); products get GST or HST plus the
+   * provincial tax. Prices are before tax. Rates the salon already has with the same parts are reused, not doubled;
+   * they become the defaults for new services and products. The main branch gets the province if it has none.
+   */
+  applyTaxPreset(a: TenantAuth, d: TaxPresetInput) {
+    return this.change(a, "tax", "tax_rate.preset", async (tx) => {
+      const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { country: true } });
+      if (tenant.country !== "CA") throw invalid("VALIDATION_ERROR", "Province rates are for salons in Canada", "province");
+      const p = provinceOf(d.province);
+      if (!p) throw invalid("VALIDATION_ERROR", "Pick a province or territory", "province");
+      const onServices = p.provincial && (p.code === "QC" || d.provincialOnServices) ? [p.federal, p.provincial] : [p.federal];
+      const onProducts = p.provincial ? [p.federal, p.provincial] : [p.federal];
+      await this.lockDefaults(tx, a.tenantId, "tax");
+      const existing = await tx.taxRate.findMany({ where: { tenantId: a.tenantId, deletedAt: null, isInclusive: false } });
+      const key = (parts: TaxComponent[]) => parts.map((c) => `${c.code}:${new Prisma.Decimal(c.rate).toString()}`).join("|");
+      const rateFor = async (parts: TaxComponent[]) => {
+        const same = existing.find((t) => key(partsOf(t)) === key(parts));
+        if (same) return same.id;
+        const sum = parts.reduce((s, c) => s.plus(new Prisma.Decimal(c.rate)), new Prisma.Decimal(0));
+        const t = await tx.taxRate.create({
+          data: {
+            tenantId: a.tenantId,
+            name: parts.map((c) => c.name).join(" + "),
+            rate: sum,
+            components: parts.map((c) => ({ code: c.code, name: c.name, rate: String(c.rate) })) as unknown as Prisma.InputJsonValue,
+            isInclusive: false,
+          },
+        });
+        existing.push(t);
+        return t.id;
+      };
+      const services = await rateFor(onServices);
+      const products = await rateFor(onProducts);
+      await tx.taxRate.updateMany({ where: { tenantId: a.tenantId, OR: [{ isDefault: true }, { isProductDefault: true }] }, data: { isDefault: false, isProductDefault: false } });
+      await tx.taxRate.update({ where: { id: services }, data: { isDefault: true } });
+      await tx.taxRate.update({ where: { id: products }, data: { isProductDefault: true } });
+      await tx.branch.updateMany({ where: { tenantId: a.tenantId, isDefault: true, deletedAt: null, region: null }, data: { region: p.code } });
+      const all = await tx.taxRate.findMany({ where: { tenantId: a.tenantId, deletedAt: null }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] });
+      return { out: { data: all.map(taxOut), services, products }, entityId: services, diff: { province: p.code, provincialOnServices: d.provincialOnServices } };
+    });
+  }
+
   /** Services and products using a removed rate fall back to "no tax set" rather than pointing at a deleted rate. */
   removeTaxRate(a: TenantAuth, id: string) {
     return this.change(a, "tax", "tax_rate.delete", async (tx) => {
-      const n = await tx.taxRate.updateMany({ where: { tenantId: a.tenantId, id, deletedAt: null }, data: { deletedAt: new Date(), isDefault: false } });
+      const n = await tx.taxRate.updateMany({ where: { tenantId: a.tenantId, id, deletedAt: null }, data: { deletedAt: new Date(), isDefault: false, isProductDefault: false } });
       if (!n.count) throw notFound("Tax rate");
       await tx.service.updateMany({ where: { tenantId: a.tenantId, taxRateId: id }, data: { taxRateId: null } });
       await tx.product.updateMany({ where: { tenantId: a.tenantId, taxRateId: id }, data: { taxRateId: null } });

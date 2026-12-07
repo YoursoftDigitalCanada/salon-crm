@@ -1,6 +1,7 @@
 import { type ChangeEvent, type FormEvent, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { PROVINCES } from '@salon/domain'
 import { branchCreateSchema, branchHoursSchema, branchUpdateSchema, closureCreateSchema } from '@salon/shared'
 import { useAuth } from '../../app/auth'
 import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth/kit'
@@ -18,6 +19,7 @@ interface Branch {
   city: string | null
   phone: string | null
   timezone: string
+  region: string | null
   isDefault: boolean
   isActive: boolean
 }
@@ -160,8 +162,8 @@ function AddBranch({ onClose, onAdded, defaultTz }: { onClose: () => void; onAdd
   )
 }
 
-type Form = { name: string; address: string; city: string; phone: string; timezone: string; isActive: boolean }
-const formOf = (b: Branch): Form => ({ name: b.name, address: b.address ?? '', city: b.city ?? '', phone: b.phone ?? '', timezone: b.timezone, isActive: b.isActive })
+type Form = { name: string; address: string; city: string; phone: string; timezone: string; region: string; isActive: boolean }
+const formOf = (b: Branch): Form => ({ name: b.name, address: b.address ?? '', city: b.city ?? '', phone: b.phone ?? '', timezone: b.timezone, region: b.region ?? '', isActive: b.isActive })
 
 function DetailsCard({ branch, canEdit, onRemoved }: { branch: Branch; canEdit: boolean; onRemoved: () => void }) {
   const { t } = useTranslation()
@@ -175,6 +177,7 @@ function DetailsCard({ branch, canEdit, onRemoved }: { branch: Branch; canEdit: 
   const [saved, setSaved] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const zones = useMemo(() => timeZones(branch.timezone), [branch.timezone])
+  const country = useAuth().session?.tenant?.country
   const qc = useQueryClient()
   const patch = useMutation({
     mutationFn: (body: unknown) => api<Branch>(`/branches/${branch.id}`, { method: 'PATCH', body }),
@@ -234,6 +237,30 @@ function DetailsCard({ branch, canEdit, onRemoved }: { branch: Branch; canEdit: 
               </select>
             </div>
           </div>
+          {country === 'CA' ? (
+            <div className="field">
+              <label className="field-label" htmlFor="br-region">
+                {t('settings.branches.province')}
+              </label>
+              <select id="br-region" className="input" value={v.region} onChange={set('region')} aria-describedby="br-region-hint">
+                <option value="">{t('settings.branches.regionNone')}</option>
+                {PROVINCES.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              {errors.region ? (
+                <small className="field-error">{errors.region}</small>
+              ) : (
+                <small id="br-region-hint" className="field-hint">
+                  {t('settings.branches.regionHint')}
+                </small>
+              )}
+            </div>
+          ) : (
+            <TextField label={t('settings.branches.state')} name="region" placeholder="KA" maxLength={2} value={v.region} onChange={set('region')} error={errors.region} hint={t('settings.branches.stateHint')} />
+          )}
           <label className="st-check">
             <input type="checkbox" checked={v.isActive} onChange={set('isActive')} disabled={branch.isDefault} />
             <span>

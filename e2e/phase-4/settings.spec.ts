@@ -348,10 +348,10 @@ test.describe("Settings → Tax", () => {
     const vat = list.getByRole("listitem").filter({ hasText: "VAT · 8.875%" });
     await expect(vat.getByText("Added on top of prices")).toBeVisible();
 
-    await vat.getByRole("button", { name: "Make default" }).click();
-    await expect(vat.getByText("Default")).toBeVisible();
+    await vat.getByRole("button", { name: "Use for new services" }).click();
+    await expect(vat.getByText("Default for services")).toBeVisible();
     // Only one default.
-    await expect(list.getByText("Default", { exact: true })).toHaveCount(1);
+    await expect(list.getByText("Default for services", { exact: true })).toHaveCount(1);
 
     await vat.getByRole("button", { name: "Edit VAT" }).click();
     const edit = page.getByRole("form", { name: "Edit VAT" });

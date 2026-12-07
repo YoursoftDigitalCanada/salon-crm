@@ -309,3 +309,21 @@ textarea.input {
   text-align: right;
   white-space: nowrap;
 }
+
+/* Tax rates made of parts (GST + QST). */
+.st-parts {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.st-part {
+  align-items: end;
+  grid-template-columns: 1fr 1.4fr 1fr auto;
+}
+.st-sum {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}

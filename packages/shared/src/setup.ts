@@ -13,6 +13,11 @@ export const branchCreateSchema = z.object({
   city: optionalText(100),
   phone,
   timezone: timeZoneSchema,
+  /** Province (CA) or state (IN), as its 2-letter code: which sales taxes apply at this branch. */
+  region: z
+    .union([z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Pick a province or state"), z.literal("").transform(() => null)])
+    .nullable()
+    .optional(),
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional(),
   isActive: z.boolean().optional(),
@@ -111,16 +116,87 @@ export const taxPercentSchema = z
   .refine((v) => /^\d{1,3}(?:\.\d{1,4})?$/.test(v), "Up to 4 decimals")
   .refine((v) => Number(v) <= 100, "At most 100 %");
 
-export const taxRateCreateSchema = z.object({
+/** Percent → millionths, exactly ("9.975" → 99 750). */
+const micros = (rate: string) => {
+  const [w, f = ""] = rate.split(".");
+  return Number(w) * 10_000 + Number(f.padEnd(4, "0"));
+};
+const ratesSum = (parts: { rate: string }[]) => {
+  const m = parts.reduce((a, p) => a + micros(p.rate), 0);
+  const frac = String(m % 10_000).padStart(4, "0").replace(/0+$/, "");
+  return frac ? `${Math.floor(m / 10_000)}.${frac}` : String(Math.floor(m / 10_000));
+};
+
+/** One part of a tax rate, printed as its own receipt line: GST 5, QST 9.975, CGST 9. */
+export const taxComponentSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z][A-Z0-9]{0,7}$/, "Letters and digits, up to 8"),
+  name: name(30),
+  rate: taxPercentSchema,
+});
+export type TaxComponentInput = z.infer<typeof taxComponentSchema>;
+
+const taxFields = {
   name: name(60),
   rate: taxPercentSchema,
-  isInclusive: z.boolean().default(true),
-  isDefault: z.boolean().default(false),
-});
+  /** 1–3 parts; their rates add up to the whole. Leave out for a single tax. */
+  components: z.array(taxComponentSchema).max(3, "At most 3 parts"),
+  isInclusive: z.boolean(),
+  isDefault: z.boolean(),
+  isProductDefault: z.boolean(),
+};
+
+/** With parts, `rate` is their sum (worked out when left out, checked when given); codes can't repeat. */
+function checkParts(v: { rate?: string; components?: TaxComponentInput[] }, ctx: z.RefinementCtx) {
+  if (!v.components?.length) return;
+  const codes = v.components.map((c) => c.code);
+  codes.forEach((c, i) => {
+    if (codes.indexOf(c) !== i) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["components", i, "code"], message: "Each part needs its own code" });
+  });
+  const sum = ratesSum(v.components);
+  if (micros(sum) > 1_000_000) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["components"], message: "The parts add up to more than 100 %" });
+  if (v.rate !== undefined && micros(v.rate) !== micros(sum))
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rate"], message: `The parts add up to ${sum} %` });
+}
+const withSum = <T extends { rate?: string; components?: TaxComponentInput[] }>(v: T) =>
+  v.components?.length ? { ...v, rate: ratesSum(v.components) } : v;
+
+export const taxRateCreateSchema = z
+  .object({
+    name: taxFields.name,
+    rate: taxFields.rate.optional(),
+    components: taxFields.components.default([]),
+    isInclusive: taxFields.isInclusive.default(true),
+    isDefault: taxFields.isDefault.default(false),
+    isProductDefault: taxFields.isProductDefault.default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (v.rate === undefined && !v.components.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rate"], message: "Required" });
+    checkParts(v, ctx);
+  })
+  .transform((v) => withSum(v) as typeof v & { rate: string });
 export const taxRateUpdateSchema = z
-  .object({ name: name(60), rate: taxPercentSchema, isInclusive: z.boolean(), isDefault: z.boolean() })
+  .object(taxFields)
   .partial()
-  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change")
+  .superRefine(checkParts)
+  .transform(withSum);
+
+/** POST /tax-rates/presets: fill in a Canadian salon's rates for a province (rates from @salon/domain PROVINCES). */
+export const taxPresetSchema = z.object({
+  province: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, "Pick a province or territory"),
+  /** Also charge the provincial tax (PST / RST) on services; Quebec's QST is always on both. */
+  provincialOnServices: z.boolean().default(false),
+});
+export type TaxPresetInput = z.infer<typeof taxPresetSchema>;
+
 export type TaxRateCreate = z.infer<typeof taxRateCreateSchema>;
 export type TaxRateUpdate = z.infer<typeof taxRateUpdateSchema>;
 

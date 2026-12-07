@@ -14,6 +14,8 @@ import {
   closureUpdateSchema,
   dateSchema,
   type TaxRateCreate,
+  taxPresetSchema,
+  type TaxPresetInput,
   taxRateCreateSchema,
   type TaxRateUpdate,
   taxRateUpdateSchema,
@@ -110,6 +112,13 @@ export class SetupController {
   @Post("tax-rates")
   createTaxRate(@Auth() a: AuthContext, @Body(new ZodPipe(taxRateCreateSchema)) body: TaxRateCreate) {
     return this.setup.createTaxRate(t(a), body);
+  }
+
+  @RequirePerm("settings.manage")
+  @Post("tax-rates/presets")
+  @HttpCode(200)
+  applyTaxPreset(@Auth() a: AuthContext, @Body(new ZodPipe(taxPresetSchema)) body: TaxPresetInput) {
+    return this.setup.applyTaxPreset(t(a), body);
   }
 
   @RequirePerm("settings.manage")

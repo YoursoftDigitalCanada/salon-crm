@@ -19,10 +19,10 @@ export interface Owner {
 
 const withoutNulls = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
 
-export async function registerOwner(page: Page, opts: { onboard?: boolean; businessName?: string } = {}): Promise<Owner> {
+export async function registerOwner(page: Page, opts: { onboard?: boolean; businessName?: string; timezone?: string } = {}): Promise<Owner> {
   const email = uniqueEmail("owner");
   const headers = { origin: WEB, "x-forwarded-for": uniqueIp() };
-  const r = await page.request.post(`${API}/auth/register`, { headers, data: { name: "Owner E2E", email, password: PASSWORD, businessName: opts.businessName ?? "E2E Salon", timezone: "Asia/Kolkata" } });
+  const r = await page.request.post(`${API}/auth/register`, { headers, data: { name: "Owner E2E", email, password: PASSWORD, businessName: opts.businessName ?? "E2E Salon", timezone: opts.timezone ?? "Asia/Kolkata" } });
   expect(r.status()).toBe(201);
   const body = await r.json();
   const token = body.accessToken as string;

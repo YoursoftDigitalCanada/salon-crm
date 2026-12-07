@@ -219,6 +219,7 @@ model Branch branches tenant file=setup
   lng float?
   phone text?
   timezone text default="America/Toronto"
+  region text?
   is_default bool default=false
   is_active bool default=true
 
@@ -261,6 +262,8 @@ model TaxRate tax_rates tenant file=setup
   rate dec4
   is_inclusive bool default=true
   is_default bool default=false
+  components json default="[]"
+  is_product_default bool default=false
 
 model TenantSettings tenant_settings tenant nosoft file=setup
   receipt_header text?
