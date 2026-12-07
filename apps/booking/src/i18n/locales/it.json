@@ -190,7 +190,9 @@
     "refunded": "Acconto rimborsato: {{amount}}",
     "refundFailed": "Il salone ti rimborserà l'acconto di {{amount}}.",
     "expired": "L'acconto non è stato pagato in tempo, quindi la prenotazione è stata annullata.",
-    "notPaid": "Il pagamento non è stato completato. Puoi riprovare fino alle {{time}}."
+    "notPaid": "Il pagamento non è stato completato. Puoi riprovare fino alle {{time}}.",
+    "payHeading": "Paga l'acconto per confermare",
+    "newTab": "Il pagamento si apre in una nuova scheda."
   },
   "about": {
     "reviews": "Cosa dicono i clienti",

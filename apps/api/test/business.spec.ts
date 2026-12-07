@@ -148,6 +148,10 @@ describe("business details", () => {
     const t = o.body.tenant.id as string;
     const before = (await call(h, "GET", "/business", { token: o.token })).body;
     expect(before).toMatchObject({ slug: expect.any(String), logoUrl: null, brandColor: null });
+    // Where the salon is booked online, from BOOKING_URL (Settings → Online booking shows these).
+    const site = before.booking.site as string;
+    expect(site).toMatch(/^https?:\/\/[^/]+$/);
+    expect(before.booking).toEqual({ site, page: `${site}/b/${before.slug}`, widget: `${site}/widget.js` });
     const recep = await joinAs(h, o.token, "receptionist");
     expect((await call(h, "GET", "/business", { token: recep.token })).body.name).toBe(before.name);
 
@@ -157,6 +161,7 @@ describe("business details", () => {
     });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ name: "Glow & Co ✨", phone: "+919811112222", city: "Pune", currency: "INR", brandColor: "#ff5a8a", businessType: "spa", slug: before.slug });
+    expect(r.body.booking).toEqual(before.booking);
     const main = (await h.owner.query("SELECT name, phone, city FROM branches WHERE tenant_id = $1 AND is_default", [t])).rows[0];
     expect(main).toEqual({ name: "Glow & Co ✨", phone: "+919811112222", city: "Pune" });
     // A new type in Settings keeps the modules the salon chose.

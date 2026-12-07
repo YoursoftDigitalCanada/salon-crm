@@ -79,6 +79,9 @@ test("theme preference survives a reload", async ({ page }) => {
 test("corrupted saved preferences don't break the app", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("http://localhost:4173/");
+  // Signed in and settled first: reloading while the first session refresh is still on its way is a different case
+  // (the API answers 409 REFRESH_RACE and the app retries), not what this test is about.
+  await expect(page.locator('main[data-view="dashboard"]')).toBeVisible();
   await page.evaluate(() => localStorage.setItem("planora:prefs", "{not valid json"));
   await page.reload();
   await expect(page.locator('main[data-view="dashboard"]')).toBeVisible();

@@ -190,7 +190,9 @@
     "refunded": "Deposit refunded: {{amount}}",
     "refundFailed": "The salon will refund your {{amount}} deposit.",
     "expired": "The deposit wasn't paid in time, so this booking was released.",
-    "notPaid": "The payment wasn't completed. You can try again until {{time}}."
+    "notPaid": "The payment wasn't completed. You can try again until {{time}}.",
+    "payHeading": "Pay the deposit to confirm",
+    "newTab": "The payment opens in a new tab."
   },
   "about": {
     "reviews": "What clients say",

@@ -190,7 +190,9 @@
     "refunded": "Sinal reembolsado: {{amount}}",
     "refundFailed": "O salão vai reembolsar seu sinal de {{amount}}.",
     "expired": "O sinal não foi pago a tempo, então esta reserva foi liberada.",
-    "notPaid": "O pagamento não foi concluído. Você pode tentar de novo até {{time}}."
+    "notPaid": "O pagamento não foi concluído. Você pode tentar de novo até {{time}}.",
+    "payHeading": "Pague o sinal para confirmar",
+    "newTab": "O pagamento abre numa nova aba."
   },
   "about": {
     "reviews": "O que os clientes dizem",

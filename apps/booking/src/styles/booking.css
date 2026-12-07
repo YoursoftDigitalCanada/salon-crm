@@ -493,3 +493,8 @@ body {
   padding: 8px 10px;
   font-size: 13px;
 }
+
+/* Inside a salon's own website (widget.js): as tall as the content, so the frame around it can follow. */
+html[data-embed] .bk-page {
+  min-height: 0;
+}

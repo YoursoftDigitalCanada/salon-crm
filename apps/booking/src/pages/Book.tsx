@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { depositCents, fromCents, googleCalendarUrl } from '@salon/domain'
 import { api, API_URL, ApiError, type Booked, NetworkError, newKey, type Salon, type Slots } from '../lib/api'
 import { addDays, clock, dayParts, formatLocale, longDate, money, time, todayIn } from '../lib/format'
+import { embedded, tellParent } from '../lib/embed'
 import { Turnstile } from '../lib/turnstile'
 import { type ContactValues, emptyContact } from '../lib/contact'
 import { ContactFields } from './Contact'
@@ -29,6 +30,16 @@ function problem(err: unknown, t: TFunction): string {
     return err.message
   }
   return t('errors.server')
+}
+
+/**
+ * Inside a salon's website the checkout opens in a new tab, which can't see this frame's storage: it goes through the
+ * booking's manage page (?pay=1), which keeps the key in the new tab for the way back and then opens the checkout.
+ */
+const payInTab = (manageUrl: string) => {
+  const u = new URL(manageUrl)
+  u.searchParams.set('pay', '1')
+  return u.toString()
 }
 
 export function BookPage({ slug }: { slug: string }) {
@@ -212,11 +223,14 @@ export function BookPage({ slug }: { slug: string }) {
           optInMarketing: contact.optInMarketing,
           otpCode: code || undefined,
           turnstileToken: captcha,
+          via: embedded ? 'widget' : undefined,
         },
       })
       setBooked(r)
       setStep('done')
-      if (r.deposit?.payUrl) {
+      tellParent({ type: 'salon-booking:booked' })
+      // Inside a salon's website the checkout opens in a new tab from the button below: providers refuse to run in a frame.
+      if (r.deposit?.payUrl && !embedded) {
         // Off to the provider's checkout; it comes back to the manage page, which finds the key here.
         try {
           sessionStorage.setItem(`bk-manage:${r.ref}`, new URL(r.manageUrl).searchParams.get('token') ?? '')
@@ -608,14 +622,15 @@ export function BookPage({ slug }: { slug: string }) {
 
       {step === 'done' && booked?.deposit?.payUrl && (
         <section className="bk-card bk-center" data-testid="deposit-redirect">
-          <h2 className="bk-h2">{t('deposit.redirecting')}</h2>
+          <h2 className="bk-h2">{embedded ? t('deposit.payHeading') : t('deposit.redirecting')}</h2>
           <p className="muted">
             {t('deposit.heldUntil', { amount: money(booked.deposit.amount, booked.deposit.currency, lang), time: time(booked.deposit.dueAt ?? booked.startsAt, tz, lang) })}
           </p>
           <div className="bk-stack">
-            <a className="btn accent block" href={booked.deposit.payUrl} data-testid="pay-deposit">
+            <a className="btn accent block" href={embedded ? payInTab(booked.manageUrl) : booked.deposit.payUrl} data-testid="pay-deposit" {...(embedded ? { target: '_blank', rel: 'noopener' } : {})}>
               {t('deposit.pay')}
             </a>
+            {embedded && <p className="bk-small muted">{t('deposit.newTab')}</p>}
           </div>
         </section>
       )}

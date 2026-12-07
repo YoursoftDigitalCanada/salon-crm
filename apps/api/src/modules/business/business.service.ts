@@ -5,7 +5,8 @@ import type { BusinessUpdate } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
-import { PRISMA } from "../../infra/infra.module";
+import type { Env } from "../../env";
+import { ENV, PRISMA } from "../../infra/infra.module";
 import { IMAGE_TYPES, LOGO_MAX_BYTES, sniffImage } from "../storage/image";
 import { STORAGE, type StorageProvider } from "../storage/storage.provider";
 
@@ -25,7 +26,17 @@ export class BusinessService {
     @Inject(STORAGE) private readonly storage: StorageProvider,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /**
+   * Where the salon is booked online (PLAN.md §2D "Embeddable widget", §7): its booking page, the widget script and the
+   * booking site itself, from BOOKING_URL, so the dashboard never has to guess the host it is deployed with.
+   */
+  private links(slug: string) {
+    const site = this.env.BOOKING_URL.replace(/\/+$/, "");
+    return { site, page: `${site}/b/${encodeURIComponent(slug)}`, widget: `${site}/widget.js` };
+  }
 
   private async mainBranch(tx: Tx, tenantId: string) {
     const b =
@@ -56,7 +67,8 @@ export class BusinessService {
 
   /** Settings → Business. Readable by the whole salon (the name, logo and colour are on every screen). */
   async get(a: TenantAuth) {
-    return withTenant(this.prisma, a.tenantId, (tx) => this.read(tx, a.tenantId), { userId: a.userId });
+    const b = await withTenant(this.prisma, a.tenantId, (tx) => this.read(tx, a.tenantId), { userId: a.userId });
+    return { ...b, booking: this.links(b.slug) };
   }
 
   /**
@@ -92,7 +104,7 @@ export class BusinessService {
       { userId: a.userId },
     );
     this.realtime.toTenant(a.tenantId, "tenant.updated", { area: "business" });
-    return out;
+    return { ...out, booking: this.links(out.slug) };
   }
 
   async setLogo(a: TenantAuth, file: { buffer: Buffer } | null): Promise<{ logoUrl: string }> {

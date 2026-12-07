@@ -248,6 +248,29 @@ describe("POST /public/:slug/bookings", () => {
     ).toBe(0);
   });
 
+  it("from the widget on the salon's own website: the booking's source says so; anything else is 400", async () => {
+    const s = await salonIn(h);
+    const slug = await slugOf(s);
+    const r = await bookAt(s, slug, { via: "widget" });
+    expect(r.status).toBe(201);
+    const page = await bookAt(s, slug, { via: "page", startsAt: at(TUESDAY, "11:00") });
+    expect(page.status).toBe(201);
+    const rows = await q(
+      "SELECT ref_code, source FROM appointments WHERE tenant_id = $1 ORDER BY starts_at",
+      [s.tenantId],
+    );
+    expect(rows).toEqual([
+      { ref_code: r.body.ref, source: "widget" },
+      { ref_code: page.body.ref, source: "online" },
+    ]);
+    const id = (await q("SELECT id FROM appointments WHERE ref_code = $1 AND tenant_id = $2", [r.body.ref, s.tenantId]))[0].id;
+    expect((await call(h, "GET", `/appointments/${id}`, { token: s.token })).body.source).toBe("widget");
+    // a caller can't pick any other source (staff, voice …)
+    const bad = await bookAt(s, slug, { via: "staff", startsAt: at(TUESDAY, "12:00") });
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.error.fields)).toEqual(["via"]);
+  });
+
   it("validation: 400 with each field; a phone that can't be read is a field error", async () => {
     const s = await salonIn(h);
     const slug = await slugOf(s);

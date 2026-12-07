@@ -60,6 +60,17 @@ export function ManagePage() {
     api<Managed>(path)
       .then((r) => {
         if (!live) return
+        // Opened from the widget on the salon's website to pay (?pay=1): keep the key in this tab for the way back, then
+        // straight on to the provider's checkout (the address the server gave, never one from the link).
+        if (params.get('pay') === '1' && r.deposit?.status === 'pending' && r.deposit.payUrl) {
+          try {
+            sessionStorage.setItem(`bk-manage:${r.ref}`, token)
+          } catch {
+            /* private mode: the emailed link still works */
+          }
+          window.location.replace(r.deposit.payUrl)
+          return
+        }
         setB(r)
         setState('ready')
         document.title = t('manage.metaTitle', { salon: r.salon.name })
@@ -68,7 +79,7 @@ export function ManagePage() {
     return () => {
       live = false
     }
-  }, [path, token, t])
+  }, [path, token, t, params])
 
   const tz = b?.branch.timezone ?? 'UTC'
   const today = todayIn(tz)

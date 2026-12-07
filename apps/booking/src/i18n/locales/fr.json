@@ -190,7 +190,9 @@
     "refunded": "Acompte remboursé : {{amount}}",
     "refundFailed": "Le salon vous remboursera votre acompte de {{amount}}.",
     "expired": "L'acompte n'a pas été payé à temps : cette réservation a été annulée.",
-    "notPaid": "Le paiement n'a pas été effectué. Vous pouvez réessayer jusqu'à {{time}}."
+    "notPaid": "Le paiement n'a pas été effectué. Vous pouvez réessayer jusqu'à {{time}}.",
+    "payHeading": "Payez l'acompte pour confirmer",
+    "newTab": "Le paiement s'ouvre dans un nouvel onglet."
   },
   "about": {
     "reviews": "Ce que disent nos clients",

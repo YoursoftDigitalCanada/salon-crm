@@ -52,6 +52,8 @@ export const publicBookingSchema = z.object({
   turnstileToken,
   /** Offers and news (marketing). Booking messages need no opt-in. */
   optInMarketing: z.boolean().default(false),
+  /** Booked through the widget on the salon's own website rather than its booking page (shown as the booking's source). */
+  via: z.enum(["page", "widget"]).default("page"),
 });
 export type PublicBooking = z.infer<typeof publicBookingSchema>;
 

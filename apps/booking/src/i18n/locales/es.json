@@ -190,7 +190,9 @@
     "refunded": "Depósito reembolsado: {{amount}}",
     "refundFailed": "El salón te reembolsará el depósito de {{amount}}.",
     "expired": "El depósito no se pagó a tiempo, así que la reserva se liberó.",
-    "notPaid": "El pago no se completó. Puedes intentarlo de nuevo hasta las {{time}}."
+    "notPaid": "El pago no se completó. Puedes intentarlo de nuevo hasta las {{time}}.",
+    "payHeading": "Paga el depósito para confirmar",
+    "newTab": "El pago se abre en una pestaña nueva."
   },
   "about": {
     "reviews": "Lo que dicen los clientes",

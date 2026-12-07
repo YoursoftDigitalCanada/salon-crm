@@ -362,7 +362,7 @@ export class PublicService {
         staffId: body.staffId,
         startsAt: body.startsAt,
         notes: body.notes ?? undefined,
-        source: "online",
+        source: body.via === "widget" ? "widget" : "online",
       },
       {
         mode: "online",

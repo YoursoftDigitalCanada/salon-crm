@@ -9,6 +9,7 @@ import BranchesPanel from './settings/BranchesPanel'
 import BookingPanel from './settings/BookingPanel'
 import TaxPanel from './settings/TaxPanel'
 import PaymentsPanel from './settings/PaymentsPanel'
+import OnlineBookingPanel from './settings/OnlineBookingPanel'
 import ConsentPanel from './settings/ConsentPanel'
 import ServicesPanel from './settings/ServicesPanel'
 import StaffPanel from './settings/StaffPanel'
@@ -22,6 +23,7 @@ const TABS = [
   { id: 'services', label: 'Services', icon: 'tag', hint: 'Menu, categories and resources', panel: ServicesPanel },
   { id: 'staff', label: 'Staff', icon: 'users', hint: 'People, shifts, services and time off', panel: StaffPanel },
   { id: 'booking', label: 'Booking policy', icon: 'calendar', hint: 'Slots, notice, cancellations and deposits', panel: BookingPanel },
+  { id: 'online', label: 'Online booking', icon: 'globe', hint: 'Booking link, QR code and website widget', panel: OnlineBookingPanel },
   { id: 'tax', label: 'Tax', icon: 'percent', hint: 'GST, VAT and other rates', panel: TaxPanel },
   { id: 'payments', label: 'Payments', icon: 'dollar', hint: 'Stripe or Razorpay for online deposits', panel: PaymentsPanel },
   { id: 'consent', label: 'Consent forms', icon: 'file', hint: 'What clients sign before a treatment', panel: ConsentPanel },
