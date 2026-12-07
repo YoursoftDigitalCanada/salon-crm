@@ -832,6 +832,9 @@ model PurchaseOrder purchase_orders tenant file=inventory
   status Enum:PoStatus default=draft
   total money default=0
   expected_at date?
+  note text?
+  ordered_at ts?
+  received_at ts?
   @@unique([tenantId, number])
 
 model PurchaseOrderItem purchase_order_items tenant nosoft file=inventory

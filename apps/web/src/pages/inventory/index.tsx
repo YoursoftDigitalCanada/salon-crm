@@ -9,23 +9,31 @@ import { useBranches } from '../calendar/data'
 import { useNav } from '../clients/data'
 import { useMoney } from '../pos/money'
 import { CategoriesModal } from './Categories'
-import { type Category, CATEGORIES_KEY, INVENTORY_KEY, type ProductList, qtyOf, STATUS_TONE } from './data'
+import { type Category, CATEGORIES_KEY, INVENTORY_KEY, inventoryRoute, type ProductList, qtyOf, STATUS_TONE } from './data'
+import { OrderPage } from './Order'
+import { OrdersPage } from './Orders'
 import { ProductModal } from './ProductModal'
 import { ProductPage } from './Product'
+import { SuppliersPage } from './Suppliers'
+import { InventoryTabs } from './Tabs'
 import '../pos/pos.css'
 import './inventory.css'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FILTERS = ['all', 'low', 'out', 'inactive'] as const
 type Filter = (typeof FILTERS)[number]
 
 /**
  * Inventory (PLAN.md §2H, Phase 9): /inventory lists the salon's products with what's on the shelf at a branch (low and
- * out marked); /inventory/<product id> is one product with its stock at each branch, stock in and out, and its ledger.
- * The front desk sees it all; owners and managers add products and change stock.
+ * out marked); /inventory/<product id> is one product with its stock at each branch, stock in and out, and its ledger;
+ * /inventory/orders and /inventory/orders/<id> are purchase orders; /inventory/suppliers the suppliers. The front desk
+ * sees it all; owners and managers add products, order and change stock.
  */
 export default function Inventory({ param }: { param?: string }) {
-  if (param && UUID.test(param)) return <ProductPage key={param} id={param} />
+  const r = inventoryRoute(param)
+  if (r.page === 'product') return <ProductPage key={r.id} id={r.id!} />
+  if (r.page === 'order') return <OrderPage key={r.id} id={r.id!} />
+  if (r.page === 'orders') return <OrdersPage />
+  if (r.page === 'suppliers') return <SuppliersPage />
   return <InventoryList />
 }
 
@@ -74,6 +82,7 @@ function InventoryList() {
           </>
         ) : null}
       </PageHead>
+      <InventoryTabs current="products" />
       <Card className="inv-list" aria-label={t('inventory.title')}>
         <div className="inv-filters">
           <SearchInput value={search} onChange={setSearch} placeholder={t('inventory.search')} />

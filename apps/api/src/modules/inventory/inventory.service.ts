@@ -587,6 +587,17 @@ export class InventoryService {
             select: { id: true, invoiceNo: true },
           })
         : [];
+      const poIds = [
+        ...new Set(
+          page.filter((m) => m.refType === "purchase_order" && m.refId).map((m) => m.refId!),
+        ),
+      ];
+      const orders = poIds.length
+        ? await tx.purchaseOrder.findMany({
+            where: { tenantId: a.tenantId, id: { in: poIds } },
+            select: { id: true, number: true },
+          })
+        : [];
       return {
         data: page.map((m) => ({
           id: m.id,
@@ -604,7 +615,9 @@ export class InventoryService {
                 label:
                   m.refType === "sale"
                     ? (sales.find((s) => s.id === m.refId)?.invoiceNo ?? null)
-                    : null,
+                    : m.refType === "purchase_order"
+                      ? (orders.find((o) => o.id === m.refId)?.number ?? null)
+                      : null,
               }
             : null,
         })),

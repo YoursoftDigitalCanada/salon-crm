@@ -120,6 +120,9 @@ model PurchaseOrder {
   status             PoStatus            @default(draft)
   total              Decimal             @default(0) @db.Decimal(12, 2)
   expectedAt         DateTime?           @map("expected_at") @db.Date
+  note               String?
+  orderedAt          DateTime?           @map("ordered_at") @db.Timestamptz(3)
+  receivedAt         DateTime?           @map("received_at") @db.Timestamptz(3)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt          DateTime?           @map("deleted_at") @db.Timestamptz(3)

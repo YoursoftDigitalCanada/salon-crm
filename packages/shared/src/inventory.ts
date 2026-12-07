@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { optionalText, priceSchema } from "./onboarding";
+import { e164Schema } from "./validation";
 
 /**
  * Inventory (PLAN.md §2H, §5.8, Phase 9): products with SKU, barcode, category, brand, unit, cost and sell price, tax,
@@ -126,3 +127,79 @@ export const movementListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type MovementListQuery = z.infer<typeof movementListSchema>;
+
+/* ---------------- suppliers and purchase orders (PLAN.md §2H "Suppliers + purchase orders → receive stock") ---------------- */
+
+const supplierPhone = z.union([e164Schema, z.literal("").transform(() => null)]).nullable().optional();
+const supplierEmail = z.union([z.string().trim().toLowerCase().email("Enter a valid email address").max(254), z.literal("").transform(() => null)]).nullable().optional();
+
+/** A supplier the salon buys from: who to call, and its tax number (GST/HST number in Canada, GSTIN in India). */
+export const supplierSchema = z.object({
+  name: z.string().trim().min(1, "Required").max(120, "At most 120 characters"),
+  phone: supplierPhone,
+  email: supplierEmail,
+  /** Kept in `suppliers.gstin`; any country's tax number, as printed on the supplier's invoices. */
+  taxNumber: optionalText(30),
+  address: optionalText(300),
+});
+export const supplierUpdateSchema = supplierSchema.partial().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type SupplierInput = z.infer<typeof supplierSchema>;
+export type SupplierUpdate = z.infer<typeof supplierUpdateSchema>;
+
+export const PO_STATUSES = ["draft", "ordered", "partial", "received", "cancelled"] as const;
+
+const poLine = z.object({
+  productId: uuid("product"),
+  qty: qtySchema.refine((v) => Number(v) > 0, "More than 0"),
+  unitCost: priceSchema,
+});
+const poLines = z
+  .array(poLine)
+  .min(1, "Add at least one product")
+  .max(100, "At most 100 products")
+  .superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach((it, i) => {
+      if (seen.has(it.productId)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "productId"], message: "Already on the order" });
+      seen.add(it.productId);
+    });
+  });
+const expectedAt = z
+  .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date"), z.literal("").transform(() => null)])
+  .nullable()
+  .optional();
+
+/**
+ * POST /inventory/purchase-orders: a draft order to a supplier for a branch (the default branch when left out). PATCH
+ * changes a draft only; once ordered it is received (in parts) or cancelled.
+ */
+export const purchaseOrderSchema = z.object({
+  supplierId: uuid("supplier"),
+  branchId: uuid("branch").optional(),
+  expectedAt,
+  note: optionalText(500),
+  items: poLines,
+});
+export const purchaseOrderUpdateSchema = purchaseOrderSchema
+  .omit({ branchId: true })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type PurchaseOrderInput = z.infer<typeof purchaseOrderSchema>;
+export type PurchaseOrderUpdate = z.infer<typeof purchaseOrderUpdateSchema>;
+
+/** POST /inventory/purchase-orders/:id/receive: what came in of each line (some lines can be left for later). */
+export const poReceiveSchema = z.object({
+  items: z
+    .array(z.object({ itemId: uuid("line"), qty: qtySchema.refine((v) => Number(v) > 0, "More than 0") }))
+    .min(1, "Enter what came in")
+    .max(100),
+  note: optionalText(300),
+});
+export type PoReceiveInput = z.infer<typeof poReceiveSchema>;
+
+export const poListSchema = z.object({
+  status: z.enum(PO_STATUSES).optional(),
+  supplierId: uuid("supplier").optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+export type PoListQuery = z.infer<typeof poListSchema>;

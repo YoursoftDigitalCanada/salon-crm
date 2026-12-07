@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+
 /** Inventory (apps/api/src/modules/inventory): products, their stock per branch and the ledger. Money and quantities are text. */
 
 export type StockStatus = 'ok' | 'low' | 'out'
@@ -65,3 +68,61 @@ export const STATUS_TONE: Record<StockStatus, string> = { ok: 'green', low: 'amb
 
 /** "12" bottle, "-2" pcs: a quantity with its unit. */
 export const qtyOf = (qty: string, unit: string) => `${qty} ${unit}`
+
+/** GET /inventory/suppliers. */
+export interface Supplier {
+  id: string
+  name: string
+  phone: string | null
+  email: string | null
+  taxNumber: string | null
+  address: string | null
+  products: number
+  openOrders: number
+}
+export const SUPPLIERS_KEY = ['inventory', 'suppliers'] as const
+
+export type PoStatus = 'draft' | 'ordered' | 'partial' | 'received' | 'cancelled'
+export const PO_TONE: Record<PoStatus, string> = { draft: 'muted', ordered: 'accent', partial: 'amber', received: 'green', cancelled: 'red' }
+
+/** GET /inventory/purchase-orders/:id (the list has `lines` in place of `items`). */
+export interface PurchaseOrder {
+  id: string
+  number: string
+  status: PoStatus
+  supplier: { id: string; name: string; phone: string | null; email: string | null } | null
+  branch: { id: string; name: string }
+  expectedAt: string | null
+  note: string | null
+  total: string
+  orderedAt: string | null
+  receivedAt: string | null
+  createdAt: string
+  items: { id: string; product: { id: string; name: string; unit: string; sku: string | null; brand: string | null }; qty: string; received: string; left: string; unitCost: string; total: string }[]
+}
+export type PurchaseOrderRow = Omit<PurchaseOrder, 'items'> & { lines: number }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** /inventory/<product id>, /inventory/orders, /inventory/orders/<order id>, /inventory/suppliers. */
+export function inventoryRoute(param?: string): { page: 'products' | 'product' | 'orders' | 'order' | 'suppliers'; id?: string } {
+  const [a, b] = (param ?? '').split('/')
+  if (a && UUID.test(a)) return { page: 'product', id: a }
+  if (a === 'orders') return b && UUID.test(b) ? { page: 'order', id: b } : { page: 'orders' }
+  if (a === 'suppliers') return { page: 'suppliers' }
+  return { page: 'products' }
+}
+
+export const useSuppliers = () => useQuery({ queryKey: SUPPLIERS_KEY, queryFn: () => api<{ data: Supplier[] }>('/inventory/suppliers').then((r) => r.data) })
+
+/** A date (YYYY-MM-DD, or the day of an ISO time) as "14 Dec 2026". */
+export const dayText = (iso: string, lang?: string) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`))
+
+/** Form errors keyed by their whole path ("items.1.qty"), so each line of an order shows its own. */
+export function zodPaths(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const i of issues) {
+    const k = i.path.map(String).join('.')
+    if (k && !out[k]) out[k] = i.message
+  }
+  return out
+}

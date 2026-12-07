@@ -108,3 +108,36 @@
 .inv-cat-add .input {
   flex: 1;
 }
+.inv-fact {
+  display: contents;
+}
+.inv-tabs {
+  margin-bottom: 14px;
+}
+.inv-lines {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.inv-line {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 110px 120px auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+.inv-line .field-error {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .inv-line {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .inv-line select {
+    grid-column: 1 / -1;
+  }
+}
