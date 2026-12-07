@@ -224,6 +224,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
         clientId: true,
         manageTokenHash: true,
         client: { select: { firstName: true } },
+        branch: { select: { timezone: true } },
         appointmentItems: {
           where: { deletedAt: null },
           orderBy: { startsAt: "asc" },
@@ -264,6 +265,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
         ref: a.refCode,
         firstName: a.client?.firstName ?? null,
         visitAt: a.startsAt.toISOString(),
+        timezone: a.branch.timezone,
         services: a.appointmentItems.map((i) => i.service.name),
         staff: [...new Set(a.appointmentItems.map((i) => i.staff.name))],
         state: this.state(a),

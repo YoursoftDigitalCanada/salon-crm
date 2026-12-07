@@ -390,3 +390,42 @@ body {
   background: var(--red-bg);
   color: var(--red);
 }
+
+/* Review: five stars to pick, or to read. */
+.bk-stars {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 4px 0 0;
+}
+.bk-star {
+  font-size: 38px;
+  line-height: 1;
+  color: var(--line-2, #d9dbe3);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 8px;
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+.bk-star.on {
+  color: var(--amber);
+}
+.bk-star:hover {
+  transform: scale(1.08);
+}
+.bk-star:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.bk-stars-read {
+  display: inline-flex;
+  gap: 2px;
+  font-size: 18px;
+  color: var(--line-2, #d9dbe3);
+  justify-content: center;
+}
+.bk-stars-read .on {
+  color: var(--amber);
+}

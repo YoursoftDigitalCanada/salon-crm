@@ -141,6 +141,40 @@
     "pickNew": "Escolha um novo horário:",
     "cancelledNote": "Seu agendamento foi cancelado.",
     "movedNote": "Seu agendamento tem um novo horário.",
-    "bookAgain": "Agendar de novo"
+    "bookAgain": "Agendar de novo",
+    "rate": "Avalie sua visita"
+  },
+  "review": {
+    "metaTitle": "Avalie sua visita ao {{salon}}",
+    "heading": "Como foi sua visita?",
+    "hello": "Olá {{name}}, como foi sua visita?",
+    "visit": "{{services}} com {{staff}}, {{date}}",
+    "stars": "Sua avaliação",
+    "rate": "{{count}} de 5",
+    "comment": "Conte mais",
+    "publish": "Mostrar minha avaliação na página do salão",
+    "send": "Enviar avaliação",
+    "sending": "Enviando…",
+    "pick": "Escolha uma nota primeiro.",
+    "thanksHeading": "Obrigado!",
+    "thanksBody": "Sua avaliação foi enviada para {{salon}}.",
+    "sorryBody": "Sentimos muito que sua visita não foi boa. {{salon}} vai entrar em contato.",
+    "googleBody": "Que bom que gostou! Pode deixar algumas palavras no Google também?",
+    "google": "Avaliar no Google",
+    "missingTitle": "Não encontramos esta visita",
+    "missingBody": "O link pode estar incompleto. Abra-o de novo pela mensagem que enviamos.",
+    "reviewedTitle": "Você já avaliou esta visita",
+    "reviewedBody": "Obrigado pela sua opinião!",
+    "notYetTitle": "Ainda não",
+    "notYetBody": "Você pode avaliar sua visita quando ela terminar.",
+    "tooLateTitle": "Este link expirou",
+    "tooLateBody": "Já faz muito tempo desde esta visita para avaliá-la.",
+    "label": {
+      "1": "Ruim",
+      "2": "Não muito boa",
+      "3": "Razoável",
+      "4": "Boa",
+      "5": "Excelente"
+    }
   }
 }

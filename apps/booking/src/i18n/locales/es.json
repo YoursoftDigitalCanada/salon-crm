@@ -141,6 +141,40 @@
     "pickNew": "Elige una nueva hora:",
     "cancelledNote": "Tu reserva está cancelada.",
     "movedNote": "Tu reserva tiene una nueva hora.",
-    "bookAgain": "Reservar de nuevo"
+    "bookAgain": "Reservar de nuevo",
+    "rate": "Valora tu visita"
+  },
+  "review": {
+    "metaTitle": "Valora tu visita a {{salon}}",
+    "heading": "¿Qué tal tu visita?",
+    "hello": "Hola {{name}}, ¿qué tal tu visita?",
+    "visit": "{{services}} con {{staff}}, {{date}}",
+    "stars": "Tu valoración",
+    "rate": "{{count}} de 5",
+    "comment": "Cuéntanos más",
+    "publish": "Mostrar mi reseña en la página del salón",
+    "send": "Enviar reseña",
+    "sending": "Enviando…",
+    "pick": "Elige primero una valoración.",
+    "thanksHeading": "¡Gracias!",
+    "thanksBody": "Tu reseña se ha enviado a {{salon}}.",
+    "sorryBody": "Sentimos que tu visita no fuera buena. {{salon}} se pondrá en contacto contigo.",
+    "googleBody": "¡Nos alegra que te gustara! ¿Escribirías unas palabras en Google también?",
+    "google": "Reseñar en Google",
+    "missingTitle": "No encontramos esta visita",
+    "missingBody": "Puede que el enlace esté incompleto. Ábrelo de nuevo desde el mensaje que te enviamos.",
+    "reviewedTitle": "Ya has valorado esta visita",
+    "reviewedBody": "¡Gracias por tu opinión!",
+    "notYetTitle": "Todavía no",
+    "notYetBody": "Podrás valorar tu visita cuando haya terminado.",
+    "tooLateTitle": "Este enlace ha caducado",
+    "tooLateBody": "Ha pasado demasiado tiempo desde esta visita para valorarla.",
+    "label": {
+      "1": "Mala",
+      "2": "Regular",
+      "3": "Correcta",
+      "4": "Buena",
+      "5": "Excelente"
+    }
   }
 }

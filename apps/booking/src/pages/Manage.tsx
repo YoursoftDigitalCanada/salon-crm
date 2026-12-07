@@ -224,9 +224,16 @@ export function ManagePage() {
           </div>
         )}
         {mode === 'view' && !live && (
-          <a className="btn accent block" href={`/b/${b.salon.slug}`} data-testid="book-again">
-            {t('manage.bookAgain')}
-          </a>
+          <div className="bk-stack">
+            {b.status === 'completed' && (
+              <a className="btn accent block" href={`/review/${encodeURIComponent(b.salon.slug)}/${b.ref}?token=${token64}`} data-testid="rate-visit">
+                {t('manage.rate')}
+              </a>
+            )}
+            <a className={`btn ${b.status === 'completed' ? 'outline' : 'accent'} block`} href={`/b/${b.salon.slug}`} data-testid="book-again">
+              {t('manage.bookAgain')}
+            </a>
+          </div>
         )}
 
         {mode === 'cancel' && (

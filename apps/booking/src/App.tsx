@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { salonFrom } from './lib/where'
 import { BookPage } from './pages/Book'
 import { ManagePage } from './pages/Manage'
+import { ReviewPage } from './pages/Review'
 import { Frame } from './pages/Frame'
 
 /** No salon in the address: say how booking links look. */
@@ -34,6 +35,7 @@ const router = createBrowserRouter([
   { path: '/', element: <Home /> },
   { path: '/b/:slug', element: <SlugPage /> },
   { path: '/manage/:ref', element: <ManagePage /> },
+  { path: '/review/:slug/:ref', element: <ReviewPage /> },
   { path: '*', element: <NoSalon /> },
 ])
 

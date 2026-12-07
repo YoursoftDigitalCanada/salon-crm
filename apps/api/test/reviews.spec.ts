@@ -102,6 +102,7 @@ describe("POST /public/:slug/reviews", () => {
       salon: { slug: await slugOf(s) },
       ref: v.ref,
       firstName: "Ann",
+      timezone: "Asia/Kolkata",
       services: ["Cut"],
       staff: ["Asha"],
       state: "open",

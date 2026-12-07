@@ -141,6 +141,40 @@
     "pickNew": "Scegli un nuovo orario:",
     "cancelledNote": "La tua prenotazione è annullata.",
     "movedNote": "La tua prenotazione ha un nuovo orario.",
-    "bookAgain": "Prenota di nuovo"
+    "bookAgain": "Prenota di nuovo",
+    "rate": "Valuta la tua visita"
+  },
+  "review": {
+    "metaTitle": "Valuta la tua visita da {{salon}}",
+    "heading": "Com'è andata la tua visita?",
+    "hello": "Ciao {{name}}, com'è andata la tua visita?",
+    "visit": "{{services}} con {{staff}}, {{date}}",
+    "stars": "La tua valutazione",
+    "rate": "{{count}} su 5",
+    "comment": "Raccontaci di più",
+    "publish": "Mostra la mia recensione sulla pagina del salone",
+    "send": "Invia recensione",
+    "sending": "Invio in corso…",
+    "pick": "Scegli prima una valutazione.",
+    "thanksHeading": "Grazie!",
+    "thanksBody": "La tua recensione è stata inviata a {{salon}}.",
+    "sorryBody": "Ci dispiace che la visita non sia andata bene. {{salon}} ti contatterà.",
+    "googleBody": "Siamo felici che ti sia piaciuta! Scriveresti due parole anche su Google?",
+    "google": "Recensisci su Google",
+    "missingTitle": "Non troviamo questa visita",
+    "missingBody": "Il link potrebbe essere incompleto. Riaprilo dal messaggio che ti abbiamo inviato.",
+    "reviewedTitle": "Hai già recensito questa visita",
+    "reviewedBody": "Grazie per il tuo parere!",
+    "notYetTitle": "Non ancora",
+    "notYetBody": "Potrai recensire la visita quando sarà terminata.",
+    "tooLateTitle": "Questo link è scaduto",
+    "tooLateBody": "È passato troppo tempo da questa visita per recensirla.",
+    "label": {
+      "1": "Pessima",
+      "2": "Non un granché",
+      "3": "Discreta",
+      "4": "Buona",
+      "5": "Eccellente"
+    }
   }
 }

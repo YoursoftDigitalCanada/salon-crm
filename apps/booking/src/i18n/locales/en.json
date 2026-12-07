@@ -141,6 +141,40 @@
     "pickNew": "Pick a new time:",
     "cancelledNote": "Your booking is cancelled.",
     "movedNote": "Your booking has a new time.",
-    "bookAgain": "Book again"
+    "bookAgain": "Book again",
+    "rate": "Rate your visit"
+  },
+  "review": {
+    "metaTitle": "Rate your visit to {{salon}}",
+    "heading": "How was your visit?",
+    "hello": "Hi {{name}}, how was your visit?",
+    "visit": "{{services}} with {{staff}}, {{date}}",
+    "stars": "Your rating",
+    "rate": "{{count}} out of 5",
+    "comment": "Tell us more",
+    "publish": "Show my review on the salon's page",
+    "send": "Send review",
+    "sending": "Sending…",
+    "pick": "Choose a rating first.",
+    "thanksHeading": "Thank you!",
+    "thanksBody": "Your review has been sent to {{salon}}.",
+    "sorryBody": "We're sorry your visit wasn't great. {{salon}} will be in touch.",
+    "googleBody": "Glad you enjoyed it! Would you share a few words on Google too?",
+    "google": "Review on Google",
+    "missingTitle": "We couldn't find this visit",
+    "missingBody": "The link may be incomplete. Open it again from the message we sent you.",
+    "reviewedTitle": "You've already reviewed this visit",
+    "reviewedBody": "Thank you for your feedback!",
+    "notYetTitle": "Not yet",
+    "notYetBody": "You can review your visit once it's over.",
+    "tooLateTitle": "This link has expired",
+    "tooLateBody": "It's been too long since this visit to review it.",
+    "label": {
+      "1": "Poor",
+      "2": "Not great",
+      "3": "Okay",
+      "4": "Good",
+      "5": "Excellent"
+    }
   }
 }
