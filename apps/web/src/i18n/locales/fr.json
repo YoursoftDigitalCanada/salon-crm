@@ -2652,13 +2652,17 @@
       "waitHours_other": "Attendre {{count}} heures",
       "tag": "Ajouter l'étiquette",
       "tagWith": "Étiquette : {{tag}}",
-      "taskTitled": "Tâche : {{title}}"
+      "taskTitled": "Tâche : {{title}}",
+      "whatsappThe": "WhatsApp : {{message}}",
+      "callFor": "Appel IA : {{reason}}"
     },
     "add": {
       "send": "Envoyer un message",
       "wait": "Attendre",
       "tag": "Ajouter une étiquette",
-      "task": "Créer une tâche"
+      "task": "Créer une tâche",
+      "whatsapp": "Message WhatsApp",
+      "call": "Appel IA"
     },
     "preview": "Aperçu",
     "onlyWhen": "Seulement si le client {{list}}",
@@ -2686,8 +2690,17 @@
       "failed": "Échec : {{reason}}",
       "clientGone": "le client a été supprimé",
       "done": "Terminée",
-      "next": "Prochaine étape {{when}}"
-    }
+      "next": "Prochaine étape {{when}}",
+      "whatsappLater": "{{what}} : noté ; l’envoi WhatsApp arrive avec le canal WhatsApp",
+      "callQueued": "{{what}} : en file pour l’assistant IA (les appels commencent une fois configuré)"
+    },
+    "callReason": {
+      "reactivation": "les inviter à revenir",
+      "feedback": "demander comment s’est passée la visite",
+      "rebook_due": "réserver la prochaine visite"
+    },
+    "whatsappMessage": "Message WhatsApp",
+    "callReasonLabel": "Motif de l’appel IA"
   },
   "campaigns": {
     "sub": "Un message à un groupe de clients, maintenant ou plus tard : qui l'a reçu, ouvert et qui a cliqué.",

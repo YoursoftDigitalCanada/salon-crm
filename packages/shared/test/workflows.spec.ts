@@ -24,4 +24,12 @@ describe("workflow rules", () => {
   it("the ready-made workflows are valid ones", () => {
     for (const p of Object.values(WORKFLOW_PRESETS)) expect(paths({ name: "x", ...p })).toEqual([]);
   });
+  it("WhatsApp and AI call steps: a known message or reason; thank-you and feedback only after a visit", () => {
+    const base = { name: "x", triggerType: "appointment.completed" as const };
+    expect(workflowSaveSchema.safeParse({ ...base, steps: [{ type: "send_whatsapp", event: "thank_you" }, { type: "ai_call", reason: "feedback" }] }).success).toBe(true);
+    expect(workflowSaveSchema.safeParse({ ...base, steps: [{ type: "ai_call", reason: "upsell" }] }).success).toBe(false);
+    expect(workflowSaveSchema.safeParse({ ...base, steps: [{ type: "send_whatsapp", event: "new_booking" }] }).success).toBe(false);
+    const late = workflowSaveSchema.safeParse({ ...base, triggerType: "client.no_visit", triggerConfig: { days: 30 }, steps: [{ type: "ai_call", reason: "feedback" }, { type: "ai_call", reason: "reactivation" }] });
+    expect(late.success ? [] : late.error.issues.map((i) => [i.path.join("."), i.message])).toEqual([["steps.0.reason", "A feedback call can only follow a finished visit"]]);
+  });
 });

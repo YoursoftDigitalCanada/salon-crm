@@ -2652,13 +2652,17 @@
       "waitHours_other": "{{count}} घंटे रुकें",
       "tag": "टैग जोड़ें",
       "tagWith": "टैग: {{tag}}",
-      "taskTitled": "काम: {{title}}"
+      "taskTitled": "काम: {{title}}",
+      "whatsappThe": "WhatsApp: {{message}}",
+      "callFor": "AI कॉल: {{reason}}"
     },
     "add": {
       "send": "संदेश भेजें",
       "wait": "रुकें",
       "tag": "टैग जोड़ें",
-      "task": "काम बनाएँ"
+      "task": "काम बनाएँ",
+      "whatsapp": "WhatsApp संदेश",
+      "call": "AI कॉल"
     },
     "preview": "प्रीव्यू",
     "onlyWhen": "केवल तब जब क्लाइंट {{list}}",
@@ -2686,8 +2690,17 @@
       "failed": "विफल: {{reason}}",
       "clientGone": "क्लाइंट हटा दिया गया",
       "done": "पूरा",
-      "next": "अगला कदम {{when}}"
-    }
+      "next": "अगला कदम {{when}}",
+      "whatsappLater": "{{what}}: दर्ज किया गया; WhatsApp से भेजना WhatsApp चैनल के साथ आएगा",
+      "callQueued": "{{what}}: AI सहायक के लिए कतार में (सेट होने पर कॉल शुरू होंगी)"
+    },
+    "callReason": {
+      "reactivation": "वापस आने का न्योता",
+      "feedback": "पूछें कि विज़िट कैसी रही",
+      "rebook_due": "अगली विज़िट बुक करें"
+    },
+    "whatsappMessage": "WhatsApp संदेश",
+    "callReasonLabel": "AI कॉल का कारण"
   },
   "campaigns": {
     "sub": "क्लाइंट्स के एक समूह को एक संदेश, अभी या बाद में: किसे मिला, किसने खोला और किसने क्लिक किया।",

@@ -125,6 +125,56 @@ describe("workflows", () => {
     expect((await runsOf(s, thanks.id))[0]!.log).toEqual([expect.objectContaining({ outcome: "conditions", detail: "min_visits:5" })]);
   });
 
+  it("WhatsApp and AI call steps: checked as they will run, WhatsApp recorded until Phase 11, the call queued for the voice agent", async () => {
+    const s = await salonIn(h);
+    // A feedback call or a thank-you needs a finished visit.
+    const bad = await call(h, "POST", "/workflows", {
+      token: s.token,
+      body: { name: "Bad", triggerType: "client.birthday", steps: [{ type: "ai_call", reason: "feedback" }, { type: "send_whatsapp", event: "thank_you" }] },
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fields).toEqual({ "steps.0.reason": ["A feedback call can only follow a finished visit"], "steps.1.event": ["A thank-you can only follow a finished visit"] });
+    expect((await call(h, "POST", "/workflows", { token: s.token, body: { name: "Bad", triggerType: "appointment.completed", steps: [{ type: "ai_call", reason: "sell_more" }] } })).status).toBe(400);
+
+    const made = await call(h, "POST", "/workflows", {
+      token: s.token,
+      body: {
+        name: "After the visit",
+        triggerType: "appointment.completed",
+        steps: [{ type: "send_whatsapp", event: "thank_you" }, { type: "send_whatsapp", event: "reactivation" }, { type: "ai_call", reason: "feedback" }],
+        isActive: true,
+      },
+    });
+    expect(made.status).toBe(201);
+    const flowId = made.body.id as string;
+
+    // With a mobile: the thank-you (a service message) is recorded as WhatsApp-to-come; the marketing one needs WhatsApp consent.
+    const withPhone = await client(s, { phone: phone() });
+    const v1 = await visit(s, withPhone);
+    expect((await complete(s, v1)).status).toBe(200);
+    let runs = await runsOf(s, flowId);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["mocked", "whatsapp"], ["skipped", "no_consent"], ["call_queued", "feedback"], ["done", undefined]]);
+    // Nothing of the workflow's goes out by another channel instead (the booking's own confirmation is not the workflow's).
+    expect(await q("SELECT channel FROM notification_log WHERE tenant_id = $1 AND client_id = $2 AND event IN ('thank_you', 'reactivation')", [s.tenantId, withPhone])).toEqual([]);
+    const calls = await q("SELECT client_id, reason::text, status::text, ref_type, workflow_run_id IS NOT NULL AS from_run FROM outbound_calls WHERE tenant_id = $1", [s.tenantId]);
+    expect(calls).toEqual([{ client_id: withPhone, reason: "FEEDBACK", status: "pending", ref_type: "workflow_run", from_run: true }]);
+
+    // Agreed to WhatsApp: the marketing one is recorded too.
+    const agreed = await client(s, { phone: phone(), optInWhatsapp: true });
+    const v2 = await visit(s, agreed, "12:00");
+    await complete(s, v2);
+    runs = await runsOf(s, flowId);
+    expect(runs[0]!.log.map((l) => l.outcome)).toEqual(["mocked", "mocked", "call_queued", "done"]);
+
+    // No mobile: nothing to message or call.
+    const noPhone = await client(s, { email: uniqueEmail("nophone") });
+    const v3 = await visit(s, noPhone, "14:00");
+    await complete(s, v3);
+    runs = await runsOf(s, flowId);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["skipped", "no_contact"], ["skipped", "no_contact"], ["skipped", "no_contact"], ["done", undefined]]);
+    expect(await q("SELECT count(*)::int AS n FROM outbound_calls WHERE tenant_id = $1", [s.tenantId])).toEqual([{ n: 2 }]);
+  });
+
   it("waits, then tags the client and makes a task for the desk", async () => {
     const s = await salonIn(h);
     const tag = (await call(h, "POST", "/tags", { token: s.token, body: { name: "Follow up" } })).body.id as string;

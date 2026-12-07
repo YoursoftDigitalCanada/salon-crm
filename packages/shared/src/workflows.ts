@@ -11,6 +11,13 @@ export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
 export const WORKFLOW_MESSAGES = ["thank_you", "reactivation", "birthday"] as const;
 export type WorkflowMessage = (typeof WORKFLOW_MESSAGES)[number];
 
+/**
+ * Why an AI call step calls (the voice agent's outbound reasons, PLAN.md §5 `outbound_calls.reason`). The call is queued
+ * for the voice agent, which comes in Phase 13; until then nothing dials it (MOCKED).
+ */
+export const WORKFLOW_CALL_REASONS = ["reactivation", "feedback", "rebook_due"] as const;
+export type WorkflowCallReason = (typeof WORKFLOW_CALL_REASONS)[number];
+
 export const WORKFLOW_MAX_STEPS = 8;
 export const WORKFLOW_MAX_CONDITIONS = 5;
 /** "Not seen for N days": from a week to two years (implied consent to marketing lasts two years, CASL s.10(10)(a)). */
@@ -27,6 +34,9 @@ export type WorkflowCondition = z.infer<typeof workflowConditionSchema>;
 
 export const workflowStepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("send_message"), event: z.enum(WORKFLOW_MESSAGES) }),
+  /** The same message by WhatsApp only (the WhatsApp channel comes in Phase 11; until then the step is recorded, not sent). */
+  z.object({ type: z.literal("send_whatsapp"), event: z.enum(WORKFLOW_MESSAGES) }),
+  z.object({ type: z.literal("ai_call"), reason: z.enum(WORKFLOW_CALL_REASONS) }),
   z.object({ type: z.literal("wait"), hours: z.number().int().min(1, "At least an hour").max(720, "At most 30 days (720 hours)") }),
   z.object({ type: z.literal("add_tag"), tagId: uuid }),
   z.object({
@@ -52,8 +62,10 @@ export const workflowSaveSchema = z
       ctx.addIssue({ code: "custom", path: ["triggerConfig", "days"], message: `How many days: ${NO_VISIT_DAYS.min} to ${NO_VISIT_DAYS.max}` });
     w.steps.forEach((s, i) => {
       // A thank-you talks about the visit: only a finished visit has one.
-      if (s.type === "send_message" && s.event === "thank_you" && w.triggerType !== "appointment.completed")
+      if ((s.type === "send_message" || s.type === "send_whatsapp") && s.event === "thank_you" && w.triggerType !== "appointment.completed")
         ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: "A thank-you can only follow a finished visit" });
+      if (s.type === "ai_call" && s.reason === "feedback" && w.triggerType !== "appointment.completed")
+        ctx.addIssue({ code: "custom", path: ["steps", i, "reason"], message: "A feedback call can only follow a finished visit" });
     });
     if (w.steps.at(-1)?.type === "wait") ctx.addIssue({ code: "custom", path: ["steps", w.steps.length - 1], message: "A wait needs a step after it" });
   });

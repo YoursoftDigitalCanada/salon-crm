@@ -9,7 +9,9 @@ import {
   WORKFLOW_MAX_CONDITIONS,
   WORKFLOW_MAX_STEPS,
   WORKFLOW_MESSAGES,
+  WORKFLOW_CALL_REASONS,
   WORKFLOW_TRIGGERS,
+  type WorkflowCallReason,
   type WorkflowCondition,
   type WorkflowMessage,
   workflowSaveSchema,
@@ -37,7 +39,7 @@ export interface Workflow {
   runs: number
   lastRunAt: string | null
 }
-type Outcome = 'conditions' | 'sent' | 'skipped' | 'waiting' | 'tagged' | 'task' | 'failed' | 'done'
+type Outcome = 'conditions' | 'sent' | 'skipped' | 'waiting' | 'tagged' | 'task' | 'mocked' | 'call_queued' | 'failed' | 'done'
 interface Run {
   id: string
   status: 'queued' | 'running' | 'completed' | 'failed'
@@ -49,7 +51,7 @@ interface Run {
 
 const KEY = ['workflows'] as const
 const TRIGGER_ICON: Record<WorkflowTrigger, string> = { 'appointment.completed': 'checkCircle', 'client.birthday': 'gift', 'client.no_visit': 'clock' }
-const STEP_ICON: Record<WorkflowStep['type'], string> = { send_message: 'send', wait: 'clock', add_tag: 'tag', create_task: 'check' }
+const STEP_ICON: Record<WorkflowStep['type'], string> = { send_message: 'send', send_whatsapp: 'chat', ai_call: 'phone', wait: 'clock', add_tag: 'tag', create_task: 'check' }
 const STATUS_TONE: Record<Run['status'], string> = { queued: 'amber', running: 'accent', completed: 'green', failed: 'red' }
 
 /** Every message in a zod error, by its whole path ("steps.0.event"). */
@@ -71,6 +73,10 @@ function useWords() {
   const step = (s: WorkflowStep) =>
     s.type === 'send_message'
       ? t('workflows.step.sendThe', { message: t(`messaging.events.${s.event}`) })
+      : s.type === 'send_whatsapp'
+        ? t('workflows.step.whatsappThe', { message: t(`messaging.events.${s.event}`) })
+      : s.type === 'ai_call'
+        ? t('workflows.step.callFor', { reason: t(`workflows.callReason.${s.reason}`) })
       : s.type === 'wait'
         ? t('workflows.step.waitHours', { count: s.hours })
         : s.type === 'add_tag'
@@ -190,7 +196,7 @@ export function WorkflowsPage() {
                   <h4>{w.name}</h4>
                   <span className="wf-sub">
                     {w.presetKey ? <Chip className="sm">{t('workflows.ready')}</Chip> : null}
-                    {w.steps.some((s) => s.type === 'send_message' && s.event !== 'thank_you') ? <Chip tone="amber" className="sm">{t('messaging.templates.marketing')}</Chip> : null}
+                    {w.steps.some((s) => (s.type === 'send_message' || s.type === 'send_whatsapp') && s.event !== 'thank_you') ? <Chip tone="amber" className="sm">{t('messaging.templates.marketing')}</Chip> : null}
                     <span>{w.lastRunAt ? t('workflows.lastRun', { when: when.format(new Date(w.lastRunAt)) }) : t('workflows.neverRun')}</span>
                   </span>
                 </div>
@@ -287,6 +293,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
   const setCondition = (i: number, c: WorkflowCondition) => setConditions((l) => l.map((x, j) => (j === i ? { ...c, key: x.key } : x)))
   const err = (k: string) => errors[k]
   const messages = WORKFLOW_MESSAGES.filter((m) => m !== 'thank_you' || trigger === 'appointment.completed')
+  const reasons = WORKFLOW_CALL_REASONS.filter((r) => r !== 'feedback' || trigger === 'appointment.completed')
 
   const tagSelect = (value: string, onChange: (v: string) => void, label: string, error?: string) => (
     <select className={`input sm${error ? ' invalid' : ''}`} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined}>
@@ -344,7 +351,15 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
                   setTrigger(tr)
                   // A thank-you needs a visit: another trigger swaps it for the we-miss-you or birthday message.
                   if (tr !== 'appointment.completed')
-                    setSteps((l) => l.map((s) => (s.type === 'send_message' && s.event === 'thank_you' ? { ...s, event: tr === 'client.birthday' ? 'birthday' : 'reactivation' } : s)))
+                    setSteps((l) =>
+                      l.map((s) =>
+                        (s.type === 'send_message' || s.type === 'send_whatsapp') && s.event === 'thank_you'
+                          ? { ...s, event: tr === 'client.birthday' ? 'birthday' : 'reactivation' }
+                          : s.type === 'ai_call' && s.reason === 'feedback'
+                            ? { ...s, reason: 'reactivation' }
+                            : s,
+                      ),
+                    )
                 }}
               >
                 <span>
@@ -402,7 +417,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
           <span className="field-label">{t('workflows.then', { count: steps.length, max: WORKFLOW_MAX_STEPS })}</span>
           <ol className="wb-steps" aria-label={t('workflows.steps')}>
             {steps.map((s, i) => {
-              const e = err(`steps.${i}`) ?? err(`steps.${i}.event`) ?? err(`steps.${i}.hours`) ?? err(`steps.${i}.tagId`) ?? err(`steps.${i}.title`) ?? err(`steps.${i}.dueInHours`)
+              const e = err(`steps.${i}`) ?? err(`steps.${i}.event`) ?? err(`steps.${i}.reason`) ?? err(`steps.${i}.hours`) ?? err(`steps.${i}.tagId`) ?? err(`steps.${i}.title`) ?? err(`steps.${i}.dueInHours`)
               return (
                 <li key={s.key} data-testid="wf-step">
                   <em>{i + 1}</em>
@@ -412,6 +427,22 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
                       {(messages.includes(s.event) ? messages : [s.event, ...messages]).map((m) => (
                         <option key={m} value={m}>
                           {t('workflows.step.sendThe', { message: t(`messaging.events.${m}`) })}
+                        </option>
+                      ))}
+                    </select>
+                  ) : s.type === 'send_whatsapp' ? (
+                    <select className="input sm" aria-label={t('workflows.whatsappMessage')} value={s.event} onChange={(ev) => setStep(i, { type: 'send_whatsapp', event: ev.target.value as WorkflowMessage })}>
+                      {(messages.includes(s.event) ? messages : [s.event, ...messages]).map((m) => (
+                        <option key={m} value={m}>
+                          {t('workflows.step.whatsappThe', { message: t(`messaging.events.${m}`) })}
+                        </option>
+                      ))}
+                    </select>
+                  ) : s.type === 'ai_call' ? (
+                    <select className="input sm" aria-label={t('workflows.callReasonLabel')} value={s.reason} onChange={(ev) => setStep(i, { type: 'ai_call', reason: ev.target.value as WorkflowCallReason })}>
+                      {(reasons.includes(s.reason) ? reasons : [s.reason, ...reasons]).map((r) => (
+                        <option key={r} value={r}>
+                          {t('workflows.step.callFor', { reason: t(`workflows.callReason.${r}`) })}
                         </option>
                       ))}
                     </select>
@@ -442,6 +473,8 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
             {(
               [
                 ['send', () => ({ type: 'send_message', event: messages[0]! })],
+                ['whatsapp', () => ({ type: 'send_whatsapp', event: messages[0]! })],
+                ['call', () => ({ type: 'ai_call', reason: reasons[0]! })],
                 ['wait', () => ({ type: 'wait', hours: 24 })],
                 ['tag', () => ({ type: 'add_tag', tagId: firstTag })],
                 ['task', () => ({ type: 'create_task', title: '', dueInHours: null })],
@@ -487,6 +520,10 @@ function RunLog({ w, onClose }: { w: Workflow; onClose: () => void }) {
         return t('workflows.log.tagged', { tag: l.detail ?? '' })
       case 'task':
         return t('workflows.log.task', { title: l.detail ?? '' })
+      case 'mocked':
+        return t('workflows.log.whatsappLater', { what })
+      case 'call_queued':
+        return t('workflows.log.callQueued', { what })
       case 'failed':
         return t('workflows.log.failed', { reason: l.detail === 'client_gone' ? t('workflows.log.clientGone') : l.detail === 'tag_gone' ? t('workflows.tagGone') : (l.detail ?? '') })
       default:

@@ -2652,13 +2652,17 @@
       "waitHours_other": "Wait {{count}} hours",
       "tag": "Add the tag",
       "tagWith": "Tag: {{tag}}",
-      "taskTitled": "Task: {{title}}"
+      "taskTitled": "Task: {{title}}",
+      "whatsappThe": "WhatsApp: {{message}}",
+      "callFor": "AI call: {{reason}}"
     },
     "add": {
       "send": "Send a message",
       "wait": "Wait",
       "tag": "Add a tag",
-      "task": "Create a task"
+      "task": "Create a task",
+      "whatsapp": "WhatsApp message",
+      "call": "AI call"
     },
     "preview": "Preview",
     "onlyWhen": "Only when the client {{list}}",
@@ -2686,8 +2690,17 @@
       "failed": "Failed: {{reason}}",
       "clientGone": "the client was deleted",
       "done": "Finished",
-      "next": "Next step {{when}}"
-    }
+      "next": "Next step {{when}}",
+      "whatsappLater": "{{what}}: recorded; WhatsApp sending arrives with the WhatsApp channel",
+      "callQueued": "{{what}}: queued for the AI assistant (calls start once it is set up)"
+    },
+    "callReason": {
+      "reactivation": "invite them back",
+      "feedback": "ask how the visit went",
+      "rebook_due": "book the next visit"
+    },
+    "whatsappMessage": "WhatsApp message",
+    "callReasonLabel": "Why the AI calls"
   },
   "campaigns": {
     "sub": "One message to a group of clients, now or later: who it reached, who opened it and who clicked.",

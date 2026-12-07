@@ -13,7 +13,7 @@
 // log #44), ends with the salon's details and an unsubscribe link, and is checked again when it's sent.
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { isMarketingEvent, localDate, localToInstant, messageLocale, type MessageLocale } from "@salon/domain";
-import { Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
+import { type OutboundReason, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import {
   WORKFLOW_PRESETS,
   type WorkflowCondition,
@@ -47,7 +47,7 @@ const LAPSE_GRACE_DAYS = 6;
 const PER_SCAN = 2000;
 
 type Job = { kind: "tick" | "daily" };
-export type RunOutcome = "conditions" | "sent" | "skipped" | "waiting" | "tagged" | "task" | "failed" | "done";
+export type RunOutcome = "conditions" | "sent" | "skipped" | "waiting" | "tagged" | "task" | "mocked" | "call_queued" | "failed" | "done";
 export interface RunLog {
   at: string;
   step: number | null;
@@ -254,6 +254,22 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
                 if (!tag) throw new Error("tag_gone");
                 await tx.clientTag.upsert({ where: { clientId_tagId: { clientId: subject.client.id, tagId: tag.id } }, create: { tenantId, clientId: subject.client.id, tagId: tag.id }, update: {} });
                 note(i, "tagged", tag.name);
+              } else if (s.type === "send_whatsapp") {
+                // MOCKED until the WhatsApp channel (Phase 11): who it would go to is checked as it will be, nothing is sent.
+                const c = subject.client;
+                if (!c.phoneE164) note(i, "skipped", "no_contact");
+                else if (isMarketingEvent(s.event) && !(await this.consent.canMarket(tx, tenantId, c.id, "whatsapp", now)).ok) note(i, "skipped", "no_consent");
+                else note(i, "mocked", "whatsapp");
+              } else if (s.type === "ai_call") {
+                // Queued for the voice agent (Phase 13), which dials what is pending; until then it waits there (MOCKED).
+                const c = subject.client;
+                if (!c.phoneE164) note(i, "skipped", "no_contact");
+                else {
+                  await tx.outboundCall.create({
+                    data: { tenantId, clientId: c.id, reason: s.reason.toUpperCase() as OutboundReason, refType: "workflow_run", refId: runId, workflowRunId: runId, scheduledAt: new Date(now) },
+                  });
+                  note(i, "call_queued", s.reason);
+                }
               } else if (s.type === "create_task") {
                 await tx.task.create({
                   data: { tenantId, title: s.title, clientId: subject.client.id, appointmentId: subject.appointment?.id ?? null, dueAt: s.dueInHours === null ? null : new Date(now + s.dueInHours * 3_600_000) },
