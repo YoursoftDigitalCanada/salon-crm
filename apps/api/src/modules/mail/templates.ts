@@ -103,7 +103,8 @@ function build(kind: string, to: string, app: string, link: string, t: Body): Ma
 }
 
 /** A message written elsewhere (a notification's text): its lines as paragraphs, and a button when it has a link. */
-function message(kind: string, to: string, app: string, subject: string, body: string, link?: string | null): Mail {
+/** `pixel`: a campaign email's open pixel (review log #47), an image the reader's mail app loads. */
+function message(kind: string, to: string, app: string, subject: string, body: string, link?: string | null, pixel?: string | null): Mail {
   const paras = body
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 16px;font-size:15px;color:#111827;line-height:1.6;">${esc(p).replace(/\n/g, "<br />")}</p>`)
@@ -118,7 +119,7 @@ function message(kind: string, to: string, app: string, subject: string, body: s
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;padding:40px 16px;"><tr><td align="center">
     <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;border:1px solid #e5e7eb;"><tr><td style="padding:32px;">${paras}${button}</td></tr></table>
     <p style="margin:16px 0 0;font-size:12px;color:#9ca3af;">${esc(app)}</p>
-  </td></tr></table>
+  </td></tr></table>${pixel ? `\n  <img src="${esc(pixel)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;" />` : ""}
 </body>
 </html>`;
   return { to, kind, link: link ?? undefined, subject, html, text: `${body}\n${link ? `\n${link}\n` : ""}` };

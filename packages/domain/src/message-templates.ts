@@ -348,7 +348,9 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
 export const MESSAGE_BUTTON: Record<MessageLocale, string> = { en: "Open", fr: "Ouvrir", es: "Abrir", pt: "Abrir", it: "Apri", hi: "खोलें" };
 
 /** Is this event marketing (needs consent and the footer below), not a service message? Unknown events: no. */
-export const isMarketingEvent = (event: string) => Boolean((MESSAGE_EVENTS as Record<string, { marketing: boolean }>)[event]?.marketing);
+/** A campaign's messages (review log #47): the salon's own words, always marketing. */
+export const CAMPAIGN_EVENT = "campaign";
+export const isMarketingEvent = (event: string) => event === CAMPAIGN_EVENT || Boolean((MESSAGE_EVENTS as Record<string, { marketing: boolean }>)[event]?.marketing);
 
 /** The footer's words by language: who sent it, and the way out (CASL s.6(2), s.11(1)). */
 export const MARKETING_FOOTER: Record<MessageLocale, { sentBy: string; unsubscribe: string }> = {

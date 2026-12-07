@@ -14,7 +14,8 @@ import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
-import { isMarketingEvent } from "@salon/domain";
+import { CAMPAIGN_EVENT, isMarketingEvent } from "@salon/domain";
+import { campaignOfKey, openPixelFor } from "./campaign-links";
 import { ChannelsService } from "../channels/channels.service";
 import { MailService } from "../mail/mail.service";
 import { mails } from "../mail/templates";
@@ -127,7 +128,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     switch (m.channel) {
       case "email": {
         const salon = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } })).name;
-        await this.mail.send(mails.message(`notify:${m.event}`, m.recipient, salon, m.subject ?? salon, m.body, m.link)).catch(failed);
+        await this.mail.send(mails.message(`notify:${m.event}`, m.recipient, salon, m.subject ?? salon, m.body, m.link, m.event === CAMPAIGN_EVENT ? openPixelFor(m.link) : null)).catch(failed);
         return { providerId: null };
       }
       case "sms": {
@@ -198,13 +199,21 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
             nextAttemptAt: retryIn !== null ? new Date(Date.now() + retryIn) : null,
           },
         });
-        return { o, retryIn };
+        // A campaign's recipient follows its message (review log #47).
+        const c = m.event === CAMPAIGN_EVENT ? campaignOfKey(m.dedupeKey) : null;
+        if (c)
+          await tx.campaignRecipient.updateMany({
+            where: { tenantId, campaignId: c.campaignId, clientId: c.clientId },
+            data: { status: o.status, ...(o.status === "sent" ? { sentAt: new Date() } : {}) },
+          });
+        return { o, retryIn, campaignId: c?.campaignId ?? null };
       },
       { timeout: 30_000 },
     );
     if (!out) return null;
     if (out.retryIn !== null) await this.kick(tenantId, id, out.retryIn);
     this.realtime.toTenant(tenantId, "notifications.log", { id, status: out.o.status });
+    if (out.campaignId) this.realtime.toTenant(tenantId, "campaigns.changed", { id: out.campaignId });
     return out.o;
   }
 

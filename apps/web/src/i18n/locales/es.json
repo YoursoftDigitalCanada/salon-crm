@@ -2463,6 +2463,7 @@
     "sub": "Cada mensaje enviado a tus clientes y a tu equipo, y cómo fue",
     "tabs": {
       "automations": "Automatizaciones",
+      "campaigns": "Campañas",
       "templates": "Plantillas",
       "log": "Registro de mensajes"
     },
@@ -2673,5 +2674,83 @@
       "done": "Terminada",
       "next": "Siguiente paso {{when}}"
     }
+  },
+  "campaigns": {
+    "sub": "Un mensaje a un grupo de clientes, ahora o más tarde: a quién llegó, quién lo abrió y quién hizo clic.",
+    "create": "Nueva campaña",
+    "editor": "Campaña",
+    "editorSub": "Quién la recibe, por qué canal y qué dice.",
+    "name": "Nombre",
+    "audience": "Quién la recibe",
+    "everyone": "Todos los clientes",
+    "noSegment": "Sin segmento",
+    "channel": "Canal",
+    "fromTemplate": "Partir de una plantilla",
+    "chooseTemplate": "Elige una plantilla…",
+    "subject": "Asunto",
+    "message": "Mensaje",
+    "words": "Palabras que puedes usar: {{words}}",
+    "footerNote": "Al final se añaden los datos del salón y un enlace para darse de baja.",
+    "save": "Guardar campaña",
+    "saved": "{{name}} guardada",
+    "created": "{{name}} creada",
+    "reaches_one": "Llega a {{count}} de {{total}} clientes",
+    "reaches_other": "Llega a {{count}} de {{total}} clientes",
+    "reachesWhy": "({{noContact}} sin dirección para este canal, {{noConsent}} sin permiso para marketing)",
+    "notConnected": "Conecta primero {{channel}} (Ajustes → Canales).",
+    "send": "Enviar",
+    "sendTitle": "Enviar {{name}}",
+    "when": "Cuándo",
+    "now": "Ahora",
+    "later": "A la hora que elija",
+    "at": "Fecha y hora",
+    "atHint": "En tu zona horaria.",
+    "sendNow_one": "Enviar a {{count}} cliente",
+    "sendNow_other": "Enviar a {{count}} clientes",
+    "scheduleIt": "Programar",
+    "sending": "{{name}} se está enviando",
+    "scheduled": "{{name}} está programada",
+    "unschedule": "Volver a borrador",
+    "unscheduled": "{{name}} vuelve a ser un borrador",
+    "scheduledFor": "Programada para el {{when}}",
+    "sentOn": "Enviada el {{when}}",
+    "status": {
+      "draft": "Borrador",
+      "scheduled": "Programada",
+      "sending": "Enviándose",
+      "sent": "Enviada"
+    },
+    "error": {
+      "segment_deleted": "No enviada: su segmento se eliminó. Elige otro y vuelve a enviarla.",
+      "channel_off": "No enviada: el canal se desconectó. Conéctalo y vuelve a enviarla."
+    },
+    "kpi": {
+      "sent": "Mensajes enviados",
+      "openRate": "Tasa de apertura de emails",
+      "clicks": "Clics en el enlace"
+    },
+    "stat": {
+      "sent": "Enviados",
+      "failed": "Fallidos",
+      "skipped": "Omitidos",
+      "opened": "Abiertos",
+      "clicked": "Con clic"
+    },
+    "skippedWhy": "Omitidos: {{noConsent}} sin permiso para marketing, {{noContact}} sin dirección para este canal.",
+    "results": "Resultados",
+    "resultsSub_one": "{{count}} cliente",
+    "resultsSub_other": "{{count}} clientes",
+    "noRecipients": "Esta campaña no se envió a nadie.",
+    "prev": "Anterior",
+    "next": "Siguiente",
+    "opensNote": "Una apertura se cuenta cuando se cargan las imágenes del email: algunas apps de correo cuentan todos y otras ninguno.",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "actionsFor": "Acciones para {{name}}",
+    "deleteTitle": "¿Eliminar {{name}}?",
+    "deleteBody": "No se enviará.",
+    "deleteSentBody": "Sus mensajes siguen en el registro de mensajes.",
+    "empty": "Aún no hay campañas",
+    "emptyBody": "Escribe un mensaje para un segmento de clientes, envíalo o prográmalo y mira quién lo abrió."
   }
 }

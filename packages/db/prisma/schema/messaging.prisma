@@ -167,9 +167,12 @@ model Campaign {
   name               String
   segmentId          String?             @map("segment_id") @db.Uuid
   segment            Segment?            @relation("Campaign_segmentId", fields: [segmentId], references: [id], onDelete: SetNull)
+  toEveryone         Boolean             @default(false) @map("to_everyone")
   channel            Channel
   templateId         String?             @map("template_id") @db.Uuid
   template           MessageTemplate?    @relation("Campaign_templateId", fields: [templateId], references: [id], onDelete: SetNull)
+  subject            String?
+  body               String              @default("")
   scheduledAt        DateTime?           @map("scheduled_at") @db.Timestamptz(3)
   status             String              @default("draft")
   stats              Json                @default("{}")
@@ -181,6 +184,7 @@ model Campaign {
 
   @@unique([tenantId, id])
   @@index([tenantId])
+  @@index([status, scheduledAt])
   @@map("campaigns")
 }
 

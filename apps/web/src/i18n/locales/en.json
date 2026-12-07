@@ -2463,6 +2463,7 @@
     "sub": "Every message sent to your clients and team, and how it went",
     "tabs": {
       "automations": "Automations",
+      "campaigns": "Campaigns",
       "templates": "Templates",
       "log": "Message log"
     },
@@ -2673,5 +2674,83 @@
       "done": "Finished",
       "next": "Next step {{when}}"
     }
+  },
+  "campaigns": {
+    "sub": "One message to a group of clients, now or later: who it reached, who opened it and who clicked.",
+    "create": "New campaign",
+    "editor": "Campaign",
+    "editorSub": "Who gets it, by which channel, and what it says.",
+    "name": "Name",
+    "audience": "Who gets it",
+    "everyone": "Every client",
+    "noSegment": "No segment",
+    "channel": "Channel",
+    "fromTemplate": "Start from a template",
+    "chooseTemplate": "Choose a template…",
+    "subject": "Subject",
+    "message": "Message",
+    "words": "Words you can use: {{words}}",
+    "footerNote": "Your salon's details and an unsubscribe link are added at the end.",
+    "save": "Save campaign",
+    "saved": "Saved {{name}}",
+    "created": "Created {{name}}",
+    "reaches_one": "Goes to {{count}} of {{total}} clients",
+    "reaches_other": "Goes to {{count}} of {{total}} clients",
+    "reachesWhy": "({{noContact}} have no address for it, {{noConsent}} haven't agreed to marketing)",
+    "notConnected": "Connect {{channel}} first (Settings → Channels).",
+    "send": "Send",
+    "sendTitle": "Send {{name}}",
+    "when": "When",
+    "now": "Now",
+    "later": "At a time I pick",
+    "at": "Date and time",
+    "atHint": "In your own time zone.",
+    "sendNow_one": "Send to {{count}} client",
+    "sendNow_other": "Send to {{count}} clients",
+    "scheduleIt": "Schedule",
+    "sending": "{{name}} is going out",
+    "scheduled": "{{name}} is scheduled",
+    "unschedule": "Back to draft",
+    "unscheduled": "{{name}} is a draft again",
+    "scheduledFor": "Scheduled for {{when}}",
+    "sentOn": "Sent {{when}}",
+    "status": {
+      "draft": "Draft",
+      "scheduled": "Scheduled",
+      "sending": "Sending",
+      "sent": "Sent"
+    },
+    "error": {
+      "segment_deleted": "Not sent: its segment was deleted. Choose another and send it again.",
+      "channel_off": "Not sent: the channel was disconnected. Connect it and send it again."
+    },
+    "kpi": {
+      "sent": "Messages sent",
+      "openRate": "Email open rate",
+      "clicks": "Link clicks"
+    },
+    "stat": {
+      "sent": "Sent",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "opened": "Opened",
+      "clicked": "Clicked"
+    },
+    "skippedWhy": "Skipped: {{noConsent}} without consent to marketing, {{noContact}} with no address for this channel.",
+    "results": "Results",
+    "resultsSub_one": "{{count}} client",
+    "resultsSub_other": "{{count}} clients",
+    "noRecipients": "Nobody was sent this campaign.",
+    "prev": "Previous",
+    "next": "Next",
+    "opensNote": "Opens are counted when the email's images load, so some mail apps count every email and others none.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "actionsFor": "Actions for {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "It won't be sent.",
+    "deleteSentBody": "Its messages stay in the message log.",
+    "empty": "No campaigns yet",
+    "emptyBody": "Write one message for a segment of your clients, send it now or schedule it, and see who opened it."
   }
 }

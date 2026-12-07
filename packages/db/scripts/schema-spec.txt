@@ -959,11 +959,15 @@ model WorkflowRun workflow_runs tenant nosoft file=messaging
 model Campaign campaigns tenant file=messaging
   name text
   segment_id uuid? -> Segment setnull
+  to_everyone bool default=false
   channel Enum:Channel
   template_id uuid? -> MessageTemplate setnull
+  subject text?
+  body text default=""
   scheduled_at ts?
   status text default="draft"
   stats json default="{}"
+  @@index([status, scheduledAt])
 
 model CampaignRecipient campaign_recipients tenant nosoft file=messaging
   campaign_id uuid -> Campaign cascade

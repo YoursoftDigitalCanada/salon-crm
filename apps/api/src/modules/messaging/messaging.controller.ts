@@ -1,6 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from "@nestjs/common";
-import { ZodPipe } from "@salon/server-kit";
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from "@nestjs/common";
+import { Public, ZodPipe } from "@salon/server-kit";
+import type { FastifyReply } from "fastify";
 import {
+  type CampaignAudienceQuery,
+  campaignAudienceQuerySchema,
+  type CampaignRecipientsQuery,
+  campaignRecipientsQuerySchema,
+  type CampaignSave,
+  campaignSaveSchema,
+  type CampaignSend,
+  campaignSendSchema,
   type MessageLogQuery,
   messageLogQuerySchema,
   type TemplateKind,
@@ -14,6 +23,7 @@ import {
   workflowSaveSchema,
 } from "@salon/shared";
 import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { CampaignsService, PIXEL } from "./campaigns.service";
 import { NotifyService } from "./notify.service";
 import { isMessageEvent, TemplatesService } from "./templates.service";
 import { WorkflowsService } from "./workflows.service";
@@ -107,5 +117,85 @@ export class WorkflowsController {
   @Get(":id/runs")
   runs(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Query(new ZodPipe(workflowRunsQuerySchema)) q: WorkflowRunsQuery) {
     return this.workflows.runs(a as TenantAuth, id, q);
+  }
+}
+
+/** Automations → Campaigns (PLAN.md §2I "Marketing campaigns", review log #47). */
+@RequireModule("notifications")
+@RequirePerm("campaigns.manage")
+@Controller("campaigns")
+export class CampaignsController {
+  constructor(private readonly campaigns: CampaignsService) {}
+
+  @Get()
+  list(@Auth() a: AuthContext) {
+    return this.campaigns.list(a as TenantAuth);
+  }
+
+  /** Before the :id routes: "audience" isn't an id. */
+  @Get("audience")
+  audience(@Auth() a: AuthContext, @Query(new ZodPipe(campaignAudienceQuerySchema)) q: CampaignAudienceQuery) {
+    return this.campaigns.audience(a as TenantAuth, q);
+  }
+
+  @Post()
+  create(@Auth() a: AuthContext, @Body(new ZodPipe(campaignSaveSchema)) d: CampaignSave) {
+    return this.campaigns.create(a as TenantAuth, d);
+  }
+
+  @Get(":id")
+  get(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.campaigns.get(a as TenantAuth, id);
+  }
+
+  @Put(":id")
+  update(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodPipe(campaignSaveSchema)) d: CampaignSave) {
+    return this.campaigns.update(a as TenantAuth, id, d);
+  }
+
+  @Delete(":id")
+  remove(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.campaigns.remove(a as TenantAuth, id);
+  }
+
+  @Post(":id/send")
+  @HttpCode(200)
+  send(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodPipe(campaignSendSchema)) d: CampaignSend) {
+    return this.campaigns.send(a as TenantAuth, id, d);
+  }
+
+  @Post(":id/unschedule")
+  @HttpCode(200)
+  unschedule(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.campaigns.unschedule(a as TenantAuth, id);
+  }
+
+  @Get(":id/recipients")
+  recipients(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Query(new ZodPipe(campaignRecipientsQuerySchema)) q: CampaignRecipientsQuery) {
+    return this.campaigns.recipients(a as TenantAuth, id, q);
+  }
+}
+
+/** A campaign message's open pixel and booking link (review log #47): no sign-in; the token names one recipient. */
+@Public()
+@Controller("public/campaigns")
+export class CampaignTrackingController {
+  constructor(private readonly campaigns: CampaignsService) {}
+
+  @Get(":token/open.gif")
+  async open(@Param("token") token: string, @Res() reply: FastifyReply) {
+    await this.campaigns.track(token, "open");
+    return reply
+      .header("content-type", "image/gif")
+      .header("cache-control", "no-store, max-age=0")
+      .header("cross-origin-resource-policy", "cross-origin")
+      .header("referrer-policy", "no-referrer")
+      .send(PIXEL);
+  }
+
+  @Get(":token/click")
+  async click(@Param("token") token: string, @Res() reply: FastifyReply) {
+    const to = await this.campaigns.track(token, "click");
+    return reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer").redirect(to, 302);
   }
 }

@@ -2463,6 +2463,7 @@
     "sub": "Ogni messaggio inviato ai clienti e al team, e com’è andato",
     "tabs": {
       "automations": "Automazioni",
+      "campaigns": "Campagne",
       "templates": "Modelli",
       "log": "Registro messaggi"
     },
@@ -2673,5 +2674,83 @@
       "done": "Completata",
       "next": "Prossimo passaggio {{when}}"
     }
+  },
+  "campaigns": {
+    "sub": "Un messaggio a un gruppo di clienti, ora o più tardi: a chi è arrivato, chi l'ha aperto e chi ha cliccato.",
+    "create": "Nuova campagna",
+    "editor": "Campagna",
+    "editorSub": "Chi la riceve, con quale canale e cosa dice.",
+    "name": "Nome",
+    "audience": "Chi la riceve",
+    "everyone": "Tutti i clienti",
+    "noSegment": "Nessun segmento",
+    "channel": "Canale",
+    "fromTemplate": "Parti da un modello",
+    "chooseTemplate": "Scegli un modello…",
+    "subject": "Oggetto",
+    "message": "Messaggio",
+    "words": "Parole utilizzabili: {{words}}",
+    "footerNote": "In fondo vengono aggiunti i dati del salone e un link per annullare l'iscrizione.",
+    "save": "Salva campagna",
+    "saved": "{{name}} salvata",
+    "created": "{{name}} creata",
+    "reaches_one": "Arriva a {{count}} cliente su {{total}}",
+    "reaches_other": "Arriva a {{count}} clienti su {{total}}",
+    "reachesWhy": "({{noContact}} senza indirizzo per questo canale, {{noConsent}} senza consenso al marketing)",
+    "notConnected": "Collega prima {{channel}} (Impostazioni → Canali).",
+    "send": "Invia",
+    "sendTitle": "Invia {{name}}",
+    "when": "Quando",
+    "now": "Ora",
+    "later": "All'ora che scelgo",
+    "at": "Data e ora",
+    "atHint": "Nel tuo fuso orario.",
+    "sendNow_one": "Invia a {{count}} cliente",
+    "sendNow_other": "Invia a {{count}} clienti",
+    "scheduleIt": "Programma",
+    "sending": "{{name}} è in invio",
+    "scheduled": "{{name}} è programmata",
+    "unschedule": "Torna a bozza",
+    "unscheduled": "{{name}} è di nuovo una bozza",
+    "scheduledFor": "Programmata per il {{when}}",
+    "sentOn": "Inviata il {{when}}",
+    "status": {
+      "draft": "Bozza",
+      "scheduled": "Programmata",
+      "sending": "In invio",
+      "sent": "Inviata"
+    },
+    "error": {
+      "segment_deleted": "Non inviata: il suo segmento è stato eliminato. Scegline un altro e inviala di nuovo.",
+      "channel_off": "Non inviata: il canale è stato scollegato. Collegalo e inviala di nuovo."
+    },
+    "kpi": {
+      "sent": "Messaggi inviati",
+      "openRate": "Tasso di apertura email",
+      "clicks": "Clic sul link"
+    },
+    "stat": {
+      "sent": "Inviati",
+      "failed": "Non riusciti",
+      "skipped": "Saltati",
+      "opened": "Aperti",
+      "clicked": "Cliccati"
+    },
+    "skippedWhy": "Saltati: {{noConsent}} senza consenso al marketing, {{noContact}} senza indirizzo per questo canale.",
+    "results": "Risultati",
+    "resultsSub_one": "{{count}} cliente",
+    "resultsSub_other": "{{count}} clienti",
+    "noRecipients": "Questa campagna non è stata inviata a nessuno.",
+    "prev": "Precedente",
+    "next": "Successiva",
+    "opensNote": "Un'apertura si conta quando si caricano le immagini dell'email: alcune app di posta le contano tutte, altre nessuna.",
+    "edit": "Modifica",
+    "delete": "Elimina",
+    "actionsFor": "Azioni per {{name}}",
+    "deleteTitle": "Eliminare {{name}}?",
+    "deleteBody": "Non verrà inviata.",
+    "deleteSentBody": "I suoi messaggi restano nel registro messaggi.",
+    "empty": "Ancora nessuna campagna",
+    "emptyBody": "Scrivi un messaggio per un segmento di clienti, invialo o programmalo e guarda chi l'ha aperto."
   }
 }

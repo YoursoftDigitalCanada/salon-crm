@@ -67,5 +67,7 @@ describe("marketing footer", () => {
   it("knows which events are marketing", () => {
     expect(MESSAGE_EVENT_KEYS.filter(isMarketingEvent)).toEqual(["reactivation", "birthday"]);
     expect(isMarketingEvent("channel_test")).toBe(false);
+    // A campaign is the salon's own words, always marketing (review log #47).
+    expect(isMarketingEvent("campaign")).toBe(true);
   });
 });

@@ -32,6 +32,19 @@ const impliedUntil = (at: Date) => {
 export type MarketingChannel = "email" | "sms" | "whatsapp" | "telegram" | "viber";
 export type Consent = { ok: true; basis: "express" | "implied" } | { ok: false; reason: string };
 
+/** The fields a consent check reads (select these to check many clients at once). */
+export const CONSENT_FIELDS = { optInMarketing: true, optInEmail: true, optInSms: true, optInWhatsapp: true, marketingUnsubscribedAt: true, lastVisitAt: true } as const;
+type ConsentFields = { optInMarketing: boolean; optInEmail: boolean; optInSms: boolean; optInWhatsapp: boolean; marketingUnsubscribedAt: Date | null; lastVisitAt: Date | null };
+
+/** May this client get marketing by this channel now? (CASL: express consent, else a purchase in the last two years.) */
+export function consentOf(c: ConsentFields, channel: MarketingChannel, now = Date.now()): Consent {
+  const own = channel === "email" ? c.optInEmail : channel === "sms" ? c.optInSms : channel === "whatsapp" ? c.optInWhatsapp : false;
+  if (c.optInMarketing || own) return { ok: true, basis: "express" };
+  if (c.marketingUnsubscribedAt) return { ok: false, reason: "The client unsubscribed" };
+  if (c.lastVisitAt && c.lastVisitAt >= impliedSince(now)) return { ok: true, basis: "implied" };
+  return { ok: false, reason: "No consent to marketing: no opt-in, and no purchase in the last two years" };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hex = (u: string) => u.replace(/-/g, "");
 const uuid = (h: string) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
@@ -72,14 +85,10 @@ export class MarketingConsentService {
   async canMarket(tx: Tx, tenantId: string, clientId: string, channel: MarketingChannel, now = Date.now()): Promise<Consent> {
     const c = await tx.client.findFirst({
       where: { tenantId, id: clientId, deletedAt: null },
-      select: { optInMarketing: true, optInEmail: true, optInSms: true, optInWhatsapp: true, marketingUnsubscribedAt: true, lastVisitAt: true },
+      select: CONSENT_FIELDS,
     });
     if (!c) return { ok: false, reason: "No such client" };
-    const own = channel === "email" ? c.optInEmail : channel === "sms" ? c.optInSms : channel === "whatsapp" ? c.optInWhatsapp : false;
-    if (c.optInMarketing || own) return { ok: true, basis: "express" };
-    if (c.marketingUnsubscribedAt) return { ok: false, reason: "The client unsubscribed" };
-    if (c.lastVisitAt && c.lastVisitAt >= impliedSince(now)) return { ok: true, basis: "implied" };
-    return { ok: false, reason: "No consent to marketing: no opt-in, and no purchase in the last two years" };
+    return consentOf(c, channel, now);
   }
 
   /** The salon as a marketing message must name it: its name, an address, and a phone or its booking page. */

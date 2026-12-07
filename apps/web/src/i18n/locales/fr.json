@@ -2463,6 +2463,7 @@
     "sub": "Chaque message envoyé à vos clients et à votre équipe, et son résultat",
     "tabs": {
       "automations": "Automatisations",
+      "campaigns": "Campagnes",
       "templates": "Modèles",
       "log": "Journal des messages"
     },
@@ -2673,5 +2674,83 @@
       "done": "Terminée",
       "next": "Prochaine étape {{when}}"
     }
+  },
+  "campaigns": {
+    "sub": "Un message à un groupe de clients, maintenant ou plus tard : qui l'a reçu, ouvert et qui a cliqué.",
+    "create": "Nouvelle campagne",
+    "editor": "Campagne",
+    "editorSub": "Qui la reçoit, par quel canal et ce qu'elle dit.",
+    "name": "Nom",
+    "audience": "Qui la reçoit",
+    "everyone": "Tous les clients",
+    "noSegment": "Aucun segment",
+    "channel": "Canal",
+    "fromTemplate": "Partir d'un modèle",
+    "chooseTemplate": "Choisir un modèle…",
+    "subject": "Objet",
+    "message": "Message",
+    "words": "Mots utilisables : {{words}}",
+    "footerNote": "Les coordonnées du salon et un lien de désabonnement sont ajoutés à la fin.",
+    "save": "Enregistrer la campagne",
+    "saved": "{{name}} enregistrée",
+    "created": "{{name}} créée",
+    "reaches_one": "Envoyée à {{count}} client sur {{total}}",
+    "reaches_other": "Envoyée à {{count}} clients sur {{total}}",
+    "reachesWhy": "({{noContact}} sans adresse pour ce canal, {{noConsent}} sans accord pour le marketing)",
+    "notConnected": "Connectez d'abord {{channel}} (Paramètres → Canaux).",
+    "send": "Envoyer",
+    "sendTitle": "Envoyer {{name}}",
+    "when": "Quand",
+    "now": "Maintenant",
+    "later": "À l'heure choisie",
+    "at": "Date et heure",
+    "atHint": "Dans votre fuseau horaire.",
+    "sendNow_one": "Envoyer à {{count}} client",
+    "sendNow_other": "Envoyer à {{count}} clients",
+    "scheduleIt": "Programmer",
+    "sending": "{{name}} part",
+    "scheduled": "{{name}} est programmée",
+    "unschedule": "Revenir au brouillon",
+    "unscheduled": "{{name}} est de nouveau un brouillon",
+    "scheduledFor": "Programmée le {{when}}",
+    "sentOn": "Envoyée le {{when}}",
+    "status": {
+      "draft": "Brouillon",
+      "scheduled": "Programmée",
+      "sending": "En cours d'envoi",
+      "sent": "Envoyée"
+    },
+    "error": {
+      "segment_deleted": "Non envoyée : son segment a été supprimé. Choisissez-en un autre et renvoyez-la.",
+      "channel_off": "Non envoyée : le canal a été déconnecté. Reconnectez-le et renvoyez-la."
+    },
+    "kpi": {
+      "sent": "Messages envoyés",
+      "openRate": "Taux d'ouverture des e-mails",
+      "clicks": "Clics sur le lien"
+    },
+    "stat": {
+      "sent": "Envoyés",
+      "failed": "Échoués",
+      "skipped": "Écartés",
+      "opened": "Ouverts",
+      "clicked": "Cliqués"
+    },
+    "skippedWhy": "Écartés : {{noConsent}} sans accord pour le marketing, {{noContact}} sans adresse pour ce canal.",
+    "results": "Résultats",
+    "resultsSub_one": "{{count}} client",
+    "resultsSub_other": "{{count}} clients",
+    "noRecipients": "Cette campagne n'a été envoyée à personne.",
+    "prev": "Précédent",
+    "next": "Suivant",
+    "opensNote": "Une ouverture est comptée quand les images de l'e-mail se chargent : certaines messageries les comptent toutes, d'autres aucune.",
+    "edit": "Modifier",
+    "delete": "Supprimer",
+    "actionsFor": "Actions pour {{name}}",
+    "deleteTitle": "Supprimer {{name}} ?",
+    "deleteBody": "Elle ne sera pas envoyée.",
+    "deleteSentBody": "Ses messages restent dans le journal des messages.",
+    "empty": "Aucune campagne",
+    "emptyBody": "Écrivez un message pour un segment de clients, envoyez-le ou programmez-le, et voyez qui l'a ouvert."
   }
 }
