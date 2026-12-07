@@ -493,7 +493,22 @@
       "reasonExample": "Férias",
       "addTimeOff": "Adicionar folga",
       "done": "Concluir",
-      "pickTime": "Escolha data e hora"
+      "pickTime": "Escolha data e hora",
+      "feed": {
+        "for": "Agenda assinada de {{name}}",
+        "sub": "Um link privado que a agenda do celular, Google, Apple ou Outlook pode assinar. Mostra os horários e aulas desta pessoa, somente leitura.",
+        "on": "O link está ativo. Ele foi mostrado ao ser criado; se perdeu, crie um novo (o antigo para de funcionar).",
+        "off": "O link está desativado.",
+        "link": "Link da agenda",
+        "once": "Copie agora: ele não será mostrado de novo. Qualquer pessoa com o link vê estes horários.",
+        "copy": "Copiar link",
+        "copied": "Copiado",
+        "make": "Criar link",
+        "renew": "Novo link",
+        "turnOff": "Desativar",
+        "confirmOff": "Sim, desativar",
+        "offWarn": "As agendas que assinam este link vão parar de receber atualizações."
+      }
     },
     "consent": {
       "title": "Termos de consentimento",
@@ -1193,6 +1208,11 @@
         "done": "Atendido",
         "left": "Foi embora"
       }
+    },
+    "links": {
+      "title": "Calendário",
+      "google": "Adicionar ao Google Agenda",
+      "ics": "Baixar .ics"
     }
   }
 }

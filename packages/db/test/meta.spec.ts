@@ -99,6 +99,7 @@ describe("schema meta-checks", () => {
     );
     expect(r.rows.map((x) => x.proname)).toEqual([
       "app_tenant_by_host",
+      "app_tenant_by_ics_token",
       "app_tenant_by_invitation",
       "app_tenant_by_manage_token",
       "app_tenant_by_phone_number",

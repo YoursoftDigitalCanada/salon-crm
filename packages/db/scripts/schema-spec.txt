@@ -309,6 +309,7 @@ model Staff staff tenant file=staff
   sort int default=0
   gcal_refresh_token_enc text?
   gcal_calendar_id text?
+  ics_token_hash text?
 
 model StaffShift staff_shifts tenant nosoft file=staff
   staff_id uuid -> Staff cascade

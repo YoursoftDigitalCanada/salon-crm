@@ -493,7 +493,22 @@
       "reasonExample": "Vacaciones",
       "addTimeOff": "Añadir ausencia",
       "done": "Listo",
-      "pickTime": "Elige fecha y hora"
+      "pickTime": "Elige fecha y hora",
+      "feed": {
+        "for": "Calendario suscrito de {{name}}",
+        "sub": "Un enlace privado al que se puede suscribir un calendario del móvil, Google, Apple u Outlook. Muestra las citas y clases de esta persona, solo lectura.",
+        "on": "El enlace está activo. Se mostró al crearlo; si se perdió, crea uno nuevo (el anterior dejará de funcionar).",
+        "off": "El enlace está desactivado.",
+        "link": "Enlace del calendario",
+        "once": "Cópialo ahora: no se volverá a mostrar. Cualquiera con el enlace puede ver estas citas.",
+        "copy": "Copiar enlace",
+        "copied": "Copiado",
+        "make": "Crear enlace",
+        "renew": "Nuevo enlace",
+        "turnOff": "Desactivar",
+        "confirmOff": "Sí, desactivar",
+        "offWarn": "Los calendarios suscritos a este enlace dejarán de actualizarse."
+      }
     },
     "consent": {
       "title": "Consentimientos",
@@ -1193,6 +1208,11 @@
         "done": "Atendido",
         "left": "Se fue"
       }
+    },
+    "links": {
+      "title": "Calendario",
+      "google": "Añadir a Google Calendar",
+      "ics": "Descargar .ics"
     }
   }
 }

@@ -493,7 +493,22 @@
       "reasonExample": "Annual leave",
       "addTimeOff": "Add time off",
       "done": "Done",
-      "pickTime": "Pick a date and time"
+      "pickTime": "Pick a date and time",
+      "feed": {
+        "for": "Calendar feed for {{name}}",
+        "sub": "A private link a phone, Google, Apple or Outlook calendar can subscribe to. It shows this person's appointments and classes, read-only.",
+        "on": "The feed is on. The link was shown when it was made; make a new one if it's lost (the old one stops working).",
+        "off": "The feed is off.",
+        "link": "Feed link",
+        "once": "Copy it now: it won't be shown again. Anyone with the link can see these appointments.",
+        "copy": "Copy link",
+        "copied": "Copied",
+        "make": "Make link",
+        "renew": "New link",
+        "turnOff": "Turn off",
+        "confirmOff": "Yes, turn it off",
+        "offWarn": "Calendars subscribed to this link will stop getting updates."
+      }
     },
     "consent": {
       "title": "Consent forms",
@@ -1193,6 +1208,11 @@
         "done": "Served",
         "left": "Left"
       }
+    },
+    "links": {
+      "title": "Calendar",
+      "google": "Add to Google Calendar",
+      "ics": "Download .ics"
     }
   }
 }

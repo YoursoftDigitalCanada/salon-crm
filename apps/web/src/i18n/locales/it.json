@@ -493,7 +493,22 @@
       "reasonExample": "Ferie",
       "addTimeOff": "Aggiungi assenza",
       "done": "Fatto",
-      "pickTime": "Scegli data e ora"
+      "pickTime": "Scegli data e ora",
+      "feed": {
+        "for": "Calendario in abbonamento di {{name}}",
+        "sub": "Un link privato a cui può abbonarsi il calendario del telefono, Google, Apple o Outlook. Mostra appuntamenti e lezioni di questa persona, in sola lettura.",
+        "on": "Il link è attivo. È stato mostrato quando è stato creato; se è perso, creane uno nuovo (il vecchio smette di funzionare).",
+        "off": "Il link è disattivato.",
+        "link": "Link del calendario",
+        "once": "Copialo ora: non verrà mostrato di nuovo. Chiunque abbia il link vede questi appuntamenti.",
+        "copy": "Copia link",
+        "copied": "Copiato",
+        "make": "Crea link",
+        "renew": "Nuovo link",
+        "turnOff": "Disattiva",
+        "confirmOff": "Sì, disattiva",
+        "offWarn": "I calendari abbonati a questo link smetteranno di aggiornarsi."
+      }
     },
     "consent": {
       "title": "Moduli di consenso",
@@ -1193,6 +1208,11 @@
         "done": "Servito",
         "left": "Andato via"
       }
+    },
+    "links": {
+      "title": "Calendario",
+      "google": "Aggiungi a Google Calendar",
+      "ics": "Scarica .ics"
     }
   }
 }

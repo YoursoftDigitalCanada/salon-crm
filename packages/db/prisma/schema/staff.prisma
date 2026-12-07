@@ -21,6 +21,7 @@ model Staff {
   sort                  Int               @default(0)
   gcalRefreshTokenEnc   String?           @map("gcal_refresh_token_enc")
   gcalCalendarId        String?           @map("gcal_calendar_id")
+  icsTokenHash          String?           @map("ics_token_hash")
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt             DateTime?         @map("deleted_at") @db.Timestamptz(3)

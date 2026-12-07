@@ -73,11 +73,15 @@ const K = {
   staff: ['settings', 'staff'] as const,
   one: (id: string) => ['settings', 'staff', id] as const,
   timeOff: (id: string) => ['settings', 'staff', id, 'time-off'] as const,
+  feed: (id: string) => ['settings', 'staff', id, 'ics'] as const,
   branches: ['settings', 'branches'] as const,
   services: ['settings', 'services'] as const,
   members: ['settings', 'members'] as const,
 }
-const list = <T,>(path: string) => () => api<{ data: T[] }>(path).then((r) => r.data)
+const list =
+  <T,>(path: string) =>
+  () =>
+    api<{ data: T[] }>(path).then((r) => r.data)
 const SWATCHES = ['#7c5cff', '#4f7cff', '#14b8a6', '#22c55e', '#f59e0b', '#f43f5e', '#ec4899', '#64748b']
 /** API field errors keyed by their full path ("shifts.2.startTime"), as the server sends them. */
 const pathFields = (issues: { path: (string | number)[]; message: string }[]) => {
@@ -117,7 +121,7 @@ function useZone(branches: Branch[]) {
   return (s: Staff) => branches.find((b) => b.id === s.branchId)?.timezone ?? branches.find((b) => b.isDefault)?.timezone ?? session?.tenant?.timezone ?? 'UTC'
 }
 
-type Open = { kind: 'edit' | 'shifts' | 'services' | 'timeOff' | 'remove'; staff: Staff } | { kind: 'new' } | null
+type Open = { kind: 'edit' | 'shifts' | 'services' | 'timeOff' | 'feed' | 'remove'; staff: Staff } | { kind: 'new' } | null
 
 function StaffCard(ctx: Ctx) {
   const { staff, branches, canEdit } = ctx
@@ -132,6 +136,7 @@ function StaffCard(ctx: Ctx) {
       { kind: 'shifts', icon: 'clock', label: t('settings.staff.shiftsFor', { name: s.name }) },
       { kind: 'services', icon: 'tag', label: t('settings.staff.servicesFor', { name: s.name }) },
       { kind: 'timeOff', icon: 'calendar', label: t('settings.staff.timeOffFor', { name: s.name }) },
+      { kind: 'feed', icon: 'link', label: t('settings.staff.feed.for', { name: s.name }) },
       { kind: 'remove', icon: 'trash', label: t('settings.staff.removeOne', { name: s.name }) },
     ] as const
   return (
@@ -171,6 +176,7 @@ function StaffCard(ctx: Ctx) {
       {open?.kind === 'shifts' ? <ShiftsForm person={open.staff} onClose={close} /> : null}
       {open?.kind === 'services' ? <ServicesForm person={open.staff} services={ctx.services} onClose={close} /> : null}
       {open?.kind === 'timeOff' ? <TimeOffDialog person={open.staff} zone={zone(open.staff)} onClose={close} /> : null}
+      {open?.kind === 'feed' ? <FeedDialog person={open.staff} onClose={close} /> : null}
       {open?.kind === 'remove' ? (
         <Confirm
           title={t('settings.staff.removeTitle', { name: open.staff.name })}
@@ -268,7 +274,15 @@ function StaffForm({ person, branches, members, staff, onClose }: Ctx & { person
         {failure ? <Alert tone="error">{failure}</Alert> : null}
         <div className="field-row">
           <TextField label={t('settings.staff.name')} name="name" value={v.name} onChange={(e) => set('name', e.target.value)} error={errors.name} maxLength={100} autoFocus />
-          <TextField label={t('settings.staff.jobTitle')} name="title" placeholder={t('settings.staff.jobTitleExample')} value={v.title} onChange={(e) => set('title', e.target.value)} error={errors.title} maxLength={80} />
+          <TextField
+            label={t('settings.staff.jobTitle')}
+            name="title"
+            placeholder={t('settings.staff.jobTitleExample')}
+            value={v.title}
+            onChange={(e) => set('title', e.target.value)}
+            error={errors.title}
+            maxLength={80}
+          />
         </div>
         <div className="field-row">
           <TextField label={t('settings.staff.phone')} name="phone" type="tel" inputMode="tel" placeholder="+919876543210" value={v.phone} onChange={(e) => set('phone', e.target.value)} error={errors.phone} />
@@ -297,8 +311,23 @@ function StaffForm({ person, branches, members, staff, onClose }: Ctx & { person
           )}
         </div>
         <div className="field-row">
-          <TextField label={t('settings.staff.commissionService')} name="commissionServicePct" inputMode="decimal" value={v.commissionServicePct} onChange={(e) => set('commissionServicePct', e.target.value)} error={errors.commissionServicePct} />
-          <TextField label={t('settings.staff.commissionProduct')} name="commissionProductPct" inputMode="decimal" value={v.commissionProductPct} onChange={(e) => set('commissionProductPct', e.target.value)} error={errors.commissionProductPct} hint={t('settings.staff.commissionHint')} />
+          <TextField
+            label={t('settings.staff.commissionService')}
+            name="commissionServicePct"
+            inputMode="decimal"
+            value={v.commissionServicePct}
+            onChange={(e) => set('commissionServicePct', e.target.value)}
+            error={errors.commissionServicePct}
+          />
+          <TextField
+            label={t('settings.staff.commissionProduct')}
+            name="commissionProductPct"
+            inputMode="decimal"
+            value={v.commissionProductPct}
+            onChange={(e) => set('commissionProductPct', e.target.value)}
+            error={errors.commissionProductPct}
+            hint={t('settings.staff.commissionHint')}
+          />
         </div>
         <div className="field">
           <span className="field-label">{t('settings.staff.colour')}</span>
@@ -407,7 +436,11 @@ function ShiftsForm({ person, onClose }: { person: Staff; onClose: () => void })
   return (
     <Modal open onClose={onClose} title={title} sub={t('settings.staff.shiftsSub')} icon="clock" width={860}>
       {!q.data ? (
-        q.error ? <Alert tone="error">{errorText(q.error)}</Alert> : <p className="field-hint">{t('common.loading')}</p>
+        q.error ? (
+          <Alert tone="error">{errorText(q.error)}</Alert>
+        ) : (
+          <p className="field-hint">{t('common.loading')}</p>
+        )
       ) : (
         <form className="form" onSubmit={onSubmit} noValidate aria-label={title}>
           {failure ? <Alert tone="error">{failure}</Alert> : null}
@@ -473,7 +506,9 @@ function ServicesForm({ person, services, onClose }: { person: Staff; services: 
   const q = useQuery({ queryKey: K.one(person.id), queryFn: () => api<StaffDetail>(`/staff/${person.id}`) })
   const [edits, setEdits] = useState<Offered | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const base: Offered = Object.fromEntries((q.data?.services ?? []).map((s) => [s.serviceId, { price: s.priceOverride === null ? '' : String(Number(s.priceOverride)), duration: s.durationOverride === null ? '' : String(s.durationOverride) }]))
+  const base: Offered = Object.fromEntries(
+    (q.data?.services ?? []).map((s) => [s.serviceId, { price: s.priceOverride === null ? '' : String(Number(s.priceOverride)), duration: s.durationOverride === null ? '' : String(s.durationOverride) }]),
+  )
   const offered = edits ?? base
   const money = new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'currency', currency: session?.tenant?.currency ?? 'INR' })
   // Inactive services stay listed if they are ticked, so saving never drops them silently.
@@ -511,7 +546,11 @@ function ServicesForm({ person, services, onClose }: { person: Staff; services: 
   return (
     <Modal open onClose={onClose} title={title} sub={t('settings.staff.servicesSub')} icon="tag" width={680}>
       {!q.data ? (
-        q.error ? <Alert tone="error">{errorText(q.error)}</Alert> : <p className="field-hint">{t('common.loading')}</p>
+        q.error ? (
+          <Alert tone="error">{errorText(q.error)}</Alert>
+        ) : (
+          <p className="field-hint">{t('common.loading')}</p>
+        )
       ) : (
         <form className="form" onSubmit={onSubmit} noValidate aria-label={title}>
           {failure ? <Alert tone="error">{failure}</Alert> : null}
@@ -643,7 +682,11 @@ function TimeOffDialog({ person, zone, onClose }: { person: Staff; zone: string;
   return (
     <Modal open onClose={onClose} title={title} sub={t('settings.staff.timeOffSub', { zone })} icon="calendar" width={620}>
       {!q.data ? (
-        q.error ? <Alert tone="error">{errorText(q.error)}</Alert> : <p className="field-hint">{t('common.loading')}</p>
+        q.error ? (
+          <Alert tone="error">{errorText(q.error)}</Alert>
+        ) : (
+          <p className="field-hint">{t('common.loading')}</p>
+        )
       ) : (
         <>
           {q.data.length === 0 ? <p className="field-hint">{t('settings.staff.noTimeOff')}</p> : null}
@@ -683,7 +726,15 @@ function TimeOffDialog({ person, zone, onClose }: { person: Staff; zone: string;
               <TextField label={t('settings.staff.starts')} name="startsAt" type="datetime-local" value={v.startsAt} onChange={(e) => setStart(e.target.value)} error={errors.startsAt} />
               <TextField label={t('settings.staff.ends')} name="endsAt" type="datetime-local" value={v.endsAt} onChange={(e) => setV({ ...v, endsAt: e.target.value })} error={errors.endsAt} />
             </div>
-            <TextField label={t('settings.staff.reason')} name="reason" placeholder={t('settings.staff.reasonExample')} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} error={errors.reason} maxLength={200} />
+            <TextField
+              label={t('settings.staff.reason')}
+              name="reason"
+              placeholder={t('settings.staff.reasonExample')}
+              value={v.reason}
+              onChange={(e) => setV({ ...v, reason: e.target.value })}
+              error={errors.reason}
+              maxLength={200}
+            />
             <div className="st-actions">
               <button type="button" className="btn ghost" onClick={onClose}>
                 {t('settings.staff.done')}
@@ -694,6 +745,89 @@ function TimeOffDialog({ person, zone, onClose }: { person: Staff; zone: string;
             </div>
           </form>
         </>
+      )}
+    </Modal>
+  )
+}
+
+/* ---------------- calendar feed ---------------- */
+
+/**
+ * A stylist's calendar feed: a secret link their phone, Google, Apple or Outlook calendar subscribes to. Only a hash is
+ * stored, so the link is shown once, right after it's made; a new link stops the old one working.
+ */
+function FeedDialog({ person, onClose }: { person: Staff; onClose: () => void }) {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: K.feed(person.id), queryFn: () => api<{ enabled: boolean }>(`/staff/${person.id}/ics`) })
+  const [url, setUrl] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [turningOff, setTurningOff] = useState(false)
+  const make = useMutation({
+    mutationFn: () => api<{ enabled: boolean; url: string }>(`/staff/${person.id}/ics`, { method: 'POST' }),
+    onSuccess: (r) => {
+      setUrl(r.url)
+      setCopied(false)
+      qc.setQueryData(K.feed(person.id), { enabled: true })
+    },
+  })
+  const off = useMutation({
+    mutationFn: () => api(`/staff/${person.id}/ics`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setUrl(null)
+      setTurningOff(false)
+      qc.setQueryData(K.feed(person.id), { enabled: false })
+    },
+  })
+  const copy = async () => {
+    if (!url) return
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+  const failure = make.error ?? off.error ?? q.error
+  return (
+    <Modal open onClose={onClose} title={t('settings.staff.feed.for', { name: person.name })} sub={t('settings.staff.feed.sub')} icon="link" width={560}>
+      {failure ? <Alert tone="error">{errorText(failure)}</Alert> : null}
+      {!q.data ? (
+        q.error ? null : (
+          <p className="field-hint">{t('common.loading')}</p>
+        )
+      ) : (
+        <div className="form">
+          <p className="field-hint">{q.data.enabled ? t('settings.staff.feed.on') : t('settings.staff.feed.off')}</p>
+          {url ? (
+            <>
+              <TextField label={t('settings.staff.feed.link')} name="feed-url" value={url} readOnly onFocus={(e) => e.target.select()} />
+              <p className="field-hint">{t('settings.staff.feed.once')}</p>
+            </>
+          ) : null}
+          <div className="st-actions">
+            {url ? (
+              <button type="button" className="btn outline" onClick={() => void copy()}>
+                <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? t('settings.staff.feed.copied') : t('settings.staff.feed.copy')}
+              </button>
+            ) : null}
+            {q.data.enabled && !turningOff ? (
+              <button type="button" className="btn ghost" onClick={() => setTurningOff(true)}>
+                {t('settings.staff.feed.turnOff')}
+              </button>
+            ) : null}
+            {turningOff ? (
+              <button type="button" className="btn danger" disabled={off.isPending} onClick={() => off.mutate()}>
+                {t('settings.staff.feed.confirmOff')}
+              </button>
+            ) : null}
+            <button type="button" className="btn accent" disabled={make.isPending} onClick={() => make.mutate()}>
+              <Icon name={q.data.enabled ? 'refresh' : 'link'} size={14} /> {q.data.enabled ? t('settings.staff.feed.renew') : t('settings.staff.feed.make')}
+            </button>
+          </div>
+          {turningOff ? <p className="field-hint">{t('settings.staff.feed.offWarn')}</p> : null}
+        </div>
       )}
     </Modal>
   )

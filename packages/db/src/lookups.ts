@@ -42,6 +42,12 @@ export function tenantByManageToken(prisma: PrismaClient, tokenHash: string): Pr
   return one(prisma.$queryRaw`SELECT app_tenant_by_manage_token(${tokenHash}) AS id`);
 }
 
+/** The salon of a stylist's calendar feed, by the sha256 hex of the token in the feed link. */
+export function tenantByIcsToken(prisma: PrismaClient, tokenHash: string): Promise<string | null> {
+  if (!/^[0-9a-f]{64}$/.test(tokenHash)) return Promise.resolve(null);
+  return one(prisma.$queryRaw`SELECT app_tenant_by_ics_token(${tokenHash}) AS id`);
+}
+
 /** Open, unexpired invitation by token hash (sha256 hex of the token in the invite link). */
 export function tenantByInvitation(prisma: PrismaClient, tokenHash: string): Promise<string | null> {
   if (!/^[0-9a-f]{64}$/.test(tokenHash)) return Promise.resolve(null);

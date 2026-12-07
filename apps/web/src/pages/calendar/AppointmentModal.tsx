@@ -5,7 +5,7 @@ import type { StatusAction } from '@salon/shared'
 import { useAuth } from '../../app/auth'
 import { Alert, useErrorText } from '../../auth/kit'
 import { Chip, Icon, Modal } from '../../components/typed'
-import { api } from '../../lib/api'
+import { api, download } from '../../lib/api'
 import { useNav } from '../clients/data'
 import { type Appointment, calendarKeys, clockAt, dateOf, nextActions, STATUS_COLOR } from './data'
 
@@ -33,6 +33,8 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
   // Fresh copy (another device may have moved it along since the calendar loaded).
   const live = useQuery({ queryKey: calendarKeys.one(appt.id), queryFn: () => api<Appointment>(`/appointments/${appt.id}`), initialData: appt })
   const a = live.data
+  const links = useQuery({ queryKey: [...calendarKeys.one(appt.id), 'links'], queryFn: () => api<{ google: string; icsPath: string }>(`/appointments/${appt.id}/calendar`) })
+  const [saving, setSaving] = useState<unknown>(null)
   const act = useMutation({
     mutationFn: (action: StatusAction) => api<Appointment & { alsoCancelled?: string[] }>(`/appointments/${a.id}/${action}`, { body: action === 'cancel' ? { reason, ...(a.recurrenceId ? { scope } : {}) } : {} }),
     onSuccess: ({ alsoCancelled, ...next }, action) => {
@@ -146,11 +148,29 @@ export function AppointmentModal({ appt, tz, onClose }: { appt: Appointment; tz:
           <p className="muted">{t('calendar.final')}</p>
         )}
         {act.error ? <Alert tone="error">{errorText(act.error)}</Alert> : null}
-        {a.client ? (
-          <button type="button" className="btn ghost sm" onClick={() => go('contacts', a.client!.id)}>
-            <Icon name="user" size={14} /> {t('calendar.openClient')}
+        <div className="cal-actions" role="group" aria-label={t('calendar.links.title')}>
+          {a.client ? (
+            <button type="button" className="btn ghost sm" onClick={() => go('contacts', a.client!.id)}>
+              <Icon name="user" size={14} /> {t('calendar.openClient')}
+            </button>
+          ) : null}
+          {links.data ? (
+            <a className="btn ghost sm" href={links.data.google} target="_blank" rel="noopener noreferrer">
+              <Icon name="external" size={14} /> {t('calendar.links.google')}
+            </a>
+          ) : null}
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => {
+              setSaving(null)
+              download(`/appointments/${a.id}/ics`, `${a.refCode}.ics`).catch(setSaving)
+            }}
+          >
+            <Icon name="download" size={14} /> {t('calendar.links.ics')}
           </button>
-        ) : null}
+        </div>
+        {saving ? <Alert tone="error">{errorText(saving)}</Alert> : null}
       </div>
     </Modal>
   )
