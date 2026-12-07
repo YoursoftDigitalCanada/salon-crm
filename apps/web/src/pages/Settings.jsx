@@ -8,6 +8,7 @@ import BusinessPanel from './settings/BusinessPanel'
 import BranchesPanel from './settings/BranchesPanel'
 import BookingPanel from './settings/BookingPanel'
 import TaxPanel from './settings/TaxPanel'
+import ReceiptsPanel from './settings/ReceiptsPanel'
 import PaymentsPanel from './settings/PaymentsPanel'
 import OnlineBookingPanel from './settings/OnlineBookingPanel'
 import ConsentPanel from './settings/ConsentPanel'
@@ -25,6 +26,7 @@ const TABS = [
   { id: 'booking', label: 'Booking policy', icon: 'calendar', hint: 'Slots, notice, cancellations and deposits', panel: BookingPanel },
   { id: 'online', label: 'Online booking', icon: 'globe', hint: 'Booking link, QR code and website widget', panel: OnlineBookingPanel },
   { id: 'tax', label: 'Tax', icon: 'percent', hint: 'GST, VAT and other rates', panel: TaxPanel },
+  { id: 'receipts', label: 'Receipts', icon: 'file', hint: 'Tax numbers, invoice numbers, header and footer', panel: ReceiptsPanel },
   { id: 'payments', label: 'Payments', icon: 'dollar', hint: 'Stripe or Razorpay for online deposits', panel: PaymentsPanel },
   { id: 'consent', label: 'Consent forms', icon: 'file', hint: 'What clients sign before a treatment', panel: ConsentPanel },
   { id: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Email, push and in-app', panel: NotificationsPanel },

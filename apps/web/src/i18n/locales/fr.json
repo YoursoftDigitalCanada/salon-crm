@@ -687,6 +687,27 @@
       "dnsDown": "Impossible de joindre le DNS pour le moment. Réessayez dans une minute.",
       "allSet": "Vérifié, et le domaine pointe déjà ici. Votre page de réservation y est en ligne.",
       "routingPending": "Vérifié. Ajoutez maintenant l'autre enregistrement (ou attendez qu'il apparaisse) : la page répondra dès qu'il pointera ici."
+    },
+    "receipts": {
+      "title": "Reçus",
+      "sub": "Ce que porte chaque reçu. Au Canada, les reçus affichent votre numéro de TPS/TVH (et de TVQ au Québec).",
+      "subIndia": "Ce que porte chaque reçu. Avec un GSTIN, les reçus s’impriment comme facture fiscale.",
+      "legalName": "Raison sociale",
+      "legalNameHint": "Imprimée sous le nom du salon si elle est différente",
+      "gstin": "GSTIN",
+      "gstinHint": "15 caractères, comme sur votre inscription à la GST",
+      "gstHstNumber": "Numéro de TPS/TVH",
+      "gstHstNumberHint": "Votre numéro d’entreprise avec son compte RT",
+      "qstNumber": "Numéro de TVQ",
+      "qstNumberHint": "Québec seulement",
+      "invoicePrefix": "Préfixe des numéros de facture",
+      "invoicePrefixHint": "Jusqu’à 10 lettres, chiffres, - ou /. Vide : INV-",
+      "receiptHeader": "En-tête",
+      "receiptHeaderHint": "Imprimé sous l’adresse, 300 caractères au plus",
+      "receiptHeaderExample": "Ouvert 7 jours sur 7 · glowstudio.ca",
+      "receiptFooter": "Pied de page",
+      "receiptFooterHint": "Imprimé en bas. Vide : « Merci de votre visite! »",
+      "receiptFooterExample": "Échange des produits sous 14 jours avec ce reçu"
     }
   },
   "clients": {
@@ -1571,6 +1592,36 @@
       "reason": "Pourquoi",
       "confirm": "Annuler la vente",
       "done": "Vente annulée"
+    },
+    "receipt": {
+      "title": "Reçu",
+      "print": "Imprimer",
+      "pdf": "PDF",
+      "send": "Envoyer",
+      "openWhatsapp": "Ouvrir WhatsApp",
+      "channel": {
+        "email": "Courriel",
+        "sms": "Texto",
+        "whatsapp": "WhatsApp"
+      },
+      "sendBy": {
+        "email": "Envoyer le reçu par courriel",
+        "sms": "Envoyer le reçu par texto",
+        "whatsapp": "Envoyer le reçu sur WhatsApp"
+      },
+      "to": {
+        "email": "Adresse courriel",
+        "sms": "Numéro de cellulaire",
+        "whatsapp": "Numéro WhatsApp"
+      },
+      "toClient": {
+        "email": "Laissez vide pour utiliser le courriel de {{name}}",
+        "sms": "Laissez vide pour utiliser le numéro de {{name}}",
+        "whatsapp": "Laissez vide pour utiliser le numéro de {{name}}"
+      },
+      "toNoClient": "Aucun client sur cette vente : indiquez où l’envoyer",
+      "sent": "Reçu envoyé à {{to}}",
+      "whatsappOpened": "WhatsApp ouvert avec le reçu pour {{to}}"
     }
   }
 }

@@ -8,6 +8,8 @@ export interface Mail {
   /** Machine-readable kind + link, kept with captured mail for tests and the dev mailbox. */
   kind: string;
   link?: string;
+  /** Files sent with the mail (a receipt PDF), base64. */
+  attachments?: { filename: string; content: string }[];
 }
 
 const esc = (s: string) =>
@@ -199,6 +201,22 @@ export const mails = {
       button: "Rate your visit",
       note: "Your answer goes to the salon. You can choose whether it's shown on their page.",
     }),
+  /** The receipt of a sale, its PDF attached (PLAN.md §2G "Receipts … email"). */
+  receipt: (salon: string, to: string, b: { name: string | null; invoiceNo: string | null; date: string; total: string; link: string; pdf: { filename: string; content: string } }) => ({
+    ...build("receipt", to, salon, b.link, {
+      subject: b.invoiceNo ? `Your receipt from ${salon} (${b.invoiceNo})` : `Your bill from ${salon}`,
+      title: b.invoiceNo ? "Your receipt" : "Your bill",
+      intro: `${b.name ? `Hi ${b.name}, thank` : "Thank"} you for visiting ${salon}. Your ${b.invoiceNo ? "receipt" : "bill"} is attached.`,
+      rows: [
+        ...(b.invoiceNo ? ([["Invoice", b.invoiceNo]] as [string, string][]) : []),
+        ["Date", b.date],
+        ["Total", b.total],
+      ],
+      button: b.invoiceNo ? "View receipt" : "View bill",
+      note: "Keep it for your records. For any question about it, please contact the salon.",
+    }),
+    attachments: [b.pdf],
+  }),
 };
 
 /** Pronto's `formatEmailDate`: "Tuesday, 8 December" style, in the salon's zone. */

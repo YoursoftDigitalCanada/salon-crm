@@ -130,6 +130,8 @@ model TenantSettings {
   legalName              String?  @map("legal_name")
   stateCode              String?  @map("state_code")
   invoicePrefix          String?  @map("invoice_prefix")
+  gstHstNumber           String?  @map("gst_hst_number")
+  qstNumber              String?  @map("qst_number")
   loyalty                Json     @default("{}")
   recordingRetentionDays Int      @default(90) @map("recording_retention_days")
   misc                   Json     @default("{}")

@@ -1,4 +1,4 @@
-import { cashMovementSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleVoidSchema } from "../src";
+import { cashMovementSchema, receiptSettingsSchema, registerCloseSchema, registerOpenSchema, saleCreateSchema, saleRefundSchema, saleSendSchema, saleVoidSchema } from "../src";
 
 const errs = (r: { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } }) =>
   Object.fromEntries((r.error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
@@ -34,5 +34,34 @@ describe("cash register", () => {
     expect(errs(cashMovementSchema.safeParse({ type: "cash_out", amount: "0.00", reason: "x" }))).toEqual({ amount: "More than 0" });
     expect(cashMovementSchema.parse({ type: "cash_in", amount: "0.01", reason: " Bank " })).toEqual({ type: "cash_in", amount: "0.01", reason: "Bank" });
     expect(registerCloseSchema.parse({ closingCash: "675.5", note: "" })).toMatchObject({ closingCash: "675.5" });
+  });
+});
+
+describe("receipts", () => {
+  it("tax numbers are tidied (spaces, case); empty means none; left out means unchanged", () => {
+    expect(receiptSettingsSchema.parse({ gstHstNumber: " 123456789rt0001 ", qstNumber: "1234567890 tq 0001", gstin: "27abcde1234f1z5", invoicePrefix: "", receiptFooter: "  " })).toEqual({
+      gstHstNumber: "123456789 RT0001",
+      qstNumber: "1234567890 TQ0001",
+      gstin: "27ABCDE1234F1Z5",
+      invoicePrefix: null,
+      receiptFooter: null,
+    });
+    expect(receiptSettingsSchema.parse({ gstHstNumber: "", legalName: "Glow Inc." })).toEqual({ gstHstNumber: null, legalName: "Glow Inc." });
+    expect(receiptSettingsSchema.parse({})).toEqual({});
+    expect(errs(receiptSettingsSchema.safeParse({ gstHstNumber: "123456789 RC0001", invoicePrefix: "A B" }))).toEqual({
+      gstHstNumber: "Like 123456789 RT0001",
+      invoicePrefix: "Letters, digits, - and / only",
+    });
+    // India: 10 + 6 digits = the 16 characters an invoice number may have.
+    expect(receiptSettingsSchema.parse({ invoicePrefix: "GS/2026-27" }).invoicePrefix).toBe("GS/2026-27");
+  });
+
+  it("sending: the address must suit the channel; none means the client's own", () => {
+    expect(saleSendSchema.parse({ channel: "email", to: " Mira@Example.COM " })).toEqual({ channel: "email", to: "mira@example.com" });
+    expect(saleSendSchema.parse({ channel: "sms", to: "" })).toEqual({ channel: "sms" });
+    expect(saleSendSchema.parse({ channel: "whatsapp", to: "+919812300001" })).toEqual({ channel: "whatsapp", to: "+919812300001" });
+    expect(errs(saleSendSchema.safeParse({ channel: "sms", to: "mira@example.com" }))).toEqual({ to: "Use international format, e.g. +919876543210" });
+    expect(errs(saleSendSchema.safeParse({ channel: "email", to: "+919812300001" }))).toEqual({ to: "Enter a valid email address" });
+    expect(saleSendSchema.safeParse({ channel: "post" }).success).toBe(false);
   });
 });

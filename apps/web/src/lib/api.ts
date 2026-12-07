@@ -287,6 +287,33 @@ export async function download(path: string, fallbackName: string): Promise<void
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
+/**
+ * Print a PDF the API sends (a receipt on the 80 mm roll): fetched with the access token, put in a hidden frame and
+ * handed to the browser's print dialog. Where a browser won't print a PDF from a frame, it opens in a new tab instead.
+ */
+export async function printPdf(path: string): Promise<void> {
+  const res = await request(path, {})
+  const url = URL.createObjectURL(await res.blob())
+  const frame = document.createElement('iframe')
+  frame.title = 'print'
+  frame.setAttribute('aria-hidden', 'true')
+  Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' })
+  frame.onload = () => {
+    try {
+      frame.contentWindow?.focus()
+      frame.contentWindow?.print()
+    } catch {
+      window.open(url, '_blank', 'noopener')
+    }
+  }
+  frame.src = url
+  document.body.append(frame)
+  setTimeout(() => {
+    frame.remove()
+    URL.revokeObjectURL(url)
+  }, 60_000)
+}
+
 /** Test hook: forget everything without telling listeners. */
 export function resetClientForTests(): void {
   clearTimeout(refreshTimer)

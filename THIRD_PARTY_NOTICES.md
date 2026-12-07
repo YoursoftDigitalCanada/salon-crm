@@ -29,3 +29,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Noto Sans and Noto Sans Devanagari (fonts)
+
+Used in: receipt PDFs (`apps/api/src/modules/sales/receipt-pdf.worker.mjs`), loaded unchanged from the
+`@fontsource/noto-sans` and `@fontsource/noto-sans-devanagari` packages. Copyright 2022 The Noto Project Authors
+(https://github.com/notofonts/latin-greek-cyrillic, https://github.com/notofonts/devanagari). Licensed under the
+SIL Open Font License, Version 1.1 (https://openfontlicense.org); the full license ships in each package's `LICENSE` file.
+The fonts are embedded (subset) in the PDFs, which the license allows; they are not sold on their own.

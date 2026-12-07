@@ -67,7 +67,8 @@ import { DevPayController, PaymentsController, PaymentWebhooksController } from 
 import { DevDnsController, DomainController, TlsAskController } from "./modules/domains/domains.controller";
 import { DomainsService } from "./modules/domains/domains.service";
 import { PaymentsService } from "./modules/payments/payments.service";
-import { SalesController } from "./modules/sales/sales.controller";
+import { PublicReceiptController, SalesController } from "./modules/sales/sales.controller";
+import { ReceiptPdf, ReceiptService } from "./modules/sales/receipt.service";
 import { ProductsController } from "./modules/sales/products.controller";
 import { RegisterController } from "./modules/sales/register.controller";
 import { RegisterService } from "./modules/sales/register.service";
@@ -117,6 +118,7 @@ export class AppModule {
         DevPayController,
         DomainController,
         SalesController,
+        PublicReceiptController,
         RegisterController,
         ProductsController,
         TlsAskController,
@@ -173,6 +175,8 @@ export class AppModule {
         DomainsService,
         SalesService,
         RegisterService,
+        ReceiptPdf,
+        ReceiptService,
       ],
     };
   }

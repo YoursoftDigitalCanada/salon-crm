@@ -61,7 +61,7 @@ export interface Sale {
   balance: string
   change?: string
   appointmentStatus?: string
-  client: { id: string; name: string | null } | null
+  client: { id: string; name: string | null; phone?: string | null } | null
 }
 
 export const TILL_METHODS = ['cash', 'card', 'upi', 'bank'] as const

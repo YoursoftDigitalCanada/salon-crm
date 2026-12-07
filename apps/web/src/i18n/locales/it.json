@@ -687,6 +687,27 @@
       "dnsDown": "Non riusciamo a raggiungere il DNS ora. Riprova tra un minuto.",
       "allSet": "Verificato, e il dominio punta già qui. La tua pagina di prenotazione è attiva.",
       "routingPending": "Verificato. Ora aggiungi l'altro record (o attendi che compaia): la pagina risponde appena punta qui."
+    },
+    "receipts": {
+      "title": "Ricevute",
+      "sub": "Cosa riporta ogni ricevuta. In Canada, le ricevute mostrano il numero GST/HST (e QST in Québec).",
+      "subIndia": "Cosa riporta ogni ricevuta. Con un GSTIN, le ricevute si stampano come fattura fiscale.",
+      "legalName": "Ragione sociale",
+      "legalNameHint": "Stampata sotto il nome del salone se è diversa",
+      "gstin": "GSTIN",
+      "gstinHint": "15 caratteri, come nella registrazione GST",
+      "gstHstNumber": "Numero GST/HST",
+      "gstHstNumberHint": "Il numero d'impresa con il conto RT",
+      "qstNumber": "Numero QST",
+      "qstNumberHint": "Solo Québec",
+      "invoicePrefix": "Prefisso del numero fattura",
+      "invoicePrefixHint": "Fino a 10 lettere, cifre, - o /. Vuoto: INV-",
+      "receiptHeader": "Intestazione",
+      "receiptHeaderHint": "Stampata sotto l'indirizzo, al massimo 300 caratteri",
+      "receiptHeaderExample": "Aperto 7 giorni su 7 · glowstudio.ca",
+      "receiptFooter": "Piè di pagina",
+      "receiptFooterHint": "Stampato in fondo. Vuoto: «Grazie per la visita!»",
+      "receiptFooterExample": "Cambio prodotti entro 14 giorni con questa ricevuta"
     }
   },
   "clients": {
@@ -1571,6 +1592,36 @@
       "reason": "Perché",
       "confirm": "Annulla la vendita",
       "done": "Vendita annullata"
+    },
+    "receipt": {
+      "title": "Ricevuta",
+      "print": "Stampa",
+      "pdf": "PDF",
+      "send": "Invia",
+      "openWhatsapp": "Apri WhatsApp",
+      "channel": {
+        "email": "Email",
+        "sms": "SMS",
+        "whatsapp": "WhatsApp"
+      },
+      "sendBy": {
+        "email": "Invia la ricevuta per email",
+        "sms": "Invia la ricevuta per SMS",
+        "whatsapp": "Invia la ricevuta su WhatsApp"
+      },
+      "to": {
+        "email": "Indirizzo email",
+        "sms": "Numero di cellulare",
+        "whatsapp": "Numero WhatsApp"
+      },
+      "toClient": {
+        "email": "Lascia vuoto per usare l'email di {{name}}",
+        "sms": "Lascia vuoto per usare il numero di {{name}}",
+        "whatsapp": "Lascia vuoto per usare il numero di {{name}}"
+      },
+      "toNoClient": "Nessun cliente su questa vendita: indica dove inviarla",
+      "sent": "Ricevuta inviata a {{to}}",
+      "whatsappOpened": "WhatsApp aperto con la ricevuta per {{to}}"
     }
   }
 }

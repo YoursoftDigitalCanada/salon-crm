@@ -648,6 +648,12 @@ export class SalesService {
     return out;
   }
 
+  /** A sale as the API shows it, inside a transaction the caller holds (receipts); null when there is none. */
+  async view(tx: Tx, tenantId: string, id: string): Promise<SaleView | null> {
+    const s = await tx.sale.findFirst({ where: { tenantId, id, deletedAt: null }, include });
+    return s ? presentSale(s) : null;
+  }
+
   /** GET /sales/:id */
   get(a: TenantAuth, id: string) {
     return this.tx(a, async (tx) => {

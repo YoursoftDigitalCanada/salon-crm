@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { optionalText, priceSchema } from "./onboarding";
+import { e164Schema, emailSchema } from "./validation";
 
 /** POS sales (PLAN.md §2G "POS & checkout", §5.7). Money is sent as text with up to 2 decimals ("49.99"). */
 
@@ -166,3 +167,64 @@ export const productLookupSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(40),
 });
 export type ProductLookupQuery = z.infer<typeof productLookupSchema>;
+
+/* ---------------- receipts (PLAN.md §2G "Receipts: print (80 mm thermal), PDF, email, WhatsApp") ---------------- */
+
+/** An optional code: spaces dropped and upper-cased, "" means none. */
+const code = (re: RegExp, message: string) =>
+  z
+    .string()
+    .transform((v) => v.replace(/\s+/g, "").toUpperCase())
+    .refine((v) => v === "" || re.test(v), message)
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional();
+
+/**
+ * Settings → Receipts: what the salon prints on every receipt. Canada: the GST/HST number (the business number with
+ * its RT account, "123456789 RT0001") and, in Quebec, the QST number ("1234567890 TQ0001"). India: the GSTIN.
+ * Invoice prefix: India allows at most 16 characters in an invoice number (letters, digits, "-" and "/"), and ours
+ * add 6 digits, so at most 10.
+ */
+export const receiptSettingsSchema = z.object({
+  legalName: optionalText(200),
+  gstin: code(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Not a valid GSTIN"),
+  gstHstNumber: code(/^\d{9}RT\d{4}$/, "Like 123456789 RT0001").transform((v) => (v ? `${v.slice(0, 9)} ${v.slice(9)}` : v)),
+  qstNumber: code(/^\d{10}TQ\d{4}$/, "Like 1234567890 TQ0001").transform((v) => (v ? `${v.slice(0, 10)} ${v.slice(10)}` : v)),
+  invoicePrefix: z
+    .string()
+    .trim()
+    .max(10, "At most 10 characters")
+    .regex(/^[A-Za-z0-9/-]*$/, "Letters, digits, - and / only")
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional(),
+  receiptHeader: optionalText(300),
+  receiptFooter: optionalText(300),
+});
+export type ReceiptSettingsInput = z.infer<typeof receiptSettingsSchema>;
+
+export const RECEIPT_CHANNELS = ["email", "sms", "whatsapp"] as const;
+export type ReceiptChannel = (typeof RECEIPT_CHANNELS)[number];
+
+/**
+ * POST /sales/:id/send: the receipt to the client by email (the PDF attached), text message or WhatsApp (a link to
+ * the PDF). Without `to` it goes to the sale's client.
+ */
+export const saleSendSchema = z
+  .object({
+    channel: z.enum(RECEIPT_CHANNELS),
+    to: z
+      .string()
+      .trim()
+      .max(254, "At most 254 characters")
+      .transform((v) => (v === "" ? undefined : v))
+      .optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.to === undefined) return;
+    const r = d.channel === "email" ? emailSchema.safeParse(d.to) : e164Schema.safeParse(d.to);
+    if (!r.success) ctx.addIssue({ code: "custom", path: ["to"], message: r.error.issues[0]!.message });
+  })
+  .transform((d) => (d.to !== undefined && d.channel === "email" ? { ...d, to: d.to.toLowerCase() } : d));
+export type SaleSendInput = z.infer<typeof saleSendSchema>;

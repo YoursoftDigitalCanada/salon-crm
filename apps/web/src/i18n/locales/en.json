@@ -687,6 +687,27 @@
       "dnsDown": "We couldn't reach DNS just now. Try again in a minute.",
       "allSet": "Verified, and the domain already points here. Your booking page is live on it.",
       "routingPending": "Verified. Now add the other record (or wait for it to show): the booking page answers once it points here."
+    },
+    "receipts": {
+      "title": "Receipts",
+      "sub": "What every receipt carries. In Canada, receipts show your GST/HST number (and QST number in Quebec).",
+      "subIndia": "What every receipt carries. With a GSTIN, receipts print as a tax invoice.",
+      "legalName": "Legal business name",
+      "legalNameHint": "Printed under the salon name when it differs",
+      "gstin": "GSTIN",
+      "gstinHint": "15 characters, as on your GST registration",
+      "gstHstNumber": "GST/HST number",
+      "gstHstNumberHint": "Your business number with its RT account",
+      "qstNumber": "QST number",
+      "qstNumberHint": "Quebec only",
+      "invoicePrefix": "Invoice number prefix",
+      "invoicePrefixHint": "Up to 10 letters, digits, - or /. Empty: INV-",
+      "receiptHeader": "Header",
+      "receiptHeaderHint": "Printed under the address, up to 300 characters",
+      "receiptHeaderExample": "Open 7 days · glowstudio.ca",
+      "receiptFooter": "Footer",
+      "receiptFooterHint": "Printed at the bottom. Empty: \"Thank you for your visit!\"",
+      "receiptFooterExample": "Exchanges on products within 14 days with this receipt"
     }
   },
   "clients": {
@@ -1571,6 +1592,36 @@
       "reason": "Why",
       "confirm": "Void the sale",
       "done": "Sale voided"
+    },
+    "receipt": {
+      "title": "Receipt",
+      "print": "Print",
+      "pdf": "PDF",
+      "send": "Send",
+      "openWhatsapp": "Open WhatsApp",
+      "channel": {
+        "email": "Email",
+        "sms": "Text",
+        "whatsapp": "WhatsApp"
+      },
+      "sendBy": {
+        "email": "Send the receipt by email",
+        "sms": "Send the receipt by text message",
+        "whatsapp": "Send the receipt on WhatsApp"
+      },
+      "to": {
+        "email": "Email address",
+        "sms": "Mobile number",
+        "whatsapp": "WhatsApp number"
+      },
+      "toClient": {
+        "email": "Leave empty to use {{name}}'s email",
+        "sms": "Leave empty to use {{name}}'s number",
+        "whatsapp": "Leave empty to use {{name}}'s number"
+      },
+      "toNoClient": "No client on this sale: enter where to send it",
+      "sent": "Receipt sent to {{to}}",
+      "whatsappOpened": "WhatsApp opened with the receipt for {{to}}"
     }
   }
 }

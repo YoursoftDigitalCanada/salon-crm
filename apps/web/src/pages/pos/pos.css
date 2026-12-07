@@ -337,3 +337,24 @@
   align-items: center;
   gap: 10px;
 }
+
+.pos-receipt {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pos-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pos-receipt-send .st-inline {
+  display: flex;
+  gap: 8px;
+}
+.pos-receipt-send .st-inline .input {
+  flex: 1;
+  min-width: 0;
+}

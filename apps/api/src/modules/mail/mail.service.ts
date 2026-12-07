@@ -22,14 +22,20 @@ export class MailService {
 
   async send(mail: Mail): Promise<void> {
     if (this.env.MAIL_TRANSPORT === "capture") {
-      await this.redis.multi().lpush(BOX, JSON.stringify({ ...mail, at: new Date().toISOString() })).ltrim(BOX, 0, 499).exec();
+      // Attachments are kept as name and size only: the dev mailbox lives in Redis.
+      const attachments = mail.attachments?.map((f) => ({ filename: f.filename, size: Buffer.byteLength(f.content, "base64") }));
+      await this.redis
+        .multi()
+        .lpush(BOX, JSON.stringify({ ...mail, attachments, at: new Date().toISOString() }))
+        .ltrim(BOX, 0, 499)
+        .exec();
       this.log.log(`captured "${mail.subject}" → ${mail.to}`);
       return;
     }
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${this.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: this.env.MAIL_FROM, to: [mail.to], subject: mail.subject, html: mail.html, text: mail.text }),
+      body: JSON.stringify({ from: this.env.MAIL_FROM, to: [mail.to], subject: mail.subject, html: mail.html, text: mail.text, attachments: mail.attachments }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);

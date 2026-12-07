@@ -7,6 +7,7 @@ import { Chip, Icon, Modal } from '../../components/typed'
 import { ApiError } from '../../lib/api'
 import { cx } from '../../lib/format'
 import { isMoney, type PaymentDraft, type Sale, tally, TILL_METHODS, type TillMethod } from './data'
+import { ReceiptActions } from './Receipt'
 
 /** The payment step and the money formatting shared by the till and sales history. */
 
@@ -142,6 +143,7 @@ export function DoneModal({ sale, money, onNext, nextLabel }: { sale: Sale; mone
         </p>
       ) : null}
       {sale.appointmentStatus === 'completed' ? <Chip tone="green">{t('pos.visitCompleted')}</Chip> : null}
+      <ReceiptActions sale={sale} />
     </Modal>
   )
 }

@@ -9,6 +9,7 @@ import { useNav } from '../clients/data'
 import { refundBody, type Sale, SALE_STATUSES, type SaleDetail, type SaleList, saleQuery } from './data'
 import { useMoney } from './money'
 import { ChargeModal, DoneModal } from './Pay'
+import { ReceiptActions } from './Receipt'
 
 const KEY = ['sales'] as const
 const TONE: Record<string, string> = { open: 'amber', partially_paid: 'amber', paid: 'green', refunded: 'blue', void: 'muted' }
@@ -254,6 +255,7 @@ function SaleModal({ id, onClose }: { id: string; onClose: () => void }) {
         ) : null}
         {Number(s.balance) > 0 && openSale ? <Alert tone="info">{t('pos.balanceLeft', { amount: money(s.balance) })}</Alert> : null}
       </div>
+      <ReceiptActions sale={s} />
     </Modal>
   )
 }

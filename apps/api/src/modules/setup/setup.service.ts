@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { provinceOf, type TaxComponent } from "@salon/domain";
-import type { BookingSettingsInput, BranchCreate, BranchUpdate, ClosureCreate, ClosureUpdate, TaxPresetInput, TaxRateCreate, TaxRateUpdate } from "@salon/shared";
+import type { BookingSettingsInput, BranchCreate, ReceiptSettingsInput, BranchUpdate, ClosureCreate, ClosureUpdate, TaxPresetInput, TaxRateCreate, TaxRateUpdate } from "@salon/shared";
 import { CLOSURE_MAX_DAYS } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
@@ -307,6 +307,33 @@ export class SetupService {
       const s = await tx.bookingSettings.upsert({ where: { tenantId: a.tenantId }, create: { tenantId: a.tenantId, ...data }, update: data });
       const { id: _id, tenantId: _t, createdAt: _c, updatedAt: _u, depositValue, ...rest } = s;
       return { out: { ...rest, depositValue: depositValue.toFixed(2) }, entityId: s.id };
+    });
+  }
+
+  /* ---------------- receipts ---------------- */
+
+  private static readonly RECEIPT_FIELDS = { legalName: true, gstin: true, gstHstNumber: true, qstNumber: true, invoicePrefix: true, receiptHeader: true, receiptFooter: true } as const;
+
+  /** GET /receipt-settings: what every receipt carries. A field left empty prints nothing (prefix: "INV-"). */
+  receiptSettings(a: TenantAuth) {
+    return this.tx(a, async (tx) => {
+      const s = await tx.tenantSettings.findFirst({ where: { tenantId: a.tenantId }, select: SetupService.RECEIPT_FIELDS });
+      return s ?? { legalName: null, gstin: null, gstHstNumber: null, qstNumber: null, invoicePrefix: null, receiptHeader: null, receiptFooter: null };
+    });
+  }
+
+  /** PATCH /receipt-settings: the fields sent change; the others stay. */
+  saveReceiptSettings(a: TenantAuth, d: ReceiptSettingsInput) {
+    return this.change(a, "receipts", "receipt_settings.update", async (tx) => {
+      const data = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)) as Prisma.TenantSettingsUpdateInput;
+      const s = await tx.tenantSettings.upsert({
+        where: { tenantId: a.tenantId },
+        create: { tenantId: a.tenantId, ...(data as Omit<Prisma.TenantSettingsUncheckedCreateInput, "tenantId">) },
+        update: data,
+        select: { id: true, ...SetupService.RECEIPT_FIELDS },
+      });
+      const { id, ...out } = s;
+      return { out, entityId: id, diff: d as Prisma.InputJsonValue };
     });
   }
 

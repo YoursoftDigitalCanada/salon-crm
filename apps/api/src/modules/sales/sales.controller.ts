@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
-import { ZodPipe } from "@salon/server-kit";
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from "@nestjs/common";
+import { Public, ZodPipe } from "@salon/server-kit";
 import {
   type SaleCreate,
   saleCreateSchema,
@@ -11,14 +11,28 @@ import {
   saleQuoteSchema,
   type SaleRefundInput,
   saleRefundSchema,
+  type SaleSendInput,
+  saleSendSchema,
   type SaleVoidInput,
   saleVoidSchema,
 } from "@salon/shared";
 import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import type { FastifyReply } from "fastify";
+import { z } from "zod";
 import { IdempotencyService } from "../../common/idempotency.service";
+import { ReceiptService } from "./receipt.service";
 import { SalesService } from "./sales.service";
 
 const id = new ParseUUIDPipe();
+
+function pdfReply(reply: FastifyReply, r: { name: string; pdf: Buffer }) {
+  return reply
+    .header("content-type", "application/pdf")
+    .header("content-disposition", `inline; filename="${r.name}"`)
+    .header("cache-control", "private, no-store")
+    .header("x-content-type-options", "nosniff")
+    .send(r.pdf);
+}
 
 /** POS sales (PLAN.md §8 API "POS"). Selling needs `pos.sell` and the salon's POS module switched on. */
 @RequireModule("pos")
@@ -28,6 +42,7 @@ export class SalesController {
   constructor(
     private readonly sales: SalesService,
     private readonly idem: IdempotencyService,
+    private readonly receipts: ReceiptService,
   ) {}
 
   /** Ring up a sale; an Idempotency-Key makes a double tap or a retry give the same sale, not two. */
@@ -47,6 +62,20 @@ export class SalesController {
   @Get()
   list(@Auth() a: AuthContext, @Query(new ZodPipe(saleListSchema)) q: SaleListQuery) {
     return this.sales.list(a as TenantAuth, q);
+  }
+
+  /** The receipt on an 80 mm roll: printed by the till, saved, or attached to an email. */
+  @Get(":id/receipt.pdf")
+  async receipt(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Res() reply: FastifyReply) {
+    const r = await this.receipts.file(a as TenantAuth, saleId);
+    return pdfReply(reply, r);
+  }
+
+  /** Send the receipt to the client: email (PDF attached), text message, or WhatsApp (a link for the till to open). */
+  @Post(":id/send")
+  @HttpCode(200)
+  send(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(saleSendSchema)) body: SaleSendInput) {
+    return this.receipts.send(a as TenantAuth, saleId, body);
   }
 
   @Get(":id")
@@ -81,5 +110,20 @@ export class SalesController {
   @RequirePerm("pos.void")
   void(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(saleVoidSchema)) body: SaleVoidInput) {
     return this.sales.void(a as TenantAuth, saleId, body.reason);
+  }
+}
+
+const receiptKey = z.object({ key: z.string().min(1).max(100) });
+
+/** The receipt link sent by text message or WhatsApp: no sign-in, the key in the link opens this one receipt. */
+@Public()
+@Controller("public")
+export class PublicReceiptController {
+  constructor(private readonly receipts: ReceiptService) {}
+
+  @Get(":slug/receipts/:file")
+  async receipt(@Param("slug") slug: string, @Param("file") file: string, @Query(new ZodPipe(receiptKey)) q: { key: string }, @Res() reply: FastifyReply) {
+    const r = await this.receipts.publicFile(slug, file.replace(/\.pdf$/i, ""), q.key);
+    return pdfReply(reply, r);
   }
 }

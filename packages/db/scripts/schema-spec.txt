@@ -272,6 +272,8 @@ model TenantSettings tenant_settings tenant nosoft file=setup
   legal_name text?
   state_code text?
   invoice_prefix text?
+  gst_hst_number text?
+  qst_number text?
   loyalty json default="{}"
   recording_retention_days int default=90
   misc json default="{}"

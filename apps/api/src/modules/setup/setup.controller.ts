@@ -3,6 +3,8 @@ import { ZodPipe } from "@salon/server-kit";
 import {
   type BookingSettingsInput,
   bookingSettingsSchema,
+  type ReceiptSettingsInput,
+  receiptSettingsSchema,
   type BranchCreate,
   branchCreateSchema,
   branchHoursSchema,
@@ -101,6 +103,17 @@ export class SetupController {
   @Put("booking-settings")
   saveBookingSettings(@Auth() a: AuthContext, @Body(new ZodPipe(bookingSettingsSchema)) body: BookingSettingsInput) {
     return this.setup.saveBookingSettings(t(a), body);
+  }
+
+  @Get("receipt-settings")
+  receiptSettings(@Auth() a: AuthContext) {
+    return this.setup.receiptSettings(t(a));
+  }
+
+  @RequirePerm("settings.manage")
+  @Patch("receipt-settings")
+  saveReceiptSettings(@Auth() a: AuthContext, @Body(new ZodPipe(receiptSettingsSchema)) body: ReceiptSettingsInput) {
+    return this.setup.saveReceiptSettings(t(a), body);
   }
 
   @Get("tax-rates")

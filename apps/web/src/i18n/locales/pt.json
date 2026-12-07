@@ -687,6 +687,27 @@
       "dnsDown": "Não conseguimos consultar o DNS agora. Tente de novo em um minuto.",
       "allSet": "Verificado, e o domínio já aponta para cá. Sua página de agendamento está no ar nele.",
       "routingPending": "Verificado. Agora adicione o outro registro (ou aguarde ele aparecer): a página responde assim que apontar para cá."
+    },
+    "receipts": {
+      "title": "Recibos",
+      "sub": "O que cada recibo leva. No Canadá, os recibos mostram o seu número de GST/HST (e de QST no Quebeque).",
+      "subIndia": "O que cada recibo leva. Com um GSTIN, os recibos são impressos como fatura fiscal.",
+      "legalName": "Denominação social",
+      "legalNameHint": "Impressa sob o nome do salão quando é diferente",
+      "gstin": "GSTIN",
+      "gstinHint": "15 caracteres, como no seu registo de GST",
+      "gstHstNumber": "Número de GST/HST",
+      "gstHstNumberHint": "O número da empresa com a conta RT",
+      "qstNumber": "Número de QST",
+      "qstNumberHint": "Só no Quebeque",
+      "invoicePrefix": "Prefixo do número da fatura",
+      "invoicePrefixHint": "Até 10 letras, algarismos, - ou /. Vazio: INV-",
+      "receiptHeader": "Cabeçalho",
+      "receiptHeaderHint": "Impresso sob a morada, até 300 caracteres",
+      "receiptHeaderExample": "Aberto 7 dias · glowstudio.ca",
+      "receiptFooter": "Rodapé",
+      "receiptFooterHint": "Impresso no fim. Vazio: «Obrigado pela sua visita!»",
+      "receiptFooterExample": "Trocas de produtos em 14 dias com este recibo"
     }
   },
   "clients": {
@@ -1571,6 +1592,36 @@
       "reason": "Porquê",
       "confirm": "Anular a venda",
       "done": "Venda anulada"
+    },
+    "receipt": {
+      "title": "Recibo",
+      "print": "Imprimir",
+      "pdf": "PDF",
+      "send": "Enviar",
+      "openWhatsapp": "Abrir o WhatsApp",
+      "channel": {
+        "email": "E-mail",
+        "sms": "SMS",
+        "whatsapp": "WhatsApp"
+      },
+      "sendBy": {
+        "email": "Enviar o recibo por e-mail",
+        "sms": "Enviar o recibo por SMS",
+        "whatsapp": "Enviar o recibo pelo WhatsApp"
+      },
+      "to": {
+        "email": "Endereço de e-mail",
+        "sms": "Número de telemóvel",
+        "whatsapp": "Número do WhatsApp"
+      },
+      "toClient": {
+        "email": "Deixe vazio para usar o e-mail de {{name}}",
+        "sms": "Deixe vazio para usar o número de {{name}}",
+        "whatsapp": "Deixe vazio para usar o número de {{name}}"
+      },
+      "toNoClient": "Esta venda não tem cliente: indique para onde enviar",
+      "sent": "Recibo enviado para {{to}}",
+      "whatsappOpened": "WhatsApp aberto com o recibo para {{to}}"
     }
   }
 }
