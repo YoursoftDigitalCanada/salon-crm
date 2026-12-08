@@ -48,6 +48,7 @@ export interface ActivityItem {
   action: string;
   entity: string;
   entityId: string | null;
-  who: { id: string; name: string } | null;
+  /** `support`: a platform admin did it while acting as this member (Phase 16); `name` then says so. */
+  who: { id: string; name: string; support?: boolean } | null;
   at: string;
 }

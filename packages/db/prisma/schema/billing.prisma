@@ -1,0 +1,87 @@
+// Phase 16 (Dev A): the salon side of SaaS billing (migration 20261211000100_saas_billing). Written by hand, like the
+// later phases' models. No relation fields: the foreign keys to tenants and plans are in the migration only, so
+// platform.prisma keeps its generated relations.
+
+/// One row per salon: who bills it, and where it is in dunning (PLAN.md §2A "past_due → grace period → read-only →
+/// suspended"). The salon's status itself stays on tenants.status.
+model TenantBilling {
+  tenantId             String    @id @map("tenant_id") @db.Uuid
+  /// stripe | razorpay: picked from the salon's country at its first checkout (India → razorpay, else stripe).
+  provider             String?
+  providerCustomerId   String?   @map("provider_customer_id")
+  /// The first failed renewal of the current run of failures (cleared when an invoice is paid).
+  pastDueSince         DateTime? @map("past_due_since") @db.Timestamptz(3)
+  /// When the salon became read-only, and why: trial_ended | payment_failed | cancelled.
+  restrictedSince      DateTime? @map("restricted_since") @db.Timestamptz(3)
+  restrictedReason     String?   @map("restricted_reason")
+  suspendedSince       DateTime? @map("suspended_since") @db.Timestamptz(3)
+  /// A paid invoice brought the salon back: the worker's billing job sends the "restored" email once for it.
+  restoredAt           DateTime? @map("restored_at") @db.Timestamptz(3)
+  /// Suspended by the platform (super-admin): billing never lifts it, only setStatus("active") does.
+  adminSuspendedAt     DateTime? @map("admin_suspended_at") @db.Timestamptz(3)
+  adminSuspendedReason String?   @map("admin_suspended_reason")
+  /// Phase 16 review (item 5): the provider subscriptions the salon's newest checkouts made (Razorpay makes one per checkout).
+  pendingSubscriptionIds String[] @default([]) @map("pending_subscription_ids")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([provider, providerCustomerId])
+  @@map("tenant_billing")
+}
+
+/// Packs of monthly allowance bought on top of the plan (AI call minutes, SMS, WhatsApp conversations), billed with
+/// the subscription. Extra staff (Team) and extra phone numbers are billed from what the salon has, not bought here.
+model BillingAddon {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  /// aiMinutes | sms | whatsapp
+  metric    String
+  packs     Int      @default(0)
+  /// Phase 16 review (item 9): the most packs paid for this period (a decrease takes effect at the period's end).
+  periodPacks Int    @default(0) @map("period_packs")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, metric])
+  @@map("billing_addons")
+}
+
+/// Each provider webhook event applied once (a replay is answered "duplicate" and changes nothing).
+model BillingEvent {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  provider     String
+  eventId      String   @map("event_id")
+  type         String
+  /// The provider's own time for the event (Stripe `created`, Razorpay `created_at`).
+  eventCreated DateTime @map("event_created") @db.Timestamptz(3)
+  /// applied | stale (older than what is already applied) | ignored
+  outcome      String
+  /// Phase 16 review (item 7): Razorpay's replay key from the body (event, entity, payment, created_at).
+  bodyKey      String?  @map("body_key")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([provider, eventId])
+  @@index([tenantId, createdAt])
+  @@map("billing_events")
+}
+
+/// Billing emails sent by the worker's billing job, once per salon, kind and key (the trial's end, a past-due run…).
+model BillingNotice {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  kind      String
+  key       String
+  sentTo    String[] @default([]) @map("sent_to")
+  /// Phase 16 review (item 22): each email claimed per recipient ('' : a salon-wide claim).
+  recipient String   @default("")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, kind, key, recipient])
+  @@map("billing_notices")
+}

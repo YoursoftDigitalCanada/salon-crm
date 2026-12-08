@@ -14,7 +14,7 @@ import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
-import { CAMPAIGN_EVENT, isMarketingEvent, isNoticeEvent, type WaInteractivePayload, type WaPayload } from "@salon/domain";
+import { CAMPAIGN_EVENT, isMarketingEvent, isNoticeEvent, MESSAGE_EVENTS, type WaInteractivePayload, type WaPayload } from "@salon/domain";
 import { type TemplateComponent, waSendInteractive, waSendTemplate, waSendText } from "@salon/whatsapp";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { campaignOfKey, openPixelFor } from "./campaign-links";
@@ -23,6 +23,7 @@ import { MailService } from "../mail/mail.service";
 import { mails } from "../mail/templates";
 import { SmsService } from "../sms/sms.service";
 import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
+import { planRoomNow } from "../billing/limits";
 
 const QUEUE = "notifications";
 /** An Inbox reply's dedupe key in the log, and back (review log #49). */
@@ -148,6 +149,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         return { providerId: null };
       }
       case "sms": {
+        // Phase 16: the plan's monthly text messages (packs add more).
+        if (!(await planRoomNow(tx, tenantId, "sms")).ok) throw new SendFailure("Not sent: this month's text messages on the salon's plan are used up (Settings → Billing)", false);
         const acct = await this.channels.account(tx, tenantId, "sms");
         const text = m.link ? `${m.body}\n${m.link}` : m.body;
         if (acct?.cfg.channel === "sms" && acct.cfg.provider === "msg91") return msg91SendSms(f, acct.cfg, { to: m.recipient, body: text }).catch(failed);
@@ -173,6 +176,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         // after the client last wrote (Meta refuses it otherwise, and says so).
         const acct = await this.wa.account(tenantId);
         if (!acct) throw new SendFailure("WhatsApp isn't connected (Settings → Channels)", false);
+        // Phase 16: the plan's monthly WhatsApp conversations, when it limits them.
+        if (!(await planRoomNow(tx, tenantId, "whatsapp")).ok) throw new SendFailure("Not sent: this month's WhatsApp conversations on the salon's plan are used up (Settings → Billing)", false);
         const to = { phoneNumberId: acct.phoneNumberId, accessToken: acct.accessToken };
         const raw = m.payload as (Partial<WaPayload> & Partial<WaInteractivePayload>) | null;
         // A list or a Flow (the menu, booking): free-form, so inside the 24 hours only (review log #60).
@@ -212,6 +217,16 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         let o: Outcome;
         let retryIn: number | null = null;
         try {
+          // Phase 16 review (item 12): a read-only or suspended salon sends nothing to its clients, decided by the
+          // message's audience rather than its client id (a call link to a caller not on file yet has none). The team's
+          // own notices still go; billing and sign-in emails don't come through here.
+          if (clientFacing(m.event, m.clientId)) {
+            const t = await tx.tenant.findUnique({ where: { id: tenantId }, select: { status: true } });
+            if (t && (t.status === "read_only" || t.status === "suspended")) {
+              this.log.log(`message ${id} (${m.event}) not sent: the salon is ${t.status} (subscription)`);
+              throw new SendFailure(`Not sent: the salon's subscription is ${t.status === "suspended" ? "suspended" : "read-only"}`, false);
+            }
+          }
           // Marketing waits in the queue; the client may have unsubscribed since it was written. Asked again at send.
           if (isMarketingEvent(m.event)) {
             const ok = m.clientId ? await this.consent.canMarket(tx, tenantId, m.clientId, m.channel as MarketingChannel) : { ok: false as const, reason: "Marketing goes to clients only" };
@@ -394,4 +409,17 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       { userId: a.userId },
     );
   }
+}
+
+/**
+ * Messages that reach clients or the public (held while the salon is read-only or suspended; review item 12): every
+ * template event whose audience is "client", marketing, anything written for a client, and the messages without a
+ * template that go to clients or to a number typed in (an inbox reply, a payment link, the channel's test text).
+ * Team-audience events (new_booking, low_stock, daily_summary, staff_schedule…) still go.
+ */
+const CLIENT_FACING_UNTEMPLATED = new Set(["inbox_reply", "payment_link", "channel_test", CAMPAIGN_EVENT]);
+export function clientFacing(event: string, clientId: string | null): boolean {
+  const def = (MESSAGE_EVENTS as Record<string, { audience: "client" | "team" }>)[event];
+  if (def) return def.audience === "client"; // a team notice about a client (new_booking) still goes to the team
+  return clientId !== null || isMarketingEvent(event) || CLIENT_FACING_UNTEMPLATED.has(event);
 }

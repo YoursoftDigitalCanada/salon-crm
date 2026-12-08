@@ -6,4 +6,5 @@ module.exports = async function globalSetup() {
   process.env.TEST_OWNER_URL = urls.owner;
   process.env.TEST_APP_URL = urls.app;
   process.env.TEST_ADMIN_URL = urls.admin;
+  process.env.TEST_PLATFORM_URL = urls.platform;
 };

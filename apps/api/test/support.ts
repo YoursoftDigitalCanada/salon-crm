@@ -3,7 +3,8 @@ import { createPrisma, DEMO, type PrismaClient } from "@salon/db";
 import { Redis } from "ioredis";
 import pg from "pg";
 import { createApp } from "../src/bootstrap";
-import { hashPassword } from "../src/common/crypto";
+import { decrypt, encrypt, hashPassword } from "../src/common/crypto";
+import { totp } from "../src/common/totp";
 import { type Env, readEnv } from "../src/env";
 
 export const ORIGIN = "http://localhost:5173";
@@ -45,6 +46,9 @@ export async function openHarness(overrides: Record<string, string> = {}): Promi
   const owner = new pg.Client({ connectionString: process.env.TEST_OWNER_URL });
   await owner.connect();
   const redis = new Redis(env.REDIS_URL);
+  // Phase 16 review: platform admins need 2FA on before any /admin route works, so the test admin always has it
+  // (with a known secret; login() below completes the code step for it).
+  await prisma.user.updateMany({ where: { email: DEMO.platformAdmin, totpSecretEnc: null }, data: { totpSecretEnc: encrypt(env.ENCRYPTION_KEY, TEST_TOTP_SECRET) } });
   return {
     app,
     env,
@@ -155,8 +159,26 @@ export async function register(h: Harness, over: Record<string, unknown> = {}) {
   return { ...r, email, token: r.body?.accessToken as string, cookie: r.cookies.rt?.value as string };
 }
 
+/** The test platform admin's TOTP secret (base32), set by openHarness. Only test users ever have this one. */
+export const TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+
+/** A valid code for a user with the test secret, never refused as a replay (tests sign in many times a minute). */
+export async function testTotp(h: Harness, userId: string): Promise<string> {
+  const used = await h.redis.keys(`mfa:used:${userId}:*`);
+  if (used.length) await h.redis.del(...used);
+  return totp(TEST_TOTP_SECRET);
+}
+
 export async function login(h: Harness, email: string, password = PASSWORD, extra: Record<string, unknown> = {}) {
-  const r = await call(h, "POST", "/auth/login", { body: { email, password, ...extra }, ip: freshIp() });
+  let r = await call(h, "POST", "/auth/login", { body: { email, password, ...extra }, ip: freshIp() });
+  // A user with the test TOTP secret (the platform admin) gets the second step done for them; any other user with 2FA
+  // on gets the MFA answer back unchanged, as before.
+  if (r.status === 200 && r.body?.mfaRequired) {
+    const u = await h.prisma.user.findUnique({ where: { email }, select: { id: true, totpSecretEnc: true } });
+    if (u?.totpSecretEnc && decrypt(h.env.ENCRYPTION_KEY, u.totpSecretEnc) === TEST_TOTP_SECRET) {
+      r = await call(h, "POST", "/auth/2fa/verify", { body: { mfaToken: r.body.mfaToken, code: await testTotp(h, u.id) }, ip: freshIp() });
+    }
+  }
   return { ...r, token: r.body?.accessToken as string, cookie: r.cookies.rt?.value as string };
 }
 

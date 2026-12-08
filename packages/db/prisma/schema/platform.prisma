@@ -12,6 +12,10 @@ model Plan {
   providerPlanIds Json     @default("{}") @map("provider_plan_ids")
   isPublic        Boolean  @default(true) @map("is_public")
   sort            Int      @default(0)
+  /// Phase 16 (Dev A, migration 20261211000200_plan_editing): the yearly price was set by hand (else 10 × monthly),
+  /// and the provider price ids this plan used before (salons still paying them keep their price).
+  yearlyPriceSet  Boolean  @default(false) @map("yearly_price_set")
+  priceHistory    Json     @default("[]") @map("price_history")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   tenants         Tenant[] @relation("Tenant_planId")
@@ -67,6 +71,22 @@ model Subscription {
   quantity               Int                @default(1)
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Phase 16 (Dev A, migration 20261211000100_saas_billing): the plan paid for, a downgrade waiting for the period's
+  /// end, the provider's price, and the newest provider event applied (older ones are ignored). No relation fields:
+  /// the foreign keys to plans are in the migration only.
+  planId                 String?            @map("plan_id") @db.Uuid
+  pendingPlanId          String?            @map("pending_plan_id") @db.Uuid
+  pendingInterval        String?            @map("pending_interval")
+  providerPriceId        String?            @map("provider_price_id")
+  lastEventAt            DateTime?          @map("last_event_at") @db.Timestamptz(3)
+  cancelledAt            DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+  /// Phase 16 review (migration 20261211000300_billing_review): a second paid subscription, cancelled at the provider at
+  /// once and kept for the record (refunded by hand); the price a waiting downgrade replaced; the most units paid this
+  /// period; the quantities last pushed to the provider.
+  duplicateAt            DateTime?          @map("duplicate_at") @db.Timestamptz(3)
+  pendingFromPriceId     String?            @map("pending_from_price_id")
+  periodQuantity         Int                @default(1) @map("period_quantity")
+  synced                 Json?
 
   @@index([tenantId])
   @@map("subscriptions")
@@ -76,7 +96,7 @@ model PlatformInvoice {
   id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId          String        @map("tenant_id") @db.Uuid
   tenant            Tenant        @relation("PlatformInvoice_tenantId", fields: [tenantId], references: [id], onDelete: Cascade)
-  number            String        @unique
+  number            String        @unique @default(dbgenerated("('SC-'::text || lpad((nextval('platform_invoice_number_seq'::regclass))::text, 6, '0'::text))"))
   amount            Decimal       @db.Decimal(12, 2)
   tax               Decimal       @default(0) @db.Decimal(12, 2)
   currency          String        @default("CAD")
@@ -87,6 +107,14 @@ model PlatformInvoice {
   paidAt            DateTime?     @map("paid_at") @db.Timestamptz(3)
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Phase 16 (Dev A, migration 20261211000100_saas_billing): which provider billed it, the amount before tax, the
+  /// period it covers, its lines ([{ description, quantity, amount }]) and the provider's own page for it.
+  provider          String?
+  subtotal          Decimal       @default(0) @db.Decimal(12, 2)
+  periodStart       DateTime?     @map("period_start") @db.Timestamptz(3)
+  periodEnd         DateTime?     @map("period_end") @db.Timestamptz(3)
+  lines             Json          @default("[]")
+  hostedUrl         String?       @map("hosted_url")
 
   @@index([tenantId])
   @@map("platform_invoices")
@@ -118,6 +146,8 @@ model User {
   totpSecretEnc       String?             @map("totp_secret_enc")
   isPlatformAdmin     Boolean             @default(false) @map("is_platform_admin")
   lastLoginAt         DateTime?           @map("last_login_at") @db.Timestamptz(3)
+  /// Phase 16 review (item 24): this person's free trial was used (one per owner account).
+  trialUsedAt         DateTime?           @map("trial_used_at") @db.Timestamptz(3)
   createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt           DateTime?           @map("deleted_at") @db.Timestamptz(3)

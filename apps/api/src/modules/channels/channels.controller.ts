@@ -5,6 +5,7 @@ import { channelConnectSchema, channelTestSchema, type ChannelConnectInput, OWN_
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { InboxService } from "../messaging/inbox.service";
@@ -32,6 +33,7 @@ export class ChannelsController {
   }
 
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Put(":channel")
   connect(@Auth() a: AuthContext, @Param("channel") c: string, @Body(new ZodPipe(channelConnectSchema)) d: ChannelConnectInput) {
     if (channelOf(c) !== d.channel) throw new BadRequestException({ code: "VALIDATION_ERROR", message: "The channel doesn't match the address" });
@@ -39,12 +41,14 @@ export class ChannelsController {
   }
 
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Delete(":channel")
   disconnect(@Auth() a: AuthContext, @Param("channel") c: string) {
     return this.channels.disconnect(a as TenantAuth, channelOf(c));
   }
 
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Post("sms/test")
   @HttpCode(200)
   test(@Auth() a: AuthContext, @Body(new ZodPipe(channelTestSchema)) d: { to: string }) {

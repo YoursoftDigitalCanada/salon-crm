@@ -7,6 +7,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { FAKE_AI_CALLS, FAKE_AI_SCRIPT, FAKE_AI_TRANSCRIPTS, type FakeAiAnswer } from "../ai/fake";
@@ -46,6 +47,7 @@ export class WhatsAppController {
   }
 
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Post("embedded-signup")
   @HttpCode(200)
   connect(@Auth() a: AuthContext, @Body(new ZodPipe(waSignupSchema)) d: WaSignupInput) {
@@ -53,6 +55,7 @@ export class WhatsAppController {
   }
 
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Delete("account")
   disconnect(@Auth() a: AuthContext) {
     return this.wa.disconnect(a as TenantAuth);
@@ -60,6 +63,7 @@ export class WhatsAppController {
 
   /** The number's quality and messaging limit, read from Meta now (review log #70). */
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Post("account/check")
   @HttpCode(200)
   check(@Auth() a: AuthContext) {
@@ -68,6 +72,7 @@ export class WhatsAppController {
 
   /** A number shared with the WhatsApp Business app: ask Meta again to copy its contacts and chats (review log #73). */
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Post("account/app-sync")
   @HttpCode(200)
   async appSync(@Auth() a: AuthContext) {
@@ -89,16 +94,19 @@ export class WaCatalogController {
     return this.catalog.view(a as TenantAuth);
   }
 
+  @NoImpersonation()
   @Put()
   connect(@Auth() a: AuthContext, @Body(new ZodPipe(catalogSchema)) d: { catalogId: string }) {
     return this.catalog.connect(a as TenantAuth, d.catalogId);
   }
 
+  @NoImpersonation()
   @Delete()
   disconnect(@Auth() a: AuthContext) {
     return this.catalog.disconnect(a as TenantAuth);
   }
 
+  @NoImpersonation()
   @Post("sync")
   @HttpCode(200)
   sync(@Auth() a: AuthContext) {
@@ -453,17 +461,20 @@ export class TeamWhatsAppController {
     return this.bot.view(a as TenantAuth);
   }
 
+  @NoImpersonation()
   @Post("code")
   @HttpCode(200)
   code(@Auth() a: AuthContext) {
     return this.bot.code(a as TenantAuth);
   }
 
+  @NoImpersonation()
   @Patch()
   prefs(@Auth() a: AuthContext, @Body(new ZodPipe(teamPrefsSchema)) d: z.infer<typeof teamPrefsSchema>) {
     return this.bot.prefs(a as TenantAuth, d);
   }
 
+  @NoImpersonation()
   @Delete()
   unlink(@Auth() a: AuthContext) {
     return this.bot.unlink(a as TenantAuth);

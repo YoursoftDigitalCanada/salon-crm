@@ -10,6 +10,11 @@ export const DEMO = {
     urbanOwner: "urban.owner@demo.test",
     multi: "multi.salon@demo.test",
   },
+  /**
+   * Phase 16: a platform admin for local development (users.is_platform_admin; the super-admin panel at /admin). No
+   * salon and, like the demo users, no password: tests set one, a developer uses "Forgot password" (mail is captured).
+   */
+  platformAdmin: "platform.admin@demo.test",
 } as const;
 
 export interface DemoTenantIds {
@@ -29,6 +34,7 @@ export interface DemoIds {
   glow: DemoTenantIds;
   urban: DemoTenantIds;
   userIds: Record<keyof typeof DEMO.users, string>;
+  platformAdminId: string;
 }
 
 interface TenantSpec {
@@ -261,7 +267,11 @@ async function seedTenantData(tx: Tx, spec: TenantSpec, ownerUserId: string): Pr
  * accepts correctly scoped writes.
  */
 export async function seedDemo(admin: PrismaClient, app: PrismaClient): Promise<DemoIds> {
+  // Demo data (and a platform admin with a known email) never goes into a production database (Phase 16 review).
+  if (process.env.NODE_ENV === "production") throw new Error("The demo seed refuses to run with NODE_ENV=production");
   await admin.tenant.deleteMany({ where: { id: { in: [DEMO.glow.id, DEMO.urban.id] } } });
+  // The platform admin is kept (upserted below), not deleted: its impersonation sessions in other salons keep it
+  // (impersonation_sessions → users is NO ACTION: who acted as whom is never erased with a user).
   await admin.user.deleteMany({ where: { email: { in: Object.values(DEMO.users) } } });
 
   const userIds = {} as Record<keyof typeof DEMO.users, string>;
@@ -269,6 +279,13 @@ export async function seedDemo(admin: PrismaClient, app: PrismaClient): Promise<
     const name = key === "glowOwner" ? "Meera Kapoor" : key === "urbanOwner" ? "Daniel Brooks" : "Asha Multi";
     userIds[key] = (await admin.user.create({ data: { email, name, emailVerifiedAt: new Date() } })).id;
   }
+  const platformAdminId = (
+    await admin.user.upsert({
+      where: { email: DEMO.platformAdmin },
+      create: { email: DEMO.platformAdmin, name: "Platform Admin", emailVerifiedAt: new Date(), isPlatformAdmin: true },
+      update: { name: "Platform Admin", isPlatformAdmin: true, deletedAt: null },
+    })
+  ).id;
 
   for (const key of ["glow", "urban"] as const) {
     const s = SPECS[key];
@@ -283,5 +300,5 @@ export async function seedDemo(admin: PrismaClient, app: PrismaClient): Promise<
   const urban = await withTenant(app, DEMO.urban.id, (tx) => seedTenantData(tx, SPECS.urban, userIds.urbanOwner), { timeout: 60_000 });
   // Phase 15: build the clients report's lifetime view (rpt.client_visits) for the seeded salons, as stats.rebuild would.
   await admin.$queryRaw`SELECT app_rpt_refresh()`;
-  return { glow, urban, userIds };
+  return { glow, urban, userIds, platformAdminId };
 }

@@ -58,6 +58,22 @@ export const envSchema = baseEnvSchema.extend({
    */
   PAYMENTS_MODE: z.enum(["fake", "live"]).optional(),
   /**
+   * SaaS billing (Phase 16, Dev A): the PLATFORM's own Stripe account (Razorpay for India salons) where salons pay their
+   * subscription, apart from each salon's own payments above. fake = no network: checkout opens a local test page
+   * (GET /dev/billing/checkout/:id) and every change answers with the provider's signed webhooks through the real
+   * webhook path; live = the providers' APIs. Default: live in production, fake elsewhere.
+   */
+  BILLING_MODE: z.enum(["fake", "live"]).optional(),
+  /** Stripe Dashboard → Developers → API keys (the platform account), and the signing secret of its webhook endpoint
+   * POST /api/v1/webhooks/stripe. Unset in live mode: salons can't start paying (409 BILLING_NOT_CONFIGURED). */
+  BILLING_STRIPE_SECRET_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,}$/, "BILLING_STRIPE_SECRET_KEY: sk_… or rk_…").optional()),
+  BILLING_STRIPE_WEBHOOK_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,}$/, "BILLING_STRIPE_WEBHOOK_SECRET: whsec_…").optional()),
+  /** Razorpay Dashboard → Account & Settings → API keys (the platform account), and its webhook's secret for
+   * POST /api/v1/webhooks/razorpay. */
+  BILLING_RAZORPAY_KEY_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^rzp_(test|live)_[A-Za-z0-9]{8,}$/, "BILLING_RAZORPAY_KEY_ID: rzp_…").optional()),
+  BILLING_RAZORPAY_KEY_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(8).optional()),
+  BILLING_RAZORPAY_WEBHOOK_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(8).optional()),
+  /**
    * Messaging channels each salon connects in Settings → Channels (Telegram and Viber bots, its own Twilio account).
    * fake = no network: a local stand-in answers as the providers do and keeps what was sent (GET /dev/channels);
    * live = the providers' APIs. Default: live in production, fake elsewhere.
@@ -147,12 +163,22 @@ export const envSchema = baseEnvSchema.extend({
   R2_PRIVATE_BUCKET: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
+  /**
+   * Phase 16: the super-admin panel's own connection (PLAN.md §4: "a separate platform connection role with BYPASSRLS,
+   * only on /v1/admin/*"), as role app_platform (packages/db/scripts/setup-local.mjs). Used by the admin module only.
+   * Unset: every /admin route answers 503 ADMIN_DISABLED (after the platform-admin check).
+   */
+  DATABASE_PLATFORM_URL: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().refine((v) => /^postgres(ql)?:\/\//.test(v), "DATABASE_PLATFORM_URL must start with postgres:// or postgresql://").optional(),
+  ),
 });
 
 export type Env = Omit<z.infer<typeof envSchema>, "VOICE_PUBLIC_URL"> & {
   VOICE_PUBLIC_URL: string;
   COOKIE_SECURE: boolean;
   PAYMENTS_MODE: "fake" | "live";
+  BILLING_MODE: "fake" | "live";
   CHANNELS_MODE: "fake" | "live";
   DNS_MODE: "fake" | "live";
   AI_MODE: "fake" | "live";
@@ -179,6 +205,7 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
   const production = env.NODE_ENV === "production";
   if (production && env.PAYMENTS_MODE === "fake")
     throw new Error("PAYMENTS_MODE=fake is for development and tests only");
+  if (production && env.BILLING_MODE === "fake") throw new Error("BILLING_MODE=fake is for development and tests only");
   if (production && env.CHANNELS_MODE === "fake") throw new Error("CHANNELS_MODE=fake is for development and tests only");
   if (production && env.DNS_MODE === "fake") throw new Error("DNS_MODE=fake is for development and tests only");
   if (production && env.AI_MODE === "fake") throw new Error("AI_MODE=fake is for development and tests only");
@@ -188,6 +215,7 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? production,
     PAYMENTS_MODE: env.PAYMENTS_MODE ?? (production ? "live" : "fake"),
+    BILLING_MODE: env.BILLING_MODE ?? (production ? "live" : "fake"),
     CHANNELS_MODE: env.CHANNELS_MODE ?? (production ? "live" : "fake"),
     DNS_MODE: env.DNS_MODE ?? (production ? "live" : "fake"),
     AI_MODE: env.AI_MODE ?? (production ? "live" : "fake"),

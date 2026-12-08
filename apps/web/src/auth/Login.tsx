@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
@@ -17,7 +17,11 @@ export default function Login() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [mfaToken, setMfaToken] = useState<string | null>(null)
+  // Google sign-in with 2FA on comes back here with the MFA token in the fragment (Phase 16): the same code step.
+  const [mfaToken, setMfaToken] = useState<string | null>(() => /^#mfa=([A-Za-z0-9._%-]+)$/.exec(location.hash)?.[1] ?? null)
+  useEffect(() => {
+    if (location.hash.startsWith('#mfa=')) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: location.state })
+  }, [location, navigate])
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(() => {

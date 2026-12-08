@@ -23,7 +23,7 @@ export interface ClientMeta {
 export interface SessionPayload {
   accessToken: string;
   expiresIn: number;
-  user: { id: string; email: string; name: string; phone: string | null; locale: string; emailVerified: boolean; totpEnabled: boolean; avatarUrl: string | null };
+  user: { id: string; email: string; name: string; phone: string | null; locale: string; emailVerified: boolean; totpEnabled: boolean; avatarUrl: string | null; isPlatformAdmin: boolean };
   tenant: {
     id: string;
     name: string;
@@ -44,6 +44,8 @@ export interface SessionPayload {
     onboarded: boolean;
   } | null;
   tenants: { id: string; name: string; slug: string; status: string; role: string; logoUrl: string | null }[];
+  /** Phase 16: present while a platform admin acts as this user (the dashboard shows who is really acting). */
+  impersonation?: { sessionId: string; by: { id: string; name: string; email: string }; expiresAt: string };
 }
 
 export type LoginResult = { kind: "session"; session: SessionPayload; refreshToken: string } | { kind: "mfa"; mfaToken: string };
@@ -139,6 +141,16 @@ export class AuthService {
     return this.finishLogin(user.id, claims.tid ?? undefined, meta, "totp");
   }
 
+  /**
+   * Sign-in by another proof than the password (Google). Phase 16 review fix: 2FA applies to every way in, so a user
+   * with TOTP on gets the same second step as a password login (an MFA token, then POST /auth/mfa/verify).
+   */
+  async externalLogin(userId: string, meta: ClientMeta, method: string): Promise<LoginResult> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { totpSecretEnc: true } });
+    if (user?.totpSecretEnc) return { kind: "mfa", mfaToken: await this.tokens.signMfa(userId, null) };
+    return { kind: "session", ...(await this.finishLogin(userId, undefined, meta, method)) };
+  }
+
   async finishLogin(userId: string, preferredTenant: string | undefined, meta: ClientMeta, method: string) {
     await this.prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
     const { familyId, token } = await this.tokens.startSession(userId, meta);
@@ -173,7 +185,7 @@ export class AuthService {
   // ---------------------------------------------------------------- session payload
 
   /** Access token + who/where: the preferred salon if the user may use it, else their first active one, else none. */
-  async buildSession(userId: string, familyId: string, preferredTenant?: string): Promise<SessionPayload> {
+  async buildSession(userId: string, familyId: string, preferredTenant?: string, imp?: { impersonatorId: string; expiresInS: number }): Promise<SessionPayload> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     const list = await withUser(this.prisma, userId, (tx) => myTenants(tx));
     const active = list.filter((t) => t.member_status === "active" && !["cancelled"].includes(t.status));
@@ -204,8 +216,8 @@ export class AuthService {
       }
     }
     return {
-      accessToken: await this.tokens.signAccess(userId, familyId, tenant?.id ?? null),
-      expiresIn: ACCESS_TTL_S,
+      accessToken: await this.tokens.signAccess(userId, familyId, tenant?.id ?? null, imp),
+      expiresIn: imp ? Math.max(1, Math.min(ACCESS_TTL_S, Math.floor(imp.expiresInS))) : ACCESS_TTL_S,
       user: {
         id: user.id,
         email: user.email,
@@ -215,6 +227,7 @@ export class AuthService {
         emailVerified: user.emailVerifiedAt !== null,
         totpEnabled: user.totpSecretEnc !== null,
         avatarUrl: user.avatarUrl,
+        isPlatformAdmin: user.isPlatformAdmin,
       },
       tenant,
       tenants: active.map((t) => ({ id: t.tenant_id, name: t.name, slug: t.slug, status: t.status, role: t.role, logoUrl: t.logo_url })),

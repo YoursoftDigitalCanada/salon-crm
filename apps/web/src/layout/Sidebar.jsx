@@ -1,4 +1,7 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
+import { useAuth } from '../app/auth'
 import Icon from '../components/Icon'
 import { Avatar, MenuItem, Popover } from '../components/ui'
 import { useApp } from '../app/store'
@@ -30,6 +33,11 @@ export function BrandMark({ size = 48, bare = false }) {
 
 function UserMenu() {
   const { user, go, openModal, replayIntro } = useApp()
+  const { session } = useAuth()
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  /* Phase 16: the super-admin panel, for platform admins only (not while acting as someone) */
+  const platformAdmin = !!session?.user.isPlatformAdmin && !session.impersonation
   const [open, setOpen] = useState(false)
   const anchor = useRef(null)
   const close = useCallback(() => setOpen(false), [])
@@ -58,6 +66,11 @@ function UserMenu() {
         <MenuItem icon="replay" onClick={() => (close(), replayIntro())}>
           Replay intro
         </MenuItem>
+        {platformAdmin ? (
+          <MenuItem icon="shield" onClick={() => (close(), navigate('/admin'))}>
+            {t('admin.open')}
+          </MenuItem>
+        ) : null}
         <hr />
         <MenuItem icon="logout" tone="danger" onClick={() => (close(), openModal('logout'))}>
           Log out

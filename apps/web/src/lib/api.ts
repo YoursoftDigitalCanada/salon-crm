@@ -16,6 +16,8 @@ export interface SessionUser {
   emailVerified: boolean
   totpEnabled: boolean
   avatarUrl: string | null
+  /** Phase 16: may open the super-admin panel (/admin). */
+  isPlatformAdmin?: boolean
 }
 
 export interface SessionTenant {
@@ -43,6 +45,23 @@ export interface Session {
   user: SessionUser
   tenant: SessionTenant | null
   tenants: { id: string; name: string; slug: string; status: string; role: string; logoUrl: string | null }[]
+  /** Phase 16: a platform admin acting as this member (short-lived, no refresh cookie of its own). */
+  impersonation?: Impersonation
+}
+
+export interface Impersonation {
+  sessionId: string
+  by: { id: string; name: string; email: string }
+  expiresAt: string
+}
+
+/**
+ * When to act on a session's clock (ms from now). A normal session renews a minute before its access token runs out.
+ * An impersonation can't renew (the refresh cookie is the admin's own): at its end the admin's session comes back.
+ */
+export function sessionTimerMs(s: Pick<Session, 'expiresIn' | 'impersonation'>, now = Date.now()): number {
+  if (s.impersonation) return Math.max(0, Date.parse(s.impersonation.expiresAt) - now)
+  return Math.max(10_000, (s.expiresIn - 60) * 1000)
 }
 
 export class ApiError extends Error {
@@ -81,11 +100,19 @@ type SessionListener = (s: Session | null, reason?: 'expired' | 'signed-out') =>
 
 const TENANT_KEY = 'salon:tenant'
 let accessToken: string | null = null
+let impersonating = false
+let current: Session | null = null
+let ending: Promise<Session | null> | null = null
+const endListeners = new Set<() => void>()
 let refreshing: Promise<Session | null> | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<SessionListener>()
 
 export const getAccessToken = () => accessToken
+/** Is a platform admin acting as someone in this tab? */
+export const isImpersonating = () => impersonating
+/** The signed-in salon's status as the session last said it (Phase 16 billing: trial, active, read_only…). */
+export const currentTenantStatus = (): string | null => current?.tenant?.status ?? null
 
 /** The salon to come back to after a reload (the API picks the first one otherwise). */
 export function rememberedTenant(): string | undefined {
@@ -105,25 +132,30 @@ export function onSession(fn: SessionListener): () => void {
 export function adoptSession(s: Session | null, reason?: 'expired' | 'signed-out'): Session | null {
   clearTimeout(refreshTimer)
   accessToken = s?.accessToken ?? null
+  impersonating = !!s?.impersonation
+  current = s
   try {
-    if (s?.tenant) localStorage.setItem(TENANT_KEY, s.tenant.id)
+    // An impersonated salon isn't remembered: the next refresh is the admin's own session.
+    if (s?.tenant && !s.impersonation) localStorage.setItem(TENANT_KEY, s.tenant.id)
     else if (s === null && reason === 'signed-out') localStorage.removeItem(TENANT_KEY)
   } catch {
     /* storage unavailable: the API picks a salon */
   }
   if (s) {
-    // Renew a minute before the access token runs out, so requests rarely meet a 401.
-    const ms = Math.max(10_000, (s.expiresIn - 60) * 1000)
-    refreshTimer = setTimeout(() => void refreshSession().catch(() => undefined), ms)
+    // Renew a minute before the access token runs out, so requests rarely meet a 401 (an impersonation: at its end,
+    // the refresh cookie brings the admin's own session back).
+    refreshTimer = setTimeout(() => void (s.impersonation ? endImpersonation() : refreshSession()).catch(() => undefined), sessionTimerMs(s))
   }
   listeners.forEach((fn) => fn(s, reason))
   return s
 }
 
-async function send(path: string, init: RequestInit & { auth: boolean }): Promise<Response> {
+async function send(path: string, opts: RequestInit & { auth: boolean; token?: string | null }): Promise<Response> {
+  const { token: given, ...init } = opts
   const headers = new Headers(init.headers)
   if (init.body !== undefined && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
-  if (init.auth && accessToken) headers.set('authorization', `Bearer ${accessToken}`)
+  const token = given === undefined ? accessToken : given
+  if (init.auth && token) headers.set('authorization', `Bearer ${token}`)
   try {
     return await fetch(`${API_URL}${path}`, { ...init, headers, credentials: 'include' })
   } catch (err) {
@@ -184,6 +216,48 @@ async function otherRefreshSettled(): Promise<void> {
  * answer is retried once (the other tab's cookie is ours too). Resolves null when the session is over.
  */
 export function refreshSession(tenantId?: string): Promise<Session | null> {
+  // While impersonating, the refresh cookie is the admin's own: a refresh would silently swap this tab to the admin
+  // (review fix). Reloads (realtime tenant.updated, a settings save) keep the impersonated session as it is; an
+  // impersonation ends only through endImpersonation().
+  if (impersonating) return Promise.resolve(current)
+  return refreshCookie(tenantId)
+}
+
+/**
+ * End this tab's impersonation properly: stop it on the server while its token still works (best effort), drop
+ * everything loaded as the member (onImpersonationEnd: the query cache), then the admin's own session from the
+ * refresh cookie — or nothing, when `then` is 'signed-out' (the admin signed out, here or in another tab).
+ */
+export function endImpersonation(then: 'admin' | 'signed-out' = 'admin'): Promise<Session | null> {
+  if (ending) return ending
+  if (!impersonating) return then === 'signed-out' ? Promise.resolve(adoptSession(null, 'signed-out')) : refreshCookie()
+  const token = accessToken
+  const p = (async () => {
+    clearTimeout(refreshTimer)
+    try {
+      await send('/impersonation/stop', { method: 'POST', auth: true, token })
+    } catch {
+      /* already over, or offline: the server ends it at its expiry */
+    }
+    impersonating = false
+    accessToken = null
+    endListeners.forEach((fn) => fn())
+    if (then === 'signed-out') return adoptSession(null, 'signed-out')
+    return refreshCookie().catch(() => adoptSession(null, 'expired'))
+  })().finally(() => {
+    ending = null
+  })
+  ending = p
+  return p
+}
+
+/** Run when an impersonation ends in this tab (app/query.ts clears the query cache: nothing of the member's stays). */
+export function onImpersonationEnd(fn: () => void): () => void {
+  endListeners.add(fn)
+  return () => endListeners.delete(fn)
+}
+
+function refreshCookie(tenantId?: string): Promise<Session | null> {
   if (refreshing && !tenantId) return refreshing
   const run = async (): Promise<Session | null> => {
     await otherRefreshSettled()
@@ -249,10 +323,22 @@ async function request(path: string, opts: RequestOptions): Promise<Response> {
     headers: opts.headers,
     auth,
   }
-  let res = await send(path, init)
+  // Which token this request carries, and whether it was an impersonation's (review fix: decided per request, not by
+  // what the tab is doing when the answer comes back).
+  const token = accessToken
+  const sentAsImpersonation = impersonating
+  let res = await send(path, { ...init, token })
   if (res.status === 401 && auth) {
     const err = await errorOf(res)
     if (!AUTH_RETRY_CODES.has(err.code)) throw err
+    if (sentAsImpersonation) {
+      // The impersonation ended (stopped or expired): end it in this tab; the request is never refreshed or replayed
+      // (it would run as the admin).
+      if (impersonating && accessToken === token) await endImpersonation().catch(() => null)
+      throw err
+    }
+    // Sent as someone else than the tab now is (an impersonation began meanwhile): never replay it under that token.
+    if (impersonating) throw err
     const s = await refreshSession()
     if (!s) throw err
     res = await send(path, init)
@@ -318,6 +404,10 @@ export async function printPdf(path: string): Promise<void> {
 export function resetClientForTests(): void {
   clearTimeout(refreshTimer)
   accessToken = null
+  impersonating = false
+  current = null
+  ending = null
   refreshing = null
   listeners.clear()
+  endListeners.clear()
 }

@@ -3,6 +3,7 @@ import { type ClientExport, clientExportSchema } from "@salon/shared";
 import { ZodPipe } from "@salon/server-kit";
 import type { FastifyReply } from "fastify";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import { ClientExportService } from "./export.service";
 
 const id = new ParseUUIDPipe();
@@ -16,6 +17,7 @@ export class ClientExportController {
   constructor(private readonly exports: ClientExportService) {}
 
   @RequirePerm("clients.view", "clients.export")
+  @NoImpersonation()
   @Post("export")
   @HttpCode(202)
   start(@Auth() a: AuthContext, @Body(new ZodPipe(clientExportSchema)) d: ClientExport) {

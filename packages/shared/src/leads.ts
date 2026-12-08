@@ -214,7 +214,8 @@ export interface FakeMetaLead {
  * event to the salon's room. Only these events are relayed.
  */
 export const REALTIME_RELAY_CHANNEL = "realtime-relay";
-export const RELAYED_EVENTS = ["leads.changed", "tasks.changed", "activity.changed", "settings.changed"] as const;
+// Phase 16 (Dev A): "tenant.updated" from the worker's billing job (a salon's billing status moved).
+export const RELAYED_EVENTS = ["leads.changed", "tasks.changed", "activity.changed", "settings.changed", "tenant.updated"] as const;
 export interface RelayMessage {
   tenantId: string;
   event: (typeof RELAYED_EVENTS)[number];

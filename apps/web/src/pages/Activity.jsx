@@ -78,7 +78,8 @@ export default function Activity() {
   const hlHour = Math.max(0, HOURS.indexOf(Math.min(19, Math.max(8, hourNow))))
   const people = Object.values(
     items.reduce((acc, a) => {
-      if (a.who) acc[a.who.id] = { id: a.who.id, name: a.who.name, actions: (acc[a.who.id]?.actions ?? 0) + 1 }
+      /* Phase 16: support acting as a member isn't that member's own activity */
+      if (a.who && !a.who.support) acc[a.who.id] = { id: a.who.id, name: a.who.name, actions: (acc[a.who.id]?.actions ?? 0) + 1 }
       return acc
     }, {}),
   )

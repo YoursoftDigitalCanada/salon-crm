@@ -83,14 +83,20 @@ export class TenantSetupService {
   private async seed(tx: Tx, id: string, slug: string, input: NewTenant, extra?: (tx: Tx, tenantId: string) => Promise<void>): Promise<void> {
     const preset = PRESETS[input.businessType];
     const country = input.country ?? countryForZone(input.timezone);
+    // Phase 16 review (item 24): one free trial per owner account. The first salon claims it; a further one starts
+    // without a trial, read-only until a plan is bought (billing stays open), as a salon whose trial ended.
+    const now = new Date();
+    const claimed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE users SET trial_used_at = ${now}, updated_at = now() WHERE id = ${input.ownerUserId}::uuid AND trial_used_at IS NULL RETURNING id`;
+    const trial = claimed.length > 0;
     await tx.tenant.create({
       data: {
         id,
         slug,
         name: input.businessName,
         businessType: input.businessType,
-        status: "trial",
-        trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
+        status: trial ? "trial" : "read_only",
+        trialEndsAt: trial ? new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000) : now,
         country,
         currency: input.currency ?? defaultCurrency(country),
         timezone: input.timezone,
@@ -99,6 +105,7 @@ export class TenantSetupService {
       },
     });
     await tx.membership.create({ data: { tenantId: id, userId: input.ownerUserId, role: "owner" } });
+    if (!trial) await tx.tenantBilling.create({ data: { tenantId: id, restrictedSince: now, restrictedReason: "trial_ended" } });
     const branch = await tx.branch.create({
       data: { tenantId: id, name: input.businessName, timezone: input.timezone, phone: input.phone ?? null, isDefault: true },
     });

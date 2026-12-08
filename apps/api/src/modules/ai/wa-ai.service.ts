@@ -85,8 +85,18 @@ export class WaAiService {
     try {
       const voice = m.type === "audio" && m.media?.id ? m.media : null;
       if (!this.available || !(voice || (m.type === "text" && m.text?.trim()))) return;
-      const acct = await withTenant(this.prisma, tenantId, (tx) => tx.waAccount.findFirst({ where: { tenantId, deletedAt: null, status: "connected" }, select: { aiReplies: true } }));
+      const [acct, t] = await withTenant(this.prisma, tenantId, (tx) =>
+        Promise.all([
+          tx.waAccount.findFirst({ where: { tenantId, deletedAt: null, status: "connected" }, select: { aiReplies: true } }),
+          tx.tenant.findUnique({ where: { id: tenantId }, select: { status: true } }),
+        ]),
+      );
       if (!acct?.aiReplies) return;
+      // Phase 16 review (item 12): no AI reply while the salon is read-only or suspended (the message stays for the team).
+      if (t?.status === "read_only" || t?.status === "suspended") {
+        this.log.log(`AI reply in ${conversationId} not sent: the salon is ${t.status} (subscription)`);
+        return;
+      }
       if (await this.touch(tenantId, conversationId)) return;
       // A voice note (review log #63): heard first, its words kept on the Inbox message for the team and the model.
       if (voice && !(await this.hear(tenantId, conversationId, m.id, voice))) return;

@@ -14,6 +14,7 @@ import {
 import { Public } from "@salon/server-kit";
 import type { FastifyReply } from "fastify";
 import { Auth, type AuthContext, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import { GcalSyncService } from "./gcal-sync.service";
 
 const id = new ParseUUIDPipe();
@@ -29,12 +30,14 @@ export class GcalController {
   }
 
   /** Where to send the browser: Google's consent page for this stylist's calendar. */
+  @NoImpersonation()
   @Post("staff/:id/gcal/connect")
   @HttpCode(200)
   connect(@Auth() a: AuthContext, @Param("id", id) staffId: string) {
     return this.gcal.connect(a as TenantAuth, staffId);
   }
 
+  @NoImpersonation()
   @Delete("staff/:id/gcal")
   @HttpCode(204)
   async disconnect(@Auth() a: AuthContext, @Param("id", id) staffId: string) {

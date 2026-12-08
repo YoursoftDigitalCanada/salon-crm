@@ -6,6 +6,8 @@ import { CLOSURE_MAX_DAYS } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
+import { BillingService } from "../billing/billing.service";
+import { assertPlanRoom } from "../billing/limits";
 import { PRISMA } from "../../infra/infra.module";
 
 const notFound = (what: string) => new NotFoundException({ code: "NOT_FOUND", message: `${what} not found` });
@@ -83,6 +85,7 @@ export class SetupService {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly billing: BillingService,
   ) {}
 
   private tx<T>(a: TenantAuth, fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -138,9 +141,11 @@ export class SetupService {
     });
   }
 
-  createBranch(a: TenantAuth, d: BranchCreate) {
-    return this.change(a, "branches", "branch.create", async (tx) => {
+  async createBranch(a: TenantAuth, d: BranchCreate) {
+    const out = await this.change(a, "branches", "branch.create", async (tx) => {
       if (d.isDefault && d.isActive === false) throw invalid("VALIDATION_ERROR", "The main branch must be open", "isActive");
+      // Phase 16: the plan's branch limit (open branches; a per-location plan bills each one instead).
+      if (d.isActive ?? true) await assertPlanRoom(tx, a.tenantId, "branches");
       if (d.isDefault) {
         await this.lockDefaults(tx, a.tenantId, "branch");
         await tx.branch.updateMany({ where: { tenantId: a.tenantId, isDefault: true }, data: { isDefault: false } });
@@ -171,13 +176,16 @@ export class SetupService {
       const hours = await tx.businessHour.findMany({ where: { branchId: b.id } });
       return { out: { ...branchOut(b), hours: hoursOut(hours) }, entityId: b.id };
     });
+    this.billing.syncItemsLater(a.tenantId);
+    return out;
   }
 
-  updateBranch(a: TenantAuth, id: string, d: BranchUpdate) {
-    return this.change(a, "branches", "branch.update", async (tx) => {
+  async updateBranch(a: TenantAuth, id: string, d: BranchUpdate) {
+    const out = await this.change(a, "branches", "branch.update", async (tx) => {
       // Lock before reading, so the "is it the main branch" checks see the result of any change just ahead of us.
       if (d.isDefault !== undefined || d.isActive !== undefined) await this.lockDefaults(tx, a.tenantId, "branch");
       const b = await this.branch(tx, a.tenantId, id);
+      if (d.isActive === true && !b.isActive) await assertPlanRoom(tx, a.tenantId, "branches");
       const willBeDefault = d.isDefault ?? b.isDefault;
       const willBeActive = d.isActive ?? b.isActive;
       if (b.isDefault && d.isDefault === false) throw invalid("DEFAULT_BRANCH_REQUIRED", "Make another branch the main one instead", "isDefault");
@@ -200,6 +208,8 @@ export class SetupService {
       });
       return { out: branchOut(next), entityId: b.id, diff: d as Prisma.InputJsonValue };
     });
+    if (d.isActive !== undefined) this.billing.syncItemsLater(a.tenantId);
+    return out;
   }
 
   removeBranch(a: TenantAuth, id: string) {

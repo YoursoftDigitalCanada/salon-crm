@@ -17,6 +17,7 @@ import { ZodPipe } from "@salon/server-kit";
 import { z } from "zod";
 import { AuditService } from "../../common/audit.service";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import { PRISMA } from "../../infra/infra.module";
 
 export const NUMBER_MODES = ["ai_always", "after_hours", "overflow", "no_answer", "forward_only"] as const;
@@ -70,6 +71,7 @@ export class PhoneNumbersController {
     return { data: rows.map(out) };
   }
 
+  @NoImpersonation()
   @Patch(":id")
   async update(@Auth() a: AuthContext, @Param("id", id) nid: string, @Body(new ZodPipe(phoneNumberUpdateSchema)) body: PhoneNumberUpdate) {
     const t = a as TenantAuth;

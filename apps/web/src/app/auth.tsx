@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { adoptUserLocale } from '../i18n'
-import { adoptSession, api, onSession, refreshSession, type Session } from '../lib/api'
+import { adoptSession, api, endImpersonation, isImpersonating, onSession, refreshSession, type Session } from '../lib/api'
 
 export type AuthStatus = 'loading' | 'signed-out' | 'signed-in'
 
@@ -72,6 +72,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus((cur) => (cur === 'loading' ? 'signed-out' : cur))
     })
     const onMessage = (e: MessageEvent<{ type: string }>) => {
+      // While this tab impersonates, another tab's sign-in, switch or sign-out ends the impersonation properly (stop,
+      // clear what was loaded as the member, then the admin's own session or none) rather than swapping it silently.
+      if (isImpersonating() && ['signed-out', 'switched', 'signed-in'].includes(e.data?.type)) {
+        void endImpersonation(e.data.type === 'signed-out' ? 'signed-out' : 'admin').catch(() => undefined)
+        return
+      }
       if (e.data?.type === 'signed-out') adoptSession(null, 'signed-out')
       if (e.data?.type === 'switched' || e.data?.type === 'signed-in') void refreshSession().catch(() => undefined)
     }
@@ -104,6 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async () => {
+    // Signing out while acting as someone stops that first (review fix), so no impersonation is left live.
+    if (isImpersonating()) await endImpersonation('signed-out').catch(() => undefined)
     try {
       await api('/auth/logout', { method: 'POST', auth: false })
     } finally {

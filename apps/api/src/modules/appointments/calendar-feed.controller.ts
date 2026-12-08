@@ -2,6 +2,7 @@ import { Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDP
 import { Public } from "@salon/server-kit";
 import type { FastifyReply } from "fastify";
 import { Auth, type AuthContext, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import { CalendarFeedService } from "./calendar-feed.service";
 
 const id = new ParseUUIDPipe();
@@ -17,12 +18,14 @@ export class CalendarFeedController {
   }
 
   /** Make (or replace) the feed link; it is shown only in this answer. */
+  @NoImpersonation()
   @Post("staff/:id/ics")
   @HttpCode(201)
   create(@Auth() a: AuthContext, @Param("id", id) staffId: string) {
     return this.feeds.create(a as TenantAuth, staffId);
   }
 
+  @NoImpersonation()
   @Delete("staff/:id/ics")
   @HttpCode(204)
   async remove(@Auth() a: AuthContext, @Param("id", id) staffId: string) {

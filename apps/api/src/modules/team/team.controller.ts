@@ -4,6 +4,7 @@ import { acceptInviteSchema, inviteSchema, PERMISSIONS, ROLE_PERMISSIONS, tokenS
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { z } from "zod";
 import { Auth, type AuthContext, MaybeAuth, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import type { Env } from "../../env";
 import { ENV } from "../../infra/infra.module";
 import { AuthService } from "../auth/auth.service";
@@ -29,12 +30,14 @@ export class TeamController {
   }
 
   @RequirePerm("team.manage")
+  @NoImpersonation()
   @Patch("members/:id")
   update(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodPipe(updateMemberSchema)) body: z.infer<typeof updateMemberSchema>) {
     return this.team.update(a as TenantAuth, id, body);
   }
 
   @RequirePerm("team.manage")
+  @NoImpersonation()
   @Delete("members/:id")
   @HttpCode(204)
   async remove(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {
@@ -48,12 +51,14 @@ export class TeamController {
   }
 
   @RequirePerm("team.manage")
+  @NoImpersonation()
   @Post("invitations")
   invite(@Auth() a: AuthContext, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>) {
     return this.team.invite(a as TenantAuth, body.email, body.role);
   }
 
   @RequirePerm("team.manage")
+  @NoImpersonation()
   @Delete("invitations/:id")
   @HttpCode(204)
   async revoke(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {

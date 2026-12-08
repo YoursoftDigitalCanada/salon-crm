@@ -1,0 +1,40 @@
+// Phase 16 (Dev B): the super-admin panel's own tables (migration 20261211000500_super_admin). Written by hand, like
+// the later phases' models. No relation fields: the foreign keys to users, tenants and announcements are in the
+// migration only, so platform.prisma stays as it is.
+
+/// A platform admin acting as a salon member for a short time (POST /admin/tenants/:id/impersonate). Its id is the
+/// access token's session id; the start, the stop and every write made meanwhile are in audit_logs with both people.
+model ImpersonationSession {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  adminUserId  String    @map("admin_user_id") @db.Uuid
+  targetUserId String    @map("target_user_id") @db.Uuid
+  reason       String
+  ip           String?
+  userAgent    String?   @map("user_agent")
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  endedAt      DateTime? @map("ended_at") @db.Timestamptz(3)
+  /// stopped (by the session itself), stopped_by_admin (from the panel), expired
+  endReason    String?   @map("end_reason")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, startedAt])
+  @@index([adminUserId])
+  @@map("impersonation_sessions")
+}
+
+/// A user closed a global announcement's banner (each user sees only their own rows: RLS on app.user_id).
+model AnnouncementDismissal {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  announcementId String   @map("announcement_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_dismissals")
+}

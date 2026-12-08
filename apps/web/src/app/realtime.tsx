@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
-import { adoptSession, API_ORIGIN, getAccessToken } from '../lib/api'
+import { adoptSession, API_ORIGIN, endImpersonation, getAccessToken, isImpersonating } from '../lib/api'
 import { useAuth } from './auth'
 
 const SocketContext = createContext<Socket | null>(null)
@@ -32,6 +32,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     })
     const refresh = () => {
       void qc.invalidateQueries()
+      // While impersonating, reload() keeps the impersonated session (lib/api refreshSession): never the admin's.
       void reload().catch(() => undefined)
     }
     s.on('tenant.updated', refresh)
@@ -81,10 +82,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('waitlist.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'waitlist'] }))
     s.on('walk_ins.changed', () => void qc.invalidateQueries({ queryKey: ['calendar', 'walk-ins'] }))
     s.on('membership.changed', refresh)
-    s.on('session.ended', () => adoptSession(null, 'expired'))
+    // An impersonation's session ended (stopped from the panel, or expired): the admin's own session comes back.
+    s.on('session.ended', () => (isImpersonating() ? void endImpersonation().catch(() => undefined) : adoptSession(null, 'expired')))
     s.on('connect_error', (err: Error & { data?: { code?: string } }) => {
       const code = err.data?.code
-      if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') void reload().catch(() => undefined)
+      if ((code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') && isImpersonating()) void endImpersonation().catch(() => undefined)
+      else if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED') void reload().catch(() => undefined)
       else if (code === 'NO_ACCESS' || code === 'TENANT_SUSPENDED') s.disconnect()
     })
     // Published once connected, so consumers only see a live socket.

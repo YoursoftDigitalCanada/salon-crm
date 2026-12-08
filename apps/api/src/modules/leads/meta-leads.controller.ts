@@ -6,6 +6,7 @@ import { createHmac } from "node:crypto";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { fakeMetaExpire, fakeMetaLead, fakeMetaSignup } from "./meta-leads.fake";
@@ -22,12 +23,14 @@ export class MetaLeadsController {
     return this.meta.view(a as TenantAuth);
   }
 
+  @NoImpersonation()
   @Post()
   @HttpCode(200)
   connect(@Auth() a: AuthContext, @Body(new ZodPipe(metaLeadsConnectSchema)) body: MetaLeadsConnect) {
     return this.meta.connect(a as TenantAuth, body);
   }
 
+  @NoImpersonation()
   @Delete()
   disconnect(@Auth() a: AuthContext) {
     return this.meta.disconnect(a as TenantAuth);

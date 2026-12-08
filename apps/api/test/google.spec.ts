@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { totp } from "../src/common/totp";
 import { call, type Harness, openHarness, ORIGIN, register, uniqueEmail } from "./support";
 
 interface FakeProfile {
@@ -161,6 +162,31 @@ describe("Google sign-in (fake provider)", () => {
 
     const badGrant = await finish((await start()).searchParams.get("state")!, null, "unknown-code");
     expect(badGrant.location.searchParams.get("error")).toBe("OAUTH_FAILED");
+  });
+
+  it("2FA on: Google sign-in asks for the code like a password sign-in (no cookie until the code)", async () => {
+    const existing = await register(h);
+    const setup = await call(h, "POST", "/auth/2fa/setup", { token: existing.token });
+    expect((await call(h, "POST", "/auth/2fa/enable", { token: existing.token, body: { code: totp(setup.body.secret) } })).status).toBe(204);
+    const r = await finish((await start("/calendar")).searchParams.get("state")!, { sub: `g-mfa-${Date.now()}`, email: existing.email, email_verified: true });
+    expect(r.location.origin + r.location.pathname).toBe(`${ORIGIN}/login`);
+    expect(r.location.searchParams.get("returnTo")).toBe("/calendar");
+    expect(r.cookies.rt).toBeUndefined();
+    const mfaToken = /^#mfa=(.+)$/.exec(r.location.hash)?.[1];
+    expect(mfaToken).toBeTruthy();
+    // The same second step as after a password: a wrong code is refused, the right one signs in.
+    expect((await call(h, "POST", "/auth/2fa/verify", { body: { mfaToken, code: "000000" } })).status).toBe(401);
+    // The enable step used this 30 s code already (codes are single-use): forget that, as another step would.
+    const used = await h.redis.keys(`mfa:used:${existing.body.user.id}:*`);
+    if (used.length) await h.redis.del(...used);
+    const ok = await call(h, "POST", "/auth/2fa/verify", { body: { mfaToken, code: totp(setup.body.secret) } });
+    expect(ok.status).toBe(200);
+    expect(ok.body.user.id).toBe(existing.body.user.id);
+    expect(ok.cookies.rt?.value).toBeTruthy();
+    // The access token isn't in the redirect at all, and nothing logged in without the code.
+    expect(String(r.headers.location)).not.toMatch(/accessToken|rt=/);
+    const logins = await h.owner.query(`SELECT diff FROM audit_logs WHERE user_id = $1 AND action = 'auth.login' ORDER BY created_at`, [existing.body.user.id]);
+    expect(logins.rows.map((x: { diff: { method: string } }) => x.diff.method)).toEqual(["totp"]);
   });
 
   it("ignores open-redirect attempts in returnTo", async () => {

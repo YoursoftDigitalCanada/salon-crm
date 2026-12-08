@@ -7,7 +7,7 @@
 // managers (`settings.manage`), to be confirmed.
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { Prisma, type PrismaClient, withTenant } from "@salon/db";
-import type { ActivityItem, ActivityQuery, ActivityType } from "@salon/shared";
+import { type ActivityItem, type ActivityQuery, type ActivityType, supportLabel } from "@salon/shared";
 import type { TenantAuth } from "../../common/auth-context";
 import { PRISMA } from "../../infra/infra.module";
 
@@ -18,8 +18,9 @@ export const TYPE_PREFIXES: Record<Exclude<ActivityType, "system">, string[]> = 
   email: ["whatsapp", "template", "campaign", "notification", "inbox", "quick_reply", "team_whatsapp"],
   task: ["task", "appointment", "class", "outbound_call"],
 };
-/** Account events, not salon activity. */
-const HIDDEN_PREFIXES = ["auth"];
+/** Account events, not salon activity. Phase 16: `impersonation.request` (one per request a platform admin made while
+ * acting as a member) is left out too: the change itself is shown, as "Platform support (as …)". */
+const HIDDEN_PREFIXES = ["auth", "impersonation"];
 const HIDDEN_ACTIONS = ["tenant.switched"];
 const KNOWN = Object.values(TYPE_PREFIXES).flat();
 
@@ -106,6 +107,7 @@ interface Row {
   diff: unknown;
   user_id: string | null;
   user_name: string | null;
+  impersonator_id: string | null;
   client_name: string | null;
   created_at: Date;
 }
@@ -149,7 +151,7 @@ export class ActivityService {
       a.tenantId,
       async (tx) => {
         const rows = await tx.$queryRaw<Row[]>`
-          SELECT l.id, l.action, l.entity, l.entity_id, l.diff, l.user_id, u.name AS user_name, l.created_at,
+          SELECT l.id, l.action, l.entity, l.entity_id, l.diff, l.user_id, u.name AS user_name, l.impersonator_id, l.created_at,
                  nullif(trim(coalesce(cl.first_name, '') || ' ' || coalesce(cl.last_name, '')), '') AS client_name
             FROM audit_logs l LEFT JOIN users u ON u.id = l.user_id
             -- A client row's audit diff may carry no name ("New client" with an empty body): the client's current name,
@@ -167,7 +169,8 @@ export class ActivityService {
           action: r.action,
           entity: r.entity,
           entityId: r.entity_id,
-          who: r.user_id ? { id: r.user_id, name: r.user_name ?? "" } : null,
+          // Phase 16: done by platform support while acting as this member.
+          who: r.user_id ? (r.impersonator_id ? { id: r.user_id, name: supportLabel(r.user_name ?? ""), support: true } : { id: r.user_id, name: r.user_name ?? "" }) : null,
           at: r.created_at.toISOString(),
         }));
         const last = page[page.length - 1];

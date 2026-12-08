@@ -6,6 +6,8 @@ import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { MembershipCache } from "../../common/membership-cache";
 import { RealtimeService } from "../../common/realtime.service";
+import { BillingService } from "../billing/billing.service";
+import { assertPlanRoom } from "../billing/limits";
 import { PRISMA } from "../../infra/infra.module";
 
 const notFound = (what: string, field?: string) =>
@@ -56,6 +58,7 @@ export class StaffService {
     private readonly audit: AuditService,
     private readonly cache: MembershipCache,
     private readonly realtime: RealtimeService,
+    private readonly billing: BillingService,
   ) {}
 
   private tx<T>(a: TenantAuth, fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -157,9 +160,11 @@ export class StaffService {
     });
   }
 
-  create(a: TenantAuth, d: StaffCreate) {
-    return this.change(a, "staff.create", async (tx) => {
+  async create(a: TenantAuth, d: StaffCreate) {
+    const out = await this.change(a, "staff.create", async (tx) => {
       await this.checkBranch(tx, a.tenantId, d.branchId);
+      // Phase 16: the plan's staff limit (active staff; Team bills extra staff instead of refusing).
+      if (d.isActive ?? true) await assertPlanRoom(tx, a.tenantId, "staff");
       const sort = d.sort ?? (await tx.staff.count({ where: { tenantId: a.tenantId, deletedAt: null } }));
       const s = await tx.staff.create({
         data: {
@@ -181,12 +186,15 @@ export class StaffService {
       const users = d.memberId ? await this.link(tx, a.tenantId, s.id, d.memberId) : [];
       return { out: staffOut(await this.staff(tx, a.tenantId, s.id), this.seePay(a)), entityId: s.id, users };
     });
+    this.billing.syncItemsLater(a.tenantId);
+    return out;
   }
 
-  update(a: TenantAuth, id: string, d: StaffUpdate) {
-    return this.change(a, "staff.update", async (tx) => {
+  async update(a: TenantAuth, id: string, d: StaffUpdate) {
+    const out = await this.change(a, "staff.update", async (tx) => {
       const s = await this.staff(tx, a.tenantId, id);
       await this.checkBranch(tx, a.tenantId, d.branchId);
+      if (d.isActive === true && !s.isActive) await assertPlanRoom(tx, a.tenantId, "staff");
       await tx.staff.update({
         where: { id: s.id },
         data: {
@@ -207,6 +215,8 @@ export class StaffService {
       const users = d.memberId !== undefined ? await this.link(tx, a.tenantId, s.id, d.memberId) : [];
       return { out: staffOut(await this.staff(tx, a.tenantId, s.id), this.seePay(a)), entityId: s.id, diff: d as Prisma.InputJsonValue, users };
     });
+    if (d.isActive !== undefined) this.billing.syncItemsLater(a.tenantId);
+    return out;
   }
 
   /** Leaves the team: no longer bookable, login unlinked; past appointments and sales keep the name. */

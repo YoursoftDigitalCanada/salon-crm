@@ -28,6 +28,8 @@ async function prepareTestDb(name, opts = {}) {
     owner: withDb(superUrl, name),
     app: `postgresql://app_user:${process.env.APP_USER_PASSWORD ?? "app_user_local"}@${host}/${name}`,
     admin: `postgresql://app_admin:${process.env.APP_ADMIN_PASSWORD ?? "app_admin_local"}@${host}/${name}`,
+    // Phase 16: the super-admin routes' role (BYPASSRLS, read-mostly; DATABASE_PLATFORM_URL).
+    platform: `postgresql://app_platform:${process.env.APP_PLATFORM_PASSWORD ?? "app_platform_local"}@${host}/${name}`,
   };
   if (opts.seed) {
     execFileSync("node", ["dist/seed.js"], { cwd: root, env: { ...process.env, SEED_ADMIN_URL: urls.admin, SEED_APP_URL: urls.app, SEED_DATABASE: name }, stdio: "pipe" });

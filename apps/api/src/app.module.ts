@@ -162,6 +162,8 @@ import { SearchService } from "./modules/search/search.service";
 import { ReportsController } from "./modules/reports/reports.controller";
 import { ReportsService } from "./modules/reports/reports.service";
 import { ReportLinksService } from "./modules/reports/links.service";
+import { ADMIN_CONTROLLERS, ADMIN_PROVIDERS } from "./modules/admin/admin.module";
+import { BILLING_CONTROLLERS, BILLING_PROVIDERS } from "./modules/billing/billing.module";
 
 export const SERVICE_NAME = "api";
 export const VERSION = process.env.npm_package_version ?? "0.1.0";
@@ -267,6 +269,10 @@ export class AppModule {
         SearchController,
         // Phase 15 (Dev A): reports.
         ReportsController,
+        // Phase 16 (Dev B): the super-admin panel (/admin/*), announcements and the impersonation banner.
+        ...ADMIN_CONTROLLERS,
+        // Phase 16 (Dev A): SaaS billing (/billing/*, /webhooks/stripe, /webhooks/razorpay, /dev/billing).
+        ...BILLING_CONTROLLERS,
       ],
       providers: [
         {
@@ -368,6 +374,10 @@ export class AppModule {
         // Phase 15 (Dev A): reports.
         ReportsService,
         ReportLinksService,
+        // Phase 16 (Dev B): the super-admin panel (platform connection, impersonation, metrics, announcements).
+        ...ADMIN_PROVIDERS,
+        // Phase 16 (Dev A): SaaS billing.
+        ...BILLING_PROVIDERS,
       ],
     };
   }

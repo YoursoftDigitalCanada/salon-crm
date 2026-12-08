@@ -44,6 +44,16 @@ export const workerEnvSchema = baseEnvSchema.extend({
   VAPID_PUBLIC_KEY: z.preprocess(blank, z.string().min(80).optional()),
   VAPID_PRIVATE_KEY: z.preprocess(blank, z.string().min(40).optional()),
   VAPID_SUBJECT: z.preprocess(blank, z.string().regex(/^(mailto:|https:\/\/)/, "VAPID_SUBJECT: a mailto: or https: URI").optional()),
+  /**
+   * Phase 16 (Dev A): the billing job's emails (trial ending, payment failed, read-only, suspended), sent as the API
+   * sends mail, with the API's settings: capture (into the dev mailbox) or resend. WEB_URL and APP_NAME for the links
+   * and the sender's name.
+   */
+  MAIL_TRANSPORT: z.enum(["capture", "resend"]).default("capture"),
+  MAIL_FROM: z.string().default("Salon CRM <no-reply@localhost>"),
+  RESEND_API_KEY: z.preprocess(blank, z.string().optional()),
+  WEB_URL: z.string().url().default("http://localhost:5173"),
+  APP_NAME: z.string().default("Salon CRM"),
 });
 
 export type WorkerEnv = Omit<z.infer<typeof workerEnvSchema>, "CHANNELS_MODE" | "AI_MODE" | "VOICE_PUBLIC_URL"> & {
@@ -57,6 +67,7 @@ export function readWorkerEnv(source: Record<string, string | undefined> = proce
   const production = env.NODE_ENV === "production";
   if (production && env.CHANNELS_MODE === "fake") throw new Error("CHANNELS_MODE=fake is for development and tests only");
   if (production && env.AI_MODE === "fake") throw new Error("AI_MODE=fake is for development and tests only");
+  if (env.MAIL_TRANSPORT === "resend" && !env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is required when MAIL_TRANSPORT=resend");
   return {
     ...env,
     CHANNELS_MODE: env.CHANNELS_MODE ?? (production ? "live" : "fake"),

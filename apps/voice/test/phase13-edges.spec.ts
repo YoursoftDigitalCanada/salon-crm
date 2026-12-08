@@ -291,10 +291,12 @@ describe("suspended salon", () => {
     }
   });
 
-  it("OBSERVED: a read_only salon is still answered by the AI (voice OPEN includes read_only)", async () => {
+  // Phase 16 review item 12: was "OBSERVED: a read_only salon is still answered by the AI"; a read-only salon's calls
+  // now take its no-AI path (the line still answers; the AI doesn't).
+  it("a read_only salon is not answered by the AI (phase 16, review item 12)", async () => {
     await admin.tenant.update({ where: { id: DEMO.urban.id }, data: { status: "read_only" } });
     try {
-      expect(isStream((await ring(calls(), N.urbanAi)).xml)).toBe(true);
+      expect(isStream((await ring(calls(), N.urbanAi)).xml)).toBe(false);
     } finally {
       await admin.tenant.update({ where: { id: DEMO.urban.id }, data: { status: "active" } });
     }

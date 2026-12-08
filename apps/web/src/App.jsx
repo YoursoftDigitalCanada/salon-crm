@@ -11,6 +11,10 @@ import { BOOT_BASE, BOOT_MS, prefersReduced } from './lib/motion'
 import { PAGES, prefetchPages, preloadPage } from './pages'
 import { cx } from './lib/format'
 import NoAccess from './app/NoAccess'
+import { AnnouncementBanner, ImpersonationBanner } from './admin/Banners'
+import { BillingBanner, BillingLock } from './billing/Banner'
+import { useAuth } from './app/auth'
+import { billingLocked } from './lib/billing'
 
 const LEAVE_MS = 130
 /* after the intro, pages enter with a much tighter stagger so a tab switch feels instant */
@@ -114,7 +118,9 @@ function Stage() {
     }
   }, [])
 
-  const Page = nav.some((n) => n.id === shown) ? (PAGES[shown] ?? PAGES.dashboard) : NoAccess
+  const { session } = useAuth()
+  const locked = billingLocked(session?.tenant?.status, shown, param)
+  const Page = locked ? BillingLock : nav.some((n) => n.id === shown) ? (PAGES[shown] ?? PAGES.dashboard) : NoAccess
   return (
     <Suspense fallback={<PageLoader />}>
       <Main key={shown} view={shown} booting={booting} leaving={leaving}>
@@ -137,6 +143,9 @@ function Frame({ booting }) {
       <Sidebar />
       <div className="content">
         <TopBar />
+        <ImpersonationBanner />
+        <AnnouncementBanner />
+        <BillingBanner />
         <Stage />
         <footer className="foot">
           <span>

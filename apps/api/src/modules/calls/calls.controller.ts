@@ -16,6 +16,7 @@ import { PRISMA } from "../../infra/infra.module";
 import { queueOutboundCallTx } from "../outbound/outbound.service";
 import { type CallListQuery, callListQuerySchema, type ClientCallsQuery, clientCallsQuerySchema, type OutboundCallBody, outboundCallSchema, WAITING_OUTBOUND } from "./calls.schemas";
 import { CallsService } from "./calls.service";
+import { assertPlanRoom } from "../billing/limits";
 
 const id = new ParseUUIDPipe();
 const t = (a: AuthContext) => a as TenantAuth;
@@ -64,6 +65,8 @@ export class CallsController {
           select: { id: true, status: true, scheduledAt: true },
         }));
         if (waiting) return { ...waiting, alreadyQueued: true };
+        // Phase 16: the plan's AI call minutes this month (none on a plan without the AI receptionist).
+        if (client) await assertPlanRoom(tx, tt.tenantId, "aiMinutes");
         const queued = await queueOutboundCallTx(tx, tt.tenantId, { clientId: cid, reason: body.reason, scheduledAt: body.scheduledAt, source: "manual" });
         await this.audit.write(tx, { tenantId: tt.tenantId, userId: tt.userId, action: "outbound_call.queue", entity: "outbound_call", entityId: queued.id, ip: tt.ip, diff: { clientId: cid, reason: body.reason } });
         return { id: queued.id, status: queued.status, scheduledAt: queued.scheduledAt, alreadyQueued: false };

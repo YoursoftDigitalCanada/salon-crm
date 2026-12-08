@@ -1,0 +1,22 @@
+/* Phase 16 (Dev A): the billing banner, laid out like the dashboard's other platform banners (admin/admin.css). */
+.billing-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 14px;
+}
+.billing-banner > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.billing-banner.warn {
+  background: var(--red-bg);
+}
+[data-theme='dark'] .billing-banner.warn {
+  background: color-mix(in srgb, var(--red) 22%, var(--card));
+}

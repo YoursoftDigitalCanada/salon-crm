@@ -13,7 +13,7 @@
 // The dashboard's browser test call (review log #74, step 6; ours, the agent has none) starts the same way: the API
 // saves the call (provider `browser`) and signs a short-lived ticket for it (@salon/server-kit browser-test-token.ts);
 // `browserSession` checks that ticket and the call, and `begin` is the phone calls' own (in progress, the AI, the end).
-import { type OutboundReason, type PrismaClient, pgErrorCode, PG, tenantByPhoneNumber, type Tx, withTenant } from "@salon/db";
+import { type OutboundReason, type PrismaClient, pgErrorCode, PG, planUsage, tenantByPhoneNumber, type Tx, withTenant } from "@salon/db";
 import { type CallSegment, OUTBOUND_RETRY_AFTER_MS } from "@salon/shared";
 import { verifyTwilioSignature } from "@salon/channels";
 import { readBrowserTestTicket } from "@salon/server-kit";
@@ -113,6 +113,22 @@ async function salonOpen(tx: Tx, tenantId: string): Promise<boolean> {
   return Boolean(t && OPEN.includes(t.status));
 }
 
+/**
+ * Phase 16 review (item 12): the AI answers only for a salon in good standing (trial, active, past due in its grace):
+ * a read-only salon's calls take its no-AI path (its phone, or voicemail / "unable to take your call"), as with the AI off.
+ */
+const AI_SERVES = ["trial", "active", "past_due"];
+export async function aiServes(tx: Tx, tenantId: string): Promise<boolean> {
+  const t = await tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true } });
+  return Boolean(t && AI_SERVES.includes(t.status)) && (await aiMinutesLeft(tx, tenantId));
+}
+
+/** Phase 16: does the salon's plan have AI call minutes left this month (SQL app_plan_usage, as the API counts them)? */
+export async function aiMinutesLeft(tx: Tx, tenantId: string): Promise<boolean> {
+  const m = (await planUsage(tx, tenantId)).find((u) => u.metric === "aiMinutes");
+  return !m || m.hardLimit === null || m.used < m.hardLimit;
+}
+
 export interface IncomingCallsDeps {
   prisma: PrismaClient;
   tokens: StreamTokens;
@@ -199,7 +215,9 @@ export class IncomingCalls {
       // A call from the number itself, or from another of the salon's own numbers, is a forwarding loop.
       if (caller === called || (await tx.phoneNumber.count({ where: { e164: caller, deletedAt: null } })) > 0) return null;
       const agent = number.agent && !number.agent.deletedAt ? number.agent : null;
-      const how = await this.routeFor(tx, tenantId, provider, number, Boolean(agent), caller, called);
+      // Phase 16: the AI answers only while the plan has AI call minutes left this month (else the salon's phone, or
+      // "unable to take your call").
+      const how = await this.routeFor(tx, tenantId, provider, number, Boolean(agent) && (await aiServes(tx, tenantId)), caller, called);
       if (!how) return null;
       const existing = await tx.call.findUnique({ where: { providerCallSid: input.callSid } });
       // The provider asking again about a call we already answered (a retry): the same call, a fresh stream URL (or the
@@ -311,7 +329,7 @@ export class IncomingCalls {
         return { xml: hangupTwiml() };
       }
       const mode = c.phoneNumber?.mode;
-      const aiTakes = (mode === "overflow" || mode === "no_answer") && status !== "canceled" && Boolean(this.d.starter) && Boolean(c.agent && !c.agent.deletedAt) && (await salonOpen(tx, tenantId));
+      const aiTakes = (mode === "overflow" || mode === "no_answer") && status !== "canceled" && Boolean(this.d.starter) && Boolean(c.agent && !c.agent.deletedAt) && (await salonOpen(tx, tenantId)) && (await aiServes(tx, tenantId));
       if (aiTakes) return { ai: true as const };
       const callStatus = status === "busy" ? "busy" : status === "failed" ? "failed" : "no_answer";
       const won = await tx.call.updateMany({ where: { id: callId, status: "ringing" }, data: { status: callStatus, endReason: `missed: ${status || "unknown"}`, endedAt: now } });

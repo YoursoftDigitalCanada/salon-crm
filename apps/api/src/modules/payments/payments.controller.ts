@@ -19,6 +19,7 @@ import { type PaymentConnectionInput, paymentConnectionSchema } from "@salon/sha
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import type { Env } from "../../env";
 import { ENV, PRISMA, REDIS } from "../../infra/infra.module";
 import { FAKE_REFUNDS, fakeSession, markFakeSession, razorpayEvent, stripeEvent } from "./fake";
@@ -36,6 +37,7 @@ export class PaymentsController {
   }
 
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Put("connection")
   connect(
     @Auth() a: AuthContext,
@@ -45,6 +47,7 @@ export class PaymentsController {
   }
 
   @RequirePerm("settings.manage")
+  @NoImpersonation()
   @Delete("connection")
   disconnect(@Auth() a: AuthContext) {
     return this.payments.disconnect(a as TenantAuth);

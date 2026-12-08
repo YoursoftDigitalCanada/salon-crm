@@ -1,6 +1,6 @@
 // Local/CI database bootstrap (idempotent). Run as a Postgres superuser:
 //   SETUP_URL=postgresql://localhost:5432/postgres node scripts/setup-local.mjs
-// Creates the dev + test databases and the two application roles. Passwords here are LOCAL DEV values only;
+// Creates the dev + test databases and the application roles. Passwords here are LOCAL DEV values only;
 // production roles are created by the infra setup with real secrets.
 import pg from "pg";
 
@@ -11,6 +11,9 @@ const ROLES = [
   { name: "app_user", password: process.env.APP_USER_PASSWORD ?? "app_user_local", attrs: "LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE" },
   // app_admin: super-admin panel + tenant lookups by slug/phone. Bypasses RLS; used only on audited paths.
   { name: "app_admin", password: process.env.APP_ADMIN_PASSWORD ?? "app_admin_local", attrs: "LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE" },
+  // app_platform (Phase 16, PLAN.md §4 "Super-admin"): the API's /v1/admin/* routes only (DATABASE_PLATFORM_URL). Bypasses
+  // RLS to read across salons; its table grants (mostly read-only, no password or token columns) come from the migrations.
+  { name: "app_platform", password: process.env.APP_PLATFORM_PASSWORD ?? "app_platform_local", attrs: "LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE" },
 ];
 
 // Several test suites run this at the same moment (turbo runs them in parallel). Roles are shared by the whole server,
@@ -49,7 +52,7 @@ for (const db of DATABASES) {
   const c = new pg.Client({ connectionString: url.replace(/\/[^/?]*(\?|$)/, `/${db}$1`) });
   await c.connect();
   await c.query("REVOKE ALL ON SCHEMA public FROM PUBLIC");
-  await c.query("GRANT USAGE ON SCHEMA public TO app_user, app_admin");
+  await c.query("GRANT USAGE ON SCHEMA public TO app_user, app_admin, app_platform");
   await c.end();
 }
 await admin.end();

@@ -13,7 +13,7 @@
 // service (twilio/outbound, twilio/outbound-status), which retries busy / no answer 2 hours on.
 import { randomBytes } from "node:crypto";
 import { CALL_NOT_FOUND, ChannelError, type Fetch, twilioFetchCall, twilioFindCalls, twilioStartCall, UNREACHABLE } from "@salon/channels";
-import { type OutboundReason, pgErrorCode, PG, type PrismaClient, type Tx, withTenant } from "@salon/db";
+import { type OutboundReason, pgErrorCode, PG, planUsage, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { CALL_REASON_TRIGGERS, callConsentOf, callReasonAllowed, isPromotionalCall, MARKETING_CALL_REASONS, OUTBOUND_RETRY_AFTER_MS, PROMOTIONAL_WORKFLOW_CALL_REASONS, OUTBOUND_STATUS_PATH, OUTBOUND_TWIML_PATH, outboundCallbackUrl, WORKFLOW_CALL_REASONS, type WorkflowCallReason, type WorkflowTrigger } from "@salon/shared";
 import type { WorkerEnv } from "../env";
 import { callingHours, hoursText, inCallingWindow, nextCallingStart } from "./calling-window";
@@ -228,6 +228,9 @@ const LIVE_BOOKING = ["pending", "confirmed"];
 async function skipReason(tx: Tx, tenantId: string, o: DueRow, ref: Ref, now: Date, country: string): Promise<string | null> {
   const phone = o.client.phoneE164;
   if (o.client.deletedAt || !phone || !phone.startsWith("+")) return "The client has no phone number";
+  // Phase 16: the AI makes the call, on the plan's AI call minutes for this month (none on a plan without the AI).
+  const ai = (await planUsage(tx, tenantId, now)).find((u) => u.metric === "aiMinutes");
+  if (ai && ai.hardLimit !== null && ai.used >= ai.hardLimit) return "The plan's AI call minutes for this month are used up";
   // Phase 13 review item 1: a deleted campaign's calls don't go (remove() cancels them; this covers a race).
   if (o.reason === "CAMPAIGN" && o.campaign?.deletedAt) return "The campaign was deleted";
   if (o.reason === "MISSED_CALL_CALLBACK") {

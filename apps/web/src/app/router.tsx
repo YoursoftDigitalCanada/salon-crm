@@ -31,6 +31,9 @@ export const router = createBrowserRouter([
         children: [
           { path: '/onboarding/new', element: <NewSalon /> },
           { path: '/onboarding', element: <Onboarding /> },
+          // Phase 16: the super-admin panel (platform admins only; its own gate). Not inside RequireSalon: an admin
+          // needn't belong to a salon.
+          { path: '/admin/*', lazy: () => import('../admin/AdminApp').then((m) => ({ Component: m.default })) },
           { element: <RequireSalon />, children: [{ path: '*', element: <Dashboard /> }] },
         ],
       },

@@ -167,8 +167,13 @@ export class AuthController {
   async googleCallback(@Query("code") code: string | undefined, @Query("state") state: string | undefined, @Req() req: FastifyRequest, @Res() reply: FastifyReply) {
     try {
       const r = await this.google.callback(code, state, req.ip);
-      const { refreshToken } = await this.auth.finishLogin(r.userId, undefined, clientMeta(req), "google");
-      setRefreshCookie(reply, this.env, refreshToken);
+      const login = await this.auth.externalLogin(r.userId, clientMeta(req), "google");
+      if (login.kind === "mfa") {
+        // 2FA on: no session yet. The login page asks for the code; the MFA token rides in the fragment (never sent to
+        // a server, never in logs) and lives 5 minutes, as after a password.
+        return reply.redirect(`${this.env.WEB_URL}/login?returnTo=${encodeURIComponent(r.returnTo)}#mfa=${encodeURIComponent(login.mfaToken)}`, 302);
+      }
+      setRefreshCookie(reply, this.env, login.refreshToken);
       // The web app finishes with POST /auth/refresh (the cookie is now set) to get its access token.
       return reply.redirect(`${this.env.WEB_URL}/auth/callback?returnTo=${encodeURIComponent(r.returnTo)}${r.created ? "&new=1" : ""}`, 302);
     } catch (err) {

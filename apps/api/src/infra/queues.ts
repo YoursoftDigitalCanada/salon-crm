@@ -1,5 +1,6 @@
 import type { Logger } from "@nestjs/common";
 import { type ConnectionOptions, Queue, Worker } from "bullmq";
+import { impersonationScope } from "../common/impersonation-context";
 import type { Env } from "../env";
 
 /**
@@ -17,6 +18,13 @@ export function connectionFromUrl(url: string): ConnectionOptions {
     ...(u.pathname.length > 1 ? { db: Number(u.pathname.slice(1)) } : {}),
     maxRetriesPerRequest: null,
   };
+}
+
+/** Where a job's payload keeps the impersonation it was queued under ({ impersonatorId, sessionId }). */
+export const IMPERSONATION_KEY = "impersonation";
+
+function isScope(v: unknown): v is { impersonatorId: string; sessionId: string } {
+  return !!v && typeof v === "object" && typeof (v as { impersonatorId?: unknown }).impersonatorId === "string" && typeof (v as { sessionId?: unknown }).sessionId === "string";
 }
 
 export interface OpenQueue<T> {
@@ -41,7 +49,19 @@ export function openQueue<T>(
     prefix: env.QUEUE_PREFIX,
     defaultJobOptions: { attempts: 1, removeOnComplete: 1000, removeOnFail: 1000 },
   });
-  const worker = new Worker<T>(name, (job) => handler(job.data), {
+  // Phase 16 review fix: a job queued by an impersonated request carries who was really acting, and runs inside that
+  // impersonation scope, so the audit rows the job writes record the platform admin too (audit_logs.impersonator_id).
+  const add = queue.add.bind(queue) as (n: string, d: T, o?: unknown) => ReturnType<Queue<T>["add"]>;
+  (queue as unknown as { add: typeof add }).add = (n, d, o) => {
+    const scope = impersonationScope.getStore();
+    return add(n, scope && d && typeof d === "object" ? ({ ...d, [IMPERSONATION_KEY]: scope } as T) : d, o);
+  };
+  const run = (data: T) => {
+    const scope = data && typeof data === "object" ? (data as Record<string, unknown>)[IMPERSONATION_KEY] : undefined;
+    if (isScope(scope)) return impersonationScope.run(scope, () => handler(data));
+    return handler(data);
+  };
+  const worker = new Worker<T>(name, (job) => run(job.data), {
     connection,
     prefix: env.QUEUE_PREFIX,
     concurrency: 1,

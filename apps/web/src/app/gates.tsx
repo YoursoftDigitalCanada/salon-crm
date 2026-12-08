@@ -45,6 +45,8 @@ export function PublicOnly() {
 export function RequireSalon() {
   const { session, can } = useAuth()
   const tenant = session?.tenant
+  // Phase 16: a platform admin with no salon of their own goes to the super-admin panel.
+  if (!tenant && session?.user.isPlatformAdmin && !session.impersonation) return <Navigate to="/admin" replace />
   if (!tenant) return <Navigate to="/onboarding/new" replace />
   if (!tenant.onboarded && can('settings.manage')) return <Navigate to="/onboarding" replace />
   return <Outlet />

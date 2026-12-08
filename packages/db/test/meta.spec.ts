@@ -9,9 +9,9 @@ beforeAll(async () => {
 afterAll(() => closeHarness(h));
 
 describe("schema meta-checks", () => {
-  it("has the expected number of tables (125 models: Phase 14 adds meta_lead_pages and task_due_notices) and every migration applied", async () => {
+  it("has the expected number of tables (131 models: Phase 14 adds meta_lead_pages and task_due_notices; Phase 16 super-admin adds impersonation_sessions and announcement_dismissals; Phase 16 billing adds tenant_billing, billing_addons, billing_events and billing_notices) and every migration applied", async () => {
     const t = await h.owner.query(`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_prisma_migrations'`);
-    expect(t.rows[0].n).toBe(125);
+    expect(t.rows[0].n).toBe(131);
     const m = await h.owner.query(`SELECT count(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`);
     expect(m.rows[0].n).toBeGreaterThanOrEqual(2);
   });
@@ -98,6 +98,7 @@ describe("schema meta-checks", () => {
        FROM pg_proc p WHERE p.proname LIKE 'app\\_tenant\\_by\\_%' ORDER BY 1`,
     );
     expect(r.rows.map((x) => x.proname)).toEqual([
+      "app_tenant_by_billing_ref",
       "app_tenant_by_gcal_channel",
       "app_tenant_by_host",
       "app_tenant_by_ics_token",

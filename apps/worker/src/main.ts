@@ -13,6 +13,8 @@ import { startLeadsWorkers } from "./leads/queues";
 import { backfillLeadPhones } from "./leads/backfill";
 import { startStatsWorkers } from "./stats/queues";
 import { statsPrismaOptions } from "./stats/rebuild";
+import { startBillingWorkers } from "./billing/queues";
+import { mailSender } from "./billing/mail";
 
 async function main() {
   const env = readWorkerEnv();
@@ -51,13 +53,23 @@ async function main() {
   const statsPrisma = createPrisma(statsPrismaOptions(env.DATABASE_URL));
   const stats = startStatsWorkers(connection, env.QUEUE_PREFIX, { prisma: statsPrisma });
   await stats.schedule();
+  // Phase 16 (Dev A): billing.dunning, hourly (trial end, grace, read-only, suspension, the emails, usage counters).
+  const billing = startBillingWorkers(connection, env.QUEUE_PREFIX, {
+    prisma,
+    redis,
+    sendMail: mailSender(env, redis),
+    publish: async (m) => void (await redis.publish(`${env.QUEUE_PREFIX}:${REALTIME_RELAY_CHANNEL}`, JSON.stringify(m))),
+    appName: env.APP_NAME,
+    webUrl: env.WEB_URL,
+  });
+  await billing.schedule();
   // Phase 14 review: leads saved before phone_e164 was filled from the salon's country (one-time, idempotent).
   void backfillLeadPhones(prisma)
     .then((r) => r.filled && console.log(`[worker] lead phones backfilled: ${r.filled} of ${r.scanned}`))
     .catch((err: unknown) => console.error(`[worker] lead phone backfill: ${String(err)}`));
   console.log("worker started");
   const stop = async () => {
-    await Promise.allSettled([voice.close(), push.close(), leads.close(), stats.close(), workers.close()]);
+    await Promise.allSettled([voice.close(), push.close(), leads.close(), stats.close(), billing.close(), workers.close()]);
     redis.disconnect();
     await Promise.allSettled([prisma.$disconnect(), statsPrisma.$disconnect()]);
     process.exit(0);

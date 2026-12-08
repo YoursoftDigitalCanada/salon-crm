@@ -42,9 +42,11 @@ export class TokensService {
     return tokenHash(this.env.REFRESH_TOKEN_PEPPER, token);
   }
 
-  signAccess(userId: string, familyId: string, tenantId: string | null): Promise<string> {
-    const claims: AccessClaims = { sub: userId, sid: familyId, tid: tenantId, typ: "access" };
-    return this.jwt.signAsync(claims, { secret: this.env.JWT_ACCESS_SECRET, expiresIn: ACCESS_TTL_S, algorithm: "HS256" });
+  signAccess(userId: string, familyId: string, tenantId: string | null, imp?: { impersonatorId: string; expiresInS: number }): Promise<string> {
+    const claims: AccessClaims = { sub: userId, sid: familyId, tid: tenantId, typ: "access", ...(imp ? { imp: imp.impersonatorId } : {}) };
+    // Phase 16: an impersonation token (claim `imp`) lives only as long as its session, never longer than a normal one.
+    const expiresIn = imp ? Math.max(1, Math.min(ACCESS_TTL_S, Math.floor(imp.expiresInS))) : ACCESS_TTL_S;
+    return this.jwt.signAsync(claims, { secret: this.env.JWT_ACCESS_SECRET, expiresIn, algorithm: "HS256" });
   }
 
   /** Short-lived token proving the password step passed, exchanged at /auth/2fa/verify. */

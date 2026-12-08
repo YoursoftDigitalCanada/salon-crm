@@ -7,6 +7,8 @@ module.exports = async function globalSetup() {
   process.env.TEST_DATABASE_URL = urls.app;
   process.env.TEST_ADMIN_URL = urls.admin;
   process.env.TEST_OWNER_URL = urls.owner;
+  // Phase 16: the super-admin routes' own connection (app_platform, BYPASSRLS); see test/admin*.spec.ts.
+  process.env.TEST_PLATFORM_URL = urls.platform;
   const base = process.env.REDIS_URL ?? "redis://localhost:6379";
   const u = new URL(base);
   u.pathname = "/5";

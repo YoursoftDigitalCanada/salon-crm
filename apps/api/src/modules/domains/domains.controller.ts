@@ -17,6 +17,7 @@ import type { FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
+import { NoImpersonation } from "../../common/impersonation";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { devDnsKey } from "./dns";
@@ -39,12 +40,14 @@ export class DomainController {
   }
 
   @RequirePerm("tenant.domains")
+  @NoImpersonation()
   @Put()
   claim(@Auth() a: AuthContext, @Body(new ZodPipe(customDomainSchema)) body: CustomDomainInput) {
     return this.domains.claim(t(a), body.domain);
   }
 
   @RequirePerm("tenant.domains")
+  @NoImpersonation()
   @Post("verify")
   @HttpCode(200)
   verify(@Auth() a: AuthContext) {
@@ -52,6 +55,7 @@ export class DomainController {
   }
 
   @RequirePerm("tenant.domains")
+  @NoImpersonation()
   @Delete()
   @HttpCode(204)
   async remove(@Auth() a: AuthContext) {
