@@ -4,7 +4,7 @@
 // even a full stop, after the last slot is an end that isn't a slot; Meta's own reason shows if its review disagrees)
 // (…/whatsapp/templates/overview, …/templates/template-review). So the text is turned into that form, keeping which
 // word fills each slot, and the words are filled in at send time.
-import { MESSAGE_EVENTS, type MessageEvent, type MessageLocale, unknownWords } from "./message-templates";
+import { MARKETING_FOOTER, MESSAGE_EVENTS, type MessageEvent, type MessageLocale, renderTemplate, unknownWords } from "./message-templates";
 
 /** Meta's language code for each of our languages (…/templates/supported-languages). Portuguese: Brazil's. */
 export const WA_LANGUAGE: Record<MessageLocale, string> = { en: "en", fr: "fr", es: "es", pt: "pt_BR", it: "it", hi: "hi" };
@@ -51,6 +51,21 @@ export function waTemplateButtons(event: MessageEvent, locale: MessageLocale): s
   if (WA_BUTTON_EVENTS.includes(event)) return [...WA_REMINDER_BUTTONS[locale]];
   if (WA_RATING_EVENTS.includes(event)) return [...WA_RATING_BUTTONS[locale]];
   return [];
+}
+
+/**
+ * What a marketing template adds so every message meets CASL (review log #65): a footer naming the salon ("Sent by …",
+ * Meta's footer is text only, at most 60 characters) and an "Unsubscribe" link button to the client's own unsubscribe
+ * page, which also shows the salon's address and phone. A template can't carry the salon's full details and a link in
+ * its words, so the Regulations' s.2(2) applies: the details and the unsubscribe on a page "by means of a link that is
+ * clearly and prominently set out in the message". The link's last part is the client's token, filled in at send time.
+ */
+export function waMarketingParts(locale: MessageLocale, salon: string, bookingUrl: string) {
+  const w = MARKETING_FOOTER[locale];
+  return {
+    footer: renderTemplate(w.sentBy, { salon }).slice(0, 60),
+    link: { text: w.unsubscribe, url: `${bookingUrl.replace(/\/$/, "")}/unsubscribe/{{1}}`, example: "0123456789abcdef.example" },
+  };
 }
 
 export const waCategory = (event: MessageEvent) => (MESSAGE_EVENTS[event].marketing ? "MARKETING" : "UTILITY");
@@ -128,6 +143,8 @@ export interface WaPayload {
   buttons: string[];
   /** The PDF in the header (the e-bill): a link Meta downloads, and the name the client sees. */
   document?: { link: string; filename: string };
+  /** The end of the link button's URL (a marketing message's unsubscribe token), after the quick replies. */
+  link?: string;
 }
 
 /** A free-form interactive message (a list, a Flow), sent as is: only inside the 24 hours (review log #60). */

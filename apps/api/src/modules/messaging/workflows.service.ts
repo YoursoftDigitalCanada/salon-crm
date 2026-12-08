@@ -12,11 +12,12 @@
 // client's language. Marketing (we-miss-you, birthday) goes only by the channels the client consents to (CASL, review
 // log #44), ends with the salon's details and an unsubscribe link, and is checked again when it's sent.
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { isMarketingEvent, localDate, localToInstant, messageLocale, type MessageLocale } from "@salon/domain";
+import { isMarketingEvent, localDate, localToInstant, messageLocale, type MessageLocale, renderTemplate, waParams } from "@salon/domain";
 import { type OutboundReason, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import {
   WORKFLOW_PRESETS,
   type WorkflowCondition,
+  type WorkflowMessage,
   type WorkflowPreset,
   type WorkflowRunsQuery,
   type WorkflowSave,
@@ -36,6 +37,7 @@ import { clientChannels, visitWhen } from "./events.service";
 import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
 import { TemplatesService } from "./templates.service";
+import { WaTemplatesService } from "../whatsapp/wa-templates.service";
 
 const QUEUE = "workflows";
 const TICK_EVERY_MS = 60_000;
@@ -83,6 +85,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     private readonly consent: MarketingConsentService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly waTemplates: WaTemplatesService,
   ) {}
 
   async onModuleInit() {
@@ -255,11 +258,9 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
                 await tx.clientTag.upsert({ where: { clientId_tagId: { clientId: subject.client.id, tagId: tag.id } }, create: { tenantId, clientId: subject.client.id, tagId: tag.id }, update: {} });
                 note(i, "tagged", tag.name);
               } else if (s.type === "send_whatsapp") {
-                // MOCKED until the WhatsApp channel (Phase 11): who it would go to is checked as it will be, nothing is sent.
-                const c = subject.client;
-                if (!c.phoneE164) note(i, "skipped", "no_contact");
-                else if (isMarketingEvent(s.event) && !(await this.consent.canMarket(tx, tenantId, c.id, "whatsapp", now)).ok) note(i, "skipped", "no_consent");
-                else note(i, "mocked", "whatsapp");
+                const r = await this.sendWhatsApp(tx, tenantId, runId, i, s.event, subject, now);
+                if (r.id) ids.push(r.id);
+                note(i, r.id ? "sent" : "skipped", r.detail);
               } else if (s.type === "ai_call") {
                 // Queued for the voice agent (Phase 13), which dials what is pending; until then it waits there (MOCKED).
                 const c = subject.client;
@@ -299,7 +300,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
 
   /** The client a run is for (and the visit, for a run started by one). */
   private async subject(tx: Tx, tenantId: string, type: string, id: string) {
-    const clientSelect = { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, lastVisitAt: true, deletedAt: true } as const;
+    const clientSelect = { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, lastVisitAt: true, deletedAt: true } as const;
     if (type === "appointment") {
       const a = await tx.appointment.findFirst({
         where: { tenantId, id },
@@ -331,19 +332,10 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     return null;
   }
 
-  /** One message step: the client's channels, the consent for marketing, the salon's text. */
-  private async send(
-    tx: Tx,
-    tenantId: string,
-    runId: string,
-    step: number,
-    event: "thank_you" | "reactivation" | "birthday",
-    s: NonNullable<Awaited<ReturnType<WorkflowsService["subject"]>>>,
-    now: number,
-  ): Promise<{ ids: string[]; detail: string }> {
-    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true } });
+  /** The words a workflow message can use, for this client (and visit). */
+  private async vars(tx: Tx, tenantId: string, s: NonNullable<Awaited<ReturnType<WorkflowsService["subject"]>>>, locale: MessageLocale, now: number) {
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, country: true } });
     const c = s.client;
-    const locale = messageLocale(c.locale, tenant.locale);
     const vars: Record<string, string> = {
       first_name: c.firstName,
       client_name: [c.firstName, c.lastName].filter(Boolean).join(" "),
@@ -358,6 +350,22 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
       });
     }
     if (c.lastVisitAt) vars.days = String(Math.floor((now - c.lastVisitAt.getTime()) / 86_400_000));
+    return vars;
+  }
+
+  /** One message step: the client's channels, the consent for marketing, the salon's text. */
+  private async send(
+    tx: Tx,
+    tenantId: string,
+    runId: string,
+    step: number,
+    event: "thank_you" | "reactivation" | "birthday",
+    s: NonNullable<Awaited<ReturnType<WorkflowsService["subject"]>>>,
+    now: number,
+  ): Promise<{ ids: string[]; detail: string }> {
+    const c = s.client;
+    const locale = messageLocale(c.locale, (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { locale: true } })).locale);
+    const vars = await this.vars(tx, tenantId, s, locale, now);
 
     const marketing = isMarketingEvent(event);
     const to = await clientChannels(tx, this.channels, tenantId, c);
@@ -385,6 +393,44 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     }
     if (!ids.length) return { ids, detail: refused.length ? "no_consent" : "no_contact" };
     return { ids, detail: to.filter((t) => !refused.includes(t.channel)).map((t) => t.channel).join(",") };
+  }
+
+  /**
+   * A WhatsApp step (review log #65): the salon's approved template for the message, to a client who opted in to
+   * WhatsApp (Meta requires it) and, for marketing, has consent for it (CASL); a marketing template must carry the
+   * unsubscribe link, whose end is this client's token. Otherwise nothing goes, and the log says why.
+   */
+  private async sendWhatsApp(
+    tx: Tx,
+    tenantId: string,
+    runId: string,
+    step: number,
+    event: WorkflowMessage,
+    s: NonNullable<Awaited<ReturnType<WorkflowsService["subject"]>>>,
+    now: number,
+  ): Promise<{ id: string | null; detail: string }> {
+    const c = s.client;
+    if (!c.phoneE164) return { id: null, detail: "no_contact" };
+    const marketing = isMarketingEvent(event);
+    if (!c.optInWhatsapp) return { id: null, detail: "no_whatsapp" };
+    if (marketing && !(await this.consent.canMarket(tx, tenantId, c.id, "whatsapp", now)).ok) return { id: null, detail: "no_consent" };
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { locale: true } });
+    const locale = messageLocale(c.locale, tenant.locale);
+    const wa = await this.waTemplates.approved(tx, tenantId, event, locale);
+    if (!wa || (marketing && !wa.link)) return { id: null, detail: "no_template" };
+    const vars = await this.vars(tx, tenantId, s, locale, now);
+    const link = marketing ? this.consent.unsubscribeUrl(tenantId, c.id).split("/unsubscribe/")[1]! : undefined;
+    const id = await this.notify.add(tx, tenantId, {
+      event,
+      channel: "whatsapp",
+      recipient: c.phoneE164,
+      dedupeKey: `wf:${runId}:${step}:whatsapp`,
+      body: renderTemplate(wa.text, vars),
+      clientId: c.id,
+      appointmentId: s.appointment?.id ?? null,
+      payload: { template: wa.name, language: wa.language, params: waParams(wa.params, vars), buttons: [], ...(link ? { link } : {}) },
+    });
+    return { id, detail: "whatsapp" };
   }
 
   /* ---------------- the salon's workflows ---------------- */

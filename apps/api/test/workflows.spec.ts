@@ -125,7 +125,7 @@ describe("workflows", () => {
     expect((await runsOf(s, thanks.id))[0]!.log).toEqual([expect.objectContaining({ outcome: "conditions", detail: "min_visits:5" })]);
   });
 
-  it("WhatsApp and AI call steps: checked as they will run, WhatsApp recorded until Phase 11, the call queued for the voice agent", async () => {
+  it("WhatsApp and AI call steps: WhatsApp needs the client's opt-in and an approved template (sending: whatsapp-workflows.spec), the call queued for the voice agent", async () => {
     const s = await salonIn(h);
     // A feedback call or a thank-you needs a finished visit.
     const bad = await call(h, "POST", "/workflows", {
@@ -148,23 +148,23 @@ describe("workflows", () => {
     expect(made.status).toBe(201);
     const flowId = made.body.id as string;
 
-    // With a mobile: the thank-you (a service message) is recorded as WhatsApp-to-come; the marketing one needs WhatsApp consent.
+    // With a mobile but no WhatsApp opt-in (Meta requires it): neither goes.
     const withPhone = await client(s, { phone: phone() });
     const v1 = await visit(s, withPhone);
     expect((await complete(s, v1)).status).toBe(200);
     let runs = await runsOf(s, flowId);
-    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["mocked", "whatsapp"], ["skipped", "no_consent"], ["call_queued", "feedback"], ["done", undefined]]);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["skipped", "no_whatsapp"], ["skipped", "no_whatsapp"], ["call_queued", "feedback"], ["done", undefined]]);
     // Nothing of the workflow's goes out by another channel instead (the booking's own confirmation is not the workflow's).
     expect(await q("SELECT channel FROM notification_log WHERE tenant_id = $1 AND client_id = $2 AND event IN ('thank_you', 'reactivation')", [s.tenantId, withPhone])).toEqual([]);
     const calls = await q("SELECT client_id, reason::text, status::text, ref_type, workflow_run_id IS NOT NULL AS from_run FROM outbound_calls WHERE tenant_id = $1", [s.tenantId]);
     expect(calls).toEqual([{ client_id: withPhone, reason: "FEEDBACK", status: "pending", ref_type: "workflow_run", from_run: true }]);
 
-    // Agreed to WhatsApp: the marketing one is recorded too.
+    // Agreed to WhatsApp, but the salon has no approved template: not sent, and the log says so.
     const agreed = await client(s, { phone: phone(), optInWhatsapp: true });
     const v2 = await visit(s, agreed, "12:00");
     await complete(s, v2);
     runs = await runsOf(s, flowId);
-    expect(runs[0]!.log.map((l) => l.outcome)).toEqual(["mocked", "mocked", "call_queued", "done"]);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["skipped", "no_template"], ["skipped", "no_template"], ["call_queued", "feedback"], ["done", undefined]]);
 
     // No mobile: nothing to message or call.
     const noPhone = await client(s, { email: uniqueEmail("nophone") });

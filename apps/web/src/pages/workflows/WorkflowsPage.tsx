@@ -513,7 +513,7 @@ function RunLog({ w, onClose }: { w: Workflow; onClose: () => void }) {
       case 'sent':
         return t('workflows.log.sent', { what, channels: (l.detail ?? '').split(',').filter(Boolean).map((c) => t(`messaging.channels.${c}`)).join(', ') })
       case 'skipped':
-        return t(`workflows.log.${l.detail === 'no_consent' ? 'noConsent' : 'noContact'}`, { what })
+        return t(`workflows.log.${({ no_consent: 'noConsent', no_whatsapp: 'noWhatsapp', no_template: 'noTemplate' } as Record<string, string>)[l.detail ?? ''] ?? 'noContact'}`, { what })
       case 'waiting':
         return t('workflows.log.waiting', { count: Number(l.detail ?? 0) })
       case 'tagged':

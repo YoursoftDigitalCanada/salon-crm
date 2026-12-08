@@ -34,7 +34,7 @@ export type WorkflowCondition = z.infer<typeof workflowConditionSchema>;
 
 export const workflowStepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("send_message"), event: z.enum(WORKFLOW_MESSAGES) }),
-  /** The same message by WhatsApp only (the WhatsApp channel comes in Phase 11; until then the step is recorded, not sent). */
+  /** The same message by WhatsApp only: the salon's approved template, to a client who opted in (review log #65). */
   z.object({ type: z.literal("send_whatsapp"), event: z.enum(WORKFLOW_MESSAGES) }),
   z.object({ type: z.literal("ai_call"), reason: z.enum(WORKFLOW_CALL_REASONS) }),
   z.object({ type: z.literal("wait"), hours: z.number().int().min(1, "At least an hour").max(720, "At most 30 days (720 hours)") }),

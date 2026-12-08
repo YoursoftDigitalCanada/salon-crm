@@ -115,7 +115,7 @@ export class MarketingConsentService {
       const c = await tx.client.findFirst({ where: { tenantId, id: clientId }, select: { optInMarketing: true, optInEmail: true, optInSms: true, optInWhatsapp: true, marketingUnsubscribedAt: true } });
       if (!c) throw new NotFoundException({ code: "NOT_FOUND", message: "This unsubscribe link isn't valid" });
       const salon = await this.identity(tx, tenantId);
-      return { salon: salon.name, website: salon.website, unsubscribed: Boolean(c.marketingUnsubscribedAt) && !c.optInMarketing && !c.optInEmail && !c.optInSms && !c.optInWhatsapp };
+      return { salon: salon.name, website: salon.website, address: salon.address, phone: salon.phone, unsubscribed: Boolean(c.marketingUnsubscribedAt) && !c.optInMarketing && !c.optInEmail && !c.optInSms && !c.optInWhatsapp };
     });
   }
 

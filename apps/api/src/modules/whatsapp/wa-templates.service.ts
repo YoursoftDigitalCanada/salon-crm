@@ -16,8 +16,9 @@ import {
   toWaBody,
   WA_DOCUMENT_EVENTS,
   WA_LANGUAGE,
-  waTemplateButtons,
   waCategory,
+  waMarketingParts,
+  waTemplateButtons,
   waTemplateName,
 } from "@salon/domain";
 import type { WaTemplateKind, WaTemplateSave, WaTemplateStatus } from "@salon/shared";
@@ -25,7 +26,8 @@ import { waCreateTemplate, waDeleteTemplate, waUploadHandle, waEditTemplate, waL
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
-import { PRISMA } from "../../infra/infra.module";
+import type { Env } from "../../env";
+import { ENV, PRISMA } from "../../infra/infra.module";
 import { ChannelsService } from "../channels/channels.service";
 import { TemplatesService } from "../messaging/templates.service";
 import { sampleReceipt } from "../sales/receipt";
@@ -56,6 +58,7 @@ export class WaTemplatesService {
 
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
+    @Inject(ENV) private readonly env: Env,
     private readonly wa: WhatsAppService,
     private readonly channels: ChannelsService,
     private readonly templates: TemplatesService,
@@ -99,7 +102,7 @@ export class WaTemplatesService {
               words: [...MESSAGE_EVENTS[event].vars],
               body: stored?.text ?? DEFAULT_TEMPLATES[k.locale][event].body,
               defaultBody: DEFAULT_TEMPLATES[k.locale][event].body,
-              buttons: waTemplateButtons(event, k.locale),
+              buttons: [...waTemplateButtons(event, k.locale), ...(MESSAGE_EVENTS[event].marketing ? [waMarketingParts(k.locale, "", "").link.text] : [])],
               status: (own?.status ?? null) as WaTemplateStatus | null,
               name: own?.name ?? null,
               rejectedReason: own?.rejectedReason ?? null,
@@ -123,7 +126,9 @@ export class WaTemplatesService {
     const vars = this.templates.sampleVars(locale, t) as Record<string, string | undefined>;
     const examples = b.params.map((p) => vars[p] || p.replace(/_/g, " "));
     const buttons = waTemplateButtons(event, locale);
-    return { meta: waTemplateComponents(b.text, examples, buttons, documentHandle), params: b.params, text: text.trim() };
+    // Marketing carries the salon's name and the unsubscribe link (CASL, review log #65).
+    const extra = MESSAGE_EVENTS[event].marketing ? waMarketingParts(locale, t.name, this.env.BOOKING_URL) : {};
+    return { meta: waTemplateComponents(b.text, examples, buttons, documentHandle, extra), params: b.params, text: text.trim() };
   }
 
   /**
@@ -314,8 +319,11 @@ export class WaTemplatesService {
     const st = row ? asStored(row.components) : null;
     if (!row || !st?.params || st.text === null) return null;
     // How many quick replies the approved template has: a send gives each its payload, and only when they match.
-    const buttons = st.meta.filter((c) => c.type === "BUTTONS").flatMap((c) => (Array.isArray(c.buttons) ? c.buttons : [])).filter((b) => (b as { type?: string }).type === "QUICK_REPLY").length;
-    return { name: row.name, language, params: st.params, text: st.text, buttons };
+    const all = st.meta.filter((c) => c.type === "BUTTONS").flatMap((c) => (Array.isArray(c.buttons) ? (c.buttons as Array<{ type?: string; url?: string }>) : []));
+    const buttons = all.filter((b) => b.type === "QUICK_REPLY").length;
+    // A link button ending in a variable: the unsubscribe link of a marketing template (review log #65).
+    const link = all.some((b) => b.type === "URL" && /\{\{1\}\}$/.test(b.url ?? ""));
+    return { name: row.name, language, params: st.params, text: st.text, buttons, link };
   }
 
   /** Meta's message_template_status_update webhook: every salon on that account gets the new status. */

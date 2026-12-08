@@ -29,12 +29,27 @@ export const WA_TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
  * The parts of a simple template in Meta's format: a body with positional slots ({{1}}, {{2}}… and one example each),
  * then up to ten quick-reply buttons (25 characters each).
  */
-export function waTemplateComponents(body: string, examples: string[], quickReplies: string[] = [], documentHandle?: string): Array<Record<string, unknown>> {
+export function waTemplateComponents(
+  body: string,
+  examples: string[],
+  quickReplies: string[] = [],
+  documentHandle?: string,
+  extra: {
+    /** Text-only, at most 60 characters (…/templates/components, "Footers"). */
+    footer?: string;
+    /** A link button whose URL ends in one variable, with an example for it (at most two per template; 25-character text). */
+    link?: { text: string; url: string; example: string };
+  } = {},
+): Array<Record<string, unknown>> {
   const out: Array<Record<string, unknown>> = [];
   // A PDF at the top (the receipt), with an uploaded example (…/templates/components, "Media headers").
   if (documentHandle) out.push({ type: "HEADER", format: "DOCUMENT", example: { header_handle: [documentHandle] } });
   out.push({ type: "BODY", text: body, ...(examples.length ? { example: { body_text: [examples] } } : {}) });
-  if (quickReplies.length) out.push({ type: "BUTTONS", buttons: quickReplies.map((text) => ({ type: "QUICK_REPLY", text })) });
+  if (extra.footer) out.push({ type: "FOOTER", text: extra.footer.slice(0, 60) });
+  // Quick replies first, then the link: Meta wants each kind together.
+  const buttons: Array<Record<string, unknown>> = quickReplies.map((text) => ({ type: "QUICK_REPLY", text }));
+  if (extra.link) buttons.push({ type: "URL", text: extra.link.text.slice(0, 25), url: extra.link.url, example: [extra.link.example] });
+  if (buttons.length) out.push({ type: "BUTTONS", buttons });
   return out;
 }
 

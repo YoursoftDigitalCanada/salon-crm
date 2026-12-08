@@ -1,5 +1,6 @@
 // The unsubscribe link at the foot of a salon's marketing messages (CASL s.11, review log #44): one press, no sign-in,
-// no cost, and it takes effect at once. Service messages (confirmations, reminders) keep coming.
+// no cost, and it takes effect at once. Service messages (confirmations, reminders) keep coming. It also names the salon
+// with its address and phone, for the WhatsApp messages whose link brings clients here (review log #65).
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
@@ -9,6 +10,8 @@ import { Frame } from './Frame'
 interface View {
   salon: string
   website: string
+  address: string | null
+  phone: string | null
   unsubscribed: boolean
 }
 
@@ -80,6 +83,10 @@ export function UnsubscribePage() {
             {t('errors.network')}
           </p>
         )}
+        {/* Who sent the message and how to reach them: a WhatsApp template can't carry it all (CASL Regulations s.2(2)). */}
+        <p className="muted" data-testid="unsubscribe-salon">
+          {[v.salon, v.address, v.phone].filter(Boolean).join(' · ')}
+        </p>
         <a className="btn ghost block" href={v.website}>
           {t('unsubscribe.visit', { salon: v.salon })}
         </a>

@@ -2764,6 +2764,8 @@
       "sent": "{{what}}: sent by {{channels}}",
       "noConsent": "{{what}}: not sent, the client hasn't agreed to offers",
       "noContact": "{{what}}: not sent, no email or phone",
+      "noWhatsapp": "{{what}}: not sent, the client hasn't opted in to WhatsApp",
+      "noTemplate": "{{what}}: not sent, no approved WhatsApp template for this message in the client's language",
       "waiting_one": "Waiting {{count}} hour",
       "waiting_other": "Waiting {{count}} hours",
       "tagged": "Tagged {{tag}}",

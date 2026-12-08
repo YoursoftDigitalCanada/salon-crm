@@ -86,7 +86,7 @@ test("the trigger decides the messages: a birthday workflow can't send a thank-y
   await expect(page.getByRole("region", { name: "Lapsed" })).toContainText("Send: We miss you");
 });
 
-test("WhatsApp and AI call steps: the call reason follows the trigger; after a visit WhatsApp is recorded and the call queued", async ({ page }) => {
+test("WhatsApp and AI call steps: the call reason follows the trigger; after a visit WhatsApp needs the opt-in and the call is queued", async ({ page }) => {
   const s = await setup(page);
   const client = await post(page, s.token, "/clients", { firstName: "Asha", lastName: "Rao", phone: "+14165550177" });
   await page.goto(`${WEB}/workflows`);
@@ -113,7 +113,8 @@ test("WhatsApp and AI call steps: the call reason follows the trigger; after a v
   await page.getByRole("menuitem", { name: "Run log" }).click();
   const run = page.getByRole("dialog").getByTestId("wf-run");
   await expect(run).toContainText("Asha Rao");
-  await expect(run).toContainText("WhatsApp: Thank you: recorded; WhatsApp sending arrives with the WhatsApp channel");
+  // Since Phase 11 the step sends (review log #65): this client hasn't opted in to WhatsApp.
+  await expect(run).toContainText("WhatsApp: Thank you: not sent, the client hasn't opted in to WhatsApp");
   await expect(run).toContainText("AI call: ask how the visit went: queued for the AI assistant");
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
 

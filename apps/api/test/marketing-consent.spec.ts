@@ -98,7 +98,7 @@ describe("marketing consent", () => {
 
     let r = await call(h, "GET", `/public/unsubscribe/${token}`, { origin: null });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ salon: name, website: expect.stringMatching(/^http:\/\/localhost:5174\/b\//), unsubscribed: false });
+    expect(r.body).toEqual({ salon: name, website: expect.stringMatching(/^http:\/\/localhost:5174\/b\//), address: null, phone: null, unsubscribed: false });
 
     r = await call(h, "POST", `/public/unsubscribe/${token}`, { origin: null, ip: freshIp() });
     expect(r.status).toBe(200);

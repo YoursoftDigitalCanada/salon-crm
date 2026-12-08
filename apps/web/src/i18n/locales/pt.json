@@ -2764,6 +2764,8 @@
       "sent": "{{what}}: enviado por {{channels}}",
       "noConsent": "{{what}}: não enviado, o cliente não aceitou ofertas",
       "noContact": "{{what}}: não enviado, sem e-mail nem telefone",
+      "noWhatsapp": "{{what}}: não enviado, o cliente não aceitou o WhatsApp",
+      "noTemplate": "{{what}}: não enviado, não há modelo de WhatsApp aprovado para esta mensagem no idioma do cliente",
       "waiting_one": "Aguardando {{count}} hora",
       "waiting_other": "Aguardando {{count}} horas",
       "tagged": "Etiqueta {{tag}} adicionada",

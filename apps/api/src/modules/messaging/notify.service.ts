@@ -184,6 +184,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         if (p.document) components.push({ type: "header", parameters: [{ type: "document", document: { link: p.document.link, filename: p.document.filename } }] });
         if (p.params.length) components.push({ type: "body", parameters: p.params.map((text) => ({ type: "text", text })) });
         p.buttons.forEach((payload, i) => components.push({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] }));
+        // The link button comes after the quick replies (review log #65): its URL's last part, percent-encoded.
+        if (p.link) components.push({ type: "button", sub_type: "url", index: String(p.buttons.length), parameters: [{ type: "text", text: encodeURIComponent(p.link) }] });
         return waSendTemplate(f, to, { to: m.recipient, name: p.template, locale: p.language, components }).catch(failed);
       }
       default:
