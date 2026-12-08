@@ -22,6 +22,7 @@
 // START itself, so we don't answer twice. Recorded with the source "keyword" and the client's own words.
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { messageLocale } from "@salon/domain";
+import { BOT_PAUSE_MS, setPause } from "../ai/pause";
 import { type Channel, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import {
   WA_REPLY_WINDOW_MS,
@@ -148,14 +149,17 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     const out = await withTenant(this.prisma, tenantId, async (tx) => {
       const client = await this.findClient(tx, tenantId, channel, m.externalId);
       const id = await this.conversationFor(tx, tenantId, channel, m.externalId, m.name, client?.id ?? null);
-      const inserted = await tx.$queryRaw<{ id: string }[]>`
+      // The provider's time (Meta's is to the second), but never before what the chat already has: a client who writes
+      // again within a second of an answer must come after it (review log #62), or the chat reads out of order.
+      const inserted = await tx.$queryRaw<{ id: string; created_at: Date }[]>`
         INSERT INTO messages (tenant_id, conversation_id, direction, type, body, attachments, status, provider_message_id, created_at, updated_at)
-        VALUES (${tenantId}::uuid, ${id}::uuid, 'inbound', ${type}::"MessageType", ${text}, ${attachments}::jsonb, 'received', ${m.providerId || null}, ${now}, ${now})
+        SELECT ${tenantId}::uuid, ${id}::uuid, 'inbound', ${type}::"MessageType", ${text}, ${attachments}::jsonb, 'received', ${m.providerId || null},
+               GREATEST(${now}::timestamptz, (SELECT max(created_at) + interval '1 millisecond' FROM messages WHERE conversation_id = ${id}::uuid)), ${now}
         ON CONFLICT (conversation_id, direction, provider_message_id) WHERE provider_message_id IS NOT NULL AND provider_message_id <> '' DO NOTHING
-        RETURNING id`;
+        RETURNING id, created_at`;
       if (!inserted.length) return null;
       await tx.$executeRaw`
-        UPDATE conversations SET last_message_at = ${now}, unread_count = unread_count + 1, status = 'open', snoozed_until = NULL, updated_at = now()
+        UPDATE conversations SET last_message_at = ${inserted[0]!.created_at}, unread_count = unread_count + 1, status = 'open', snoozed_until = NULL, updated_at = now()
          WHERE id = ${id}::uuid`;
       // A typed word, or a tapped button with that word (a template's "Unsubscribe" quick reply).
       const kw = text && (type === "text" || type === "interactive") ? keywordOf(text) : null;
@@ -200,8 +204,8 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
 
   /* ---------------- out: replies ---------------- */
 
-  /** Writes a reply and queues it. userId null: the system's (a keyword answer). */
-  private async send(tenantId: string, conversationId: string, body: string, userId: string | null) {
+  /** Writes a reply and queues it. userId null: the system's (a keyword answer) or, with bot, the WhatsApp bot's. */
+  private async send(tenantId: string, conversationId: string, body: string, userId: string | null, bot = false) {
     const ids = await withTenant(
       this.prisma,
       tenantId,
@@ -210,7 +214,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         if (!c) throw notFound();
         if (!c.externalId) throw new ConflictException({ code: "NO_ADDRESS", message: "This conversation has no address to reply to" });
         const now = new Date();
-        const m = await tx.message.create({ data: { tenantId, conversationId, direction: "outbound", type: "text", body, status: "queued", sentBy: userId, createdAt: now } });
+        const m = await tx.message.create({ data: { tenantId, conversationId, direction: "outbound", type: "text", body, status: "queued", sentBy: userId, bot, createdAt: now } });
         await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now, unreadCount: 0 } });
         const logId = await this.notify.add(tx, tenantId, {
           event: "inbox_reply",
@@ -227,6 +231,11 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     if (ids.logId) await this.notify.kick(tenantId, ids.logId);
     this.realtime.toTenant(tenantId, "inbox.message", { conversationId });
     return ids.messageId;
+  }
+
+  /** The WhatsApp bot's answer (review log #62): in the conversation as the bot's, sent like any reply. */
+  botReply(tenantId: string, conversationId: string, body: string) {
+    return this.send(tenantId, conversationId, body, null, true);
   }
 
   /** POST /inbox/:id/messages */
@@ -248,12 +257,22 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       return c.channel;
     });
     if (channel === "whatsapp" && !(await this.wa.account(a.tenantId))) throw invalid("body", "WhatsApp isn't connected (Settings → Channels)");
-    return { id: await this.send(a.tenantId, id, body, a.userId), status: "queued" as const };
+    const sent = await this.send(a.tenantId, id, body, a.userId);
+    // Someone from the team answered: the WhatsApp bot leaves the chat to them for 24 hours (review log #62).
+    if (channel === "whatsapp") await this.tx(a, (tx) => setPause(tx, a.tenantId, id, new Date(now + BOT_PAUSE_MS)));
+    return { id: sent, status: "queued" as const };
   }
 
   /* ---------------- reading ---------------- */
 
   /** WhatsApp conversations: until when a free reply can go (24 hours after the client's last message). */
+  /** WhatsApp conversations: until when the bot is paused there (null: it isn't). */
+  private async botPaused(tx: Tx, tenantId: string, ids: string[]) {
+    if (!ids.length) return new Map<string, Date>();
+    const rows = await tx.waSession.findMany({ where: { tenantId, conversationId: { in: ids }, botPausedUntil: { gt: new Date() } }, select: { conversationId: true, botPausedUntil: true } });
+    return new Map(rows.map((r) => [r.conversationId, r.botPausedUntil!]));
+  }
+
   private async replyUntil(tx: Tx, tenantId: string, ids: string[]) {
     if (!ids.length) return new Map<string, Date>();
     const rows = await tx.$queryRaw<{ conversation_id: string; at: Date }[]>`
@@ -264,7 +283,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     return new Map(rows.map((r) => [r.conversation_id, new Date(r.at.getTime() + WA_REPLY_WINDOW_MS)]));
   }
 
-  private view(c: ConvRow, last: { body: string | null; direction: string; createdAt: Date } | undefined, until?: Date) {
+  private view(c: ConvRow, last: { body: string | null; direction: string; createdAt: Date } | undefined, until?: Date, paused?: Date) {
     return {
       id: c.id,
       channel: c.channel as InboxChannel,
@@ -280,6 +299,8 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       last: last ? { body: last.body, direction: last.direction, at: last.createdAt.toISOString() } : null,
       /** WhatsApp only: the end of the 24 hours for a free reply (null: the client hasn't written). */
       replyUntil: c.channel === "whatsapp" ? (until?.toISOString() ?? null) : null,
+      /** WhatsApp only: the bot stays quiet here until then (handed to the team); null when it isn't paused. */
+      botPausedUntil: c.channel === "whatsapp" ? (paused?.toISOString() ?? null) : null,
     };
   }
 
@@ -326,12 +347,14 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       const rows = await tx.conversation.findMany({ where, include, orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }], take: q.limit + 1 });
       const page = rows.slice(0, q.limit);
       const last = await this.lastOf(tx, a.tenantId, page.map((r) => r.id));
-      const until = await this.replyUntil(tx, a.tenantId, page.filter((r) => r.channel === "whatsapp").map((r) => r.id));
+      const waIds = page.filter((r) => r.channel === "whatsapp").map((r) => r.id);
+      const until = await this.replyUntil(tx, a.tenantId, waIds);
+      const paused = await this.botPaused(tx, a.tenantId, waIds);
       const counts = await tx.conversation.groupBy({ by: ["status"], where: { tenantId: a.tenantId, deletedAt: null, lastMessageAt: { not: null } }, _count: true });
       const unread = await tx.conversation.count({ where: { tenantId: a.tenantId, deletedAt: null, status: "open", unreadCount: { gt: 0 } } });
       const tail = page[page.length - 1];
       return {
-        data: page.map((r) => this.view(r, last.get(r.id), until.get(r.id))),
+        data: page.map((r) => this.view(r, last.get(r.id), until.get(r.id), paused.get(r.id))),
         next: rows.length > q.limit && tail ? `${tail.lastMessageAt!.toISOString()}_${tail.id}` : null,
         counts: { ...Object.fromEntries(counts.map((c) => [c.status, c._count])), unread },
       };
@@ -345,7 +368,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       if (!c) throw notFound();
       if (c.unreadCount) await tx.conversation.update({ where: { id }, data: { unreadCount: 0 } });
       const last = await this.lastOf(tx, a.tenantId, [id]);
-      return { view: this.view({ ...c, unreadCount: 0 }, last.get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id)), wasUnread: c.unreadCount > 0 };
+      return { view: this.view({ ...c, unreadCount: 0 }, last.get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id), (await this.botPaused(tx, a.tenantId, [id])).get(id)), wasUnread: c.unreadCount > 0 };
     });
     // Announced once committed: a page that refetches the list on this event must not read it still unread.
     if (wasUnread) this.realtime.toTenant(a.tenantId, "inbox.read", { conversationId: id });
@@ -379,6 +402,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
           status: m.status,
           error: m.error,
           by: m.direction === "outbound" ? (m.sentByRel?.name ?? null) : null,
+          bot: m.bot,
           at: m.createdAt.toISOString(),
         })),
         more: rows.length > q.limit,
@@ -414,11 +438,15 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       } else if (d.clientId !== undefined) {
         data = d.clientId ? { client: { connect: { id: await this.link(tx, a, c, d.clientId) } } } : { client: { disconnect: true } };
         action = "conversation.link";
+      } else if (d.bot) {
+        if (c.channel !== "whatsapp") throw invalid("bot", "Only WhatsApp chats have the bot");
+        await setPause(tx, a.tenantId, id, d.bot === "pause" ? new Date(now + BOT_PAUSE_MS) : null);
+        action = d.bot === "pause" ? "inbox.bot_paused" : "inbox.bot_resumed";
       }
       await tx.conversation.update({ where: { id }, data });
       await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action, entity: "conversation", entityId: id, ip: a.ip, diff: d as Prisma.InputJsonValue });
       const row = await tx.conversation.findUniqueOrThrow({ where: { id }, include });
-      return this.view(row, (await this.lastOf(tx, a.tenantId, [id])).get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id));
+      return this.view(row, (await this.lastOf(tx, a.tenantId, [id])).get(id), (await this.replyUntil(tx, a.tenantId, [id])).get(id), (await this.botPaused(tx, a.tenantId, [id])).get(id));
     });
     this.realtime.toTenant(a.tenantId, "inbox.changed", { conversationId: id });
     return out;

@@ -915,6 +915,7 @@ model Message messages tenant nosoft file=messaging
   provider_message_id text?
   error text?
   sent_by uuid? -> User setnull
+  bot bool default=false
   @@index([conversationId, createdAt])
   @@index([providerMessageId])
 
@@ -1094,6 +1095,7 @@ model WaAccount wa_accounts tenant file=whatsapp
   connected_via Enum:WaConnectedVia default=embedded_signup
   coexistence bool default=false
   flow_key_enc text?
+  ai_replies bool default=false
 
 model WaTemplate wa_templates tenant file=whatsapp
   wa_account_id uuid -> WaAccount cascade

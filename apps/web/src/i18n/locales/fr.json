@@ -794,6 +794,13 @@
             "draft": "Brouillon",
             "published": "Active"
           }
+        },
+        "ai": {
+          "title": "Réponses par IA",
+          "hint": "L'assistant répond aux messages des clients, réserve dans la conversation avec les heures libres, et passe la main à votre équipe dans la Boîte de réception quand il le faut.",
+          "unavailable": "Pas encore configuré sur ce serveur (il faut une clé OpenAI).",
+          "on": "Activé",
+          "off": "Désactivé"
         }
       }
     }
@@ -2898,7 +2905,9 @@
       "reopened": "Conversation avec {{name}} rouverte",
       "snoozed": "Conversation avec {{name}} mise en pause",
       "assigned": "Attribuée à {{who}}",
-      "linked": "Liée : {{name}}"
+      "linked": "Liée : {{name}}",
+      "botPaused": "Votre équipe a la conversation avec {{name}} ; le bot est en pause",
+      "botResumed": "Le bot répond de nouveau à {{name}}"
     },
     "nobody": "personne",
     "tooLong": "{{max}} caractères au plus",
@@ -2976,6 +2985,13 @@
         "button": "Bouton",
         "other": "Message"
       }
+    },
+    "bot": {
+      "name": "Assistant (IA)",
+      "paused": "Bot en pause jusqu'au {{when}} : votre équipe a cette conversation",
+      "resume": "Rendre au bot",
+      "on": "Le bot répond ici",
+      "pause": "Mettre le bot en pause"
     }
   }
 }

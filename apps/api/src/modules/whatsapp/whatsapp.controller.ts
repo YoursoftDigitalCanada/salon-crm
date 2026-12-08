@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import { MESSAGE_EVENT_KEYS, type MessageEvent } from "@salon/domain";
-import { waSignupSchema, type WaSignupInput, type WaTemplateKind, waTemplateKindSchema, type WaTemplateSave, waTemplateSaveSchema } from "@salon/shared";
+import { type WaAiSave, waAiSaveSchema, waSignupSchema, type WaSignupInput, type WaTemplateKind, waTemplateKindSchema, type WaTemplateSave, waTemplateSaveSchema } from "@salon/shared";
 import { createHmac } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
@@ -9,6 +9,8 @@ import { z } from "zod";
 import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
+import { FAKE_AI_CALLS, FAKE_AI_SCRIPT, type FakeAiAnswer } from "../ai/fake";
+import { WaAiService } from "../ai/wa-ai.service";
 import { FAKE_WA } from "../channels/fake";
 import { WaFlowError } from "@salon/whatsapp";
 import { WaFlowService } from "./wa-flow.service";
@@ -38,6 +40,57 @@ export class WhatsAppController {
   @Delete("account")
   disconnect(@Auth() a: AuthContext) {
     return this.wa.disconnect(a as TenantAuth);
+  }
+}
+
+/** Settings → Channels → WhatsApp → AI replies (review log #62). Whoever manages settings. */
+@RequirePerm("settings.manage")
+@Controller("whatsapp/ai")
+export class WaAiController {
+  constructor(private readonly ai: WaAiService) {}
+
+  @Get()
+  view(@Auth() a: AuthContext) {
+    return this.ai.view(a as TenantAuth);
+  }
+
+  @Put()
+  set(@Auth() a: AuthContext, @Body(new ZodPipe(waAiSaveSchema)) d: WaAiSave) {
+    return this.ai.set(a as TenantAuth, d.enabled);
+  }
+}
+
+/**
+ * The local stand-in for OpenAI (AI_MODE=fake, review log #62): a test scripts what the "model" answers for a salon,
+ * in order, and reads back what it was asked. Answers only outside production with AI_MODE=fake.
+ */
+@Public()
+@Controller("dev/ai")
+export class DevAiController {
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(REDIS) private readonly redis: Redis,
+  ) {}
+
+  private check() {
+    if (this.env.NODE_ENV === "production" || this.env.AI_MODE !== "fake") throw new NotFoundException();
+  }
+
+  @Post("script")
+  @HttpCode(200)
+  async script(@Body(new ZodPipe(z.object({ tenantId: z.string().uuid(), answers: z.array(z.record(z.unknown())).min(1).max(20), replace: z.boolean().optional() }))) d: { tenantId: string; answers: FakeAiAnswer[]; replace?: boolean }) {
+    this.check();
+    const key = FAKE_AI_SCRIPT + d.tenantId;
+    const m = this.redis.multi();
+    if (d.replace) m.del(key);
+    await m.rpush(key, ...d.answers.map((a) => JSON.stringify(a))).expire(key, 3600).exec();
+    return { queued: await this.redis.llen(key) };
+  }
+
+  @Get("calls")
+  async calls(@Query("tenantId") tenantId: string) {
+    this.check();
+    return { data: (await this.redis.lrange(FAKE_AI_CALLS + (tenantId ?? ""), 0, 99)).map((r) => JSON.parse(r) as unknown) };
   }
 }
 

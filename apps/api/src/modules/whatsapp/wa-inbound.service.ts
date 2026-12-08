@@ -8,11 +8,13 @@
 //   acted on and answered once (the answer's dedupe key is Meta's message id).
 // - "Hi" and the menu it opens, and the booking Flow's own completion message: the assistant (WaFlowService, review
 //   log #60); "Talk to us" goes to the Inbox as well, for the team.
+// - while a chat is with the team (the bot paused, review log #62), even "Hi" goes to them rather than the menu;
+// - words, when the salon has AI replies on: the AI answers with the salon's tools (WaAiService, review log #62);
 // - anything else the client sends (words, a photo, a voice note, a file, a place, another button) goes to the Inbox
 //   (review log #59), where the team answers within Meta's 24 hours; a reaction (an emoji on a message) doesn't.
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { type PrismaClient, withTenant } from "@salon/db";
-import { messageLocale, parseWaButton, renderTemplate, WA_REPLIES, type WaReplies } from "@salon/domain";
+import { messageLocale, parseWaButton, parseWaMenu, renderTemplate, WA_REPLIES, type WaReplies } from "@salon/domain";
 import type { WaIncoming, WaStatus } from "@salon/whatsapp";
 import { AuditService } from "../../common/audit.service";
 import { RealtimeService } from "../../common/realtime.service";
@@ -21,6 +23,7 @@ import { visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
 import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
+import { WaAiService } from "../ai/wa-ai.service";
 import { WaFlowService } from "./wa-flow.service";
 
 const ORDER = { queued: 0, sent: 1, delivered: 2, read: 3 } as const;
@@ -50,6 +53,7 @@ export class WaInboundService {
     private readonly realtime: RealtimeService,
     private readonly inbox: InboxService,
     private readonly bot: WaFlowService,
+    private readonly ai: WaAiService,
   ) {}
 
   /** Each item for its salon. Never throws: Meta must get its 200, or it sends everything again. */
@@ -58,21 +62,34 @@ export class WaInboundService {
       try {
         if (item.kind === "status") await this.status(tenantId, item);
         else if (parseWaButton(item.buttonId)) await this.button(tenantId, item);
-        else if (item.type !== "reaction" && !(await this.bot.onMessage(tenantId, item))) await this.toInbox(tenantId, item);
+        else if (item.type !== "reaction") await this.message(tenantId, item);
       } catch (err) {
         this.log.warn(`WhatsApp ${item.kind} ${item.id} not handled: ${String(err)}`);
       }
     }
   }
 
+  /** What the client wrote: the menu's, the AI's (words) or the team's (everything lands in the Inbox but the menu's). */
+  private async message(tenantId: string, m: WaIncoming) {
+    // While the chat is with the team, even "Hi" goes to them rather than the menu (review log #62).
+    const withTeam = m.type === "text" && (await this.ai.pausedFor(tenantId, m.from ?? m.userId ?? ""));
+    if (!withTeam && (await this.bot.onMessage(tenantId, m))) return;
+    const conversationId = await this.toInbox(tenantId, m);
+    if (!conversationId || withTeam) return;
+    // "Talk to us" from the menu: the client wants a person, so the AI stays out of the chat.
+    if (parseWaMenu(m.buttonId) === "human") await this.ai.pause(tenantId, conversationId, { reason: "Talk to us", by: null });
+    // Words for the AI, when the salon has it on: answered off Meta's webhook, which must get its 200 now.
+    else void this.ai.onInbound(tenantId, conversationId, m);
+  }
+
   /** A message for the team, in the Inbox. Meta's types beyond ours keep their own name in the attachment. */
-  private async toInbox(tenantId: string, m: WaIncoming) {
+  private async toInbox(tenantId: string, m: WaIncoming): Promise<string | null> {
     const address = m.from ?? m.userId;
-    if (!address) return;
+    if (!address) return null;
     const type = INBOX_TYPE[m.type] ?? "text";
     const kind = m.type === "audio" && m.media?.voice ? "voice" : m.type;
     const attachments = type === "text" && m.type === "text" ? [] : [{ kind, ...(m.media ? { mediaId: m.media.id, mimeType: m.media.mimeType, filename: m.media.filename } : {}) }];
-    await this.inbox.receive(tenantId, "whatsapp", { externalId: address, name: m.name, text: m.text, providerId: m.id, type, attachments }, m.at);
+    return this.inbox.receive(tenantId, "whatsapp", { externalId: address, name: m.name, text: m.text, providerId: m.id, type, attachments }, m.at);
   }
 
   private async status(tenantId: string, s: WaStatus) {

@@ -34,6 +34,8 @@ export interface Conversation {
   last: { body: string | null; direction: string; at: string } | null
   /** WhatsApp: the end of Meta's 24 hours for a free reply (null: the client hasn't written). */
   replyUntil: string | null
+  /** WhatsApp with AI replies (review log #62): the bot stays quiet here until then (the team has the chat). */
+  botPausedUntil: string | null
 }
 interface ListPage {
   data: Conversation[]
@@ -50,6 +52,8 @@ interface Message {
   status: string
   error: string | null
   by: string | null
+  /** Written by the WhatsApp bot (review log #62). */
+  bot: boolean
   at: string
 }
 interface Quick {
@@ -356,7 +360,8 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
     mutationFn: (body: Record<string, unknown>) => api<Conversation>(`/inbox/${id}`, { method: 'PATCH', body }),
     onSuccess: (c, body) => {
       refresh()
-      const what = 'status' in body ? (body.status === 'closed' ? 'closed' : 'reopened') : 'snoozedUntil' in body ? 'snoozed' : 'assigneeUserId' in body ? 'assigned' : 'linked'
+      const what =
+        'status' in body ? (body.status === 'closed' ? 'closed' : 'reopened') : 'snoozedUntil' in body ? 'snoozed' : 'assigneeUserId' in body ? 'assigned' : 'bot' in body ? (body.bot === 'pause' ? 'botPaused' : 'botResumed') : 'linked'
       toast({ title: t(`inbox.done.${what}`, { name: c.name ?? '', who: c.assignee?.name ?? t('inbox.nobody') }), icon: 'check' })
     },
     onError: (err) => toast({ title: Object.values(apiFields(err))[0] ?? errorText(err), icon: 'info', tone: 'danger' }),
@@ -478,6 +483,25 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
             {t('inbox.folder.closed')}
           </Chip>
         ) : null}
+        {c.botPausedUntil ? (
+          <span className="st-inline" data-testid="ib-bot">
+            <Chip tone="amber" className="sm" dot>
+              {t('inbox.bot.paused', { when: stamp.full(c.botPausedUntil) })}
+            </Chip>
+            <button type="button" className="btn sm ghost" onClick={() => change.mutate({ bot: 'resume' })} disabled={change.isPending}>
+              <Icon name="sparkle" size={14} /> {t('inbox.bot.resume')}
+            </button>
+          </span>
+        ) : c.channel === 'whatsapp' && messages.some((m) => m.bot) ? (
+          <span className="st-inline" data-testid="ib-bot">
+            <Chip tone="accent" className="sm" dot>
+              {t('inbox.bot.on')}
+            </Chip>
+            <button type="button" className="btn sm ghost" onClick={() => change.mutate({ bot: 'pause' })} disabled={change.isPending}>
+              <Icon name="pause" size={14} /> {t('inbox.bot.pause')}
+            </button>
+          </span>
+        ) : null}
         {!c.client ? (
           <button type="button" className="btn sm soft" onClick={() => setLinking(true)}>
             <Icon name="link" size={14} /> {t('inbox.link')}
@@ -497,9 +521,9 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
           return (
             <article key={m.id} className={cx('ib-msg reply', mine && 'mine')} style={{ '--i': Math.min(i, 8) } as React.CSSProperties} data-testid="ib-msg">
               <div className="ib-from">
-                <Avatar name={mine ? (m.by ?? t('inbox.salon')) : name} hue={hueOf(mine ? (m.by ?? '') : name)} size={34} />
+                <Avatar name={mine ? (m.bot ? t('inbox.bot.name') : (m.by ?? t('inbox.salon'))) : name} hue={hueOf(mine ? (m.bot ? 'bot' : (m.by ?? '')) : name)} size={34} />
                 <div>
-                  <strong>{mine ? (m.by ?? t('inbox.salon')) : name}</strong>
+                  <strong>{mine ? (m.bot ? t('inbox.bot.name') : (m.by ?? t('inbox.salon'))) : name}</strong>
                   {mine ? (
                     <small className={cx('ib-status', m.status === 'failed' && 'bad')} title={m.error ?? undefined}>
                       {t(`messaging.statuses.${m.status}`)}

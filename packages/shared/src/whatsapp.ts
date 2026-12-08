@@ -54,3 +54,14 @@ export interface WaFlowView {
   errors: string[];
   updatedAt: string | null;
 }
+
+/** GET/PUT /whatsapp/ai: AI replies on WhatsApp (review log #62), off until the salon turns them on. */
+export interface WaAiView {
+  /** Whether this server can run the bot (OpenAI is set up, or the local stand-in). */
+  available: boolean;
+  /** WhatsApp is connected: the bot needs a number to answer on. */
+  connected: boolean;
+  enabled: boolean;
+}
+export const waAiSaveSchema = z.object({ enabled: z.boolean() });
+export type WaAiSave = z.infer<typeof waAiSaveSchema>;

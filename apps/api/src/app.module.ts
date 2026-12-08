@@ -105,8 +105,9 @@ import { LowStockService } from "./modules/inventory/low-stock.service";
 import { InventoryIoController } from "./modules/inventory/inventory-io.controller";
 import { ChannelHooksController, ChannelsController, DevChannelsController } from "./modules/channels/channels.controller";
 import { ChannelsService } from "./modules/channels/channels.service";
-import { DevWhatsAppController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
+import { DevAiController, DevWhatsAppController, WaAiController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
+import { WaAiService } from "./modules/ai/wa-ai.service";
 import { PayLinksService } from "./modules/payments/pay-links.service";
 import { EbillService } from "./modules/whatsapp/ebill.service";
 import { WaInboundService } from "./modules/whatsapp/wa-inbound.service";
@@ -184,6 +185,8 @@ export class AppModule {
         WaTemplatesController,
         WhatsAppHooksController,
         WaFlowsController,
+        WaAiController,
+        DevAiController,
         WaFlowHookController,
         DevWhatsAppController,
         MessagingController,
@@ -279,6 +282,7 @@ export class AppModule {
         WaTemplatesService,
         WaInboundService,
         WaFlowService,
+        WaAiService,
         PayLinksService,
         EbillService,
         NotifyService,

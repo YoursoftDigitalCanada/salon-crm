@@ -25,6 +25,7 @@
     "@react-pdf/renderer": "^4.9.2",
     "@salon/db": "workspace:*",
     "@salon/channels": "workspace:*",
+    "@salon/ai-tools": "workspace:*",
     "@salon/whatsapp": "workspace:*",
     "@salon/domain": "workspace:*",
     "@salon/server-kit": "workspace:*",

@@ -794,6 +794,13 @@
             "draft": "Draft",
             "published": "On"
           }
+        },
+        "ai": {
+          "title": "AI replies",
+          "hint": "The assistant answers what clients write, books from the chat with live times, and hands the chat to your team in the Inbox when it should.",
+          "unavailable": "Not set up on this server yet (needs an OpenAI key).",
+          "on": "On",
+          "off": "Off"
         }
       }
     }
@@ -2898,7 +2905,9 @@
       "reopened": "Conversation with {{name}} reopened",
       "snoozed": "Conversation with {{name}} snoozed",
       "assigned": "Assigned to {{who}}",
-      "linked": "Linked: {{name}}"
+      "linked": "Linked: {{name}}",
+      "botPaused": "Your team has the chat with {{name}}; the bot is paused",
+      "botResumed": "The bot answers {{name}} again"
     },
     "nobody": "nobody",
     "tooLong": "At most {{max}} characters",
@@ -2976,6 +2985,13 @@
         "button": "Button",
         "other": "Message"
       }
+    },
+    "bot": {
+      "name": "Assistant (AI)",
+      "paused": "Bot paused until {{when}}: your team has this chat",
+      "resume": "Hand back to the bot",
+      "on": "The bot answers here",
+      "pause": "Pause the bot"
     }
   }
 }

@@ -794,6 +794,13 @@
             "draft": "Bozza",
             "published": "Attivo"
           }
+        },
+        "ai": {
+          "title": "Risposte con IA",
+          "hint": "L'assistente risponde a ciò che scrivono i clienti, prenota in chat con gli orari liberi e passa la chat al tuo team nella Posta quando serve.",
+          "unavailable": "Non ancora configurato su questo server (serve una chiave OpenAI).",
+          "on": "Attivo",
+          "off": "Spento"
         }
       }
     }
@@ -2898,7 +2905,9 @@
       "reopened": "Conversazione con {{name}} riaperta",
       "snoozed": "Conversazione con {{name}} posticipata",
       "assigned": "Assegnata a {{who}}",
-      "linked": "Collegata: {{name}}"
+      "linked": "Collegata: {{name}}",
+      "botPaused": "Il tuo team ha la chat con {{name}}; il bot è in pausa",
+      "botResumed": "Il bot risponde di nuovo a {{name}}"
     },
     "nobody": "nessuno",
     "tooLong": "Al massimo {{max}} caratteri",
@@ -2976,6 +2985,13 @@
         "button": "Pulsante",
         "other": "Messaggio"
       }
+    },
+    "bot": {
+      "name": "Assistente (IA)",
+      "paused": "Bot in pausa fino a {{when}}: la chat è del tuo team",
+      "resume": "Ridai al bot",
+      "on": "Qui risponde il bot",
+      "pause": "Metti in pausa il bot"
     }
   }
 }

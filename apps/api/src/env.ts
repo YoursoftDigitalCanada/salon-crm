@@ -79,6 +79,17 @@ export const envSchema = baseEnvSchema.extend({
    * records come from POST /dev/dns; live = real DNS. Default: live in production, fake elsewhere.
    */
   DNS_MODE: z.enum(["fake", "live"]).optional(),
+  /**
+   * The AI that answers clients on WhatsApp when a salon turns it on (Phase 11, PLAN.md review log #62): OpenAI's
+   * Responses API, as ai-agent-platform uses it (same variable names and default model). fake = no network: a local
+   * stand-in plays OpenAI (scripted answers from POST /dev/ai/script, requests kept at GET /dev/ai/calls); live =
+   * api.openai.com with OPENAI_API_KEY. Default: live in production, fake elsewhere. Live without a key: the bot stays
+   * quiet and messages wait in the Inbox.
+   */
+  AI_MODE: z.enum(["fake", "live"]).optional(),
+  OPENAI_API_KEY: z.string().min(20).optional(),
+  OPENAI_MODEL: z.string().min(1).default("gpt-5.2"),
+  OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
   /** What a salon's domain points at with a CNAME (default: the booking site's host). */
   CUSTOM_DOMAIN_TARGET: z.string().regex(/^[a-z0-9.-]+$/i, "CUSTOM_DOMAIN_TARGET: a host name").optional(),
   /** For a bare domain (glowstudio.ca, which can't have a CNAME): the server's IPv4 address for an A record. */
@@ -109,6 +120,7 @@ export type Env = z.infer<typeof envSchema> & {
   PAYMENTS_MODE: "fake" | "live";
   CHANNELS_MODE: "fake" | "live";
   DNS_MODE: "fake" | "live";
+  AI_MODE: "fake" | "live";
 };
 
 export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
@@ -134,11 +146,13 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     throw new Error("PAYMENTS_MODE=fake is for development and tests only");
   if (production && env.CHANNELS_MODE === "fake") throw new Error("CHANNELS_MODE=fake is for development and tests only");
   if (production && env.DNS_MODE === "fake") throw new Error("DNS_MODE=fake is for development and tests only");
+  if (production && env.AI_MODE === "fake") throw new Error("AI_MODE=fake is for development and tests only");
   return {
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? production,
     PAYMENTS_MODE: env.PAYMENTS_MODE ?? (production ? "live" : "fake"),
     CHANNELS_MODE: env.CHANNELS_MODE ?? (production ? "live" : "fake"),
     DNS_MODE: env.DNS_MODE ?? (production ? "live" : "fake"),
+    AI_MODE: env.AI_MODE ?? (production ? "live" : "fake"),
   };
 };

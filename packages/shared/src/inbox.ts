@@ -66,13 +66,15 @@ export const inboxReplySchema = z.object({
 });
 export type InboxReply = z.infer<typeof inboxReplySchema>;
 
-/** PATCH /inbox/:id: one change at a time (open, close, snooze, assign, link to a client). */
+/** PATCH /inbox/:id: one change at a time (open, close, snooze, assign, link to a client, pause or resume the bot). */
 export const conversationUpdateSchema = z
   .object({
     status: z.enum(["open", "closed"]).optional(),
     snoozedUntil: z.string().datetime({ offset: true, message: "Pick a date and time" }).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
     clientId: z.string().uuid().nullable().optional(),
+    /** WhatsApp with AI replies on (review log #62): hand the chat to the team (the bot stays quiet), or back to the bot. */
+    bot: z.enum(["pause", "resume"]).optional(),
   })
   .refine((d) => Object.values(d).filter((v) => v !== undefined).length === 1, { message: "Change one thing at a time" });
 export type ConversationUpdate = z.infer<typeof conversationUpdateSchema>;

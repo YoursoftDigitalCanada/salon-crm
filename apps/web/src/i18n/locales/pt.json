@@ -794,6 +794,13 @@
             "draft": "Rascunho",
             "published": "Ativo"
           }
+        },
+        "ai": {
+          "title": "Respostas com IA",
+          "hint": "O assistente responde ao que os clientes escrevem, marca no chat com horários livres reais e passa a conversa à sua equipa na Caixa de entrada quando deve.",
+          "unavailable": "Ainda não configurado neste servidor (precisa de uma chave OpenAI).",
+          "on": "Ligado",
+          "off": "Desligado"
         }
       }
     }
@@ -2898,7 +2905,9 @@
       "reopened": "Conversa com {{name}} reaberta",
       "snoozed": "Conversa com {{name}} adiada",
       "assigned": "Atribuída a {{who}}",
-      "linked": "Ligada: {{name}}"
+      "linked": "Ligada: {{name}}",
+      "botPaused": "A sua equipa tem a conversa com {{name}}; o bot está em pausa",
+      "botResumed": "O bot volta a responder a {{name}}"
     },
     "nobody": "ninguém",
     "tooLong": "No máximo {{max}} caracteres",
@@ -2976,6 +2985,13 @@
         "button": "Botão",
         "other": "Mensagem"
       }
+    },
+    "bot": {
+      "name": "Assistente (IA)",
+      "paused": "Bot em pausa até {{when}}: a sua equipa tem esta conversa",
+      "resume": "Devolver ao bot",
+      "on": "O bot responde aqui",
+      "pause": "Pausar o bot"
     }
   }
 }

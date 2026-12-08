@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { WaAccountView, WaFlowView, WaSignupInput } from '@salon/shared'
+import type { WaAccountView, WaAiView, WaFlowView, WaSignupInput } from '@salon/shared'
 import { Alert, useErrorText } from '../../auth/kit'
-import { Card, CardHead, Chip, Icon } from '../../components/typed'
+import { Card, CardHead, Chip, Icon, Toggle } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm } from './common'
 
 const KEY = ['settings', 'whatsapp'] as const
 const FLOW_KEY = ['settings', 'whatsapp', 'booking-flow'] as const
+const AI_KEY = ['settings', 'whatsapp', 'ai'] as const
 
 /**
  * Booking in WhatsApp (review log #60): clients who write "Hi" get the menu; Book opens this Flow, which books live
@@ -41,6 +42,38 @@ function BookingFlowRow() {
         <button type="button" className="btn ghost sm" disabled={!v || setup.isPending} onClick={() => setup.mutate()}>
           {t(v?.status === 'none' ? 'settings.channels.whatsapp.flow.setUp' : 'settings.channels.whatsapp.flow.redo')}
         </button>
+      </div>
+    </li>
+  )
+}
+
+/**
+ * AI replies (review log #62): when on, the bot answers what clients write in words, books from the chat with live
+ * times, and hands the chat to the team in the Inbox when it should. Off until the salon turns it on.
+ */
+function AiRepliesRow() {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: AI_KEY, queryFn: () => api<WaAiView>('/whatsapp/ai') })
+  const set = useMutation({
+    mutationFn: (enabled: boolean) => api<WaAiView>('/whatsapp/ai', { method: 'PUT', body: { enabled } }),
+    onSuccess: (v) => qc.setQueryData(AI_KEY, v),
+  })
+  const v = q.data
+  return (
+    <li className="st-row" data-testid="whatsapp-ai">
+      <span className="st-row-ic">
+        <Icon name="sparkle" size={18} />
+      </span>
+      <div>
+        <strong>{t('settings.channels.whatsapp.ai.title')}</strong>
+        <small>{t(v && !v.available ? 'settings.channels.whatsapp.ai.unavailable' : 'settings.channels.whatsapp.ai.hint')}</small>
+        {q.error || set.error ? <Alert tone="error">{errorText(q.error ?? set.error)}</Alert> : null}
+      </div>
+      {v ? <Chip tone={v.enabled ? 'green' : 'muted'}>{t(v.enabled ? 'settings.channels.whatsapp.ai.on' : 'settings.channels.whatsapp.ai.off')}</Chip> : null}
+      <div className="st-actions">
+        {v?.available ? <Toggle on={v.enabled} label={t('settings.channels.whatsapp.ai.title')} onChange={(on) => set.mutate(on)} /> : null}
       </div>
     </li>
   )
@@ -171,6 +204,7 @@ export default function WhatsAppCard() {
             </div>
           </li>
           <BookingFlowRow />
+          <AiRepliesRow />
         </ul>
       ) : null}
       {v && !v.available ? <Alert>{t('settings.channels.whatsapp.notSetUp')}</Alert> : null}
