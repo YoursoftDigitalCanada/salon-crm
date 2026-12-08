@@ -12,6 +12,10 @@ export const envSchema = baseEnvSchema.extend({
   TWILIO_AUTH_TOKEN: z.string().optional().default(""),
   EXOTEL_WEBHOOK_SECRET: z.string().optional().default(""),
   EXOTEL_API_TOKEN: z.string().optional().default(""),
+  // The call's tools run in the API (PLAN.md review log #75): its address on the internal network, and the token both
+  // services share (the API's VOICE_INTERNAL_TOKEN). Without the token, calls aren't answered by the AI.
+  API_INTERNAL_URL: z.string().url().default("http://localhost:4000"),
+  VOICE_INTERNAL_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
 });
 export type Env = ReturnType<typeof envSchema.parse>;
 export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => loadEnv(envSchema, source);

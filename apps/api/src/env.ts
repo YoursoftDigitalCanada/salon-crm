@@ -75,7 +75,7 @@ export const envSchema = baseEnvSchema.extend({
   META_ES_CONFIG_ID: z.string().regex(/^\d{5,32}$/, "META_ES_CONFIG_ID: digits").optional(),
   WHATSAPP_VERIFY_TOKEN: z.string().min(16).optional(),
   /** Shared with the voice service: it runs a call's tools here (POST /internal/voice/tools; review log #75). Unset: refused. */
-  VOICE_INTERNAL_TOKEN: z.string().min(32).optional(),
+  VOICE_INTERNAL_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
   /**
    * Salons' own domains (Settings → Online booking): ownership is checked with a DNS TXT record. fake = no network,
    * records come from POST /dev/dns; live = real DNS. Default: live in production, fake elsewhere.

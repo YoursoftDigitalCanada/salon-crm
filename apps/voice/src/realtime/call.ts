@@ -10,7 +10,7 @@
 // CallPort, built by the caller of this class for one salon and one caller), and the transcript, tool runs and the
 // end go to callbacks. The silence filler (`scheduleInputGapFill`) and the knowledge search tool come with later steps.
 import { createHash } from "node:crypto";
-import type { ToolRegistry } from "@salon/ai-tools";
+import type { AiToolDefinition, ToolResult } from "@salon/ai-tools";
 import type { RealtimeConnector, RealtimeSocket } from "./connector";
 import { isActiveResponseConflict, isBenignCancellationError, type OpenAiRealtimeEvent, parseToolArguments, pcmuDurationMs } from "./events";
 
@@ -35,7 +35,8 @@ export interface CallSetup {
   greeting: string;
   language: string;
   voice: RealtimeVoice;
-  tools: ToolRegistry<unknown>;
+  /** The salon's tools: a ToolRegistry, or the API's (calls/remote-tools.ts). */
+  tools: { forModel(): AiToolDefinition[]; run(name: string, args: unknown, ctx: unknown): Promise<ToolResult> };
   transcriptionModel?: string;
   vad?: { mode: "semantic_vad"; eagerness?: "low" | "medium" | "high" | "auto" } | { mode: "server_vad"; threshold?: number; prefixPaddingMs?: number; silenceDurationMs?: number };
   maxStartupAudioPackets?: number;
