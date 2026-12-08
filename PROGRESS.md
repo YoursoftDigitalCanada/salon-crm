@@ -19,6 +19,8 @@
   - **WhatsApp (salons' own numbers, Embedded Signup)**: checked against a local stand-in for Meta (`CHANNELS_MODE=fake`). Needs the platform's Meta app approved as a WhatsApp Tech Provider (business verification), its app id and secret, an Embedded Signup configuration and a webhook verify token (`META_*`, `WHATSAPP_VERIFY_TOKEN`; GO_LIVE.md row 16). Each salon then connects its own number and pays Meta for its messages.
   - **Text messages (OTP codes, receipt links)**: captured locally, not sent. Needs Twilio (Canada) or MSG91 (India).
   - **Online deposits (Stripe / Razorpay)**: a local test checkout (`PAYMENTS_MODE=fake`). Each salon connects its own account in Settings → Payments; for the live check you need a Stripe test-mode key (and Razorpay test keys for India) in `.env`.
+  - **AI receptionist phone calls (Phase 12)**: answered against local stand-ins for Twilio/Exotel and OpenAI Realtime (`AI_MODE=fake`). Needs Twilio numbers (+ `TWILIO_ACCOUNT_SID` for transfers), `OPENAI_API_KEY`, `VOICE_INTERNAL_TOKEN` and a public HTTPS `VOICE_PUBLIC_URL`; Exotel for India later (its transfer is to be confirmed).
+  - **Knowledge-base embeddings (Phase 12)**: a local stand-in. Needs `OPENAI_API_KEY` (model text-embedding-3-small).
   - **Salon subdomains and custom domains**: DNS checks read records set locally (`DNS_MODE=fake`); certificates come from Caddy on the server. Needs the domain on Cloudflare with a `*` record, `CUSTOM_DOMAIN_TARGET` / `CUSTOM_DOMAIN_IPV4`, and Caddy's `DOMAIN` + `ACME_EMAIL` (GO_LIVE.md). No account to buy beyond the domain.
 - **Two voice decisions for you (Phase 12):** caller ID can be faked, yet the AI may move or cancel a known caller's booking on
   caller ID alone, as the AI calling agent does; I suggest sending the manage link instead. And test calls from the browser run the
@@ -211,7 +213,9 @@
   Knowledge base page); the 'AI receptionist' tab label is English in every language for now.
 - Open for your decision: whether caller ID alone may move or cancel a booking (suggested: send the manage link); whether test
   calls should create real messages and tasks.
-- Push check: see the next line once pushed.
+- Push check: `git diff origin/main --stat` reviewed (95 files, all Phase 12 work). The secret scan found nothing in any added line;
+  its matches are the known false positives already pushed (test PNGs in e2e phase-4/5/11, `sk-test` in ai-tools tests, docs).
+  `.env.example` gained only empty placeholders. Pushed `main` and `phase-12-done`.
 
 ## Phase 11 — APPROVED 2026-12-08 09:47
 - Commit `phase 11: WhatsApp automation & bot` with annotated tag `phase-11-done`; tracker ticked (`tracker: phase 11 done`).
