@@ -12,9 +12,10 @@
 // client's language. Marketing (we-miss-you, birthday) goes only by the channels the client consents to (CASL, review
 // log #44), ends with the salon's details and an unsubscribe link, and is checked again when it's sent.
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { isMarketingEvent, localDate, localToInstant, messageLocale, type MessageLocale, renderTemplate, waParams } from "@salon/domain";
+import { isMarketingEvent, isNoticeEvent, localDate, localToInstant, messageLocale, type MessageLocale, needsFooter, renderTemplate, sessionsLeft, waParams } from "@salon/domain";
 import { type OutboundReason, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import {
+  BEFORE_END_TRIGGERS,
   WORKFLOW_PRESETS,
   type WorkflowCondition,
   type WorkflowMessage,
@@ -62,6 +63,8 @@ const PRESET_NAMES: Record<WorkflowPreset, Record<MessageLocale, string>> = {
   thank_you: { en: "Thank you after a visit", fr: "Merci après une visite", es: "Agradecimiento tras la visita", pt: "Agradecimento após a visita", it: "Ringraziamento dopo la visita", hi: "विज़िट के बाद धन्यवाद" },
   birthday: { en: "Birthday wishes", fr: "Vœux d'anniversaire", es: "Felicitación de cumpleaños", pt: "Parabéns de aniversário", it: "Auguri di compleanno", hi: "जन्मदिन की शुभकामनाएँ" },
   rebook: { en: "Time to rebook", fr: "Le moment de reprendre rendez-vous", es: "Hora de volver a reservar", pt: "Hora de reagendar", it: "È ora di riprenotare", hi: "फिर से बुक करने का समय" },
+  package_expiring: { en: "Package running out", fr: "Forfait bientôt terminé", es: "Bono a punto de vencer", pt: "Pacote a vencer", it: "Pacchetto in scadenza", hi: "पैकेज खत्म होने वाला है" },
+  membership_ending: { en: "Membership ending", fr: "Abonnement bientôt terminé", es: "Membresía a punto de terminar", pt: "Assinatura a terminar", it: "Abbonamento in scadenza", hi: "सदस्यता खत्म होने वाली है" },
   reactivation: { en: "We miss you (60 days)", fr: "Vous nous manquez (60 jours)", es: "Te echamos de menos (60 días)", pt: "Sentimos sua falta (60 dias)", it: "Ci manchi (60 giorni)", hi: "आपकी याद आती है (60 दिन)" },
 };
 
@@ -130,7 +133,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** New runs, due now; the ones that already exist (same workflow and key) are left alone. Returns the new ids. */
-  private async start(tx: Tx, tenantId: string, runs: { workflowId: string; subjectType: "appointment" | "client"; subjectId: string; runKey: string }[], now: number): Promise<string[]> {
+  private async start(tx: Tx, tenantId: string, runs: { workflowId: string; subjectType: "appointment" | "client" | "package" | "membership"; subjectId: string; runKey: string }[], now: number): Promise<string[]> {
     if (!runs.length) return [];
     const rows = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO workflow_runs (id, tenant_id, workflow_id, subject_type, subject_id, run_key, status, current_step, next_run_at, log, created_at, updated_at)
@@ -211,6 +214,33 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
                               AND f.status IN ('pending', 'confirmed') AND f.starts_at > ${new Date(now)})
          ORDER BY a.id LIMIT ${PER_SCAN}`;
       return this.start(tx, tenantId, rows.map((r) => ({ workflowId, subjectType: "appointment", subjectId: r.id, runKey: `rebook:${r.id}` })), now);
+    }
+    if (w.triggerType === "client.package_expiring" || w.triggerType === "client.membership_ending") {
+      // Review log #67: N days (local) before a package with sessions left expires, or before the last paid period of a
+      // membership ends (a renewal adds a later period of the same plan, so a renewed one isn't reminded). Caught on any
+      // scan until the end itself, once per package or period.
+      const days = Number((w.triggerConfig as { days?: number }).days);
+      if (!Number.isInteger(days) || days < 1) return [];
+      const until = shiftDay(today, days);
+      if (w.triggerType === "client.package_expiring") {
+        const rows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT cp.id FROM client_packages cp
+            JOIN clients c ON c.tenant_id = cp.tenant_id AND c.id = cp.client_id AND c.deleted_at IS NULL
+           WHERE cp.tenant_id = ${tenantId}::uuid AND cp.deleted_at IS NULL
+             AND cp.expires_at > ${new Date(now)} AND (cp.expires_at AT TIME ZONE ${tz})::date <= ${until}::date
+             AND EXISTS (SELECT 1 FROM jsonb_array_elements(cp.remaining) r WHERE COALESCE((r->>'left')::int, 0) > 0)
+           ORDER BY cp.id LIMIT ${PER_SCAN}`;
+        return this.start(tx, tenantId, rows.map((r) => ({ workflowId, subjectType: "package", subjectId: r.id, runKey: `package:${r.id}` })), now);
+      }
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT m.id FROM client_memberships m
+          JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id AND c.deleted_at IS NULL
+         WHERE m.tenant_id = ${tenantId}::uuid AND m.deleted_at IS NULL AND m.status = 'active'
+           AND m.current_period_end > ${new Date(now)} AND (m.current_period_end AT TIME ZONE ${tz})::date <= ${until}::date
+           AND NOT EXISTS (SELECT 1 FROM client_memberships n WHERE n.tenant_id = m.tenant_id AND n.client_id = m.client_id AND n.plan_id = m.plan_id
+                              AND n.deleted_at IS NULL AND n.status = 'active' AND n.current_period_end > m.current_period_end)
+         ORDER BY m.id LIMIT ${PER_SCAN}`;
+      return this.start(tx, tenantId, rows.map((r) => ({ workflowId, subjectType: "membership", subjectId: r.id, runKey: `membership:${r.id}` })), now);
     }
     return [];
   }
@@ -320,7 +350,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
 
   /** The client a run is for (and the visit, for a run started by one). */
   private async subject(tx: Tx, tenantId: string, type: string, id: string) {
-    const clientSelect = { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, lastVisitAt: true, deletedAt: true } as const;
+    const clientSelect = { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, marketingUnsubscribedAt: true, lastVisitAt: true, deletedAt: true } as const;
     if (type === "appointment") {
       const a = await tx.appointment.findFirst({
         where: { tenantId, id },
@@ -331,11 +361,28 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
         },
       });
       if (!a?.client || a.client.deletedAt) return null;
-      return { client: a.client, appointment: a };
+      return { client: a.client, appointment: a, ends: null };
+    }
+    if (type === "package") {
+      const p = await tx.clientPackage.findFirst({
+        where: { tenantId, id, deletedAt: null },
+        select: { remaining: true, expiresAt: true, package: { select: { name: true } }, client: { select: clientSelect } },
+      });
+      if (!p || p.client.deletedAt || !p.expiresAt) return null;
+      const left = (Array.isArray(p.remaining) ? (p.remaining as { left?: number }[]) : []).reduce((x, r) => x + Math.max(0, Number(r.left) || 0), 0);
+      return { client: p.client, appointment: null, ends: { name: p.package.name, at: p.expiresAt, left } };
+    }
+    if (type === "membership") {
+      const m = await tx.clientMembership.findFirst({
+        where: { tenantId, id, deletedAt: null },
+        select: { currentPeriodEnd: true, plan: { select: { name: true } }, client: { select: clientSelect } },
+      });
+      if (!m || m.client.deletedAt || !m.currentPeriodEnd) return null;
+      return { client: m.client, appointment: null, ends: { name: m.plan.name, at: m.currentPeriodEnd, left: null } };
     }
     const client = await tx.client.findFirst({ where: { tenantId, id }, select: clientSelect });
     if (!client || client.deletedAt) return null;
-    return { client, appointment: null };
+    return { client, appointment: null, ends: null };
   }
 
   /** The first condition the client doesn't meet, in words for the log; null when all are met. */
@@ -369,6 +416,12 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
         address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
       });
     }
+    // A package or membership ending: its name, the day (in the salon's zone) and the sessions still to use.
+    if (s.ends) {
+      vars.date = visitWhen(s.ends.at, tenant.timezone, locale, tenant.country).date;
+      if (s.ends.left === null) vars.plan = s.ends.name;
+      else Object.assign(vars, { package: s.ends.name, left: sessionsLeft(s.ends.left, locale) });
+    }
     // Days since the visit the run is about (a rebooking reminder), else since the last visit (we miss you).
     const since = s.appointment && s.appointment.startsAt.getTime() <= now ? s.appointment.startsAt : c.lastVisitAt;
     // Counted in calendar days where the salon is, as a client counts them ("28 days" on the 28th day).
@@ -396,9 +449,12 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     const marketing = isMarketingEvent(event);
     const to = await clientChannels(tx, this.channels, tenantId, c);
     if (!to.length) return { ids: [], detail: "no_contact" };
+    // A notice about the client's package or membership (CASL s.6(6)(d), review log #67) needs no consent, but still
+    // names the salon with an unsubscribe (s.6(2)) and isn't sent to a client who used it.
+    if (isNoticeEvent(event) && c.marketingUnsubscribedAt) return { ids: [], detail: "no_consent" };
     const ids: string[] = [];
     const refused: string[] = [];
-    const footer = marketing ? await this.consent.footer(tx, tenantId, c.id, locale) : null;
+    const footer = needsFooter(event) ? await this.consent.footer(tx, tenantId, c.id, locale) : null;
     for (const t of to) {
       if (marketing && !(await this.consent.canMarket(tx, tenantId, c.id, t.channel as MarketingChannel, now)).ok) {
         refused.push(t.channel);
@@ -438,14 +494,16 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     const c = s.client;
     if (!c.phoneE164) return { id: null, detail: "no_contact" };
     const marketing = isMarketingEvent(event);
+    const footer = needsFooter(event);
     if (!c.optInWhatsapp) return { id: null, detail: "no_whatsapp" };
+    if (isNoticeEvent(event) && c.marketingUnsubscribedAt) return { id: null, detail: "no_consent" };
     if (marketing && !(await this.consent.canMarket(tx, tenantId, c.id, "whatsapp", now)).ok) return { id: null, detail: "no_consent" };
     const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { locale: true } });
     const locale = messageLocale(c.locale, tenant.locale);
     const wa = await this.waTemplates.approved(tx, tenantId, event, locale);
-    if (!wa || (marketing && !wa.link)) return { id: null, detail: "no_template" };
+    if (!wa || (footer && !wa.link)) return { id: null, detail: "no_template" };
     const vars = await this.vars(tx, tenantId, s, locale, now);
-    const link = marketing ? this.consent.unsubscribeUrl(tenantId, c.id).split("/unsubscribe/")[1]! : undefined;
+    const link = footer ? this.consent.unsubscribeUrl(tenantId, c.id).split("/unsubscribe/")[1]! : undefined;
     const id = await this.notify.add(tx, tenantId, {
       event,
       channel: "whatsapp",
@@ -527,7 +585,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     return {
       name: d.name,
       triggerType: d.triggerType,
-      triggerConfig: (d.triggerType === "client.no_visit" ? { days: d.triggerConfig.days } : {}) as Prisma.InputJsonValue,
+      triggerConfig: (d.triggerType === "client.no_visit" || (BEFORE_END_TRIGGERS as readonly string[]).includes(d.triggerType) ? { days: d.triggerConfig.days } : {}) as Prisma.InputJsonValue,
       conditions: d.conditions as unknown as Prisma.InputJsonValue,
       steps: d.steps as unknown as Prisma.InputJsonValue,
       isActive: d.isActive,
@@ -635,7 +693,10 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
         const page = rows.slice(0, q.limit);
         const apptIds = page.filter((r) => r.subjectType === "appointment").map((r) => r.subjectId);
         const appts = await tx.appointment.findMany({ where: { tenantId: a.tenantId, id: { in: apptIds } }, select: { id: true, clientId: true } });
-        const clientOf = new Map(appts.map((x) => [x.id, x.clientId]));
+        const ofType = (t: string) => page.filter((r) => r.subjectType === t).map((r) => r.subjectId);
+        const packs = await tx.clientPackage.findMany({ where: { tenantId: a.tenantId, id: { in: ofType("package") } }, select: { id: true, clientId: true } });
+        const plans = await tx.clientMembership.findMany({ where: { tenantId: a.tenantId, id: { in: ofType("membership") } }, select: { id: true, clientId: true } });
+        const clientOf = new Map<string, string | null>([...appts, ...packs, ...plans].map((x) => [x.id, x.clientId]));
         const clientIds = page.map((r) => (r.subjectType === "client" ? r.subjectId : clientOf.get(r.subjectId))).filter((x): x is string => Boolean(x));
         const clients = await tx.client.findMany({ where: { tenantId: a.tenantId, id: { in: clientIds } }, select: { id: true, firstName: true, lastName: true } });
         const name = new Map(clients.map((c) => [c.id, [c.firstName, c.lastName].filter(Boolean).join(" ")]));

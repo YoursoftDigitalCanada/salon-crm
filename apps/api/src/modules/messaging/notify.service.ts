@@ -14,7 +14,7 @@ import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
-import { CAMPAIGN_EVENT, isMarketingEvent, type WaInteractivePayload, type WaPayload } from "@salon/domain";
+import { CAMPAIGN_EVENT, isMarketingEvent, isNoticeEvent, type WaInteractivePayload, type WaPayload } from "@salon/domain";
 import { type TemplateComponent, waSendInteractive, waSendTemplate, waSendText } from "@salon/whatsapp";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { campaignOfKey, openPixelFor } from "./campaign-links";
@@ -216,6 +216,11 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
           if (isMarketingEvent(m.event)) {
             const ok = m.clientId ? await this.consent.canMarket(tx, tenantId, m.clientId, m.channel as MarketingChannel) : { ok: false as const, reason: "Marketing goes to clients only" };
             if (!ok.ok) throw new SendFailure(`Not sent: ${ok.reason}`, false);
+          }
+          // A package or membership notice (review log #67) needs no consent, but stops once the client unsubscribed.
+          if (isNoticeEvent(m.event) && m.clientId) {
+            const c = await tx.client.findFirst({ where: { tenantId, id: m.clientId }, select: { marketingUnsubscribedAt: true } });
+            if (c?.marketingUnsubscribedAt) throw new SendFailure("Not sent: The client unsubscribed", false);
           }
           const r = await this.send(tx, tenantId, m);
           o = { status: "sent", error: null, providerId: r.providerId };

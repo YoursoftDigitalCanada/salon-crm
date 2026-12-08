@@ -36,6 +36,8 @@ describe("message templates", () => {
       "reactivation",
       "birthday",
       "rebook_due",
+      "package_expiring",
+      "membership_ending",
       "payment_receipt",
       "new_booking",
       "low_stock",

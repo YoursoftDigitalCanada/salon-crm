@@ -45,7 +45,7 @@ const sent = (s: Salon, event: string, clientId: string) =>
   q("SELECT channel, recipient, subject, body FROM notification_log WHERE tenant_id = $1 AND event = $2 AND client_id = $3 ORDER BY channel", [s.tenantId, event, clientId]) as Promise<{ channel: string; recipient: string; subject: string | null; body: string }[]>;
 
 describe("workflows", () => {
-  it("every salon gets the four ready-made workflows, switched off, once; a deleted one stays deleted; owners and managers only", async () => {
+  it("every salon gets the six ready-made workflows, switched off, once; a deleted one stays deleted; owners and managers only", async () => {
     const s = await salonIn(h);
     const list = await flows(s);
     expect(list.map((f) => [f.presetKey, f.name, f.isActive, f.triggerType])).toEqual([
@@ -53,11 +53,14 @@ describe("workflows", () => {
       ["birthday", "Birthday wishes", false, "client.birthday"],
       ["reactivation", "We miss you (60 days)", false, "client.no_visit"],
       ["rebook", "Time to rebook", false, "client.rebook_due"],
+      ["package_expiring", "Package running out", false, "client.package_expiring"],
+      ["membership_ending", "Membership ending", false, "client.membership_ending"],
     ]);
     expect(list[2]!.triggerConfig).toEqual({ days: 60 });
-    expect(await flows(s)).toHaveLength(4);
+    expect(list[4]!.triggerConfig).toEqual({ days: 7 });
+    expect(await flows(s)).toHaveLength(6);
     expect((await call(h, "DELETE", `/workflows/${list[1]!.id}`, { token: s.token })).status).toBe(200);
-    expect((await flows(s)).map((f) => f.presetKey)).toEqual(["thank_you", "reactivation", "rebook"]);
+    expect((await flows(s)).map((f) => f.presetKey)).toEqual(["thank_you", "reactivation", "rebook", "package_expiring", "membership_ending"]);
 
     const desk = await joinAs(h, s.token, "receptionist");
     expect((await call(h, "GET", "/workflows", { token: desk.token })).status).toBe(403);

@@ -15,7 +15,7 @@ test("write the salon's own reminder text, with checked words and a preview, the
   await page.goto(`${WEB}/workflows`);
   await page.getByRole("tab", { name: "Templates" }).click();
   await expect(page).toHaveURL(`${WEB}/workflows/templates`);
-  await expect(page.getByRole("region", { name: "To clients" }).getByRole("listitem")).toHaveCount(11);
+  await expect(page.getByRole("region", { name: "To clients" }).getByRole("listitem")).toHaveCount(13);
   await expect(page.getByRole("region", { name: "To your team" }).getByRole("listitem")).toHaveCount(2);
   const row = page.getByTestId("template-reminder_24h");
   await expect(row).toContainText("Default");

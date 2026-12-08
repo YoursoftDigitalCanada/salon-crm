@@ -29,10 +29,17 @@ export const MESSAGE_EVENTS = {
   birthday: { audience: "client", marketing: true, vars: CLIENT },
   /** Phase 11 (review log #66): a service's rebooking interval has passed since the client had it. */
   rebook_due: { audience: "client", marketing: true, vars: [...CLIENT, "service", "staff", "days"] },
+  /**
+   * Phase 11 (review log #67): a package with sessions left runs out soon; a membership period ends soon. Factual notices
+   * about the client's own package or membership (CASL s.6(6)(d)): no consent needed, but the salon's details and the
+   * unsubscribe link still go with them (s.6(2) still applies), and an unsubscribed client doesn't get them.
+   */
+  package_expiring: { audience: "client", marketing: false, notice: true, vars: [...CLIENT, "package", "left", "date"] },
+  membership_ending: { audience: "client", marketing: false, notice: true, vars: [...CLIENT, "plan", "date"] },
   payment_receipt: { audience: "client", marketing: false, vars: [...CLIENT, "invoice", "amount"] },
   new_booking: { audience: "team", marketing: false, vars: ["client_name", "salon", "service", "staff", "date", "time"] },
   low_stock: { audience: "team", marketing: false, vars: ["salon", "items"] },
-} as const satisfies Record<string, { audience: "client" | "team"; marketing: boolean; vars: readonly string[] }>;
+} as const satisfies Record<string, { audience: "client" | "team"; marketing: boolean; notice?: boolean; vars: readonly string[] }>;
 export type MessageEvent = keyof typeof MESSAGE_EVENTS;
 export const MESSAGE_EVENT_KEYS = Object.keys(MESSAGE_EVENTS) as MessageEvent[];
 
@@ -80,6 +87,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     rebook_due: {
       subject: "Time for your next {{service}} at {{salon}}?",
       body: "Hi {{first_name}}, it's been {{days}} days since your {{service}} with {{staff}}. Ready for the next one? Book anytime — it only takes a minute.",
+    },
+    package_expiring: {
+      subject: "Your {{package}} at {{salon}} ends on {{date}}",
+      body: "Hi {{first_name}}, your {{package}} at {{salon}} ends on {{date}} and you still have {{left}}. Book soon so you don't lose them.",
+    },
+    membership_ending: {
+      subject: "Your {{plan}} membership at {{salon}} ends on {{date}}",
+      body: "Hi {{first_name}}, your {{plan}} membership at {{salon}} ends on {{date}}. Renew at your next visit to keep your member prices.",
     },
     birthday: {
       subject: "Happy Birthday from {{salon}}! 🎂",
@@ -135,6 +150,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Le moment de votre prochain rendez-vous {{service}} chez {{salon}} ?",
       body: "Bonjour {{first_name}}, cela fait {{days}} jours depuis votre {{service}} avec {{staff}}. Prêt pour le prochain ? Réservez quand vous voulez, cela ne prend qu'une minute.",
     },
+    package_expiring: {
+      subject: "Votre {{package}} chez {{salon}} se termine le {{date}}",
+      body: "Bonjour {{first_name}}, votre {{package}} chez {{salon}} se termine le {{date}} et il vous reste {{left}}. Réservez vite pour ne pas les perdre.",
+    },
+    membership_ending: {
+      subject: "Votre abonnement {{plan}} chez {{salon}} se termine le {{date}}",
+      body: "Bonjour {{first_name}}, votre abonnement {{plan}} chez {{salon}} se termine le {{date}}. Renouvelez-le lors de votre prochaine visite pour garder vos prix membres.",
+    },
     birthday: {
       subject: "Joyeux anniversaire de la part de {{salon}} ! 🎂",
       body: "Bonjour {{first_name}}, toute l'équipe de {{salon}} vous souhaite un merveilleux anniversaire ! Pour fêter ça, venez vous faire plaisir.",
@@ -188,6 +211,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     rebook_due: {
       subject: "¿Hora de tu próximo {{service}} en {{salon}}?",
       body: "Hola {{first_name}}, han pasado {{days}} días desde tu {{service}} con {{staff}}. ¿Lista para el siguiente? Reserva cuando quieras, solo lleva un minuto.",
+    },
+    package_expiring: {
+      subject: "Tu {{package}} en {{salon}} termina el {{date}}",
+      body: "Hola {{first_name}}, tu {{package}} en {{salon}} termina el {{date}} y aún te quedan {{left}}. Reserva pronto para no perderlas.",
+    },
+    membership_ending: {
+      subject: "Tu membresía {{plan}} en {{salon}} termina el {{date}}",
+      body: "Hola {{first_name}}, tu membresía {{plan}} en {{salon}} termina el {{date}}. Renuévala en tu próxima visita para mantener tus precios de socio.",
     },
     birthday: {
       subject: "¡Feliz cumpleaños de parte de {{salon}}! 🎂",
@@ -243,6 +274,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Hora do seu próximo {{service}} no {{salon}}?",
       body: "Olá {{first_name}}, já se passaram {{days}} dias desde seu {{service}} com {{staff}}. Pronto para o próximo? Agende quando quiser, leva só um minuto.",
     },
+    package_expiring: {
+      subject: "Seu {{package}} no {{salon}} termina em {{date}}",
+      body: "Olá {{first_name}}, seu {{package}} no {{salon}} termina em {{date}} e você ainda tem {{left}}. Agende logo para não perdê-las.",
+    },
+    membership_ending: {
+      subject: "Sua assinatura {{plan}} no {{salon}} termina em {{date}}",
+      body: "Olá {{first_name}}, sua assinatura {{plan}} no {{salon}} termina em {{date}}. Renove na sua próxima visita para manter seus preços de membro.",
+    },
     birthday: {
       subject: "Feliz aniversário de {{salon}}! 🎂",
       body: "Olá {{first_name}}, toda a equipe de {{salon}} deseja a você um feliz aniversário! Para comemorar, venha se presentear.",
@@ -296,6 +335,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     rebook_due: {
       subject: "È ora del prossimo {{service}} da {{salon}}?",
       body: "Ciao {{first_name}}, sono passati {{days}} giorni dal tuo {{service}} con {{staff}}. Pronta per il prossimo? Prenota quando vuoi, ci vuole solo un minuto.",
+    },
+    package_expiring: {
+      subject: "Il tuo {{package}} da {{salon}} scade il {{date}}",
+      body: "Ciao {{first_name}}, il tuo {{package}} da {{salon}} scade il {{date}} e ti restano ancora {{left}}. Prenota presto per non perderle.",
+    },
+    membership_ending: {
+      subject: "Il tuo abbonamento {{plan}} da {{salon}} scade il {{date}}",
+      body: "Ciao {{first_name}}, il tuo abbonamento {{plan}} da {{salon}} scade il {{date}}. Rinnovalo alla prossima visita per mantenere i prezzi riservati ai membri.",
     },
     birthday: {
       subject: "Buon compleanno da {{salon}}! 🎂",
@@ -351,6 +398,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "{{salon}} में अगला {{service}} करवाने का समय?",
       body: "नमस्ते {{first_name}}, {{staff}} के साथ आपके {{service}} को {{days}} दिन हो गए हैं। अगली बार के लिए तैयार हैं? कभी भी बुक करें, बस एक मिनट लगता है।",
     },
+    package_expiring: {
+      subject: "{{salon}} में आपका {{package}} {{date}} को खत्म हो रहा है",
+      body: "नमस्ते {{first_name}}, {{salon}} में आपके {{package}} की अवधि {{date}} को खत्म हो रही है और आपके पास अभी {{left}} बचे हैं। जल्दी बुक करें ताकि ये बेकार न जाएँ।",
+    },
+    membership_ending: {
+      subject: "{{salon}} में आपकी {{plan}} सदस्यता {{date}} को खत्म हो रही है",
+      body: "नमस्ते {{first_name}}, {{salon}} में आपकी {{plan}} सदस्यता {{date}} को खत्म हो रही है। सदस्य कीमतें बनाए रखने के लिए अगली विज़िट पर इसे रिन्यू करें।",
+    },
     birthday: {
       subject: "{{salon}} की ओर से जन्मदिन की शुभकामनाएँ! 🎂",
       body: "नमस्ते {{first_name}}, {{salon}} की पूरी टीम की ओर से जन्मदिन की ढेरों शुभकामनाएँ! इस खुशी में आइए और खुद को कुछ खास दीजिए।",
@@ -377,6 +432,23 @@ export const MESSAGE_BUTTON: Record<MessageLocale, string> = { en: "Open", fr: "
 /** A campaign's messages (review log #47): the salon's own words, always marketing. */
 export const CAMPAIGN_EVENT = "campaign";
 export const isMarketingEvent = (event: string) => event === CAMPAIGN_EVENT || Boolean((MESSAGE_EVENTS as Record<string, { marketing: boolean }>)[event]?.marketing);
+/** A factual notice about the client's own package or membership (CASL s.6(6)(d), review log #67): no consent needed. */
+export const isNoticeEvent = (event: string) => Boolean((MESSAGE_EVENTS as Record<string, { notice?: boolean }>)[event]?.notice);
+/** Must it carry the salon's details and the unsubscribe link (CASL s.6(2))? Marketing and notices. */
+const SESSION_WORDS: Record<MessageLocale, { one: string; other: string }> = {
+  en: { one: "session", other: "sessions" },
+  fr: { one: "séance", other: "séances" },
+  es: { one: "sesión", other: "sesiones" },
+  pt: { one: "sessão", other: "sessões" },
+  it: { one: "seduta", other: "sedute" },
+  hi: { one: "सेशन", other: "सेशन" },
+};
+/** "2 sessions", in the client's language: what a package still has (review log #67). */
+export const sessionsLeft = (n: number, locale: MessageLocale) => {
+  const w = SESSION_WORDS[locale];
+  return `${n} ${new Intl.PluralRules(locale).select(n) === "one" ? w.one : w.other}`;
+};
+export const needsFooter = (event: string) => isMarketingEvent(event) || isNoticeEvent(event);
 
 /** The footer's words by language: who sent it, and the way out (CASL s.6(2), s.11(1)). */
 export const MARKETING_FOOTER: Record<MessageLocale, { sentBy: string; unsubscribe: string }> = {
@@ -456,6 +528,9 @@ export const SAMPLE_VARS: Record<MessageLocale, Record<string, string>> = Object
       days: "60",
       invoice: "INV-000123",
       amount: "",
+      package: { en: "5 blow-dries", fr: "5 brushings", es: "5 peinados", pt: "5 escovas", it: "5 pieghe", hi: "5 ब्लो-ड्राई" }[l],
+      left: sessionsLeft(2, l),
+      plan: "Gold",
       items: { en: "Argan oil (3 left)", fr: "Huile d'argan (3 restants)", es: "Aceite de argán (quedan 3)", pt: "Óleo de argan (restam 3)", it: "Olio di argan (3 rimasti)", hi: "आर्गन ऑयल (3 बचे)" }[l],
     },
   ]),

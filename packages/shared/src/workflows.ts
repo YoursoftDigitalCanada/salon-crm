@@ -8,11 +8,25 @@ import { z } from "zod";
  * `client.rebook_due` (review log #66): a visit had a service with a rebooking interval (Catalog → service → "Remind to
  * rebook after"), and that many days have passed with nothing booked since.
  */
-export const WORKFLOW_TRIGGERS = ["appointment.completed", "client.birthday", "client.no_visit", "client.rebook_due"] as const;
+export const WORKFLOW_TRIGGERS = ["appointment.completed", "client.birthday", "client.no_visit", "client.rebook_due", "client.package_expiring", "client.membership_ending"] as const;
+/**
+ * `client.package_expiring` / `client.membership_ending` (review log #67): N days before a client's package (with
+ * sessions left) or membership period ends; N is the trigger's `days`.
+ */
+export const BEFORE_END_TRIGGERS = ["client.package_expiring", "client.membership_ending"] as const;
+/** "N days before it ends": from 1 to 60. */
+export const BEFORE_END_DAYS = { min: 1, max: 60 } as const;
 export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
 
 /** The messages a workflow can send: its own events (booking messages go out by themselves). */
-export const WORKFLOW_MESSAGES = ["thank_you", "reactivation", "birthday", "rebook_due"] as const;
+export const WORKFLOW_MESSAGES = ["thank_you", "reactivation", "birthday", "rebook_due", "package_expiring", "membership_ending"] as const;
+/** Messages that name what their trigger found, so only that trigger can send them. */
+export const MESSAGE_TRIGGER: Partial<Record<WorkflowMessage, { trigger: WorkflowTrigger; message: string }>> = {
+  thank_you: { trigger: "appointment.completed", message: "A thank-you can only follow a finished visit" },
+  rebook_due: { trigger: "client.rebook_due", message: "A rebooking reminder can only follow a service being due again" },
+  package_expiring: { trigger: "client.package_expiring", message: "This reminder can only follow a package running out" },
+  membership_ending: { trigger: "client.membership_ending", message: "This reminder can only follow a membership ending" },
+};
 export type WorkflowMessage = (typeof WORKFLOW_MESSAGES)[number];
 
 /**
@@ -56,21 +70,23 @@ export const workflowSaveSchema = z
   .object({
     name: z.string().trim().min(1, "Give it a name").max(120, "At most 120 characters"),
     triggerType: z.enum(WORKFLOW_TRIGGERS),
-    triggerConfig: z.object({ days: z.number().int().min(NO_VISIT_DAYS.min).max(NO_VISIT_DAYS.max).optional() }).default({}),
+    triggerConfig: z.object({ days: z.number().int().optional() }).default({}),
     conditions: z.array(workflowConditionSchema).max(WORKFLOW_MAX_CONDITIONS, `At most ${WORKFLOW_MAX_CONDITIONS} conditions`).default([]),
     steps: z.array(workflowStepSchema).min(1, "Add at least one step").max(WORKFLOW_MAX_STEPS, `At most ${WORKFLOW_MAX_STEPS} steps`),
     isActive: z.boolean().default(false),
   })
   .superRefine((w, ctx) => {
-    if (w.triggerType === "client.no_visit" && w.triggerConfig.days === undefined)
+    const d = w.triggerConfig.days;
+    if (w.triggerType === "client.no_visit" && (d === undefined || d < NO_VISIT_DAYS.min || d > NO_VISIT_DAYS.max))
       ctx.addIssue({ code: "custom", path: ["triggerConfig", "days"], message: `How many days: ${NO_VISIT_DAYS.min} to ${NO_VISIT_DAYS.max}` });
+    if ((BEFORE_END_TRIGGERS as readonly string[]).includes(w.triggerType) && (d === undefined || d < BEFORE_END_DAYS.min || d > BEFORE_END_DAYS.max))
+      ctx.addIssue({ code: "custom", path: ["triggerConfig", "days"], message: `How many days before: ${BEFORE_END_DAYS.min} to ${BEFORE_END_DAYS.max}` });
     w.steps.forEach((s, i) => {
       // A thank-you talks about the visit: only a finished visit has one.
-      if ((s.type === "send_message" || s.type === "send_whatsapp") && s.event === "thank_you" && w.triggerType !== "appointment.completed")
-        ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: "A thank-you can only follow a finished visit" });
-      // "Time for your next cut" names the service: only the rebooking trigger knows it.
-      if ((s.type === "send_message" || s.type === "send_whatsapp") && s.event === "rebook_due" && w.triggerType !== "client.rebook_due")
-        ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: "A rebooking reminder can only follow a service being due again" });
+      // A thank-you talks about the visit, a rebooking reminder names the service, the package and membership reminders
+      // name what ends: only their own trigger knows it.
+      const own = (s.type === "send_message" || s.type === "send_whatsapp") ? MESSAGE_TRIGGER[s.event] : undefined;
+      if (own && w.triggerType !== own.trigger) ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: own.message });
       if (s.type === "ai_call" && s.reason === "feedback" && w.triggerType !== "appointment.completed")
         ctx.addIssue({ code: "custom", path: ["steps", i, "reason"], message: "A feedback call can only follow a finished visit" });
     });
@@ -96,5 +112,8 @@ export const WORKFLOW_PRESETS = {
   reactivation: { triggerType: "client.no_visit", triggerConfig: { days: 60 }, steps: [{ type: "send_message", event: "reactivation" }] },
   // PLAN.md §2I "Rebooking nudges" (review log #66).
   rebook: { triggerType: "client.rebook_due", triggerConfig: {}, steps: [{ type: "send_message", event: "rebook_due" }] },
+  // PLAN.md §2I "package expiry, membership renewal" (review log #67): a week before.
+  package_expiring: { triggerType: "client.package_expiring", triggerConfig: { days: 7 }, steps: [{ type: "send_message", event: "package_expiring" }] },
+  membership_ending: { triggerType: "client.membership_ending", triggerConfig: { days: 7 }, steps: [{ type: "send_message", event: "membership_ending" }] },
 } as const satisfies Record<string, { triggerType: WorkflowTrigger; triggerConfig: { days?: number }; steps: WorkflowStep[] }>;
 export type WorkflowPreset = keyof typeof WORKFLOW_PRESETS;

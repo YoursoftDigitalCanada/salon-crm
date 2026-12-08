@@ -3,8 +3,12 @@
 // the theme's builder dialog, and each one's runs, step by step.
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isMarketingEvent } from '@salon/domain'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  BEFORE_END_DAYS,
+  BEFORE_END_TRIGGERS,
+  MESSAGE_TRIGGER,
   NO_VISIT_DAYS,
   WORKFLOW_MAX_CONDITIONS,
   WORKFLOW_MAX_STEPS,
@@ -50,9 +54,30 @@ interface Run {
 }
 
 const KEY = ['workflows'] as const
-const TRIGGER_ICON: Record<WorkflowTrigger, string> = { 'appointment.completed': 'checkCircle', 'client.birthday': 'gift', 'client.no_visit': 'clock', 'client.rebook_due': 'calendar' }
+const TRIGGER_ICON: Record<WorkflowTrigger, string> = {
+  'appointment.completed': 'checkCircle',
+  'client.birthday': 'gift',
+  'client.no_visit': 'clock',
+  'client.rebook_due': 'calendar',
+  'client.package_expiring': 'layers',
+  'client.membership_ending': 'crown',
+}
 /** The trigger's words: workflows.trigger.<key>. */
-const TRIGGER_KEY: Record<WorkflowTrigger, string> = { 'appointment.completed': 'completed', 'client.birthday': 'birthday', 'client.no_visit': 'noVisit', 'client.rebook_due': 'rebookDue' }
+const TRIGGER_KEY: Record<WorkflowTrigger, string> = {
+  'appointment.completed': 'completed',
+  'client.birthday': 'birthday',
+  'client.no_visit': 'noVisit',
+  'client.rebook_due': 'rebookDue',
+  'client.package_expiring': 'packageExpiring',
+  'client.membership_ending': 'membershipEnding',
+}
+/** Triggers counted in days before something ends (review log #67), with how many days the owner picks. */
+const beforeEnd = (tr: WorkflowTrigger) => (BEFORE_END_TRIGGERS as readonly WorkflowTrigger[]).includes(tr)
+const hasDays = (tr: WorkflowTrigger) => tr === 'client.no_visit' || beforeEnd(tr)
+/** The message a trigger brings when it replaces one that can't follow it. */
+const OWN_MESSAGE = (tr: WorkflowTrigger): WorkflowMessage =>
+  (Object.entries(MESSAGE_TRIGGER).find(([, v]) => v?.trigger === tr)?.[0] as WorkflowMessage | undefined) ?? (tr === 'client.birthday' ? 'birthday' : 'reactivation')
+const fits = (m: WorkflowMessage, tr: WorkflowTrigger) => !MESSAGE_TRIGGER[m] || MESSAGE_TRIGGER[m]!.trigger === tr
 const STEP_ICON: Record<WorkflowStep['type'], string> = { send_message: 'send', send_whatsapp: 'chat', ai_call: 'phone', wait: 'clock', add_tag: 'tag', create_task: 'check' }
 const STATUS_TONE: Record<Run['status'], string> = { queued: 'amber', running: 'accent', completed: 'green', failed: 'red' }
 
@@ -71,7 +96,11 @@ function useWords() {
   const tags = useTags(true)
   const tagName = (id: string) => (tags.data ?? []).find((x) => x.id === id)?.name ?? t('workflows.tagGone')
   const trigger = (w: Pick<Workflow, 'triggerType' | 'triggerConfig'>) =>
-    w.triggerType === 'client.no_visit' ? t('workflows.trigger.noVisitDays', { count: w.triggerConfig.days ?? 0 }) : t(`workflows.trigger.${TRIGGER_KEY[w.triggerType]}`)
+    w.triggerType === 'client.no_visit'
+      ? t('workflows.trigger.noVisitDays', { count: w.triggerConfig.days ?? 0 })
+      : beforeEnd(w.triggerType)
+        ? t(`workflows.trigger.${TRIGGER_KEY[w.triggerType]}Days`, { count: w.triggerConfig.days ?? 0 })
+        : t(`workflows.trigger.${TRIGGER_KEY[w.triggerType]}`)
   const step = (s: WorkflowStep) =>
     s.type === 'send_message'
       ? t('workflows.step.sendThe', { message: t(`messaging.events.${s.event}`) })
@@ -198,7 +227,7 @@ export function WorkflowsPage() {
                   <h4>{w.name}</h4>
                   <span className="wf-sub">
                     {w.presetKey ? <Chip className="sm">{t('workflows.ready')}</Chip> : null}
-                    {w.steps.some((s) => (s.type === 'send_message' || s.type === 'send_whatsapp') && s.event !== 'thank_you') ? <Chip tone="amber" className="sm">{t('messaging.templates.marketing')}</Chip> : null}
+                    {w.steps.some((s) => (s.type === 'send_message' || s.type === 'send_whatsapp') && isMarketingEvent(s.event)) ? <Chip tone="amber" className="sm">{t('messaging.templates.marketing')}</Chip> : null}
                     <span>{w.lastRunAt ? t('workflows.lastRun', { when: when.format(new Date(w.lastRunAt)) }) : t('workflows.neverRun')}</span>
                   </span>
                 </div>
@@ -266,7 +295,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
   const body = {
     name,
     triggerType: trigger,
-    triggerConfig: trigger === 'client.no_visit' ? { days: days.trim() === '' ? NaN : Number(days) } : {},
+    triggerConfig: hasDays(trigger) ? { days: days.trim() === '' ? NaN : Number(days) } : {},
     conditions: conditions.map(({ key: _k, ...c }) => c),
     steps: steps.map(({ key: _k, ...s }) => s),
     isActive: init?.isActive ?? false,
@@ -294,7 +323,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
   const setStep = (i: number, s: WorkflowStep) => setSteps((l) => l.map((x, j) => (j === i ? { ...s, key: x.key } : x)))
   const setCondition = (i: number, c: WorkflowCondition) => setConditions((l) => l.map((x, j) => (j === i ? { ...c, key: x.key } : x)))
   const err = (k: string) => errors[k]
-  const messages = WORKFLOW_MESSAGES.filter((m) => (m !== 'thank_you' || trigger === 'appointment.completed') && (m !== 'rebook_due' || trigger === 'client.rebook_due'))
+  const messages = WORKFLOW_MESSAGES.filter((m) => fits(m, trigger))
   const reasons = WORKFLOW_CALL_REASONS.filter((r) => r !== 'feedback' || trigger === 'appointment.completed')
 
   const tagSelect = (value: string, onChange: (v: string) => void, label: string, error?: string) => (
@@ -351,12 +380,14 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
                 className={`wb-trigger${trigger === tr ? ' on' : ''}`}
                 onClick={() => {
                   setTrigger(tr)
-                  // A thank-you needs a visit and a rebooking reminder its service: another trigger swaps them for its
-                  // own message.
-                  const own = tr === 'client.birthday' ? 'birthday' : tr === 'client.rebook_due' ? 'rebook_due' : tr === 'client.no_visit' ? 'reactivation' : 'thank_you'
+                  // Days count from a different point for a lapse and before an end: each starts from its own default.
+                  if (hasDays(tr) && beforeEnd(tr) !== beforeEnd(trigger)) setDays(beforeEnd(tr) ? '7' : '60')
+                  // A thank-you needs a visit, a rebooking reminder its service, a package reminder its package…:
+                  // another trigger swaps them for its own message.
+                  const own = OWN_MESSAGE(tr)
                   setSteps((l) =>
                       l.map((s) =>
-                        (s.type === 'send_message' || s.type === 'send_whatsapp') && ((s.event === 'thank_you' && tr !== 'appointment.completed') || (s.event === 'rebook_due' && tr !== 'client.rebook_due'))
+                        (s.type === 'send_message' || s.type === 'send_whatsapp') && !fits(s.event, tr)
                           ? { ...s, event: own }
                           : s.type === 'ai_call' && s.reason === 'feedback' && tr !== 'appointment.completed'
                             ? { ...s, reason: tr === 'client.rebook_due' ? 'rebook_due' : 'reactivation' }
@@ -372,11 +403,14 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
               </button>
             ))}
           </div>
-          {trigger === 'client.no_visit' ? (
+          {hasDays(trigger) ? (
             <div className="wb-inline">
-              <label htmlFor="wf-days">{t('workflows.daysLabel')}</label>
+              <label htmlFor="wf-days">{t(beforeEnd(trigger) ? 'workflows.daysBeforeLabel' : 'workflows.daysLabel')}</label>
               <input id="wf-days" className={`input sm${err('triggerConfig.days') ? ' invalid' : ''}`} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} aria-invalid={err('triggerConfig.days') ? true : undefined} />
-              <small className={err('triggerConfig.days') ? 'field-error' : 'field-hint'}>{err('triggerConfig.days') ?? t('workflows.daysHint', NO_VISIT_DAYS)}</small>
+              <small className={err('triggerConfig.days') ? 'field-error' : 'field-hint'}>
+                {err('triggerConfig.days') ??
+                  (beforeEnd(trigger) ? t(trigger === 'client.package_expiring' ? 'workflows.packageHint' : 'workflows.membershipHint', BEFORE_END_DAYS) : t('workflows.daysHint', NO_VISIT_DAYS))}
+              </small>
             </div>
           ) : (
             <small className="field-hint">{t(trigger === 'client.birthday' ? 'workflows.birthdayHint' : trigger === 'client.rebook_due' ? 'workflows.rebookHint' : 'workflows.completedHint')}</small>

@@ -13,6 +13,7 @@ import {
   MESSAGE_EVENTS,
   type MessageEvent,
   type MessageLocale,
+  needsFooter,
   toWaBody,
   WA_DOCUMENT_EVENTS,
   WA_LANGUAGE,
@@ -102,7 +103,7 @@ export class WaTemplatesService {
               words: [...MESSAGE_EVENTS[event].vars],
               body: stored?.text ?? DEFAULT_TEMPLATES[k.locale][event].body,
               defaultBody: DEFAULT_TEMPLATES[k.locale][event].body,
-              buttons: [...waTemplateButtons(event, k.locale), ...(MESSAGE_EVENTS[event].marketing ? [waMarketingParts(k.locale, "", "").link.text] : [])],
+              buttons: [...waTemplateButtons(event, k.locale), ...(needsFooter(event) ? [waMarketingParts(k.locale, "", "").link.text] : [])],
               status: (own?.status ?? null) as WaTemplateStatus | null,
               name: own?.name ?? null,
               rejectedReason: own?.rejectedReason ?? null,
@@ -126,8 +127,8 @@ export class WaTemplatesService {
     const vars = this.templates.sampleVars(locale, t) as Record<string, string | undefined>;
     const examples = b.params.map((p) => vars[p] || p.replace(/_/g, " "));
     const buttons = waTemplateButtons(event, locale);
-    // Marketing carries the salon's name and the unsubscribe link (CASL, review log #65).
-    const extra = MESSAGE_EVENTS[event].marketing ? waMarketingParts(locale, t.name, this.env.BOOKING_URL) : {};
+    // Marketing, and notices about a package or membership, carry the salon's name and the unsubscribe link (CASL, review log #65, #67).
+    const extra = needsFooter(event) ? waMarketingParts(locale, t.name, this.env.BOOKING_URL) : {};
     return { meta: waTemplateComponents(b.text, examples, buttons, documentHandle, extra), params: b.params, text: text.trim() };
   }
 

@@ -85,6 +85,14 @@ describe("marketing templates on WhatsApp", () => {
     const view = await call(h, "GET", "/whatsapp/templates?locale=en", { token: s.token });
     expect(view.body.data.find((t: { event: string }) => t.event === "reactivation").buttons).toEqual(["Unsubscribe"]);
   });
+
+  it("a package or membership notice (review log #67) stays a utility template, with the same footer and Unsubscribe link", async () => {
+    const s = await waSalon(["package_expiring"]);
+    const [t] = (await q("SELECT category, status, components FROM wa_templates WHERE tenant_id = $1 AND event_key = 'package_expiring'", [s.tenantId])) as { category: string; status: string; components: { meta: Array<Record<string, unknown>> } }[];
+    expect([t!.category, t!.status]).toEqual(["utility", "approved"]);
+    expect(t!.components.meta.map((c) => c.type)).toEqual(["BODY", "FOOTER", "BUTTONS"]);
+    expect(t!.components.meta.find((c) => c.type === "BUTTONS")).toMatchObject({ buttons: [{ type: "URL", text: "Unsubscribe" }] });
+  });
 });
 
 describe("the workflow step 'send by WhatsApp'", () => {
