@@ -16,6 +16,13 @@ export const envSchema = baseEnvSchema.extend({
   // services share (the API's VOICE_INTERNAL_TOKEN). Without the token, calls aren't answered by the AI.
   API_INTERNAL_URL: z.string().url().default("http://localhost:4000"),
   VOICE_INTERNAL_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
+  // The AI's voice (the agent's env.schema.ts): live = OpenAI Realtime with OPENAI_API_KEY; fake = a local stand-in
+  // that answers with silence, for development and tests. Default: live in production, fake elsewhere. Live without a
+  // key: calls aren't answered by the AI.
+  AI_MODE: z.enum(["fake", "live"]).optional(),
+  OPENAI_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(20).optional()),
+  OPENAI_REALTIME_MODEL: z.string().min(1).default("gpt-realtime-2"),
+  OPENAI_REALTIME_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
 });
 export type Env = ReturnType<typeof envSchema.parse>;
 export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => loadEnv(envSchema, source);

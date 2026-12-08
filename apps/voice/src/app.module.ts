@@ -5,12 +5,35 @@ import { Redis } from "ioredis";
 import { CALLS_CLOSE, MediaStreamsHost, VOICE_PUBLIC_URL } from "./calls/calls.module";
 import { INCOMING_CALLS, IncomingCallController } from "./calls/incoming-call.controller";
 import { type CallStarter, IncomingCalls } from "./calls/incoming-calls";
+import { apiTools, receptionistStarter } from "./calls/receptionist";
 import { redisStreamTokens } from "./calls/stream-tokens";
+import { openAiRealtime } from "./realtime/connector";
+import { FakeRealtime } from "./realtime/fake-realtime";
 import type { Env } from "./env";
 
 export interface VoiceOverrides {
-  /** Starts the AI on a connected call. Wired with the receptionist's prompt and the salon's data (next steps). */
+  /** Starts the AI on a connected call (tests); otherwise the receptionist, as the settings allow (defaultStarter). */
   starter?: CallStarter;
+}
+
+/**
+ * The salon's AI receptionist, when the settings allow it: the API's tools need VOICE_INTERNAL_TOKEN, and the AI's
+ * voice needs OPENAI_API_KEY (AI_MODE=live, the default in production) or the local stand-in (AI_MODE=fake, the default
+ * elsewhere). Without them, calls are answered "unable to take your call".
+ */
+export function defaultStarter(env: Env, prisma: ReturnType<typeof createPrisma>): CallStarter | undefined {
+  const production = env.NODE_ENV === "production";
+  const mode = env.AI_MODE ?? (production ? "live" : "fake");
+  if (production && mode === "fake") throw new Error("AI_MODE=fake is for development and tests only");
+  if (!env.VOICE_INTERNAL_TOKEN) return undefined;
+  if (mode === "live" && !env.OPENAI_API_KEY) return undefined;
+  const key = env.OPENAI_API_KEY ?? "";
+  return receptionistStarter({
+    prisma,
+    connector: () => (mode === "live" ? openAiRealtime({ apiKey: key, model: env.OPENAI_REALTIME_MODEL }) : new FakeRealtime().connector),
+    tools: apiTools(env.API_INTERNAL_URL, env.VOICE_INTERNAL_TOKEN),
+    transcriptionModel: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL,
+  });
 }
 
 export const SERVICE_NAME = "voice";
@@ -43,7 +66,7 @@ export class AppModule {
               publicBaseUrl: env.VOICE_PUBLIC_URL,
               twilioAuthToken: env.TWILIO_AUTH_TOKEN,
               exotelSecret: env.EXOTEL_WEBHOOK_SECRET || env.EXOTEL_API_TOKEN,
-              starter: overrides.starter,
+              starter: overrides.starter ?? defaultStarter(env, c.prisma),
             }),
         },
         {
