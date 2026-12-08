@@ -4,10 +4,11 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { configureApp, fastifyOptions, type HealthCheck } from "@salon/server-kit";
 import { AppModule } from "./app.module";
 import type { Env } from "./env";
+import type { VoiceOverrides } from "./app.module";
 
-export async function createApp(env: Env, opts: { checks?: Record<string, HealthCheck>; logger?: false } = {}) {
+export async function createApp(env: Env, opts: { checks?: Record<string, HealthCheck>; logger?: false } & VoiceOverrides = {}) {
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule.forRoot(env, opts.checks),
+    AppModule.forRoot(env, opts.checks, { starter: opts.starter }),
     new FastifyAdapter(fastifyOptions),
     { abortOnError: false, rawBody: true, ...(opts.logger === false ? { logger: false } : {}) },
   );
