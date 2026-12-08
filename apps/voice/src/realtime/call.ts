@@ -1,7 +1,7 @@
 // One phone call between a caller and the salon's AI receptionist over OpenAI Realtime (PLAN.md §2O, §2B "realtime,
 // media-stream, openai: port as is"; review log #74, step 2). Ported from ai-agent-platform (commit 00bfc6a)
 // apps/api/src/modules/realtime: realtime.gateway.ts (`initialize`: connect, configure the session with session.update,
-// greet unless the caller already spoke, buffer the caller's first audio until the session is ready; `media`;
+// greet (always, here: see start()), buffer the caller's first audio until the session is ready; `media`;
 // `buildTurnDetection`; `toIsoLanguage`; `safetyIdentifier`) and realtime-event-processor.ts (`process`: one response at
 // a time with the rest queued, barge-in that clears the phone's playback, cancels the response and truncates what the
 // caller didn't hear, the caller's and the agent's words kept as a transcript, tool calls run once each with their
@@ -103,9 +103,9 @@ export class RealtimeCall {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** Opens the session, configures it, and greets (unless the caller already spoke). */
+  /** Opens the session, configures it, sends what the caller said meanwhile, and greets. */
   async start(): Promise<void> {
-    this.socket = await this.connect(
+    const socket = await this.connect(
       {
         // One event at a time, in order; a failure ends the call (the agent closed the socket with 1011).
         onEvent: (e) => {
@@ -116,6 +116,17 @@ export class RealtimeCall {
       },
       safetyIdentifier(this.setup.tenantId, this.setup.callId),
     );
+    // The call ended (hung up, timed out) while the session was still opening: close it rather than leave a paid
+    // session running that nothing would close.
+    if (this.ended) {
+      try {
+        socket.close();
+      } catch {
+        /* already closed */
+      }
+      return;
+    }
+    this.socket = socket;
     const tools = this.setup.tools.forModel();
     this.socket.send({
       type: "session.update",
@@ -135,9 +146,13 @@ export class RealtimeCall {
       },
     });
     this.ready = true;
-    const spoke = this.startupAudio.length > 0;
+    // Always greet. The agent skipped the greeting when any caller audio was buffered, but phone lines (and the
+    // browser) send a frame every 20 ms from the start, silence included, so with a session that takes longer than
+    // that to open (always, here: the agent pre-warmed its connections) the caller would never be greeted. A caller who
+    // really does talk first is heard: their audio goes first, and talking over the greeting stops it (barge-in, then
+    // SPOKE_DURING_GREETING).
     for (const p of this.startupAudio.splice(0)) this.socket.sendAudio(p);
-    if (!spoke) this.requestResponse({ instructions: this.setup.greeting });
+    this.requestResponse({ instructions: this.setup.greeting });
   }
 
   /** Caller audio from the phone (base64 µ-law). Before the session is ready it waits, keeping the latest frames. */
@@ -242,13 +257,13 @@ export class RealtimeCall {
     this.processedToolCalls.add(call.callId);
     const output = (o: unknown) => this.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: call.callId, output: JSON.stringify(o) } });
     if (call.name === "end_call") {
-      // The salon's end (the CallPort's) is told too, so the call's outcome is kept.
-      const r = await this.setup.tools.run("end_call", parseToolArguments(call.arguments), null);
-      output(r.success ? { success: true, message: "Call completion approved." } : r);
-      if (r.success) {
-        this.endRequested = true;
-        this.requestResponse({ instructions: CLOSING });
-      } else this.requestResponse({});
+      // Approved here, always, as the agent does (realtime-event-processor.ts): the call must be able to end even when
+      // the salon's side can't be reached. The salon's end (the CallPort's) is told too, best effort, so the outcome
+      // is kept; it never throws (ToolRegistry / remote tools), and isn't waited for.
+      void this.setup.tools.run("end_call", parseToolArguments(call.arguments), null).catch(() => undefined);
+      output({ success: true, message: "Call completion approved." });
+      this.endRequested = true;
+      this.requestResponse({ instructions: CLOSING });
       return;
     }
     try {

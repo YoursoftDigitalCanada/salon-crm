@@ -45,7 +45,7 @@ export async function twilioSendSms(
  * (the agent repo's endCallWithMessage, which sent <Say> and <Hangup/> this way). The voice service sends <Dial> to put
  * a caller through to the salon.
  */
-export async function twilioUpdateCall(fetchImpl: Fetch, acct: Pick<TwilioAccount, "accountSid" | "authToken">, callSid: string, twiml: string, base = "https://api.twilio.com"): Promise<void> {
+export async function twilioUpdateCall(fetchImpl: Fetch, acct: Pick<TwilioAccount, "accountSid" | "authToken">, callSid: string, twiml: string, base = "https://api.twilio.com", timeoutMs = 10_000): Promise<void> {
   const form = new URLSearchParams();
   form.set("Twiml", twiml);
   const { status, json } = await call(fetchImpl, "Twilio", `${base}/2010-04-01/Accounts/${encodeURIComponent(acct.accountSid)}/Calls/${encodeURIComponent(callSid)}.json`, {
@@ -55,6 +55,8 @@ export async function twilioUpdateCall(fetchImpl: Fetch, acct: Pick<TwilioAccoun
       "content-type": "application/x-www-form-urlencoded",
     },
     body: form.toString(),
+    // A live call waits on this (the caller hears silence): give up after a while rather than hang.
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (status >= 400) {
     const p = (json ?? {}) as { message?: string; code?: number | string };

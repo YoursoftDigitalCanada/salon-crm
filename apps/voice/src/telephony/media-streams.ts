@@ -20,6 +20,8 @@ import { pcm16leBase64ToPcmuBase64, pcmuBase64ToPcm16leBase64 } from "./mulaw";
 import { EXOTEL_MEDIA_PATH, exotelStreamToken, TWILIO_MEDIA_PATH, twilioStreamUrl } from "./twiml";
 
 export type MediaProvider = "twilio" | "exotel";
+/** Who carries a call's audio: a phone provider, or the dashboard's browser test call (telephony/browser-test.ts). */
+export type CallProvider = MediaProvider | "browser";
 
 /** What a running call takes from the phone. */
 export interface StreamCall {
@@ -32,7 +34,7 @@ export interface StreamSession {
   /** Twilio: the account's auth token (signs the stream URL). Exotel: the account's webhook secret or API token. */
   secret: string;
   /** Starts the call once the provider says which call this is. `leg` is the phone side (µ-law, whatever the line). */
-  begin(info: { provider: MediaProvider; streamSid: string; callSid: string }, leg: CallLeg): Promise<StreamCall>;
+  begin(info: { provider: CallProvider; streamSid: string; callSid: string }, leg: CallLeg): Promise<StreamCall>;
 }
 
 export interface MediaStreamOptions {
@@ -42,8 +44,17 @@ export interface MediaStreamOptions {
   session(provider: MediaProvider, token: string): Promise<StreamSession | null>;
   maxBufferedAudioPackets?: number;
   maxBufferedAudioBytes?: number;
+  /** A stream that hasn't sent `start` by then is closed (default START_WITHIN_MS). */
+  startWithinMs?: number;
   log?: (msg: string) => void;
 }
+
+/**
+ * Twilio and Exotel send `connected` and `start` as soon as the stream opens (a few milliseconds); a socket still
+ * silent after 10 s isn't a call, and would otherwise stay open for good holding its token's call. The browser test
+ * call has the same limit (its page sends `start` on open).
+ */
+export const START_WITHIN_MS = 10_000;
 
 /** Copied from the agent's media-stream.gateway.ts (isAllowedOrigin). */
 export function allowedOrigin(origin: string | undefined, provider: MediaProvider): boolean {
@@ -132,81 +143,8 @@ export function attachMediaStreams(server: Server, o: MediaStreamOptions): () =>
         log(`Rejected an unauthenticated ${provider} media WebSocket.`);
         return refuse(socket, "403 Forbidden");
       }
-      wss.handleUpgrade(req, socket, head, (ws) => run(ws, provider, session));
+      wss.handleUpgrade(req, socket, head, (ws) => serveMediaStream(ws, provider, session, o));
     })();
-  };
-
-  const run = (ws: WebSocket, provider: MediaProvider, session: StreamSession) => {
-    const connectionId = `media_${++connections}`;
-    let streamSid: string | undefined;
-    let call: StreamCall | undefined;
-    let pending = 0;
-    let queue: Promise<void> = Promise.resolve();
-    const maxPackets = o.maxBufferedAudioPackets ?? 100;
-    const maxBytes = o.maxBufferedAudioBytes ?? 65_536;
-    const out = (e: Rec, done?: () => void) => ws.send(JSON.stringify(provider === "exotel" ? toExotelOutboundEvent(e) : e), done);
-
-    const leg: CallLeg = {
-      play(payload) {
-        if (ws.readyState !== WebSocket.OPEN || !streamSid) return false;
-        if (pending >= maxPackets || ws.bufferedAmount >= maxBytes) return false;
-        pending += 1;
-        out({ event: "media", streamSid, media: { payload } }, () => {
-          pending = Math.max(0, pending - 1);
-        });
-        return true;
-      },
-      clear() {
-        if (ws.readyState === WebSocket.OPEN && streamSid) out({ event: "clear", streamSid });
-      },
-      hangUp() {
-        if (ws.readyState === WebSocket.OPEN) ws.close(1000, "Call ended.");
-      },
-    };
-
-    const handle = async (raw: string) => {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        ws.close(1003, "Invalid media frame");
-        return;
-      }
-      const e = (provider === "exotel" ? normalizeExotelMediaEvent(parsed, connectionId) : (recordFrom(parsed) ?? {})) as {
-        event?: string;
-        start?: { streamSid?: string; callSid?: string };
-        media?: { payload?: string; track?: string };
-      };
-      switch (e.event) {
-        case "start":
-          if (call || !e.start?.streamSid || !e.start.callSid) return;
-          streamSid = e.start.streamSid;
-          call = await session.begin({ provider, streamSid, callSid: e.start.callSid }, leg);
-          return;
-        case "media":
-          if (e.media?.payload && (!e.media.track || e.media.track === "inbound")) call?.media(e.media.payload);
-          return;
-        case "stop":
-          await call?.stop("caller_hung_up");
-          call = undefined;
-          ws.close(1000, "Stream stopped.");
-          return;
-        default:
-          // connected, dtmf, mark: nothing to do (as the agent).
-          return;
-      }
-    };
-
-    ws.on("message", (data) => {
-      queue = queue.then(() => handle(data.toString())).catch((err: unknown) => {
-        log(`${provider} media event failed: ${err instanceof Error ? err.message : String(err)}`);
-        ws.close(1011, "Call failed.");
-      });
-    });
-    ws.on("close", () => {
-      void queue.finally(() => call?.stop("stream_closed"));
-    });
-    ws.on("error", () => ws.terminate());
   };
 
   server.on("upgrade", onUpgrade);
@@ -215,4 +153,89 @@ export function attachMediaStreams(server: Server, o: MediaStreamOptions): () =>
     for (const c of wss.clients) c.terminate();
     wss.close();
   };
+}
+
+/**
+ * One connected media WebSocket: the provider's `start` begins the call, `media` is the caller's audio, `stop` (or the
+ * socket closing) ends it; the call's audio goes back as `media` and `clear`. Shared by the phone providers' streams and
+ * the browser test call (browser-test.ts), whose frames are Twilio's.
+ */
+export function serveMediaStream(ws: WebSocket, provider: CallProvider, session: StreamSession, o: Pick<MediaStreamOptions, "maxBufferedAudioPackets" | "maxBufferedAudioBytes" | "startWithinMs" | "log"> = {}): void {
+  const log = o.log ?? (() => undefined);
+  const startTimer = setTimeout(() => {
+    if (!call) ws.close(1008, "The stream wasn't started.");
+  }, o.startWithinMs ?? START_WITHIN_MS);
+  startTimer.unref?.();
+  const connectionId = `media_${++connections}`;
+  let streamSid: string | undefined;
+  let call: StreamCall | undefined;
+  let pending = 0;
+  let queue: Promise<void> = Promise.resolve();
+  const maxPackets = o.maxBufferedAudioPackets ?? 100;
+  const maxBytes = o.maxBufferedAudioBytes ?? 65_536;
+  const out = (e: Rec, done?: () => void) => ws.send(JSON.stringify(provider === "exotel" ? toExotelOutboundEvent(e) : e), done);
+
+  const leg: CallLeg = {
+    play(payload) {
+      if (ws.readyState !== WebSocket.OPEN || !streamSid) return false;
+      if (pending >= maxPackets || ws.bufferedAmount >= maxBytes) return false;
+      pending += 1;
+      out({ event: "media", streamSid, media: { payload } }, () => {
+        pending = Math.max(0, pending - 1);
+      });
+      return true;
+    },
+    clear() {
+      if (ws.readyState === WebSocket.OPEN && streamSid) out({ event: "clear", streamSid });
+    },
+    hangUp() {
+      if (ws.readyState === WebSocket.OPEN) ws.close(1000, "Call ended.");
+    },
+  };
+
+  const handle = async (raw: string) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      ws.close(1003, "Invalid media frame");
+      return;
+    }
+    const e = (provider === "exotel" ? normalizeExotelMediaEvent(parsed, connectionId) : (recordFrom(parsed) ?? {})) as {
+      event?: string;
+      start?: { streamSid?: string; callSid?: string };
+      media?: { payload?: string; track?: string };
+    };
+    switch (e.event) {
+      case "start":
+        if (call || !e.start?.streamSid || !e.start.callSid) return;
+        clearTimeout(startTimer);
+        streamSid = e.start.streamSid;
+        call = await session.begin({ provider, streamSid, callSid: e.start.callSid }, leg);
+        return;
+      case "media":
+        if (e.media?.payload && (!e.media.track || e.media.track === "inbound")) call?.media(e.media.payload);
+        return;
+      case "stop":
+        await call?.stop("caller_hung_up");
+        call = undefined;
+        ws.close(1000, "Stream stopped.");
+        return;
+      default:
+        // connected, dtmf, mark: nothing to do (as the agent).
+        return;
+    }
+  };
+
+  ws.on("message", (data) => {
+    queue = queue.then(() => handle(data.toString())).catch((err: unknown) => {
+      log(`${provider} media event failed: ${err instanceof Error ? err.message : String(err)}`);
+      ws.close(1011, "Call failed.");
+    });
+  });
+  ws.on("close", () => {
+    clearTimeout(startTimer);
+    void queue.finally(() => call?.stop("stream_closed"));
+  });
+  ws.on("error", () => ws.terminate());
 }

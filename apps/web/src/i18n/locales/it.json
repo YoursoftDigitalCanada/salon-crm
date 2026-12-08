@@ -880,6 +880,34 @@
       "newBookingsSub": "Ogni prenotazione fatta sulla tua pagina di prenotazione.",
       "schedule": "La mia agenda di domani",
       "scheduleSub": "I tuoi appuntamenti del giorno dopo, la sera."
+    },
+    "aiTest": {
+      "title": "Chiamata di prova",
+      "sub": "Parla con la tua receptionist IA da questo browser, come farebbe un cliente al telefono.",
+      "agent": "Receptionist",
+      "none": "Non hai ancora una receptionist IA. Configurane una nella pagina Agente IA, poi provala qui.",
+      "start": "Avvia chiamata di prova",
+      "end": "Riaggancia",
+      "live": "In chiamata",
+      "hint": "Una chiamata di prova non ha il numero del chiamante, quindi la receptionist prende un messaggio invece di prenotare. Le chiamate di prova terminano dopo 10 minuti.",
+      "micDenied": "L'accesso al microfono è bloccato. Consenti il microfono per questo sito nelle impostazioni del browser e riprova.",
+      "micMissing": "Nessun microfono trovato. Collegane uno e riprova.",
+      "micFailed": "Impossibile avviare il microfono. Riprova.",
+      "micUnsupported": "Questo browser non può usare un microfono qui. Prova una versione recente di Chrome, Edge, Firefox o Safari.",
+      "connectFailed": "Impossibile collegarsi alla tua receptionist. Riprova tra un minuto.",
+      "status": {
+        "idle": "Pronta",
+        "mic": "In attesa del microfono…",
+        "connecting": "Connessione…",
+        "live": "Connessa: parla ora",
+        "ending": "Chiusura…"
+      },
+      "ended": {
+        "you": "Chiamata terminata.",
+        "limit": "Chiamata terminata: le chiamate di prova durano al massimo 10 minuti.",
+        "agent": "La tua receptionist ha chiuso la chiamata.",
+        "failed": "La chiamata non è riuscita. Riprova."
+      }
     }
   },
   "clients": {

@@ -22,6 +22,7 @@ function port(over: Partial<CallPort> = {}) {
     takeMessage: async (d) => (calls.push(["message", d]), { taskId: "t1" }),
     transfer: async (reason) => (calls.push(["transfer", reason]), { result: "transferring", to: "+14165550100" }),
     end: async (reason) => void calls.push(["end", reason]),
+    knowledge: async (q) => (calls.push(["knowledge", q]), { status: "ok", chunks: [{ chunkId: "c1", sourceId: "d1", sourceType: "service", sourceName: "Cut", knowledgeBaseId: "kb1", relevanceScore: 0.61, text: "Cut: 30 minutes, CA$40.00" }] }),
     ...over,
   };
   return { calls, r: new ToolRegistry(callTools(p)) };
@@ -32,7 +33,7 @@ describe("voice agent tools", () => {
     const { r } = port();
     expect(r.names()).toEqual([
       "find_client", "list_services", "check_availability", "book_appointment", "my_appointments", "cancel_appointment", "salon_info",
-      "reschedule_appointment", "confirm_appointment", "add_to_waitlist", "record_feedback", "send_whatsapp", "take_message", "transfer_call", "end_call",
+      "search_knowledge", "reschedule_appointment", "confirm_appointment", "add_to_waitlist", "record_feedback", "send_whatsapp", "take_message", "transfer_call", "end_call",
     ]);
     for (const t of r.forModel()) {
       expect(Object.keys(t.parameters.properties).filter((k) => /tenant|salon|client|phone|number|^to$|recipient/i.test(k))).toEqual([]);
@@ -105,5 +106,32 @@ describe("voice agent tools", () => {
     const { r } = port({ caller: async () => Promise.reject(new Error("Database unavailable")), takeMessage: async () => Promise.reject(new Error("Not saved")) });
     expect(await r.run("find_client", {}, null)).toMatchObject({ success: false, message: "Database unavailable" });
     expect(await r.run("take_message", { message: "Call me", callback: true }, null)).toMatchObject({ success: false, message: "Not saved" });
+  });
+
+  // Wording and answers copied from ai-agent-platform's realtime-knowledge.service.ts (SEARCH_KNOWLEDGE_TOOL, search).
+  it("searches the salon's knowledge with the agent's tool, and says plainly when there is none or it failed", async () => {
+    const { r, calls } = port();
+    const def = r.forModel().find((t) => t.name === "search_knowledge")!;
+    expect(def.description).toBe(
+      "Search the business knowledge base for deeper factual details such as services, hours, policies, pricing, FAQs, or source-backed answers. Use only when the answer is not already clear from the conversation or startup context.",
+    );
+    expect(def.parameters).toEqual({ type: "object", properties: { query: { type: "string", description: "A concise natural-language search query for business knowledge." } }, required: ["query"], additionalProperties: false });
+
+    expect(await r.run("search_knowledge", { query: "  price of a cut  " }, null)).toMatchObject({ success: true, message: "Knowledge search completed.", data: { chunks: [{ text: "Cut: 30 minutes, CA$40.00", relevanceScore: 0.61 }] } });
+    // At most 500 characters reach the port; a blank query or extra fields never do.
+    await r.run("search_knowledge", { query: "x".repeat(800) }, null);
+    expect(await r.run("search_knowledge", { query: "   " }, null)).toMatchObject({ success: false, message: "Knowledge is unavailable for this call.", data: { chunks: [] } });
+    expect((await r.run("search_knowledge", { query: "hours", salonId: "other" }, null)).success).toBe(false);
+    expect(calls).toEqual([["knowledge", "price of a cut"], ["knowledge", "x".repeat(500)]]);
+
+    expect(await port({ knowledge: async () => ({ status: "ok", chunks: [] }) }).r.run("search_knowledge", { query: "parking" }, null)).toMatchObject({ success: true, message: "No matching knowledge found.", data: { chunks: [] } });
+    expect(await port({ knowledge: async () => ({ status: "none" }) }).r.run("search_knowledge", { query: "parking" }, null)).toMatchObject({ success: false, message: "Knowledge is unavailable for this call." });
+    // A port without knowledge still offers the tool, and says so.
+    const bare = port({ knowledge: undefined });
+    expect(bare.r.names()).toContain("search_knowledge");
+    expect(await bare.r.run("search_knowledge", { query: "parking" }, null)).toMatchObject({ success: false, message: "Knowledge is unavailable for this call." });
+    for (const knowledge of [async () => ({ status: "failed" as const }), async () => Promise.reject(new Error("db down"))]) {
+      expect(await port({ knowledge }).r.run("search_knowledge", { query: "parking" }, null)).toMatchObject({ success: false, message: "Knowledge is temporarily unavailable. Continue the conversation without it.", data: { chunks: [] } });
+    }
   });
 });

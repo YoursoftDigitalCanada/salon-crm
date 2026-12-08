@@ -4,20 +4,37 @@
 // only reach that salon and that caller, whatever the voice service sends. Only a call the AI is on (in progress) runs
 // tools. Each run is kept in tool_executions against the call, as the WhatsApp bot keeps its own. Moving and
 // cancelling follow the booking page's rules for the client; feedback is a review like a WhatsApp rating; a message is
-// a task for the team.
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+// a task for the team. search_knowledge searches the salon's knowledge base (modules/knowledge).
+// The booking page (PublicService.page) is only read for the tools that book or read the salon's services: a salon
+// without online booking (or not open) can still be found by the caller's number, searched, take a message, transfer
+// and end the call; its booking tools answer that it doesn't take bookings now.
+import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { type CallPort, callTools, type ToolResult, ToolRegistry } from "@salon/ai-tools";
 import { type PrismaClient, withTenant } from "@salon/db";
 import { messageLocale } from "@salon/domain";
+import type { Page } from "./salon-port";
 import { AuditService } from "../../common/audit.service";
 import { PRISMA } from "../../infra/infra.module";
-import { EventsService } from "../messaging/events.service";
+import { EventsService, visitWhen } from "../messaging/events.service";
+import { KnowledgeService } from "../knowledge/knowledge.service";
 import { ReviewsService } from "../reviews/reviews.service";
 import { PublicService } from "../public/public.service";
 import { SalonPorts } from "./salon-port";
 
 
 // The waitlist's times of day (waitlist-offers.service.ts WINDOWS), to read the caller's "between" as one of them.
+/** What a booking tool answers when the salon's booking page is off (no bookings module, or the salon isn't open). */
+export const NO_BOOKINGS = "This salon doesn't take bookings through the receptionist right now: offer to take a message for the team instead";
+/**
+ * The API's limit for one tool, kept clearly below the voice service's own (20 s, apps/voice remote-tools): the voice
+ * side gives up on a tool at its limit and tells the model it failed, so a tool still running here past that (a slow
+ * booking) could finish after the model was told it didn't and book twice. 12 s plus the call's context reads before
+ * the registry starts stays under it.
+ */
+/** What a booking tool answers when the booking page can't be read for another reason (the cause is logged). */
+export const BOOKING_DOWN = "The salon's bookings can't be reached right now: offer to take a message for the team instead";
+export const TOOL_TIMEOUT_MS = 12_000;
+
 const WINDOWS = [["morning", "00:00", "12:00"], ["afternoon", "12:00", "17:00"], ["evening", "17:00", "24:00"]] as const;
 function timePref(from?: string, to?: string): "any" | "morning" | "afternoon" | "evening" {
   if (!from && !to) return "any";
@@ -28,6 +45,8 @@ function timePref(from?: string, to?: string): "any" | "morning" | "afternoon" |
 
 @Injectable()
 export class VoiceToolsService {
+  private readonly log = new Logger("VoiceTools");
+
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly pub: PublicService,
@@ -35,6 +54,7 @@ export class VoiceToolsService {
     private readonly reviews: ReviewsService,
     private readonly audit: AuditService,
     private readonly events: EventsService,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   /** Runs one tool the model called on this call. */
@@ -42,7 +62,7 @@ export class VoiceToolsService {
     const ctx = await withTenant(this.prisma, tenantId, async (tx) => {
       const call = await tx.call.findFirst({ where: { tenantId, id: callId, deletedAt: null }, select: { id: true, status: true, direction: true, fromE164: true, toE164: true, agent: { select: { transferNumber: true } } } });
       if (!call || call.status !== "in_progress") return null;
-      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { slug: true, locale: true } });
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { slug: true, locale: true, country: true, timezone: true } });
       // The caller: inbound, the number that rang; a call the AI makes (Phase 13), the number it rang.
       const phone = call.direction === "inbound" ? call.fromE164 : call.toE164;
       const client = phone.startsWith("+")
@@ -52,12 +72,30 @@ export class VoiceToolsService {
     });
     if (!ctx) throw new NotFoundException({ code: "NOT_FOUND", message: "No call in progress" });
 
-    const page = await this.pub.page(ctx.t.slug);
     const locale = messageLocale(ctx.client?.locale, ctx.t.locale);
     const name = ctx.client ? [ctx.client.firstName, ctx.client.lastName].filter(Boolean).join(" ") : null;
-    const { port, when, mine, view } = this.ports.forClient(tenantId, page, { source: "voice", phone: ctx.phone, name, fallbackName: "Caller", locale });
+    // The booking page and the booking tools' port, read on first use (once per tool run).
+    let salon: Promise<{ page: Page } & ReturnType<SalonPorts["forClient"]>> | null = null;
+    const booking = () =>
+      (salon ??= this.pub.page(ctx.t.slug).then(
+        (page) => ({ page, ...this.ports.forClient(tenantId, page, { source: "voice", phone: ctx.phone, name, fallbackName: "Caller", locale }) }),
+        (err: unknown) => {
+          // PublicService.tenantOf: no booking page for this salon (bookings module off, or the salon isn't open).
+          if (err instanceof NotFoundException) throw new Error(NO_BOOKINGS);
+          // Anything else is ours, not the model's to read out: logged, and a plain answer.
+          this.log.warn(`booking page of ${tenantId} not read on call ${callId}: ${err instanceof Error ? err.message : String(err)}`);
+          throw new Error(BOOKING_DOWN);
+        },
+      ));
     const callPort: CallPort = {
-      ...port,
+      services: async () => (await booking()).port.services(),
+      times: async (d) => (await booking()).port.times(d),
+      book: async (d) => (await booking()).port.book(d),
+      bookings: async () => (await booking()).port.bookings(),
+      cancel: async (ref) => (await booking()).port.cancel(ref),
+      // The salon's address, hours and policies straight from its rows: no booking page needed.
+      info: () => this.ports.infoFor(tenantId),
+      knowledge: (query) => this.knowledge.search(tenantId, query),
       caller: async () => {
         const c = ctx.client;
         if (!c) return null;
@@ -72,12 +110,15 @@ export class VoiceToolsService {
             }),
             tx.appointment.count({ where: { tenantId, clientId: c.id, deletedAt: null, status: { in: ["pending", "confirmed"] }, startsAt: { gt: now } } }),
           ]);
-          const staff = [...new Set((last?.appointmentItems ?? []).map((i) => (i.staffId ? page.staff.find((s) => s.id === i.staffId)?.name : null)).filter(Boolean))];
+          const ids = [...new Set((last?.appointmentItems ?? []).flatMap((i) => (i.staffId ? [i.staffId] : [])))];
+          const names = ids.length ? await tx.staff.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true, name: true } }) : [];
+          const staff = ids.map((id) => names.find((x) => x.id === id)?.name).filter(Boolean);
+          const w = last ? visitWhen(last.startsAt, last.branch.timezone, locale, ctx.t.country) : null;
           return {
             firstName: c.firstName,
             lastName: c.lastName,
             visits,
-            lastVisit: last ? when(last.startsAt, last.branch.timezone) : null,
+            lastVisit: w ? `${w.date}, ${w.time}` : null,
             lastServices: last ? last.appointmentItems.map((i) => i.service.name).join(", ") || null : null,
             lastStaff: staff.join(", ") || null,
             upcoming,
@@ -86,6 +127,7 @@ export class VoiceToolsService {
       },
       // The booking page's rules, as the client (public.service.ts rescheduleByPhone).
       reschedule: async (d) => {
+        const { mine, view } = await booking();
         const [a] = await mine(d.ref);
         if (!a) return { result: "not_found" };
         const r = await this.pub.rescheduleByPhone(tenantId, a.id, d.startsAt);
@@ -95,6 +137,7 @@ export class VoiceToolsService {
       },
       // As a reminder's Confirm button (wa-inbound.service.ts): the client says they're coming, kept in the audit log.
       confirm: async (ref) => {
+        const { mine } = await booking();
         const [a] = await mine(ref);
         if (!a) return { result: "not_found" };
         return withTenant(this.prisma, tenantId, async (tx) => {
@@ -106,6 +149,7 @@ export class VoiceToolsService {
       },
       waitlist: async (d) => {
         if (!ctx.phone.startsWith("+")) throw new Error("The caller's number is hidden: take a message instead");
+        const { page } = await booking();
         const names = d.serviceIds.slice(1).map((id) => page.services.find((x) => x.id === id)?.name).filter(Boolean);
         const notes = [d.from || d.to ? `Between ${d.from ?? "opening"} and ${d.to ?? "closing"}` : null, names.length ? `Also: ${names.join(", ")}` : null, "Added by the phone receptionist"].filter(Boolean).join(". ");
         const w = await this.pub.waitlistByPhone(tenantId, ctx.phone, d.name ?? name, { serviceIds: d.serviceIds, staffId: d.staffId, date: d.date, timePref: timePref(d.from, d.to), notes });
@@ -121,10 +165,12 @@ export class VoiceToolsService {
         if (!ctx.phone.startsWith("+")) return { sent: false, channel: null, reason: "The caller's number is hidden, so nothing can be sent: give the link in words or take a message" };
         let link: string | null = null;
         if (d.kind === "booking_link" || d.kind === "location") {
-          const info = await port.info();
+          // From the salon's rows: a salon without online booking can still send its location.
+          const info = await this.ports.infoFor(tenantId);
           link = (d.kind === "booking_link" ? info.booking_page : info.map) as string | null;
-          if (!link) return { sent: false, channel: null, reason: "The salon has no address to send a map of" };
+          if (!link) return { sent: false, channel: null, reason: d.kind === "booking_link" ? NO_BOOKINGS : "The salon has no address to send a map of" };
         } else {
+          const { mine, view } = await booking();
           const list = await mine(d.ref);
           if (!list.length) return { sent: false, channel: null, reason: d.ref ? "The caller has no upcoming booking with that reference" : "The caller has no upcoming booking" };
           if (list.length > 1 && !d.ref) return { sent: false, channel: null, reason: "The caller has more than one booking: ask which one (my_appointments) and give its ref" };
@@ -157,24 +203,32 @@ export class VoiceToolsService {
         });
         return { taskId: task.id };
       },
-      // The salon's transfer number (AI Agent page) while the branch is open; the voice service then dials it.
+      // The salon's transfer number (AI Agent page) while the branch is open; the voice service then dials it. The
+      // branch is the one the booking page puts first (the default, else the oldest open one), read here so a salon
+      // without online booking can transfer too. Open: its hours for today's weekday (one row per weekday and branch),
+      // outside its break, and no closure covering today (as availability.service.ts finds a closure for a date).
+      // Hours past midnight aren't modelled anywhere in the app (open before close, availability's rule too).
       transfer: async () => {
         const to = ctx.call.agent?.transferNumber;
         if (!to) return { result: "no_number" };
-        const b = page.branches[0];
-        const tz = b?.timezone ?? page.salon.timezone;
-        const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
-        const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday ?? "");
-        const now = `${parts.hour}:${parts.minute}`;
-        const h = b?.hours.find((x) => x.weekday === weekday);
-        const open = h && !h.isClosed && h.openTime && h.closeTime && now >= h.openTime && now < h.closeTime && !(h.breakStart && h.breakEnd && now >= h.breakStart && now < h.breakEnd);
-        return open ? { result: "transferring", to } : { result: "closed" };
+        return withTenant(this.prisma, tenantId, async (tx) => {
+          const b = await tx.branch.findFirst({ where: { tenantId, deletedAt: null, isActive: true }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { id: true, timezone: true } });
+          const tz = b?.timezone ?? ctx.t.timezone;
+          const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+          const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday ?? "");
+          const now = `${parts.hour}:${parts.minute}`;
+          const today = new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`);
+          const h = b ? await tx.businessHour.findFirst({ where: { tenantId, branchId: b.id, weekday } }) : null;
+          const closure = b ? await tx.closure.findFirst({ where: { tenantId, deletedAt: null, OR: [{ branchId: null }, { branchId: b.id }], startsOn: { lte: today }, endsOn: { gte: today } }, select: { id: true } }) : null;
+          const open = !closure && h && !h.isClosed && h.openTime && h.closeTime && now >= h.openTime && now < h.closeTime && !(h.breakStart && h.breakEnd && now >= h.breakStart && now < h.breakEnd);
+          return open ? { result: "transferring" as const, to } : { result: "closed" as const };
+        });
       },
       // The voice service says the closing sentence and hangs up; it saves how the call ended.
       end: async () => undefined,
     };
     const registry = new ToolRegistry<unknown>(callTools(callPort), {
-      timeoutMs: 15_000,
+      timeoutMs: TOOL_TIMEOUT_MS,
       onRun: async (r) => {
         await withTenant(this.prisma, tenantId, (tx) =>
           tx.toolExecution.create({ data: { tenantId, callId, tool: r.name, input: (r.input ?? {}) as object, output: { success: r.result.success, message: r.result.message, data: (r.result.data ?? null) as never }, status: r.status, latencyMs: r.latencyMs } }),

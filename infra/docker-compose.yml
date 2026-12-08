@@ -28,6 +28,8 @@ services:
       # The voice service runs a call's tools in the API (PLAN.md review log #75); unset, calls aren't answered by the AI.
       API_INTERNAL_URL: http://api:4000
       VOICE_INTERNAL_TOKEN: ${VOICE_INTERNAL_TOKEN:-}
+      # The voice service as browsers and phone providers reach it (Caddy :8100): the dashboard's test call connects there.
+      VOICE_PUBLIC_URL: http://localhost:8100
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/v1/ready"], interval: 15s, retries: 5 }
   voice:

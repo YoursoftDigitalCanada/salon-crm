@@ -15,7 +15,7 @@ import { z } from "zod";
 import { type CallSetup, RealtimeCall, type RealtimeVoice } from "../realtime/call";
 import type { RealtimeConnector } from "../realtime/connector";
 import type { CallLeg } from "../realtime/call";
-import type { MediaProvider } from "../telephony/media-streams";
+import type { CallProvider } from "../telephony/media-streams";
 import type { CallContext, CallStarter } from "./incoming-calls";
 import { buildCallPrompt } from "./prompt";
 import { type CallToolSet, remoteCallTools } from "./remote-tools";
@@ -28,8 +28,8 @@ export interface ReceptionistDeps {
   tools: (ctx: CallContext) => CallToolSet;
   transcriptionModel?: string;
   now?: () => Date;
-  /** How each provider puts a live call through to a number; a provider without one can't transfer. */
-  transfer?: Partial<Record<MediaProvider, (providerCallSid: string, to: string) => Promise<void>>>;
+  /** How each provider puts a live call through to a number; a provider without one (the browser test call) can't transfer. */
+  transfer?: Partial<Record<CallProvider, (providerCallSid: string, to: string) => Promise<void>>>;
 }
 
 const NO_TRANSFER = "Transfers aren't available on this line: offer to take a message instead.";
@@ -86,17 +86,19 @@ export function receptionistStarter(d: ReceptionistDeps): CallStarter {
       forModel: () => base.forModel(),
       run: (name, args, c) => (name === "transfer_call" && !canTransfer ? Promise.resolve({ success: false, message: NO_TRANSFER }) : base.run(name, args, c)),
     };
+    // The hand-over to the salon: dial, then save how it went. Once Twilio runs the <Dial> it stops our stream, and that
+    // stop ("caller_hung_up") must not be saved as the call's end before this is: the call's stop waits for it.
+    let handover: Promise<void> | undefined;
     const phone: CallLeg = {
       play: (p) => leg.play(p),
       clear: () => leg.clear(),
       hangUp: async (reason) => {
         if (reason === "transferred" && dial && sid && to) {
-          try {
-            await dial(sid, to);
-          } catch (e) {
-            // Saved first, so the call's end says why (the call's own "transferred" comes after and changes nothing).
-            await ctx.finish(`failed: transfer: ${e instanceof Error ? e.message : "dial request failed"}`).catch(() => undefined);
-          }
+          handover ??= dial(sid, to).then(
+            () => ctx.finish("transferred"),
+            (e: unknown) => ctx.finish(`failed: transfer: ${e instanceof Error ? e.message : "dial request failed"}`),
+          ).catch(() => undefined);
+          await handover;
         }
         await leg.hangUp(reason);
       },
@@ -123,8 +125,16 @@ export function receptionistStarter(d: ReceptionistDeps): CallStarter {
       d.connector(),
       { onEnd: (reason) => void ctx.finish(reason).catch(() => undefined) },
     );
-    await call.start();
-    return { media: (p) => call.media(p), stop: (reason) => call.stop(reason) };
+    // Started in the background, so the call takes the caller's audio at once: what they say while the realtime session
+    // opens is kept and sent first (and then the AI answers them rather than greeting). A start that fails ends the call.
+    void call.start().catch((err: unknown) => call.stop(`failed: start: ${err instanceof Error ? err.message : String(err)}`));
+    return {
+      media: (p) => call.media(p),
+      stop: async (reason) => {
+        await call.stop(reason);
+        await handover;
+      },
+    };
   };
 }
 

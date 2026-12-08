@@ -237,6 +237,32 @@ describe("Exotel media streams", () => {
   });
 });
 
+describe("µ-law at the extremes", () => {
+  it("clips full-scale 16-bit audio to µ-law's loudest codes, symmetrically, and every µ-law code survives a round trip", () => {
+    // The loudest samples a microphone or Exotel can send: clipped to G.711's ±32124, never wrapped to the other sign.
+    expect(linear16ToUlaw(32767)).toBe(0x80);
+    expect(linear16ToUlaw(-32768)).toBe(0x00);
+    expect(ulawToLinear16(linear16ToUlaw(32767))).toBe(32124);
+    expect(ulawToLinear16(linear16ToUlaw(-32768))).toBe(-32124);
+    expect(linear16ToUlaw(-1)).toBe(0x7f);
+    // Decoding then encoding gives the same code for all 256 codes, except µ-law's "negative zero" (0x7f), which is silence (0xff).
+    for (let code = 0; code < 256; code++) expect([code, linear16ToUlaw(ulawToLinear16(code))]).toEqual([code, code === 0x7f ? 0xff : code]);
+  });
+
+  it("converts an empty frame to an empty frame, and drops a dangling half sample instead of reading past the end", () => {
+    expect(pcm16leBase64ToPcmuBase64("")).toBe("");
+    expect(pcmuBase64ToPcm16leBase64("")).toBe("");
+    // Three bytes of 16-bit audio: one whole sample (0x0201 = 513) and a stray byte.
+    const out = Buffer.from(pcm16leBase64ToPcmuBase64(Buffer.from([0x01, 0x02, 0x03]).toString("base64")), "base64");
+    expect([...out]).toEqual([linear16ToUlaw(513)]);
+    // A full 20 ms phone frame (160 µ-law bytes) is 320 bytes of 16-bit audio, and back.
+    const frame = Buffer.alloc(160, 0xff).toString("base64");
+    const pcm = pcmuBase64ToPcm16leBase64(frame);
+    expect(Buffer.from(pcm, "base64")).toHaveLength(320);
+    expect(pcm16leBase64ToPcmuBase64(pcm)).toBe(frame);
+  });
+});
+
 describe("TwiML", () => {
   it("connects the call to its own media stream URL, or says sorry and hangs up", () => {
     expect(twilioStreamUrl("https://voice.salon.test/", "tok 1")).toBe("wss://voice.salon.test/ws/twilio-media/tok%201");

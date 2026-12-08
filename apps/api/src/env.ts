@@ -77,6 +77,12 @@ export const envSchema = baseEnvSchema.extend({
   /** Shared with the voice service: it runs a call's tools here (POST /internal/voice/tools; review log #75). Unset: refused. */
   VOICE_INTERNAL_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
   /**
+   * The voice service's public address (its VOICE_PUBLIC_URL): the dashboard's browser test call connects there (review
+   * log #74, step 6). In production it must be set whenever VOICE_INTERNAL_TOKEN is (only then can test calls be made);
+   * elsewhere it defaults to http://localhost:4100.
+   */
+  VOICE_PUBLIC_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+  /**
    * Salons' own domains (Settings → Online booking): ownership is checked with a DNS TXT record. fake = no network,
    * records come from POST /dev/dns; live = real DNS. Default: live in production, fake elsewhere.
    */
@@ -94,6 +100,19 @@ export const envSchema = baseEnvSchema.extend({
   OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
   /** Voice notes to text for the bot (review log #63), as ai-agent-platform transcribes calls. */
   OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-transcribe-diarize"),
+  /**
+   * The knowledge base the AI searches (search_knowledge; review log #74 step 5): ai-agent-platform's embedding model
+   * and its default (apps/api/src/config/env.schema.ts OPENAI_EMBEDDING_MODEL). Always 1536 dimensions, the agent's
+   * default and the size of knowledge_embeddings.embedding. AI_MODE=fake embeds with a local stand-in instead.
+   */
+  OPENAI_EMBEDDING_MODEL: z.string().min(1).default("text-embedding-3-small"),
+  /** How long a call's knowledge search may take, as the agent's REALTIME_RAG_TIMEOUT_MS (same default and limit). */
+  REALTIME_RAG_TIMEOUT_MS: z.coerce.number().int().positive().max(2000).default(350),
+  /**
+   * After services, hours, branches or booking rules are saved, the knowledge base is rebuilt at the end of a window
+   * this long (ms); saves within one window share one rebuild. At least 1 s, so a burst of saves never queues one each.
+   */
+  KNOWLEDGE_SYNC_DELAY_MS: z.coerce.number().int().min(1000, "KNOWLEDGE_SYNC_DELAY_MS: at least 1000").max(600_000).default(5_000),
   /** What a salon's domain points at with a CNAME (default: the booking site's host). */
   CUSTOM_DOMAIN_TARGET: z.string().regex(/^[a-z0-9.-]+$/i, "CUSTOM_DOMAIN_TARGET: a host name").optional(),
   /** For a bare domain (glowstudio.ca, which can't have a CNAME): the server's IPv4 address for an A record. */
@@ -119,7 +138,8 @@ export const envSchema = baseEnvSchema.extend({
   R2_SECRET_ACCESS_KEY: z.string().optional(),
 });
 
-export type Env = z.infer<typeof envSchema> & {
+export type Env = Omit<z.infer<typeof envSchema>, "VOICE_PUBLIC_URL"> & {
+  VOICE_PUBLIC_URL: string;
   COOKIE_SECURE: boolean;
   PAYMENTS_MODE: "fake" | "live";
   CHANNELS_MODE: "fake" | "live";
@@ -151,6 +171,8 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
   if (production && env.CHANNELS_MODE === "fake") throw new Error("CHANNELS_MODE=fake is for development and tests only");
   if (production && env.DNS_MODE === "fake") throw new Error("DNS_MODE=fake is for development and tests only");
   if (production && env.AI_MODE === "fake") throw new Error("AI_MODE=fake is for development and tests only");
+  if (production && env.VOICE_INTERNAL_TOKEN && !env.VOICE_PUBLIC_URL)
+    throw new Error("VOICE_PUBLIC_URL is required in production when VOICE_INTERNAL_TOKEN is set (the browser test call connects there)");
   return {
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? production,
@@ -158,5 +180,6 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     CHANNELS_MODE: env.CHANNELS_MODE ?? (production ? "live" : "fake"),
     DNS_MODE: env.DNS_MODE ?? (production ? "live" : "fake"),
     AI_MODE: env.AI_MODE ?? (production ? "live" : "fake"),
+    VOICE_PUBLIC_URL: env.VOICE_PUBLIC_URL ?? "http://localhost:4100",
   };
 };

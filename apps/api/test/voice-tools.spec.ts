@@ -3,7 +3,9 @@
 // from the request). The booking tools are the WhatsApp bot's own, so a booking made on a call is a real booking,
 // marked as from the phone receptionist, for the caller's number. Each run is kept against the call.
 import { at, nextWeekday, type Salon, salonIn } from "./booking-fixtures";
-import { call, type Harness, openHarness } from "./support";
+import { NO_BOOKINGS, TOOL_TIMEOUT_MS } from "../src/modules/ai/voice-tools.service";
+import { FAKE_EMBED_DOWN } from "../src/modules/knowledge/embeddings";
+import { call, type Harness, openHarness, register } from "./support";
 
 const TOKEN = "voice-internal-token-for-tests-0123456789";
 const DAY = nextWeekday(2);
@@ -255,3 +257,207 @@ describe("call tools for the voice service", () => {
     }
   });
 });
+
+describe("call tools: knowledge, salons without online booking, limits", () => {
+  it("searches the salon's knowledge base: the right service, an exact FAQ, and plainly nothing when there's none", async () => {
+    const s = await salonIn(h);
+    await q("INSERT INTO faq_entries (tenant_id, question, answer) VALUES ($1, 'Is there parking?', 'Yes, behind the salon.')", [s.tenantId]);
+    expect((await call(h, "POST", "/kb/sync-from-crm", { token: s.token })).status).toBe(200);
+    const callId = await aCall(s, phone());
+    const colour = await run(s, callId, "search_knowledge", { query: "Colour price" });
+    expect(colour).toMatchObject({ success: true, message: "Knowledge search completed." });
+    expect(colour.data.chunks[0]).toMatchObject({ sourceName: "Colour", text: expect.stringContaining("Duration: 1 hour.") });
+    expect(await run(s, callId, "search_knowledge", { query: "is there parking?" })).toMatchObject({ success: true, data: { chunks: [{ sourceType: "faq", relevanceScore: 1, text: "Yes, behind the salon." }] } });
+    expect(await run(s, callId, "search_knowledge", { query: "zxqv wombat" })).toMatchObject({ success: true, message: "No matching knowledge found.", data: { chunks: [] } });
+
+    // Another salon's call searches only that salon (the call row says whose it is).
+    // A salon with no knowledge yet (nothing saved on its settings screens since it signed up).
+    const o = await register(h);
+    const other = { tenantId: (await q("SELECT m.tenant_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1", [o.email]))[0].tenant_id as string } as Salon;
+    // Its first sync (queued at sign-up) can't embed, so it stays empty for this test.
+    await h.redis.set(FAKE_EMBED_DOWN + other.tenantId, "1", "EX", 600);
+    await q("DELETE FROM knowledge_bases WHERE tenant_id = $1", [other.tenantId]);
+    const theirs = await aCall(other, phone());
+    expect(await run(other, theirs, "search_knowledge", { query: "is there parking?" })).toMatchObject({ success: false, message: "Knowledge is unavailable for this call." });
+    expect((await q("SELECT tool, status FROM tool_executions WHERE tenant_id = $1 AND call_id = $2", [s.tenantId, callId])).map((r) => `${r.tool}:${r.status}`)).toEqual(["search_knowledge:completed", "search_knowledge:completed", "search_knowledge:completed"]);
+  });
+
+  it("a salon without online booking can still be found, searched, give its address and hours, send its map, take a message, transfer and end; booking says it can't", async () => {
+    const s = await salonIn(h);
+    expect((await call(h, "POST", "/kb/sync-from-crm", { token: s.token })).status).toBe(200);
+    const mobile = phone();
+    expect((await call(h, "POST", "/clients", { token: s.token, body: { firstName: "Ana", phone: mobile } })).status).toBe(201);
+    await q("UPDATE tenants SET enabled_modules = array_remove(enabled_modules, 'bookings') WHERE id = $1", [s.tenantId]);
+    const callId = await aCall(s, mobile);
+    const [agent] = await q("INSERT INTO agents (tenant_id, name, transfer_number) VALUES ($1, 'Desk', '+14165550000') RETURNING id", [s.tenantId]);
+    await q("UPDATE calls SET agent_id = $1 WHERE id = $2", [agent.id, callId]);
+    await q("UPDATE business_hours SET is_closed = false, open_time = '00:00', close_time = '23:59', break_start = NULL, break_end = NULL WHERE tenant_id = $1", [s.tenantId]);
+
+    expect(await run(s, callId, "find_client")).toMatchObject({ success: true, data: { client: { first_name: "Ana" } } });
+    expect((await run(s, callId, "search_knowledge", { query: "Colour price" })).success).toBe(true);
+    expect(await run(s, callId, "take_message", { message: "Please call about prices", callback: true })).toMatchObject({ success: true });
+    expect(await run(s, callId, "transfer_call", { reason: "wants a person" })).toMatchObject({ success: true, message: expect.stringContaining("Transferring") });
+    expect((await run(s, callId, "end_call", { reason: "done" })).success).toBe(true);
+    await q("UPDATE branches SET address = '12 Lake Rd', city = 'Pune' WHERE tenant_id = $1", [s.tenantId]);
+    const info = await run(s, callId, "salon_info");
+    expect(info).toMatchObject({ success: true, data: { address: "12 Lake Rd, Pune", booking_page: null, map: expect.stringContaining("maps.google.com") } });
+    expect(info.data.opening_hours).toHaveLength(7);
+    expect(await run(s, callId, "send_whatsapp", { kind: "location" })).toMatchObject({ success: true });
+    expect(await run(s, callId, "send_whatsapp", { kind: "booking_link" })).toMatchObject({ success: false, message: NO_BOOKINGS });
+    for (const [tool, args] of [["list_services", {}], ["my_appointments", {}], ["check_availability", { service_ids: [s.svc.cut], staff_id: "any", date: DAY }]] as const) {
+      expect([tool, await run(s, callId, tool, args)]).toEqual([tool, expect.objectContaining({ success: false, message: NO_BOOKINGS })]);
+    }
+  });
+
+  it("doesn't transfer on a day the branch is closed for a holiday", async () => {
+    const s = await salonIn(h);
+    const callId = await aCall(s, phone());
+    const [agent] = await q("INSERT INTO agents (tenant_id, name, transfer_number) VALUES ($1, 'Desk', '+14165550000') RETURNING id", [s.tenantId]);
+    await q("UPDATE calls SET agent_id = $1 WHERE id = $2", [agent.id, callId]);
+    await q("UPDATE business_hours SET is_closed = false, open_time = '00:00', close_time = '23:59', break_start = NULL, break_end = NULL WHERE tenant_id = $1", [s.tenantId]);
+    const [b] = await q("SELECT timezone FROM branches WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY is_default DESC, created_at LIMIT 1", [s.tenantId]);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: b.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    await q("INSERT INTO closures (tenant_id, starts_on, ends_on, reason) VALUES ($1, $2, $2, 'Holiday')", [s.tenantId, today]);
+    expect(await run(s, callId, "transfer_call", { reason: "wants a person" })).toMatchObject({ success: false, data: { result: "closed" } });
+  });
+
+  it("gives up on a tool well before the voice service does (12 s against its 20 s), so a slow booking can't be made twice", () => {
+    expect(TOOL_TIMEOUT_MS).toBe(12_000);
+    expect(TOOL_TIMEOUT_MS).toBeLessThan(20_000);
+  });
+
+  it("sends the change links of two different bookings on one call, each once", async () => {
+    const s = await salonIn(h);
+    const mobile = phone();
+    const callId = await aCall(s, mobile);
+    const a = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "10:00"), name: "Lee" });
+    const b = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "12:00") });
+    expect([a.success, b.success]).toEqual([true, true]);
+    expect(a.data.ref).not.toBe(b.data.ref);
+    for (const ref of [a.data.ref, b.data.ref, a.data.ref]) expect(await run(s, callId, "send_whatsapp", { kind: "manage_link", ref })).toMatchObject({ success: true });
+    const sent = await q("SELECT body FROM notification_log WHERE tenant_id = $1 AND event = 'call_link' ORDER BY created_at", [s.tenantId]);
+    expect(sent).toHaveLength(2);
+    expect(sent[0].body).toContain(`/manage/${a.data.ref}`);
+    expect(sent[1].body).toContain(`/manage/${b.data.ref}`);
+  });
+});
+
+describe("call tools: what the model gets wrong, and the edges of the salon's day", () => {
+  it("refuses arguments of the wrong type, extra fields and made-up ids without booking anything, and keeps each as a failed run", async () => {
+    const s = await salonIn(h);
+    const callId = await aCall(s, phone());
+    const good = { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "11:00"), name: "Lena" };
+    const wrong: Array<[string, Record<string, unknown>]> = [
+      // A single id instead of a list, a time without a date or zone, a number for a name.
+      ["book_appointment", { ...good, service_ids: s.svc.cut }],
+      ["book_appointment", { ...good, starts_at: "11:00" }],
+      ["book_appointment", { ...good, starts_at: `${DAY} 11:00` }],
+      ["book_appointment", { ...good, name: 42 }],
+      // A field the tool doesn't take (a salon or client id), and an empty list.
+      ["book_appointment", { ...good, tenant_id: s.tenantId }],
+      ["book_appointment", { ...good, service_ids: [] }],
+      ["check_availability", { service_ids: [s.svc.cut], staff_id: "any", date: "tomorrow" }],
+      ["check_availability", { service_ids: [s.svc.cut], staff_id: "any", date: "2026-13-45x" }],
+      ["take_message", { message: "Call me", callback: "yes" }],
+      ["record_feedback", { rating: 4.5 }],
+      ["record_feedback", { rating: "5" }],
+      ["transfer_call", {}],
+      ["send_whatsapp", { kind: "anything", ref: "ABC123" }],
+    ];
+    for (const [name, args] of wrong) expect([name, args, (await run(s, callId, name, args)).message]).toEqual([name, args, expect.stringMatching(/^Invalid tool input: /)]);
+    // Well-formed but made up: a service or person of no salon.
+    const ghost = "00000000-0000-4000-8000-000000000000";
+    expect(await run(s, callId, "book_appointment", { ...good, service_ids: [ghost] })).toMatchObject({ success: false });
+    expect(await run(s, callId, "book_appointment", { ...good, staff_id: ghost })).toMatchObject({ success: false });
+    expect(await q("SELECT id FROM appointments WHERE tenant_id = $1", [s.tenantId])).toEqual([]);
+    expect(await q("SELECT id FROM tasks WHERE tenant_id = $1", [s.tenantId])).toEqual([]);
+    const runs = await q("SELECT status FROM tool_executions WHERE tenant_id = $1 AND call_id = $2", [s.tenantId, callId]);
+    expect(runs).toHaveLength(wrong.length + 2);
+    expect(runs.filter((r) => r.status === "failed")).toHaveLength(wrong.length);
+  });
+
+  it("references the model invents or mistypes reach none of the caller's bookings, and lower case still finds theirs", async () => {
+    const s = await salonIn(h);
+    const callId = await aCall(s, phone());
+    const booked = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "12:30"), name: "Omar" });
+    expect(booked.success).toBe(true);
+    for (const ref of ["NOPE99", "ZZZZZZZZ", "ab"]) {
+      expect([ref, (await run(s, callId, "confirm_appointment", { ref })).success]).toEqual([ref, false]);
+      expect([ref, (await run(s, callId, "cancel_appointment", { ref })).success]).toEqual([ref, false]);
+      expect([ref, (await run(s, callId, "reschedule_appointment", { ref, starts_at: at(DAY, "16:30") })).success]).toEqual([ref, false]);
+    }
+    expect((await q("SELECT status FROM appointments WHERE tenant_id = $1 AND ref_code = $2", [s.tenantId, booked.data.ref]))[0].status).not.toBe("cancelled");
+    // Said back in lower case with spaces, as speech-to-text writes it: still theirs.
+    expect(await run(s, callId, "confirm_appointment", { ref: ` ${String(booked.data.ref).toLowerCase()} ` })).toMatchObject({ success: true });
+  });
+
+  it("never books in the past, and never at a different moment than the one the caller agreed to", async () => {
+    const s = await salonIn(h);
+    const callId = await aCall(s, phone());
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const past = await run(s, callId, "check_availability", { service_ids: [s.svc.cut], staff_id: "any", date: yesterday });
+    expect(past.data?.times ?? []).toEqual([]);
+    expect(await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(yesterday, "11:00"), name: "Past" })).toMatchObject({ success: false });
+    expect(await q("SELECT id FROM appointments WHERE tenant_id = $1", [s.tenantId])).toEqual([]);
+
+    // The model writes the agreed time with another zone's offset (the same moment, written differently): it books
+    // that exact moment, never the wall time read in another zone.
+    const agreed = at(DAY, "14:00");
+    const sameMoment = `${DAY}T03:30:00-05:00`; // 14:00 in India (+05:30) is 03:30 in Toronto (-05:00).
+    expect(new Date(sameMoment).toISOString()).toBe(agreed);
+    const r = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: sameMoment, name: "Zoe" });
+    const rows = await q("SELECT starts_at FROM appointments WHERE tenant_id = $1", [s.tenantId]);
+    expect(r).toMatchObject({ success: true, data: { when: expect.stringContaining("2:00") } });
+    expect(rows.map((x) => new Date(x.starts_at).toISOString())).toEqual([agreed]);
+  });
+
+  it("puts the caller through from the opening minute, not in the closing minute, and not during the break", async () => {
+    const s = await salonIn(h);
+    const callId = await aCall(s, phone());
+    const [agent] = await q("INSERT INTO agents (tenant_id, name, transfer_number) VALUES ($1, 'Desk', '+14165550000') RETURNING id", [s.tenantId]);
+    await q("UPDATE calls SET agent_id = $1 WHERE id = $2", [agent.id, callId]);
+    const [b] = await q("SELECT timezone FROM branches WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY is_default DESC, created_at LIMIT 1", [s.tenantId]);
+    const clock = () => {
+      const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: b.timezone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+      return { hhmm: `${p.hour}:${p.minute}`, minutes: Number(p.hour) * 60 + Number(p.minute), seconds: Number(p.second) };
+    };
+    const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    // Each check runs within the same wall-clock minute it was set up for.
+    const atMinute = async (hours: { open: string; close: string; breakStart?: string; breakEnd?: string }, now: string) => {
+      if (clock().seconds >= 50) await new Promise((r) => setTimeout(r, (61 - clock().seconds) * 1000));
+      const minute = clock();
+      const fill = (v: string) => (v === "NOW" ? minute.hhmm : v);
+      await q("UPDATE business_hours SET is_closed = false, open_time = $2, close_time = $3, break_start = $4, break_end = $5 WHERE tenant_id = $1", [
+        s.tenantId,
+        fill(hours.open),
+        fill(hours.close),
+        hours.breakStart ? fill(hours.breakStart) : null,
+        hours.breakEnd ? fill(hours.breakEnd) : null,
+      ]);
+      const r = await run(s, callId, "transfer_call", { reason: "wants a person" });
+      expect(clock().hhmm).toBe(minute.hhmm);
+      return [now, r.data?.result];
+    };
+    const m = clock().minutes;
+    // Away from midnight, so a minute before and after exist on the same day.
+    if (m < 2 || m > 1436) return;
+    expect(await atMinute({ open: "NOW", close: "23:59" }, "opening minute")).toEqual(["opening minute", "transferring"]);
+    expect(await atMinute({ open: "00:00", close: "NOW" }, "closing minute")).toEqual(["closing minute", "closed"]);
+    expect(await atMinute({ open: "00:00", close: "23:59", breakStart: "NOW", breakEnd: hhmm(Math.min(clock().minutes + 30, 1439)) }, "break starts")).toEqual(["break starts", "closed"]);
+    expect(await atMinute({ open: "00:00", close: "23:59", breakStart: "00:00", breakEnd: "NOW" }, "break ends")).toEqual(["break ends", "transferring"]);
+  });
+
+  it("a knowledge question that is blank, or far too long, is handled without failing the call", async () => {
+    const s = await salonIn(h);
+    expect((await call(h, "POST", "/kb/sync-from-crm", { token: s.token })).status).toBe(200);
+    const callId = await aCall(s, phone());
+    expect(await run(s, callId, "search_knowledge", { query: "   \n " })).toMatchObject({ success: false, message: "Knowledge is unavailable for this call." });
+    // A whole monologue: read up to its first 500 characters, still searched.
+    const long = await run(s, callId, "search_knowledge", { query: `Colour price ${"and also I wanted to ask about something else ".repeat(200)}` });
+    expect(long.message).toMatch(/^(Knowledge search completed\.|No matching knowledge found\.)$/);
+    expect(long.success).toBe(true);
+    expect(await run(s, callId, "search_knowledge", { query: 42 })).toMatchObject({ success: false, message: expect.stringMatching(/^Invalid tool input/) });
+    expect((await q("SELECT input->>'query' AS query FROM tool_executions WHERE tenant_id = $1 AND call_id = $2 AND tool = 'search_knowledge' ORDER BY created_at", [s.tenantId, callId]))).toHaveLength(3);
+  });
+});
+

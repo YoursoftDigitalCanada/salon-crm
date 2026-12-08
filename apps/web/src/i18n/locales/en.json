@@ -880,6 +880,34 @@
       "newBookingsSub": "Each booking made on your booking page.",
       "schedule": "My schedule for tomorrow",
       "scheduleSub": "Your appointments for the next day, in the evening."
+    },
+    "aiTest": {
+      "title": "Test call",
+      "sub": "Talk to your AI receptionist from this browser, as a client would on the phone.",
+      "agent": "Receptionist",
+      "none": "You don't have an AI receptionist yet. Set one up on the AI Agent page, then test it here.",
+      "start": "Start test call",
+      "end": "End call",
+      "live": "On a call",
+      "hint": "A test call has no caller number, so the receptionist takes a message instead of booking. Test calls end after 10 minutes.",
+      "micDenied": "Microphone access is blocked. Allow the microphone for this site in your browser's settings, then try again.",
+      "micMissing": "No microphone was found. Connect one and try again.",
+      "micFailed": "The microphone couldn't be started. Try again.",
+      "micUnsupported": "This browser can't use a microphone here. Try a current version of Chrome, Edge, Firefox or Safari.",
+      "connectFailed": "Couldn't connect to your receptionist. Try again in a minute.",
+      "status": {
+        "idle": "Ready",
+        "mic": "Waiting for the microphone…",
+        "connecting": "Connecting…",
+        "live": "Connected: speak now",
+        "ending": "Ending…"
+      },
+      "ended": {
+        "you": "Call ended.",
+        "limit": "Call ended: test calls last at most 10 minutes.",
+        "agent": "Your receptionist ended the call.",
+        "failed": "The call failed. Try again."
+      }
     }
   },
   "clients": {

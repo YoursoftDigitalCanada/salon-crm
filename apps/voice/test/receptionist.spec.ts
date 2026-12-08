@@ -130,8 +130,36 @@ describe("receptionist", () => {
       const { c, l, runs } = await transferring(async (sid, to) => void dialled.push([sid, to]));
       expect(runs).toEqual(["transfer_call"]);
       expect(dialled).toEqual([["CA123", "+15145550000"]]);
-      expect(c.ended).toEqual(["transferred"]);
+      // Saved by the hand-over once the dial went through (the call's own "transferred" after it changes nothing).
+      expect(c.ended[0]).toBe("transferred");
       expect(l.hung).toEqual(["transferred"]);
+    });
+
+    it("is saved as transferred even when Twilio stops the stream while the dial request is still going", async () => {
+      const ai = new FakeRealtime([{ say: "Hello!" }, { tool: "transfer_call", args: { reason: "wants a stylist" } }, { say: "I'm putting you through now." }]);
+      const defs = callToolDefinitions();
+      const tools = { forModel: () => defs, run: async (): Promise<ToolResult> => ({ success: true, message: "Transferring now.", data: { result: "transferring" } }) };
+      // The call's end is saved once, first reason wins (as IncomingCalls' finish).
+      const c = ctx();
+      const saved: string[] = [];
+      let first: Promise<void> | undefined;
+      c.finish = (r) => (saved.push(r), (first ??= Promise.resolve(void c.ended.push(r))));
+      let dialled!: () => void;
+      const dial = () => new Promise<void>((r) => (dialled = r));
+      const stream = await receptionistStarter({ prisma, connector: () => ai.connector, tools: () => tools, now: () => NOW, transfer: { twilio: dial } })(c, leg());
+      await ai.idle();
+      await ai.caller("Can I talk to someone?");
+      await new Promise((r) => setTimeout(r, 1_500));
+      expect(dialled).toEqual(expect.any(Function));
+      // Twilio runs the <Dial> and stops our stream before our dial request has returned: IncomingCalls stops the call,
+      // then saves the stop's reason.
+      const stopped = Promise.resolve(stream.stop("caller_hung_up")).then(() => c.finish("caller_hung_up"));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(c.ended).toEqual([]);
+      dialled();
+      await stopped;
+      expect(c.ended).toEqual(["transferred"]);
+      expect(saved[0]).toBe("transferred");
     });
 
     it("ends the call as failed, with why, when the dial request fails", async () => {
@@ -173,6 +201,6 @@ describe("receptionist", () => {
     expect(defaultStarter(readEnv({ ...base, VOICE_INTERNAL_TOKEN: token }), prisma)).toEqual(expect.any(Function));
     expect(defaultStarter(readEnv({ ...base, VOICE_INTERNAL_TOKEN: token, AI_MODE: "live" }), prisma)).toBeUndefined();
     expect(defaultStarter(readEnv({ ...base, VOICE_INTERNAL_TOKEN: token, AI_MODE: "live", OPENAI_API_KEY: "test-key-not-real-000000" }), prisma)).toEqual(expect.any(Function));
-    expect(() => defaultStarter(readEnv({ ...base, NODE_ENV: "production", VOICE_INTERNAL_TOKEN: token, AI_MODE: "fake" }), prisma)).toThrow("AI_MODE=fake");
+    expect(() => defaultStarter(readEnv({ ...base, NODE_ENV: "production", VOICE_PUBLIC_URL: "https://voice.salon.test", VOICE_INTERNAL_TOKEN: token, AI_MODE: "fake" }), prisma)).toThrow("AI_MODE=fake");
   });
 });

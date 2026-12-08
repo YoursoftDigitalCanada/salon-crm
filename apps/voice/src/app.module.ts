@@ -2,7 +2,7 @@ import { type DynamicModule, Module } from "@nestjs/common";
 import { HEALTH_OPTIONS, HealthController, postgresCheck, redisCheck, type HealthCheck } from "@salon/server-kit";
 import { createPrisma } from "@salon/db";
 import { Redis } from "ioredis";
-import { CALLS_CLOSE, MediaStreamsHost, VOICE_PUBLIC_URL } from "./calls/calls.module";
+import { BROWSER_TEST, CALLS_CLOSE, MediaStreamsHost, VOICE_PUBLIC_URL } from "./calls/calls.module";
 import { INCOMING_CALLS, IncomingCallController } from "./calls/incoming-call.controller";
 import { type CallStarter, IncomingCalls } from "./calls/incoming-calls";
 import { apiTools, receptionistStarter } from "./calls/receptionist";
@@ -16,6 +16,8 @@ import type { Env } from "./env";
 export interface VoiceOverrides {
   /** Starts the AI on a connected call (tests); otherwise the receptionist, as the settings allow (defaultStarter). */
   starter?: CallStarter;
+  /** The browser test call's time limit (tests); otherwise telephony/browser-test.ts BROWSER_TEST_MAX_MS. */
+  browserTestMaxMs?: number;
 }
 
 /**
@@ -55,6 +57,7 @@ export class AppModule {
       providers: [
         MediaStreamsHost,
         { provide: VOICE_PUBLIC_URL, useValue: env.VOICE_PUBLIC_URL },
+        { provide: BROWSER_TEST, useValue: { allowedOrigins: env.CORS_ORIGINS, maxDurationMs: overrides.browserTestMaxMs } },
         {
           provide: "VOICE_CLIENTS",
           useFactory: () => ({
@@ -73,6 +76,7 @@ export class AppModule {
               twilioAuthToken: env.TWILIO_AUTH_TOKEN,
               exotelSecret: env.EXOTEL_WEBHOOK_SECRET || env.EXOTEL_API_TOKEN,
               starter: overrides.starter ?? defaultStarter(env, c.prisma),
+              internalToken: env.VOICE_INTERNAL_TOKEN,
             }),
         },
         {

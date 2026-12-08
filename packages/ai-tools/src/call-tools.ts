@@ -7,13 +7,15 @@
 // builds for ONE salon and ONE caller (the number that called, or was called): no tool takes a salon or client id, so
 // a call to salon B can never read or book into salon A (acceptance #22), and a caller only reaches their own bookings.
 // end_call's wording and its rule (finish only when the caller needs nothing else; the platform says one closing
-// sentence before hanging up) are copied from ai-agent-platform's realtime.gateway.ts (`endCallTool`).
+// sentence before hanging up) are copied from ai-agent-platform's realtime.gateway.ts (`endCallTool`). search_knowledge
+// (the salon's knowledge base: services, prices, hours, policies, FAQs) is the agent's own, knowledge-tool.ts.
 import { z } from "zod";
+import { type KnowledgePort, knowledgeTool } from "./knowledge-tool";
 import { objectSchema, type ToolDefinition, type ToolResult } from "./registry";
 import { type SalonPort, salonTools } from "./salon-tools";
 
 /** What the voice service does for the agent, scoped to one salon and one caller. Errors are thrown as Error(message). */
-export interface CallPort extends Omit<SalonPort, "handoff"> {
+export interface CallPort extends Omit<SalonPort, "handoff">, Partial<KnowledgePort> {
   /** The caller as a client of this salon, by caller ID; null when the number is unknown or hidden. */
   caller(): Promise<{ firstName: string; lastName: string | null; visits: number; lastVisit: string | null; lastServices: string | null; lastStaff: string | null; upcoming: number } | null>;
   /** Move one of the caller's own bookings to a time check_availability gave. */
@@ -223,5 +225,9 @@ export function callTools(port: CallPort): ToolDefinition<any, unknown>[] { // e
     },
   };
 
-  return [find, ...booking, reschedule, confirm, waitlist, feedback, send, message, transfer, end];
+  // Searches through the port's `knowledge`, read only when the tool runs (the voice service builds the definitions
+  // from a port that is never run); a port without one answers that there is no knowledge for this call.
+  const knowledge = knowledgeTool({ knowledge: async (q) => (port.knowledge ? port.knowledge(q) : { status: "none" }) });
+
+  return [find, ...booking, knowledge, reschedule, confirm, waitlist, feedback, send, message, transfer, end];
 }

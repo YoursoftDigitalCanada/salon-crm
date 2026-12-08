@@ -12,6 +12,7 @@ import ReceiptsPanel from './settings/ReceiptsPanel'
 import LoyaltyPanel from './settings/LoyaltyPanel'
 import PaymentsPanel from './settings/PaymentsPanel'
 import ChannelsPanel from './settings/ChannelsPanel'
+import AiReceptionistPanel from './settings/AiReceptionistPanel'
 import OnlineBookingPanel from './settings/OnlineBookingPanel'
 import ConsentPanel from './settings/ConsentPanel'
 import ServicesPanel from './settings/ServicesPanel'
@@ -32,6 +33,7 @@ const TABS = [
   { id: 'loyalty', label: 'Loyalty', icon: 'star', hint: 'Points clients earn and spend at the till', panel: LoyaltyPanel },
   { id: 'payments', label: 'Payments', icon: 'dollar', hint: 'Stripe or Razorpay for online deposits', panel: PaymentsPanel },
   { id: 'channels', label: 'Channels', icon: 'chat', hint: 'Your Telegram and Viber bots, and Twilio for texts', panel: ChannelsPanel },
+  { id: 'ai', label: 'AI receptionist', icon: 'phone', hint: 'Talk to your receptionist from this browser', panel: AiReceptionistPanel },
   { id: 'consent', label: 'Consent forms', icon: 'file', hint: 'What clients sign before a treatment', panel: ConsentPanel },
   { id: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Email, push and in-app', panel: NotificationsPanel },
   { id: 'team', label: 'Team', icon: 'users', hint: 'Members, roles and seats', panel: TeamPanel },

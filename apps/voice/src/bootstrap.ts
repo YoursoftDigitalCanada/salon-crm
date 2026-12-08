@@ -8,7 +8,7 @@ import type { VoiceOverrides } from "./app.module";
 
 export async function createApp(env: Env, opts: { checks?: Record<string, HealthCheck>; logger?: false } & VoiceOverrides = {}) {
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule.forRoot(env, opts.checks, { starter: opts.starter }),
+    AppModule.forRoot(env, opts.checks, { starter: opts.starter, browserTestMaxMs: opts.browserTestMaxMs }),
     new FastifyAdapter(fastifyOptions),
     { abortOnError: false, rawBody: true, ...(opts.logger === false ? { logger: false } : {}) },
   );

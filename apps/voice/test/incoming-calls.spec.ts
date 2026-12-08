@@ -12,6 +12,7 @@ import { createPrisma, DEMO, type PrismaClient } from "@salon/db";
 import { Redis } from "ioredis";
 import { WebSocket } from "ws";
 import { createApp } from "../src/bootstrap";
+import { normalizeE164 } from "../src/calls/e164";
 import { IncomingCalls, parseIncoming } from "../src/calls/incoming-calls";
 import { redisStreamTokens } from "../src/calls/stream-tokens";
 import { readEnv } from "../src/env";
@@ -60,6 +61,8 @@ let admin: PrismaClient;
 let app: NestFastifyApplication;
 let base: string;
 let ai: FakeRealtime;
+/** The AI fails to start (its salon facts or realtime connection), when set. */
+let failStart: string | null = null;
 const started: Array<{ tenantId: string; callId: string; provider: string; callerE164: string; calledE164: string; agentName: string; greeting: string | null }> = [];
 
 beforeAll(async () => {
@@ -77,6 +80,7 @@ beforeAll(async () => {
   app = await createApp(env, {
     logger: false,
     starter: async (ctx, leg) => {
+      if (failStart) throw new Error(failStart);
       started.push({ tenantId: ctx.tenantId, callId: ctx.callId, provider: ctx.provider, callerE164: ctx.callerE164, calledE164: ctx.calledE164, agentName: ctx.agent.name, greeting: ctx.agent.greeting });
       const call = new RealtimeCall(
         { tenantId: ctx.tenantId, callId: ctx.callId, instructions: "You are the receptionist.", greeting: ctx.agent.greeting ?? "Greet.", language: ctx.agent.language, voice: "coral", tools: new ToolRegistry<unknown>(callTools(port)) },
@@ -98,6 +102,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   ai = new FakeRealtime([{ say: "Thanks for calling!", hold: true }]);
+  failStart = null;
   started.length = 0;
 });
 
@@ -231,6 +236,45 @@ describe("a call to a salon's Twilio number", () => {
   });
 });
 
+describe("a salon that can't take calls, and an AI that can't start", () => {
+  it("doesn't answer a suspended or deleted salon's number, nor start a call that rang before it was suspended", async () => {
+    const before = await admin.tenant.findUniqueOrThrow({ where: { id: DEMO.glow.id }, select: { status: true } });
+    const rang = nextSid();
+    const url = streamUrl((await twilioHook({ CallSid: rang, From: "+14165550111", To: GLOW_NUMBER })).body)!;
+    try {
+      await admin.tenant.update({ where: { id: DEMO.glow.id }, data: { status: "suspended" } });
+      const CallSid = nextSid();
+      expect((await twilioHook({ CallSid, From: "+14165550112", To: GLOW_NUMBER })).body).toBe(UNAVAILABLE);
+      expect(await callRow(CallSid)).toBeNull();
+      const t = stream(url, { "x-twilio-signature": twilioSignature(TWILIO, url, {}) });
+      expect(await t.opened).toBe("open");
+      t.send({ event: "start", start: { streamSid: "MZ9", callSid: rang } });
+      expect(await t.closed).toBe(1011);
+      expect(started).toEqual([]);
+      expect(await callRow(rang)).toMatchObject({ status: "ringing" });
+
+      await admin.tenant.update({ where: { id: DEMO.glow.id }, data: { status: before.status, deletedAt: new Date() } });
+      const gone = nextSid();
+      expect((await twilioHook({ CallSid: gone, From: "+14165550113", To: GLOW_NUMBER })).body).toBe(UNAVAILABLE);
+      expect(await callRow(gone)).toBeNull();
+    } finally {
+      await admin.tenant.update({ where: { id: DEMO.glow.id }, data: { status: before.status, deletedAt: null } });
+    }
+  });
+
+  it("saves the call as failed, with why, when the AI can't start", async () => {
+    failStart = "salon facts unavailable";
+    const CallSid = nextSid();
+    const url = streamUrl((await twilioHook({ CallSid, From: "+14165550114", To: GLOW_NUMBER })).body)!;
+    const t = stream(url, { "x-twilio-signature": twilioSignature(TWILIO, url, {}) });
+    expect(await t.opened).toBe("open");
+    t.send({ event: "start", start: { streamSid: "MZ10", callSid: CallSid } });
+    expect(await t.closed).toBe(1011);
+    await until(async () => (await callRow(CallSid))?.status === "failed");
+    expect((await callRow(CallSid))!.endReason).toBe("failed: start: salon facts unavailable");
+  });
+});
+
 describe("a call to a salon's Exotel number", () => {
   it("is routed from Exotel's local-format numbers, streamed with the URL token, and saved", async () => {
     expect((await exotelHook({ CallSid: nextSid("ex"), CallFrom: "09876543210", CallTo: "08047112233" }, "wrong")).statusCode).toBe(403);
@@ -293,3 +337,125 @@ describe("incoming call pieces", () => {
     expect(() => parseIncoming("twilio", { CallSid: "x", CallFrom: "a", CallTo: "b" })).toThrow("From is required.");
   });
 });
+
+describe("edge cases of incoming calls", () => {
+  it("reads numbers however the provider writes them, and refuses what isn't a phone number", () => {
+    // Exotel's Indian numbers: local with a trunk 0, without it, with 91 or 0091 in front, spaced or dashed.
+    for (const n of ["08047112233", "8047112233", "918047112233", "0091 80 4711 2233", "+91 80 4711 2233", "080-4711-2233"]) expect([n, normalizeE164(n, "IN")]).toEqual([n, URBAN_EXOTEL]);
+    // Twilio's North American numbers, formatted or not; another country's number keeps its own code.
+    for (const n of ["+1 (416) 555-0101", "(416) 555-0101", "4165550101", " +14165550101 "]) expect([n, normalizeE164(n)]).toEqual([n, "+14165550101"]);
+    expect(normalizeE164("+44 20 7946 0958")).toBe("+442079460958");
+    // A withheld caller, a browser or SIP caller, empty, too short or too long: not a number.
+    for (const n of ["anonymous", "Unknown", "Restricted", "client:alice", "sip:desk@salon.example", "", "   ", "abc", "0", "+91", "+0123", "+1416555010199999999"])
+      expect([n, normalizeE164(n, "IN"), normalizeE164(n, "US")]).toEqual([n, null, null]);
+  });
+
+  it("answers a call from a formatted or withheld number, saving the caller as E.164 or as the provider wrote it", async () => {
+    const formatted = nextSid();
+    expect(streamUrl((await twilioHook({ CallSid: formatted, From: "(416) 555-0120", To: GLOW_NUMBER })).body)).toBeDefined();
+    expect(await callRow(formatted)).toMatchObject({ fromE164: "+14165550120", toE164: GLOW_NUMBER, status: "ringing" });
+    // A withheld number is still a caller the AI answers; it is kept as it came (no "+": a hidden caller to the tools).
+    const hidden = nextSid();
+    expect(streamUrl((await twilioHook({ CallSid: hidden, From: "anonymous", To: GLOW_NUMBER })).body)).toBeDefined();
+    expect(await callRow(hidden)).toMatchObject({ fromE164: "anonymous", status: "ringing" });
+    // Exotel's international form of the salon's own number routes to the same salon.
+    const intl = nextSid("ex");
+    expect(streamUrl((await exotelHook({ CallSid: intl, CallFrom: "+91 98765 43210", CallTo: "918047112233" })).body)).toBeDefined();
+    expect(await callRow(intl)).toMatchObject({ tenantId: DEMO.urban.id, fromE164: "+919876543210", toE164: URBAN_EXOTEL });
+    // A dialled "number" that isn't one: nothing saved.
+    const junk = nextSid();
+    expect((await twilioHook({ CallSid: junk, From: "+14165550121", To: "sip:desk@salon.example" })).body).toBe(UNAVAILABLE);
+    expect(await callRow(junk)).toBeNull();
+  });
+
+  it("a retried webhook for a call already being answered never starts it twice, and the live call goes on", async () => {
+    const CallSid = nextSid();
+    const url = streamUrl((await twilioHook({ CallSid, From: "+14165550122", To: GLOW_NUMBER })).body)!;
+    const t = stream(url, { "x-twilio-signature": twilioSignature(TWILIO, url, {}) });
+    expect(await t.opened).toBe("open");
+    t.send({ event: "start", start: { streamSid: "MZ20", callSid: CallSid } });
+    await until(() => t.got.some((e) => e.event === "media"));
+    // Twilio asks again (a retry) while the AI is on the call: no new stream, no second call.
+    expect((await twilioHook({ CallSid, From: "+14165550122", To: GLOW_NUMBER })).body).toBe(UNAVAILABLE);
+    // The same CallSid for another of the salon's numbers is not that call either.
+    expect((await twilioHook({ CallSid, From: "+14165550122", To: GLOW_FWD })).body).toBe(UNAVAILABLE);
+    expect(await admin.call.count({ where: { providerCallSid: CallSid } })).toBe(1);
+    expect(started).toHaveLength(1);
+    expect(await callRow(CallSid)).toMatchObject({ status: "in_progress" });
+    t.send({ event: "stop", streamSid: "MZ20", stop: { callSid: CallSid } });
+    await until(async () => (await callRow(CallSid))?.status === "completed");
+    // After it ended, a late retry doesn't bring it back.
+    expect((await twilioHook({ CallSid, From: "+14165550122", To: GLOW_NUMBER })).body).toBe(UNAVAILABLE);
+    expect(await callRow(CallSid)).toMatchObject({ status: "completed" });
+  });
+
+  it("two webhooks for one CallSid at the same moment save one call, and at most one stream starts it", async () => {
+    const CallSid = nextSid();
+    const [a, b] = await Promise.all([twilioHook({ CallSid, From: "+14165550123", To: GLOW_NUMBER }), twilioHook({ CallSid, From: "+14165550123", To: GLOW_NUMBER })]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    const urls = [streamUrl(a.body), streamUrl(b.body)].filter((u): u is string => Boolean(u));
+    expect(urls.length).toBeGreaterThanOrEqual(1);
+    expect(await admin.call.count({ where: { providerCallSid: CallSid } })).toBe(1);
+    const streams = urls.map((u) => stream(u, { "x-twilio-signature": twilioSignature(TWILIO, u, {}) }));
+    for (const s of streams) expect(await s.opened).toBe("open");
+    streams.forEach((s, i) => s.send({ event: "start", start: { streamSid: `MZ3${i}`, callSid: CallSid } }));
+    await until(() => streams.some((s) => s.got.some((e) => e.event === "media")));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(started).toHaveLength(1);
+    for (const s of streams) s.ws.close();
+    await until(async () => (await callRow(CallSid))?.status === "completed");
+  });
+
+  it("doesn't start a call whose receptionist was deleted after it rang", async () => {
+    const NUMBER = "+15145550193";
+    const agent = await admin.agent.create({ data: { tenantId: DEMO.glow.id, name: "Soon gone", status: "live" } });
+    await admin.phoneNumber.create({ data: { tenantId: DEMO.glow.id, provider: "twilio", e164: NUMBER, agentId: agent.id } });
+    try {
+      const CallSid = nextSid();
+      const url = streamUrl((await twilioHook({ CallSid, From: "+14165550124", To: NUMBER })).body)!;
+      expect(await callRow(CallSid)).toMatchObject({ agentId: agent.id, status: "ringing" });
+      await admin.agent.update({ where: { id: agent.id }, data: { deletedAt: new Date() } });
+      const t = stream(url, { "x-twilio-signature": twilioSignature(TWILIO, url, {}) });
+      expect(await t.opened).toBe("open");
+      t.send({ event: "start", start: { streamSid: "MZ40", callSid: CallSid } });
+      expect(await t.closed).toBe(1011);
+      expect(started).toEqual([]);
+      expect(await callRow(CallSid)).toMatchObject({ status: "ringing", answeredAt: null });
+      // And the number now rings to no one: the next call isn't answered by the AI.
+      const next = nextSid();
+      expect((await twilioHook({ CallSid: next, From: "+14165550125", To: NUMBER })).body).toBe(UNAVAILABLE);
+      expect(await callRow(next)).toBeNull();
+    } finally {
+      await admin.phoneNumber.deleteMany({ where: { e164: NUMBER } });
+    }
+  });
+
+  it("stops answering a number set inactive at once, though which salon it belongs to is cached", async () => {
+    const first = nextSid();
+    expect(streamUrl((await twilioHook({ CallSid: first, From: "+14165550126", To: GLOW_NUMBER })).body)).toBeDefined();
+    await admin.phoneNumber.update({ where: { e164: GLOW_NUMBER }, data: { status: "inactive" } });
+    try {
+      const CallSid = nextSid();
+      expect((await twilioHook({ CallSid, From: "+14165550126", To: GLOW_NUMBER })).body).toBe(UNAVAILABLE);
+      expect(await callRow(CallSid)).toBeNull();
+    } finally {
+      await admin.phoneNumber.update({ where: { e164: GLOW_NUMBER }, data: { status: "active" } });
+    }
+  });
+
+  it("an Exotel call's stream URL can't be opened as a Twilio stream, and isn't used up by trying", async () => {
+    const CallSid = nextSid("ex");
+    const url = streamUrl((await exotelHook({ CallSid, CallFrom: "09876543211", CallTo: "08047112233" })).body)!;
+    const token = /\/ws\/exotel-media\/([^?]+)/.exec(url)![1]!;
+    const asTwilio = `${PUBLIC.replace("https://", "wss://")}/ws/twilio-media/${token}`;
+    expect(await stream(asTwilio, { "x-twilio-signature": twilioSignature(TWILIO, asTwilio, {}) }).opened).toBe(403);
+    const t = stream(url);
+    expect(await t.opened).toBe("open");
+    t.send({ event: "start", stream_sid: "ES2", start: { stream_sid: "ES2", call_sid: CallSid } });
+    await until(() => t.got.some((e) => e.event === "media"));
+    expect(started[0]).toMatchObject({ provider: "exotel", tenantId: DEMO.urban.id });
+    t.ws.terminate();
+    await until(async () => (await callRow(CallSid))?.status === "completed");
+  });
+});
+

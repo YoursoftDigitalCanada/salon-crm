@@ -8,11 +8,16 @@
 // the media stream knows the salon and call; the agent's audit, usage, analytics and customer-timeline side effects
 // come with the calls pages and the post-call pipeline (Phase 13), and calls the AI makes (outbound) with Phase 13's
 // outbound reasons, so this answers inbound calls only. Inbound modes (after hours, overflow, no answer) are Phase 13
-// too: a number set to forward only is not answered by the AI.
-import { type PrismaClient, pgErrorCode, PG, tenantByPhoneNumber, withTenant } from "@salon/db";
+// too: a number set to forward only is not answered by the AI. A suspended, cancelled or deleted salon isn't answered
+// either (the statuses the API's public pages are served in, PublicService's OPEN).
+// The dashboard's browser test call (review log #74, step 6; ours, the agent has none) starts the same way: the API
+// saves the call (provider `browser`) and signs a short-lived ticket for it (@salon/server-kit browser-test-token.ts);
+// `browserSession` checks that ticket and the call, and `begin` is the phone calls' own (in progress, the AI, the end).
+import { type PrismaClient, pgErrorCode, PG, tenantByPhoneNumber, type Tx, withTenant } from "@salon/db";
 import { verifyTwilioSignature } from "@salon/channels";
+import { readBrowserTestTicket } from "@salon/server-kit";
 import type { CallLeg } from "../realtime/call";
-import type { MediaProvider, StreamCall, StreamSession } from "../telephony/media-streams";
+import type { CallProvider, MediaProvider, StreamCall, StreamSession } from "../telephony/media-streams";
 import { connectStreamTwiml, exotelStreamUrl, twilioStreamUrl, unavailableTwiml } from "../telephony/twiml";
 import { normalizeE164 } from "./e164";
 import { exotelSignatureHeader, exotelSignatureValid, type Params } from "./signatures";
@@ -35,7 +40,8 @@ export interface CallAgent {
 export interface CallContext {
   tenantId: string;
   callId: string;
-  provider: MediaProvider;
+  /** "browser": the dashboard's test call (no phone: the caller and the number are "browser", and it can't be put through). */
+  provider: CallProvider;
   callerE164: string;
   calledE164: string;
   /** The provider's id for the call (Twilio's CallSid), to change what the call does (transfer). */
@@ -50,6 +56,13 @@ export type CallStarter = (ctx: CallContext, leg: CallLeg) => Promise<StreamCall
 
 export class BadWebhookError extends Error {}
 
+/** A salon that takes calls: the statuses the API serves its public pages in (PublicService's OPEN), not deleted. */
+const OPEN = ["trial", "active", "past_due", "read_only"];
+async function salonOpen(tx: Tx, tenantId: string): Promise<boolean> {
+  const t = await tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true } });
+  return Boolean(t && OPEN.includes(t.status));
+}
+
 export interface IncomingCallsDeps {
   prisma: PrismaClient;
   tokens: StreamTokens;
@@ -58,6 +71,8 @@ export interface IncomingCallsDeps {
   exotelSecret: string;
   /** Without one (until the receptionist is wired up), calls are answered "unable to take your call". */
   starter?: CallStarter;
+  /** The secret shared with the API (VOICE_INTERNAL_TOKEN): it signs browser test call tickets. Without it, none get in. */
+  internalToken?: string;
   now?: () => Date;
   routingCacheTtlMs?: number;
 }
@@ -126,6 +141,7 @@ export class IncomingCalls {
     if (!tenantId) return unavailableTwiml();
 
     const callId = await withTenant(this.d.prisma, tenantId, async (tx) => {
+      if (!(await salonOpen(tx, tenantId))) return null;
       const number = await tx.phoneNumber.findFirst({ where: { e164: called, deletedAt: null }, include: { agent: true } });
       if (!number || number.status !== "active" || number.provider !== provider || number.mode === "forward_only") return null;
       if (!number.agent || number.agent.deletedAt) return null;
@@ -173,51 +189,90 @@ export class IncomingCalls {
       begin: async (info, leg) => {
         // Signed and started: now the token is used up, so a second stream on it can't start the call again.
         if (!(await this.d.tokens.take(token))) throw new Error("This stream URL was already used.");
-        const call = await withTenant(this.d.prisma, tenantId, async (tx) => {
-          const c = await tx.call.findFirst({ where: { id: callId }, include: { agent: true } });
-          if (!c || !c.agent || c.status !== "ringing") return null;
-          // Twilio names the call it's streaming: it must be the one we answered.
-          if (provider === "twilio" && c.providerCallSid !== info.callSid) return null;
-          await tx.call.update({ where: { id: callId }, data: { status: "in_progress", answeredAt: this.now(), answeredBy: "ai" } });
-          return c;
+        // Twilio names the call it's streaming: it must be the one we answered.
+        return this.begin(tenantId, callId, provider, (c) => provider !== "twilio" || c.providerCallSid === info.callSid, starter, leg);
+      },
+    };
+  }
+
+  /**
+   * The browser test call's side: the call a signed ticket names (still ringing, a browser call of that salon, its
+   * agent not deleted, the salon open), and how to start it. Null for an unknown, edited or expired ticket, another
+   * salon's call, or a call already started or ended, so the WebSocket is refused before anything starts. The ticket is
+   * used once: `begin` only starts a call that is still ringing, in one update.
+   */
+  async browserSession(token: string): Promise<StreamSession | null> {
+    const starter = this.d.starter;
+    const secret = this.d.internalToken ?? "";
+    if (!secret || !starter) return null;
+    const ticket = readBrowserTestTicket(secret, token, this.now().getTime());
+    if (!ticket) return null;
+    const { tenantId, callId } = ticket;
+    // Read as the ticket's salon (RLS): another salon's call isn't there.
+    const ringing = await withTenant(this.d.prisma, tenantId, async (tx) =>
+      (await salonOpen(tx, tenantId))
+        ? tx.call.findFirst({ where: { id: callId, provider: "browser", status: "ringing", deletedAt: null, agent: { is: { deletedAt: null } } }, select: { id: true } })
+        : null,
+    );
+    if (!ringing) return null;
+    return {
+      secret: "",
+      // The browser names the call the API gave it, as Twilio names its CallSid.
+      begin: (info, leg) => this.begin(tenantId, callId, "browser", () => info.callSid === callId, starter, leg),
+    };
+  }
+
+  /** Answered: the ringing call is now in progress, the AI starts on it, and its end is saved once. */
+  private async begin(tenantId: string, callId: string, provider: CallProvider, matches: (c: { providerCallSid: string | null }) => boolean, starter: CallStarter, leg: CallLeg): Promise<StreamCall> {
+    const call = await withTenant(this.d.prisma, tenantId, async (tx) => {
+      const c = await tx.call.findFirst({ where: { id: callId, provider }, include: { agent: true } });
+      if (!c || !c.agent || c.agent.deletedAt || c.status !== "ringing" || !matches(c) || !(await salonOpen(tx, tenantId))) return null;
+      // Only a call that is still ringing: of two streams racing for one call, one starts it.
+      const won = await tx.call.updateMany({ where: { id: callId, status: "ringing" }, data: { status: "in_progress", answeredAt: this.now(), answeredBy: "ai" } });
+      return won.count === 1 ? c : null;
+    });
+    if (!call?.agent) throw new Error("This stream isn't for a call that is ringing.");
+    let finished: Promise<void> | undefined;
+    const finish = (reason: string) =>
+      (finished ??= withTenant(this.d.prisma, tenantId, async (tx) => {
+        const endedAt = this.now();
+        const answeredAt = (await tx.call.findFirst({ where: { id: callId }, select: { answeredAt: true } }))?.answeredAt;
+        await tx.call.update({
+          where: { id: callId },
+          data: {
+            status: reason.startsWith("failed") || reason.startsWith("openai_closed") ? "failed" : "completed",
+            endReason: reason.slice(0, 200),
+            endedAt,
+            durationS: answeredAt ? Math.max(0, Math.round((endedAt.getTime() - answeredAt.getTime()) / 1000)) : null,
+          },
         });
-        if (!call?.agent) throw new Error("This stream isn't for a call that is ringing.");
-        let finished: Promise<void> | undefined;
-        const finish = (reason: string) =>
-          (finished ??= withTenant(this.d.prisma, tenantId, async (tx) => {
-            const endedAt = this.now();
-            const answeredAt = (await tx.call.findFirst({ where: { id: callId }, select: { answeredAt: true } }))?.answeredAt;
-            await tx.call.update({
-              where: { id: callId },
-              data: {
-                status: reason.startsWith("failed") || reason.startsWith("openai_closed") ? "failed" : "completed",
-                endReason: reason.slice(0, 200),
-                endedAt,
-                durationS: answeredAt ? Math.max(0, Math.round((endedAt.getTime() - answeredAt.getTime()) / 1000)) : null,
-              },
-            });
-          }));
-        const a = call.agent;
-        const running = await starter(
-          {
-            tenantId,
-            callId,
-            provider,
-            callerE164: call.fromE164,
-            calledE164: call.toE164,
-            providerCallSid: call.providerCallSid,
-            agent: { id: a.id, name: a.name, voice: a.voice, language: a.language, persona: a.persona, greeting: a.greeting, enabledTools: a.enabledTools, transferNumber: a.transferNumber, vadConfig: a.vadConfig },
-            finish,
-          },
-          leg,
-        );
-        return {
-          media: (payload) => running.media(payload),
-          stop: async (reason) => {
-            await running.stop(reason);
-            await finish(reason);
-          },
-        };
+      }));
+    const a = call.agent;
+    let running: StreamCall;
+    try {
+      running = await starter(
+        {
+          tenantId,
+          callId,
+          provider,
+          callerE164: call.fromE164,
+          calledE164: call.toE164,
+          providerCallSid: call.providerCallSid,
+          agent: { id: a.id, name: a.name, voice: a.voice, language: a.language, persona: a.persona, greeting: a.greeting, enabledTools: a.enabledTools, transferNumber: a.transferNumber, vadConfig: a.vadConfig },
+          finish,
+        },
+        leg,
+      );
+    } catch (err) {
+      // The AI couldn't start (the salon's facts, the realtime connection): the call isn't left in progress.
+      await finish(`failed: start: ${err instanceof Error ? err.message : String(err)}`).catch(() => undefined);
+      throw err;
+    }
+    return {
+      media: (payload) => running.media(payload),
+      stop: async (reason) => {
+        await running.stop(reason);
+        await finish(reason);
       },
     };
   }

@@ -63,6 +63,7 @@ import { StaffService } from "./modules/staff/staff.service";
 import { BusinessController } from "./modules/business/business.controller";
 import { BusinessService } from "./modules/business/business.service";
 import { StorageModule } from "./modules/storage/storage.module";
+import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
 import {
   DevPayController,
   PaymentsController,
@@ -109,6 +110,7 @@ import { DevAiController, DevTeamBotController, DevWhatsAppController, TeamWhats
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
 import { SalonPorts } from "./modules/ai/salon-port";
 import { VoiceToolsController } from "./modules/ai/voice-tools.controller";
+import { AgentsController } from "./modules/agents/agents.controller";
 import { VoiceToolsService } from "./modules/ai/voice-tools.service";
 import { WaAiService } from "./modules/ai/wa-ai.service";
 import { PayLinksService } from "./modules/payments/pay-links.service";
@@ -153,6 +155,7 @@ export class AppModule {
         MailModule,
         SmsModule,
         StorageModule,
+        KnowledgeModule,
       ],
       controllers: [
         HealthController,
@@ -222,6 +225,7 @@ export class AppModule {
         GiftCardsController,
         TlsAskController,
         VoiceToolsController,
+        AgentsController,
         DevDnsController,
       ],
       providers: [

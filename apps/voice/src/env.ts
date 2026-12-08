@@ -1,12 +1,14 @@
 import { z } from "zod";
-import { baseEnvSchema, loadEnv, portSchema } from "@salon/server-kit";
+import { baseEnvSchema, EnvError, loadEnv, portSchema } from "@salon/server-kit";
 
 export const envSchema = baseEnvSchema.extend({
   VOICE_PORT: portSchema(4100),
   HOST: baseEnvSchema.shape.NODE_ENV.optional().transform(() => process.env.HOST ?? "0.0.0.0"),
   // The voice service's public address (https://voice.yourcrm.com): phone providers' webhooks and media streams are
-  // signed over URLs built from it (the agent's VOICE_WEBHOOK_BASE_URL).
-  VOICE_PUBLIC_URL: z.string().url().default("http://localhost:4100"),
+  // signed over URLs built from it (the agent's VOICE_WEBHOOK_BASE_URL), and the dashboard's browser test call connects
+  // to it. Must be set in production (the default is only right on a developer's machine; a local compose stack sets
+  // its own, http://localhost:8100); elsewhere it defaults to http://localhost:4100.
+  VOICE_PUBLIC_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
   // The platform's phone accounts, as the agent's env.schema.ts: Twilio's Auth Token signs its webhooks and media
   // streams; Exotel's webhook secret (or, without one, its API token) signs its webhooks and stream tokens.
   TWILIO_AUTH_TOKEN: z.string().optional().default(""),
@@ -21,10 +23,15 @@ export const envSchema = baseEnvSchema.extend({
   // The AI's voice (the agent's env.schema.ts): live = OpenAI Realtime with OPENAI_API_KEY; fake = a local stand-in
   // that answers with silence, for development and tests. Default: live in production, fake elsewhere. Live without a
   // key: calls aren't answered by the AI.
-  AI_MODE: z.enum(["fake", "live"]).optional(),
+  AI_MODE: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["fake", "live"]).optional()),
   OPENAI_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(20).optional()),
   OPENAI_REALTIME_MODEL: z.string().min(1).default("gpt-realtime-2"),
   OPENAI_REALTIME_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
 });
-export type Env = ReturnType<typeof envSchema.parse>;
-export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => loadEnv(envSchema, source);
+export type Env = Omit<ReturnType<typeof envSchema.parse>, "VOICE_PUBLIC_URL"> & { VOICE_PUBLIC_URL: string };
+
+export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
+  const env = loadEnv(envSchema, source);
+  if (env.NODE_ENV === "production" && !env.VOICE_PUBLIC_URL) throw new EnvError(["VOICE_PUBLIC_URL: set it to the voice service's public address in production"]);
+  return { ...env, VOICE_PUBLIC_URL: env.VOICE_PUBLIC_URL ?? "http://localhost:4100" };
+};

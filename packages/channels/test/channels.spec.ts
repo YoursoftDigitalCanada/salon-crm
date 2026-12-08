@@ -76,6 +76,11 @@ describe("Twilio SMS", () => {
     const e = await fails(twilioUpdateCall(fake([400, { code: 21220, message: "Call is not in-progress" }]).f, acct, "CA9", "<Response/>"));
     expect(e).toMatchObject({ message: "Call is not in-progress (Twilio 21220)", retryable: false });
   });
+  it("gives up on a call update Twilio doesn't answer", async () => {
+    const hangs: Fetch = (_url, init) => new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timed out"))));
+    const e = await fails(twilioUpdateCall(hangs, acct, "CA9", "<Response/>", "https://api.twilio.com", 30));
+    expect(e.message).toBe("Twilio could not be reached: timed out");
+  });
   it("signature: HMAC-SHA1 of the URL then each sorted field and its value", () => {
     const url = "https://api.example.com/api/v1/webhooks/sms?t=abc";
     const params = { To: "+1416", From: "+1647", Body: "Hello", MessageSid: "SM1" };

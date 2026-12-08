@@ -322,4 +322,19 @@ describe("checks and uniqueness", () => {
     const svc = await withTenant(h.app, A, (tx) => tx.service.create({ data: { tenantId: A, name: "Rounding", durationMin: 15, price: "0.005" } }));
     expect(svc.price.toString()).toBe("0.01");
   });
+
+  it("keeps a knowledge embedding in its chunk's salon (the key includes the salon)", async () => {
+    const kb = await h.admin.knowledgeBase.create({ data: { tenantId: A, name: "KB integrity" } });
+    const doc = await h.admin.knowledgeDocument.create({ data: { tenantId: A, knowledgeBaseId: kb.id, title: "Hours", sourceType: "crm" } });
+    const chunk = await h.admin.knowledgeChunk.create({ data: { tenantId: A, documentId: doc.id, ordinal: 0, content: "Open 10 to 7" } });
+    const vec = `[${Array.from({ length: 1536 }, () => "0.1").join(",")}]`;
+    // Another salon's embedding on salon A's chunk: refused by the database itself (the tenant-aware key that
+    // app_secure_all() adds to every tenant table), not only by RLS.
+    await expect(h.owner.query(`INSERT INTO knowledge_embeddings (tenant_id, chunk_id, model, dimensions, embedding) VALUES ($1, $2, 'm', 1536, $3::vector)`, [B, chunk.id, vec])).rejects.toThrow(/violates foreign key constraint "tfk_/);
+    await h.owner.query(`INSERT INTO knowledge_embeddings (tenant_id, chunk_id, model, dimensions, embedding) VALUES ($1, $2, 'm', 1536, $3::vector)`, [A, chunk.id, vec]);
+    // Deleting the chunk takes its embedding with it.
+    await h.admin.knowledgeChunk.delete({ where: { id: chunk.id } });
+    expect((await h.owner.query(`SELECT count(*)::int AS n FROM knowledge_embeddings WHERE chunk_id = $1`, [chunk.id])).rows[0].n).toBe(0);
+    await h.admin.knowledgeBase.delete({ where: { id: kb.id } });
+  });
 });

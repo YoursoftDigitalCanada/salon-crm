@@ -46,7 +46,9 @@ export function remoteCallTools(o: RemoteToolsOptions): CallToolSet {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${o.token}` },
           body: JSON.stringify({ tenantId: o.tenantId, callId: o.callId, tool: name, args: args && typeof args === "object" && !Array.isArray(args) ? args : {} }),
-          signal: AbortSignal.timeout(o.timeoutMs ?? 15_000),
+          // Longer than the API's own limit for a tool (12 s, voice-tools.service.ts), so a slow booking the API still
+          // finishes is never reported to the AI as unavailable (and booked twice).
+          signal: AbortSignal.timeout(o.timeoutMs ?? 20_000),
         });
         if (!res.ok) return { success: false, message: "The tool is temporarily unavailable. Continue the conversation." };
         const body = (await res.json()) as Partial<ToolResult>;

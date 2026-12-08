@@ -84,14 +84,14 @@ describe("a call with the AI receptionist", () => {
     expect(t.ai.safetyIdentifier).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("keeps the caller's first words for the session, and then doesn't greet over them", async () => {
+  it("keeps the caller's first audio for the session, and greets anyway (lines send frames from the start)", async () => {
     const t = await call([]);
     t.c.media("AAA=");
     t.c.media("BBB=");
     await t.c.start();
     await t.ai.idle();
     expect(t.ai.audioIn).toEqual(["AAA=", "BBB="]);
-    expect(t.ai.of("response.create")).toEqual([]);
+    expect(t.ai.of("response.create")).toHaveLength(1);
     t.c.media("CCC=");
     expect(t.ai.audioIn).toEqual(["AAA=", "BBB=", "CCC="]);
   });
@@ -164,6 +164,49 @@ describe("a call with the AI receptionist", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("still ends the call when the salon's side of end_call fails (API down), as the agent approves it itself", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate", "nextTick", "queueMicrotask"] });
+    try {
+      const t = await call([{ say: "Hi!" }], {
+        end: async () => {
+          throw new Error("API down");
+        },
+      });
+      await t.c.start();
+      await t.ai.idle();
+      t.ai.then({ tool: "end_call", args: { reason: "Nothing else" } }, { say: "Bye!" });
+      await t.ai.caller("That's all");
+      const out = t.ai.of("conversation.item.create").map((e) => JSON.parse((e as { item: { output: string } }).item.output) as { success: boolean });
+      expect(out.at(-1)).toEqual({ success: true, message: "Call completion approved." });
+      jest.advanceTimersByTime(6_000);
+      await t.ai.idle();
+      expect(t.hangups).toEqual(["agent_ended"]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("closes the AI session it was opening when the call ended meanwhile", async () => {
+    const ai = new FakeRealtime([{ say: "Hi!" }]);
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const slow: typeof ai.connector = async (h, id) => {
+      await gate;
+      return ai.connector(h, id);
+    };
+    const s = salon();
+    const p = phone();
+    const c = new RealtimeCall({ tenantId: S1, callId: "c-slow", instructions: "x", greeting: "Greet.", language: "en", voice: "coral", tools: s.tools }, p.leg, slow);
+    const starting = c.start();
+    await c.stop("caller_hung_up");
+    open();
+    await starting;
+    await ai.idle();
+    expect(ai.closed).toBe(true);
+    expect(ai.of("session.update")).toHaveLength(0);
+    expect(ai.of("response.create")).toHaveLength(0);
   });
 
   it("waits for a busy response instead of failing, and ends the call on a real OpenAI error", async () => {

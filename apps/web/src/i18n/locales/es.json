@@ -880,6 +880,34 @@
       "newBookingsSub": "Cada reserva hecha en tu página de reservas.",
       "schedule": "Mi agenda de mañana",
       "scheduleSub": "Tus citas del día siguiente, por la tarde."
+    },
+    "aiTest": {
+      "title": "Llamada de prueba",
+      "sub": "Habla con tu recepcionista de IA desde este navegador, como lo haría un cliente por teléfono.",
+      "agent": "Recepcionista",
+      "none": "Todavía no tienes recepcionista de IA. Configura uno en la página Agente IA y pruébalo aquí.",
+      "start": "Iniciar llamada de prueba",
+      "end": "Colgar",
+      "live": "En llamada",
+      "hint": "Una llamada de prueba no tiene número de quien llama, así que el recepcionista toma un mensaje en lugar de reservar. Las llamadas de prueba terminan a los 10 minutos.",
+      "micDenied": "El acceso al micrófono está bloqueado. Permite el micrófono para este sitio en los ajustes del navegador y vuelve a intentarlo.",
+      "micMissing": "No se encontró ningún micrófono. Conecta uno y vuelve a intentarlo.",
+      "micFailed": "No se pudo iniciar el micrófono. Vuelve a intentarlo.",
+      "micUnsupported": "Este navegador no puede usar un micrófono aquí. Prueba una versión actual de Chrome, Edge, Firefox o Safari.",
+      "connectFailed": "No se pudo conectar con tu recepcionista. Vuelve a intentarlo en un minuto.",
+      "status": {
+        "idle": "Listo",
+        "mic": "Esperando el micrófono…",
+        "connecting": "Conectando…",
+        "live": "Conectado: habla ahora",
+        "ending": "Terminando…"
+      },
+      "ended": {
+        "you": "Llamada terminada.",
+        "limit": "Llamada terminada: las llamadas de prueba duran como máximo 10 minutos.",
+        "agent": "Tu recepcionista terminó la llamada.",
+        "failed": "La llamada falló. Vuelve a intentarlo."
+      }
     }
   },
   "clients": {

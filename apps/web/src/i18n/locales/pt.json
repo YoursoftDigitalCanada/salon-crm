@@ -880,6 +880,34 @@
       "newBookingsSub": "Cada marcação feita na sua página de marcações.",
       "schedule": "A minha agenda de amanhã",
       "scheduleSub": "As suas marcações do dia seguinte, ao fim da tarde."
+    },
+    "aiTest": {
+      "title": "Chamada de teste",
+      "sub": "Fale com a sua rececionista de IA a partir deste navegador, como um cliente faria ao telefone.",
+      "agent": "Rececionista",
+      "none": "Ainda não tem uma rececionista de IA. Configure uma na página Agente IA e teste-a aqui.",
+      "start": "Iniciar chamada de teste",
+      "end": "Desligar",
+      "live": "Em chamada",
+      "hint": "Uma chamada de teste não tem número de quem liga, por isso a rececionista anota uma mensagem em vez de marcar. As chamadas de teste terminam ao fim de 10 minutos.",
+      "micDenied": "O acesso ao microfone está bloqueado. Permita o microfone para este site nas definições do navegador e tente novamente.",
+      "micMissing": "Nenhum microfone encontrado. Ligue um e tente novamente.",
+      "micFailed": "Não foi possível iniciar o microfone. Tente novamente.",
+      "micUnsupported": "Este navegador não pode usar um microfone aqui. Experimente uma versão atual do Chrome, Edge, Firefox ou Safari.",
+      "connectFailed": "Não foi possível ligar à sua rececionista. Tente novamente dentro de um minuto.",
+      "status": {
+        "idle": "Pronto",
+        "mic": "À espera do microfone…",
+        "connecting": "A ligar…",
+        "live": "Ligado: fale agora",
+        "ending": "A terminar…"
+      },
+      "ended": {
+        "you": "Chamada terminada.",
+        "limit": "Chamada terminada: as chamadas de teste duram no máximo 10 minutos.",
+        "agent": "A sua rececionista terminou a chamada.",
+        "failed": "A chamada falhou. Tente novamente."
+      }
     }
   },
   "clients": {

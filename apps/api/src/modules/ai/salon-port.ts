@@ -1,11 +1,13 @@
 // The salon side of the AI's booking tools (packages/ai-tools salonTools), shared by the WhatsApp bot (wa-ai.service.ts)
 // and the phone receptionist (voice-tools.service.ts), so both answer prices and free times and book, list and cancel
 // the same way (PLAN.md review log #62, #75). Moved here from wa-ai.service.ts unchanged, except that the booking's
-// source (WhatsApp or phone) and the name a new client gets without one are now the channel's.
+// source (WhatsApp or phone) and the name a new client gets without one are now the channel's. salon_info's answer is
+// built in one place (infoOf) from the booking page, or from the salon's rows when it has none (infoFor, for calls).
 import { Inject, Injectable } from "@nestjs/common";
 import type { PortBooking, SalonPort } from "@salon/ai-tools";
 import { type PrismaClient, withTenant } from "@salon/db";
 import type { MessageLocale } from "@salon/domain";
+import { PAYMENT_PROVIDERS } from "@salon/shared";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { AvailabilityService } from "../appointments/availability.service";
@@ -13,6 +15,8 @@ import { emailMoney } from "../mail/templates";
 import { visitWhen } from "../messaging/events.service";
 import { PublicService } from "../public/public.service";
 
+// The salon statuses whose booking page is open (public.service.ts OPEN).
+const OPEN = ["trial", "active", "past_due", "read_only"];
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export type Page = Awaited<ReturnType<PublicService["page"]>>;
@@ -101,19 +105,59 @@ export class SalonPorts {
       },
       info: async () => {
         const b = page.branches[0];
-        const where = [b?.address, b?.city].filter(Boolean).join(", ");
-        return {
-          name: page.salon.name,
-          address: where || null,
-          map: b?.lat != null && b?.lng != null ? `https://maps.google.com/?q=${String(b.lat)},${String(b.lng)}` : where ? `https://maps.google.com/?q=${encodeURIComponent(where)}` : null,
-          phone: b?.phone ?? null,
-          opening_hours: (b?.hours ?? []).map((h) => ({ day: WEEKDAY[h.weekday] ?? String(h.weekday), open: h.isClosed ? "closed" : `${h.openTime}–${h.closeTime}`, break: h.breakStart && h.breakEnd ? `${h.breakStart}–${h.breakEnd}` : null })),
-          booking_page: `${this.env.BOOKING_URL.replace(/\/$/, "")}/${page.salon.slug}`,
-          cancel_or_move_up_to_hours_before: page.booking.cancelWindowH,
-          deposits: page.booking.deposits && page.booking.depositMode !== "none" ? { mode: page.booking.depositMode, value: page.booking.depositValue } : null,
-        };
+        return this.infoOf({ name: page.salon.name, slug: page.salon.slug, branch: b ?? null, bookingPage: true, cancelWindowH: page.booking.cancelWindowH, deposits: page.booking.deposits, depositMode: page.booking.depositMode, depositValue: page.booking.depositValue });
       },
     };
     return { port, mine, view, when, phone };
+  }
+
+  /** salon_info's answer (the WhatsApp bot's and the receptionist's). */
+  private infoOf(d: {
+    name: string;
+    slug: string;
+    branch: { address: string | null; city: string | null; lat: unknown; lng: unknown; phone: string | null; hours: Array<{ weekday: number; isClosed: boolean; openTime: string | null; closeTime: string | null; breakStart: string | null; breakEnd: string | null }> } | null;
+    bookingPage: boolean;
+    cancelWindowH: number;
+    deposits: boolean;
+    depositMode: string;
+    depositValue: string;
+  }): Record<string, unknown> {
+    const b = d.branch;
+    const where = [b?.address, b?.city].filter(Boolean).join(", ");
+    return {
+      name: d.name,
+      address: where || null,
+      map: b?.lat != null && b?.lng != null ? `https://maps.google.com/?q=${String(b.lat)},${String(b.lng)}` : where ? `https://maps.google.com/?q=${encodeURIComponent(where)}` : null,
+      phone: b?.phone ?? null,
+      opening_hours: (b?.hours ?? []).map((h) => ({ day: WEEKDAY[h.weekday] ?? String(h.weekday), open: h.isClosed ? "closed" : `${h.openTime}–${h.closeTime}`, break: h.breakStart && h.breakEnd ? `${h.breakStart}–${h.breakEnd}` : null })),
+      booking_page: d.bookingPage ? `${this.env.BOOKING_URL.replace(/\/$/, "")}/${d.slug}` : null,
+      cancel_or_move_up_to_hours_before: d.cancelWindowH,
+      deposits: d.deposits && d.depositMode !== "none" ? { mode: d.depositMode, value: d.depositValue } : null,
+    };
+  }
+
+  /**
+   * salon_info's answer read straight from the salon's rows, for a salon whose booking page is off (no bookings module,
+   * or not open) as well: the same reads as PublicService.page (the first open branch, its hours, the booking
+   * settings' defaults, deposits once a payment account is connected); booking_page is null when there is none.
+   */
+  async infoFor(tenantId: string): Promise<Record<string, unknown>> {
+    return withTenant(this.prisma, tenantId, async (tx) => {
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, status: true, enabledModules: true, deletedAt: true } });
+      const b = await tx.branch.findFirst({ where: { tenantId, deletedAt: null, isActive: true }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { id: true, address: true, city: true, lat: true, lng: true, phone: true } });
+      const hours = b ? await tx.businessHour.findMany({ where: { tenantId, branchId: b.id }, orderBy: { weekday: "asc" } }) : [];
+      const settings = await tx.bookingSettings.findFirst({ where: { tenantId } });
+      const paid = await tx.integration.count({ where: { tenantId, provider: { in: [...PAYMENT_PROVIDERS] }, status: "connected", deletedAt: null, configEnc: { not: null } } });
+      return this.infoOf({
+        name: t.name,
+        slug: t.slug,
+        branch: b ? { ...b, hours } : null,
+        bookingPage: !t.deletedAt && OPEN.includes(t.status) && t.enabledModules.includes("bookings"),
+        cancelWindowH: settings?.cancelWindowH ?? 4,
+        deposits: paid > 0,
+        depositMode: settings?.depositMode ?? "none",
+        depositValue: (settings?.depositValue ?? 0).toString(),
+      });
+    });
   }
 }

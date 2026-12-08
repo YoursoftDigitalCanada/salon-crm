@@ -880,6 +880,34 @@
       "newBookingsSub": "Chaque réservation faite sur votre page de réservation.",
       "schedule": "Mon planning de demain",
       "scheduleSub": "Vos rendez-vous du lendemain, le soir."
+    },
+    "aiTest": {
+      "title": "Appel test",
+      "sub": "Parlez à votre réceptionniste IA depuis ce navigateur, comme un client au téléphone.",
+      "agent": "Réceptionniste",
+      "none": "Vous n'avez pas encore de réceptionniste IA. Configurez-en un sur la page Agent IA, puis testez-le ici.",
+      "start": "Lancer l'appel test",
+      "end": "Raccrocher",
+      "live": "En appel",
+      "hint": "Un appel test n'a pas de numéro d'appelant : le réceptionniste prend donc un message au lieu de réserver. Les appels test s'arrêtent après 10 minutes.",
+      "micDenied": "L'accès au micro est bloqué. Autorisez le micro pour ce site dans les réglages du navigateur, puis réessayez.",
+      "micMissing": "Aucun micro trouvé. Branchez-en un et réessayez.",
+      "micFailed": "Le micro n'a pas pu démarrer. Réessayez.",
+      "micUnsupported": "Ce navigateur ne peut pas utiliser de micro ici. Essayez une version récente de Chrome, Edge, Firefox ou Safari.",
+      "connectFailed": "Impossible de joindre votre réceptionniste. Réessayez dans une minute.",
+      "status": {
+        "idle": "Prêt",
+        "mic": "En attente du micro…",
+        "connecting": "Connexion…",
+        "live": "Connecté : parlez",
+        "ending": "Fin de l'appel…"
+      },
+      "ended": {
+        "you": "Appel terminé.",
+        "limit": "Appel terminé : un appel test dure au plus 10 minutes.",
+        "agent": "Votre réceptionniste a mis fin à l'appel.",
+        "failed": "L'appel a échoué. Réessayez."
+      }
     }
   },
   "clients": {

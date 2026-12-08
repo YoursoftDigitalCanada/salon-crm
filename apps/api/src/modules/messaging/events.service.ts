@@ -9,6 +9,7 @@
 // get the booking page's own confirmation email (with the manage link and any deposit), so their confirmation skips
 // email. These are service messages, not marketing, so they don't wait for marketing consent (CASL, PLAN.md §2I).
 // New online bookings also tell the salon's owners by email (new_booking).
+import { createHash } from "node:crypto";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import {
   CALL_LINK_WHAT,
@@ -216,7 +217,9 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       const c = await tx.client.findFirst({ where: { tenantId, phoneE164: d.phone, deletedAt: null }, select: { id: true, firstName: true, lastName: true, locale: true, optInWhatsapp: true } });
       const locale = messageLocale(c?.locale, t.locale);
       const vars = { first_name: c?.firstName ?? "", client_name: c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : "", salon: t.name, what: CALL_LINK_WHAT[locale][d.kind], link: d.link };
-      const key = `call_link:${d.callId}:${d.kind}`;
+      // Once per call and link: the same link asked for twice goes once, but the change link of a second booking (or
+      // its deposit link) is a different link and goes too.
+      const key = `call_link:${d.callId}:${d.kind}:${createHash("sha256").update(d.link).digest("hex").slice(0, 16)}`;
       const wa = c?.optInWhatsapp ? await this.waTemplates.approved(tx, tenantId, "call_link", locale) : null;
       if (wa) {
         const id = await this.notify.add(tx, tenantId, {
