@@ -17,7 +17,13 @@ import { type SalonPort, salonTools } from "./salon-tools";
 /** What the voice service does for the agent, scoped to one salon and one caller. Errors are thrown as Error(message). */
 export interface CallPort extends Omit<SalonPort, "handoff">, Partial<KnowledgePort> {
   /** The caller as a client of this salon, by caller ID; null when the number is unknown or hidden. */
-  caller(): Promise<{ firstName: string; lastName: string | null; visits: number; lastVisit: string | null; lastServices: string | null; lastStaff: string | null; upcoming: number } | null>;
+  caller(): Promise<
+    | ({ firstName: string; lastName: string | null; visits: number; lastVisit: string | null; lastServices: string | null; lastStaff: string | null; upcoming: number } & {
+        /** Several clients share the number (a family, acceptance #24): their first names; then no one's details are given. */
+        household?: string[];
+      })
+    | null
+  >;
   /** Move one of the caller's own bookings to a time check_availability gave. */
   reschedule(d: { ref: string; startsAt: string }): Promise<{ result: "moved" | "taken" | "too_late" | "not_found"; when?: string; manageUrl?: string }>;
   /** The caller confirms they're coming. */
@@ -68,6 +74,12 @@ export function callTools(port: CallPort): ToolDefinition<any, unknown>[] { // e
       return tryRun(async () => {
         const c = await port.caller();
         if (!c) return ok("Not a known client (new caller or hidden number)", { client: null });
+        // A family's shared phone: we can't tell who is calling, so nobody's details; the agent asks (acceptance #24).
+        if (c.household && c.household.length > 1)
+          return ok(`Shared phone: ${c.household.join(", ")} use this number. Ask who the booking is for, then book with their first name as person (or new_person for someone new).`, {
+            client: null,
+            shared_phone: c.household,
+          });
         return ok(`Known client: ${c.firstName}`, {
           client: { first_name: c.firstName, last_name: c.lastName, visits: c.visits, last_visit: c.lastVisit, last_services: c.lastServices, last_staff: c.lastStaff, upcoming_bookings: c.upcoming },
         });

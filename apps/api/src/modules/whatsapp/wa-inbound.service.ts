@@ -28,7 +28,7 @@ import {
   WA_WAITLIST_REPLIES,
   type WaReplies,
 } from "@salon/domain";
-import { waBillable, waCostCategory, type WaIncoming, type WaStatus } from "@salon/whatsapp";
+import { waBillable, waCostCategory, type WaIncoming, type WaPreferenceEvent, type WaStatus } from "@salon/whatsapp";
 import { AuditService } from "../../common/audit.service";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
@@ -42,6 +42,7 @@ import { WaCatalogService } from "./wa-catalog.service";
 import { WaitlistService } from "../appointments/waitlist.service";
 import { TeamBotService } from "./team-bot.service";
 import { WaFlowService } from "./wa-flow.service";
+import { numberOf } from "../messaging/reach";
 
 const ORDER = { queued: 0, sent: 1, delivered: 2, read: 3 } as const;
 /** Meta's message types, as the Inbox keeps them (the rest are kept as text, with Meta's name in the attachment). */
@@ -94,6 +95,17 @@ export class WaInboundService {
     }
   }
 
+  /** Meta's user_preferences: a client stopping or resuming the salon's marketing messages in WhatsApp (Phase 17). */
+  async preferences(list: Array<{ tenantId: string; item: WaPreferenceEvent }>) {
+    for (const { tenantId, item } of list) {
+      try {
+        await this.inbox.marketingPreference(tenantId, item.address, item.value);
+      } catch (err) {
+        this.log.warn(`WhatsApp marketing preference not handled: ${String(err)}`);
+      }
+    }
+  }
+
   /** What the client wrote: the menu's, the AI's (words) or the team's (everything lands in the Inbox but the menu's). */
   private async message(tenantId: string, m: WaIncoming) {
     // A team member's link code or command ("today", "late 10") is the team bot's, not a client's message (review log #69).
@@ -104,7 +116,7 @@ export class WaInboundService {
     const conversationId = await this.toInbox(tenantId, m);
     if (!conversationId || withTeam) return;
     // "Talk to us" from the menu: the client wants a person, so the AI stays out of the chat.
-    if (parseWaMenu(m.buttonId) === "human") await this.ai.pause(tenantId, conversationId, { reason: "Talk to us", by: null });
+    if (parseWaMenu(m.buttonId) === "human") await this.ai.pause(tenantId, conversationId, { reason: "Talk to us", by: null, assign: true });
     // Words for the AI, when the salon has it on: answered off Meta's webhook, which must get its 200 now.
     else void this.ai.onInbound(tenantId, conversationId, m);
   }
@@ -178,17 +190,19 @@ export class WaInboundService {
           id: true,
           status: true,
           startsAt: true,
-          client: { select: { id: true, firstName: true, phoneE164: true, locale: true } },
+          client: { select: { id: true, firstName: true, phoneE164: true, householdId: true, locale: true } },
           branch: { select: { timezone: true, phone: true } },
         },
       });
       const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true } });
-      return { a, t };
+      // The client's own number, else (a household member without one) the holder's, where the reminder went (reach.ts).
+      const number = a?.client ? await numberOf(tx, tenantId, a.client) : null;
+      return { a, t, number };
     });
     if (!found) return;
-    const { a, t } = found;
+    const { a, t, number } = found;
     // Only the booking's own client: the tap must come from the number the reminder went to.
-    if (!a?.client?.phoneE164 || !m.from || a.client.phoneE164 !== m.from) {
+    if (!a?.client || !number || !m.from || number !== m.from) {
       this.log.warn(`WhatsApp button for ${tap.appointmentId} from a number that isn't its client's: ignored`);
       return;
     }
@@ -220,7 +234,7 @@ export class WaInboundService {
     await this.notify.notify(tenantId, {
       event: WA_BUTTON_REPLY,
       channel: "whatsapp",
-      recipient: c.phoneE164!,
+      recipient: number,
       dedupeKey: key,
       body: renderTemplate(WA_REPLIES[locale][reply], vars),
       clientId: c.id,

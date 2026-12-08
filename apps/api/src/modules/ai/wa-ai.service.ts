@@ -8,9 +8,9 @@
 // ai-agent-platform uses it; AI_MODE=fake plays it locally.
 import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
 import { AiUnavailableError, type ChatTurn, generate, type SalonPort, salonTools, ToolRegistry, transcribe } from "@salon/ai-tools";
-import { type PrismaClient, withTenant } from "@salon/db";
-import { type MessageLocale, messageLocale } from "@salon/domain";
-import type { WaAiView } from "@salon/shared";
+import { type PrismaClient, type Tx, withTenant } from "@salon/db";
+import { MESSAGE_LOCALES, type MessageLocale, messageLocale, waLangHintKey } from "@salon/domain";
+import { keywordOf, type WaAiView } from "@salon/shared";
 import type { WaIncoming } from "@salon/whatsapp";
 import type { Redis } from "ioredis";
 import { AuditService } from "../../common/audit.service";
@@ -18,7 +18,9 @@ import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA, REDIS } from "../../infra/infra.module";
+import { householdRule, peopleOnNumber } from "../clients/household";
 import { InboxService } from "../messaging/inbox.service";
+import { NotifyUserService } from "../notify-user/notify-user.service";
 import { PublicService } from "../public/public.service";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { type Page, SalonPorts } from "./salon-port";
@@ -46,6 +48,7 @@ export class WaAiService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
     private readonly wa: WhatsAppService,
+    private readonly notifier: NotifyUserService,
   ) {}
 
   /** Whether the platform can run the bot at all (fake mode, or OpenAI's key set). */
@@ -85,6 +88,8 @@ export class WaAiService {
     try {
       const voice = m.type === "audio" && m.media?.id ? m.media : null;
       if (!this.available || !(voice || (m.type === "text" && m.text?.trim()))) return;
+      // STOP / ARRÊT / START is the client's consent (CASL), answered by the Inbox in their language: the AI stays out (Phase 17, review log #79).
+      if ((m.type === "text" || m.type === "interactive" || m.type === "button") && keywordOf(m.text ?? "", "whatsapp")) return;
       const [acct, t] = await withTenant(this.prisma, tenantId, (tx) =>
         Promise.all([
           tx.waAccount.findFirst({ where: { tenantId, deletedAt: null, status: "connected" }, select: { aiReplies: true } }),
@@ -189,17 +194,25 @@ export class WaAiService {
         .reverse()
         .map((r) => ({ role: r.direction === "inbound" ? "user" : "assistant", content: words(r) }))
         .filter((t): t is ChatTurn => Boolean(t.content));
-      return { c, t, history };
+      // A family's shared phone (acceptance #24): the bot asks which of them a booking is for.
+      const household = householdRule(await peopleOnNumber(tx, tenantId, c.externalId));
+      return { c, t, history, household };
     });
     // Someone (or the bot, a moment ago) has already answered the last message.
     if (ctx.history.at(-1)?.role !== "user" || !ctx.c.externalId) return;
+    // The last thing the client said is STOP or START (it came in while this answer was being prepared): the Inbox
+    // answers that, never the AI (review item 6).
+    if (keywordOf(ctx.history.at(-1)!.content, "whatsapp")) return;
     const page = await this.pub.page(ctx.t.slug);
-    const locale = messageLocale(ctx.c.client?.locale, ctx.t.locale);
+    // A sender without a language of their own: the language their greeting was in, as the menu reads it (review item 12).
+    const hint = ctx.c.client?.locale ? null : await this.redis.get(waLangHintKey(tenantId, ctx.c.externalId));
+    const localeHint = hint && (MESSAGE_LOCALES as readonly string[]).includes(hint) ? (hint as MessageLocale) : null;
+    const locale = messageLocale(ctx.c.client?.locale, localeHint, ctx.t.locale);
     const clientName = ctx.c.client ? [ctx.c.client.firstName, ctx.c.client.lastName].filter(Boolean).join(" ") : null;
     let handedOff = false;
     const port = this.port(tenantId, conversationId, page, ctx.c.externalId, clientName ?? ctx.c.contactName ?? m.name ?? null, locale, () => {
       handedOff = true;
-    });
+    }, localeHint);
     const registry = new ToolRegistry(salonTools(port), {
       timeoutMs: 15_000,
       onRun: async (run) => {
@@ -215,7 +228,7 @@ export class WaAiService {
         apiKey: this.env.OPENAI_API_KEY ?? "fake",
         model: this.env.OPENAI_MODEL,
         timeoutMs: this.env.OPENAI_TIMEOUT_MS,
-        instructions: this.instructions(page, clientName, locale),
+        instructions: this.instructions(page, clientName, locale, ctx.household),
         messages: ctx.history,
         tools: registry.forModel(),
         runTool: (name, args) => registry.run(name, args, null),
@@ -232,7 +245,7 @@ export class WaAiService {
     this.log.log(`AI reply in ${conversationId}: ${reply.toolCalls.length} tool calls, ${reply.usage.totalTokens} tokens (${reply.model})`);
   }
 
-  private instructions(page: Page, clientName: string | null, locale: MessageLocale) {
+  private instructions(page: Page, clientName: string | null, locale: MessageLocale, household: string | null = null) {
     const tz = page.branches[0]?.timezone ?? page.salon.timezone;
     const now = new Date();
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -240,7 +253,7 @@ export class WaAiService {
     const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(now);
     return [
       `You are the WhatsApp assistant of ${page.salon.name}, a ${page.salon.businessType ?? "salon"}. Today is ${weekday} ${today}, ${time} in the salon's time zone (${tz}); read "tomorrow", "kal", "next Friday" and the like from there.`,
-      clientName ? `You are talking to ${clientName}, a client of the salon.` : "You are talking to someone who isn't a client of the salon yet: before booking, ask their name.",
+      household ?? (clientName ? `You are talking to ${clientName}, a client of the salon.` : "You are talking to someone who isn't a client of the salon yet: before booking, ask their name."),
       `Their language is probably ${LANGUAGE[locale]}. Always answer in the language the client writes in (English, French, Spanish, Portuguese, Italian, Hindi or Hinglish), briefly and warmly, as plain WhatsApp text: no headings or tables, a few short lines.`,
       "Rules:",
       "- Say only what the tools told you about services, prices, times, bookings and the salon. Never make up a time, price, reference or link.",
@@ -253,24 +266,40 @@ export class WaAiService {
   }
 
   /** The tools' view of the salon: this salon, this client's number, nothing else (shared with calls, salon-port.ts). */
-  private port(tenantId: string, conversationId: string, page: Page, address: string, name: string | null, locale: MessageLocale, onHandoff: () => void): SalonPort {
-    const { port } = this.ports.forClient(tenantId, page, { source: "whatsapp", phone: address, name, fallbackName: "WhatsApp", locale });
+  private port(tenantId: string, conversationId: string, page: Page, address: string, name: string | null, locale: MessageLocale, onHandoff: () => void, localeHint: MessageLocale | null = null): SalonPort {
+    const { port } = this.ports.forClient(tenantId, page, { source: "whatsapp", phone: address, name, fallbackName: "WhatsApp", locale, localeHint });
     return {
       ...port,
       handoff: async (reason) => {
         onHandoff();
-        await this.pause(tenantId, conversationId, { reason, by: null });
+        await this.pause(tenantId, conversationId, { reason, by: null, assign: true });
       },
     };
   }
 
   /** Hands the chat to the team: the bot stays quiet in it for 24 hours from the last message. */
-  async pause(tenantId: string, conversationId: string, why: { reason: string; by: string | null }) {
+  // `assign`: the client asked for a person ("talk to human", acceptance #16), so an unassigned chat goes to someone who
+  // is told: the salon's owner (there is no "default Inbox assignee" setting yet; to be confirmed), as "conversation.assign"
+  // and a bell/push notice. A chat someone already has stays theirs.
+  async pause(tenantId: string, conversationId: string, why: { reason: string; by: string | null; assign?: boolean }) {
     await withTenant(this.prisma, tenantId, async (tx) => {
       await setPause(tx as never, tenantId, conversationId, new Date(Date.now() + BOT_PAUSE_MS));
       await tx.conversation.updateMany({ where: { tenantId, id: conversationId }, data: { status: "open", snoozedUntil: null } });
       await this.audit.write(tx, { tenantId, userId: why.by, action: "inbox.bot_paused", entity: "conversation", entityId: conversationId, diff: { reason: why.reason } });
+      if (why.assign) await this.assignForHandoff(tx, tenantId, conversationId, why.reason);
     });
     this.realtime.toTenant(tenantId, "inbox.message", { conversationId });
+  }
+
+  private async assignForHandoff(tx: Tx, tenantId: string, conversationId: string, reason: string) {
+    const owner = await tx.membership.findFirst({ where: { tenantId, role: "owner", status: "active" }, orderBy: { createdAt: "asc" }, select: { userId: true } });
+    if (!owner) return;
+    // Only an unassigned chat (the update is the check, so a person assigning it at the same moment wins).
+    const { count } = await tx.conversation.updateMany({ where: { tenantId, id: conversationId, assigneeUserId: null }, data: { assigneeUserId: owner.userId } });
+    if (!count) return;
+    const c = await tx.conversation.findFirstOrThrow({ where: { tenantId, id: conversationId }, select: { contactName: true, externalId: true, client: { select: { firstName: true, lastName: true } } } });
+    const who = c.client ? [c.client.firstName, c.client.lastName].filter(Boolean).join(" ") : (c.contactName ?? c.externalId ?? "A client");
+    await this.audit.write(tx, { tenantId, userId: null, action: "conversation.assign", entity: "conversation", entityId: conversationId, diff: { assigneeUserId: owner.userId, via: "handoff" } });
+    await this.notifier.notify(tx, { tenantId, userIds: [owner.userId], type: "inbox_assigned", title: `${who} asked for a person`, body: reason, link: "/inbox" });
   }
 }

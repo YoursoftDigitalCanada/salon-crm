@@ -1,0 +1,71 @@
+# Phase 17: alert rules (Prometheus → Alertmanager → email; infra/monitoring/alertmanager.yml). Thresholds are first
+# guesses for launch, to be tuned on real traffic (PLAN.md Phase 17 load-test targets: availability p95 < 300 ms,
+# booking p95 < 800 ms; loadtest/run.mjs).
+groups:
+  - name: salon-crm
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"api|voice|worker|tenant-worker"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.job }} is not answering its metrics endpoint" }
+
+      - alert: DependencyDown
+        expr: up{job=~"postgres|redis"} == 0 or pg_up == 0 or redis_up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.job }} (database or Redis) is down" }
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (job) (rate(http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+            / sum by (job) (rate(http_request_duration_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.job }}: more than 2% of requests fail with 5xx" }
+
+      - alert: SlowAvailability
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="api", route="/api/v1/public/:slug/availability"}[10m]))) > 0.3
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Booking page availability p95 is above 300 ms" }
+
+      - alert: SlowBooking
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="api", route="/api/v1/public/:slug/bookings", method="POST"}[10m]))) > 0.8
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Online booking p95 is above 800 ms" }
+
+      - alert: EventLoopLag
+        expr: nodejs_eventloop_lag_p99_seconds{job=~"api|voice|worker"} > 0.2
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.job }}: event loop p99 lag above 200 ms (voice calls stutter first)" }
+
+      - alert: DiskAlmostFull
+        expr: (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) < 0.15
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: "Less than 15% disk left on the server (database and backups need room)" }
+
+      - alert: PostgresConnectionsHigh
+        expr: sum(pg_stat_database_numbackends) / max(pg_settings_max_connections) > 0.8
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Postgres is above 80% of max_connections" }
+
+      - alert: RedisMemoryHigh
+        expr: redis_memory_used_bytes / redis_total_system_memory_bytes > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Redis uses more than half the server's memory (queues not draining?)" }
+
+      # Review item 4 (D52): a deleted salon more than a day past its purge date is still there (the purge job and the
+      # daily sweep both failed: a billing provider refusing the cancel, storage down). Manual purge: GO_LIVE.md §4.
+      - alert: TenantPurgeOverdue
+        expr: max(salon_tenants_purge_overdue) > 0
+        for: 2h
+        labels: { severity: warning }
+        annotations: { summary: "{{ $value }} deleted salon(s) past their purge date and not purged (GO_LIVE.md §4, manual purge)" }

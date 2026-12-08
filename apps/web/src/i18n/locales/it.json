@@ -880,7 +880,28 @@
       "newBookings": "Nuove prenotazioni online",
       "newBookingsSub": "Ogni prenotazione fatta sulla tua pagina di prenotazione.",
       "schedule": "La mia agenda di domani",
-      "scheduleSub": "I tuoi appuntamenti del giorno dopo, la sera."
+      "scheduleSub": "I tuoi appuntamenti del giorno dopo, la sera.",
+      "lowStock": "Scorte basse",
+      "lowStockSub": "Quando un prodotto scende sotto la soglia di scorta bassa."
+    },
+    "tgAlerts": {
+      "title": "Avvisi Telegram",
+      "sub": "Il bot Telegram del salone nella tua chat: avvisi di scorte basse.",
+      "connected": "Collegato",
+      "unavailable": "Collega prima il bot Telegram del salone (Impostazioni → Canali).",
+      "how": "Collega il tuo Telegram",
+      "howSub": "Ottieni un link monouso, aprilo in Telegram e premi Avvia.",
+      "connect": "Collega il mio Telegram",
+      "newCode": "Nuovo link",
+      "send": "Apri il link o invia \"{{text}}\" a {{bot}} su Telegram",
+      "until": "Il link funziona una volta, fino alle {{time}}.",
+      "open": "Apri Telegram",
+      "linked": "Il bot ti scrive nella tua chat Telegram.",
+      "disconnect": "Scollega",
+      "disconnectTitle": "Scollegare il tuo Telegram?",
+      "disconnectBody": "Il bot smette di scrivere in questa chat. Puoi ricollegarti in qualsiasi momento.",
+      "lowStock": "Scorte basse",
+      "lowStockSub": "Quando un prodotto scende sotto la soglia di scorta bassa."
     },
     "aiTest": {
       "title": "Chiamata di prova",
@@ -909,6 +930,48 @@
         "agent": "La tua receptionist ha chiuso la chiamata.",
         "failed": "La chiamata non è riuscita. Riprova."
       }
+    },
+    "data": {
+      "ownerOnly": "Solo il proprietario del salone può esportare tutti i suoi dati o eliminarlo.",
+      "exportTitle": "Esporta tutti i tuoi dati",
+      "exportSub": "Un file .zip con ogni cliente, appuntamento, vendita, messaggio e impostazione (in file JSON e foglio di calcolo) e i tuoi file salvati. Password e chiavi dei servizi collegati sono escluse.",
+      "export": "Esporta tutto",
+      "exporting": "Preparazione dell'esportazione…",
+      "rows_one": "{{count}} riga",
+      "rows_other": "{{count}} righe",
+      "download": "Scarica",
+      "status": {
+        "queued": "In attesa",
+        "running": "In preparazione…",
+        "completed": "Pronto",
+        "failed": "Non riuscito"
+      },
+      "deleteTitle": "Elimina questo salone",
+      "deleteSub": "Il salone si chiude subito per tutto il team e la sua pagina di prenotazione. Puoi ripristinarlo per {{days}} giorni; dopo, il salone e i suoi file vengono cancellati per sempre. Annulla prima l'abbonamento.",
+      "delete": "Elimina salone",
+      "deleteConfirmTitle": "Eliminare questo salone?",
+      "deleteConfirmBody": "Tutti perdono l'accesso adesso. Dopo {{days}} giorni tutti i suoi dati vengono cancellati e non si possono recuperare. Esporta prima i dati se vuoi una copia.",
+      "typeSlug": "Scrivi {{slug}} per confermare",
+      "password": "La tua password",
+      "passwordHint": "Lascia vuoto se accedi con Google.",
+      "deleteForGood": "Elimina salone",
+      "deletedTitle": "Salone eliminato",
+      "deletedBody": "Puoi ripristinarlo fino al {{date}}. Dopo viene cancellato per sempre.",
+      "restore": "Ripristina salone",
+      "restored": "Ripristinato. Il salone è di nuovo aperto.",
+      "continue": "Continua",
+      "exportConfirmTitle": "Esportare tutti i dati del salone?",
+      "exportConfirmBody": "Conferma che sei tu: l'archivio contiene i dati di ogni cliente. Viene conservato {{days}} giorni, poi eliminato.",
+      "exportStart": "Avvia esportazione",
+      "emailCode": "Codice ricevuto via email",
+      "sendCode": "Inviami un codice via email",
+      "codeSent": "Ti abbiamo inviato un codice di 6 cifre. È valido per 10 minuti.",
+      "totpCode": "Codice dell'app di autenticazione",
+      "expired": "Scaduto: eliminato dopo {{days}} giorni",
+      "deletedSalonsTitle": "Saloni eliminati",
+      "deletedSalonsSub": "I saloni che hai eliminato possono essere ripristinati fino alla data indicata. Dopo vengono cancellati per sempre.",
+      "restoreUntil": "Ripristinabile fino al {{date}}",
+      "openSalon": "Apri salone"
     }
   },
   "clients": {
@@ -1019,6 +1082,7 @@
       "lastName": "Cognome",
       "phone": "Telefono",
       "phoneHint": "Con prefisso internazionale, es. +39 312 345 6789",
+      "phoneHintLocal": "Con prefisso internazionale, o un numero locale del paese del salone, es. {{example}}",
       "email": "Email",
       "gender": "Genere",
       "birthday": "Compleanno",
@@ -1075,7 +1139,8 @@
         "packages": "Pacchetti",
         "memberships": "Abbonamenti",
         "marketing": "Marketing",
-        "calls": "Chiamate"
+        "calls": "Chiamate",
+        "household": "Famiglia"
       }
     },
     "timeline": {
@@ -1429,6 +1494,18 @@
       "queue": "Metti in coda la chiamata",
       "queuedToast": "Chiamata a {{name}} in coda",
       "alreadyQueued": "Una chiamata a {{name}} per questo motivo è già in coda."
+    },
+    "household": {
+      "holder": "Titolare del {{phone}}",
+      "sharesNumber": "Condivide questo numero",
+      "alone": "Nessun altro su questo numero",
+      "aloneBody": "Aggiungi un familiare che prenota con questo numero: il bot WhatsApp e la receptionist telefonica chiederanno per chi è ogni prenotazione.",
+      "noNumber": "Questo cliente non ha un numero da condividere: aggiungine uno prima.",
+      "add": "Aggiungi familiare su questo numero",
+      "addButton": "Aggiungi familiare",
+      "unlink": "Scollega",
+      "unlinkTitle": "Scollegare {{name}}?",
+      "unlinkBody": "{{name}} resta cliente, senza numero di telefono, e non condivide più questo."
     }
   },
   "calendar": {
@@ -3130,7 +3207,7 @@
     "assignMe": "A me",
     "unassign": "Nessuno",
     "yours": "Assegnata a te",
-    "withWho": "Con {{who}}",
+    "withWho": "Assegnato a {{who}}",
     "snoozeIt": "Posticipa",
     "snoozedTill": "Posticipata fino a {{when}}",
     "snooze": {

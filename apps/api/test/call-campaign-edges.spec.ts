@@ -181,7 +181,11 @@ describe("consent and contact when it goes out", () => {
   it("implied consent: a paid visit exactly two years back or a day inside counts, a day before doesn't; SMS-only, deleted, no phone and non-E.164 are left out", async () => {
     const s = await salonIn(h);
     await line(s);
-    const now = Date.now() + 2 * HOUR;
+    // Two hours ahead, but never past today's UTC midnight: the audience count below uses the real clock, and the
+    // implied-consent line is 00:00 UTC of the day two years back, so both must fall on the same UTC day (between
+    // 22:00 and 24:00 UTC "+2 h" used to move the line a day and the count disagreed).
+    const lastOfToday = new Date().setUTCHours(23, 59, 0, 0);
+    const now = Math.max(Date.now() + 1000, Math.min(Date.now() + 2 * HOUR, lastOfToday));
     const twoYears = new Date(now);
     twoYears.setUTCFullYear(twoYears.getUTCFullYear() - 2);
     const since = impliedSince(now);

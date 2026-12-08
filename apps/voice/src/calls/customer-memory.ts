@@ -191,6 +191,8 @@ export function sharedPhonePrompt(names: string[]): string {
   return [
     "Shared phone: several clients of the salon use this phone number" + (who.length ? ` (${who.join(", ")}).` : "."),
     "Before booking, changing a booking or using anyone's details, ask who the call or booking is for, and use only that person's details.",
+    // Phase 17, acceptance #24: the booking goes to the person named.
+    "Book with that person's first name as `person` in book_appointment. If the name isn't one of them, ask again; if the caller confirms it is someone new, book with `new_person: true` and their full name as `person`.",
   ].join(" ");
 }
 

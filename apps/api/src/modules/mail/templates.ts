@@ -320,6 +320,10 @@ export const emailTime = (iso: string, timezone: string) =>
     timeZone: timezone,
   });
 
-/** "CA$12.00", "₹500.00": an amount in the salon's currency for emails. */
-export const emailMoney = (amount: string | number, currency: string) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(amount));
+/**
+ * "CA$12.00", "₹500.00": an amount in the salon's currency for emails and messages. A message in French for a CAD salon
+ * reads as in Quebec, "12,00 $" (Phase 17, owner's decision): Intl's fr-CA form, whose space before "$" is a no-break
+ * space (U+00A0), kept so the amount never wraps away from its sign. Every other language and currency stays en-US.
+ */
+export const emailMoney = (amount: string | number, currency: string, locale?: string | null) =>
+  new Intl.NumberFormat(currency === "CAD" && /^fr\b/i.test(locale ?? "") ? "fr-CA" : "en-US", { style: "currency", currency }).format(Number(amount));

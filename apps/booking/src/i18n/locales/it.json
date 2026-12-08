@@ -71,6 +71,7 @@
     "email": "Email",
     "notes": "Qualcosa che dovremmo sapere?",
     "optIn": "Inviami offerte e novità",
+    "optInWhatsapp": "Inviami i messaggi sulla prenotazione di {{salon}} su WhatsApp",
     "sendCode": "Inviami un codice",
     "code": "Codice",
     "codeSent": "Ti abbiamo inviato un codice via SMS.",

@@ -73,6 +73,13 @@ export function tallyWaCosts(
 export class WaCostsService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("WaCosts");
   private q?: OpenQueue<Record<string, never>>;
+  /**
+   * Aborted on shutdown. The hourly sync calls Meta once per connected salon, one after another; closing the queue waits
+   * for the running job, so without this a shutdown (or a test harness closing) waited for every salon's call, each up to
+   * the 10 s fetch limit. Aborting cancels the call in flight and the salons not reached yet; the next hourly run reads
+   * the same 3 days again, so nothing is lost.
+   */
+  private readonly stopping = new AbortController();
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -92,18 +99,20 @@ export class WaCostsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    this.stopping.abort();
     await this.q?.close();
   }
 
-  /** Every hour: each connected salon's charges from Meta. One salon failing doesn't stop the rest. */
+  /** Every hour: each connected salon's charges from Meta. One salon failing doesn't stop the rest; shutting down does. */
   async syncAll(now = Date.now()): Promise<{ synced: number }> {
     const tenants = await this.prisma.$queryRaw<{ tenant_id: string }[]>`SELECT tenant_id FROM app_wa_cost_tenants()`;
     let synced = 0;
     for (const t of tenants) {
+      if (this.stopping.signal.aborted) break;
       try {
         if (await this.sync(t.tenant_id, now)) synced++;
       } catch (err) {
-        this.log.warn(`WhatsApp costs not read for ${t.tenant_id}: ${String(err)}`);
+        if (!this.stopping.signal.aborted) this.log.warn(`WhatsApp costs not read for ${t.tenant_id}: ${String(err)}`);
       }
     }
     return { synced };
@@ -114,7 +123,8 @@ export class WaCostsService implements OnModuleInit, OnModuleDestroy {
     const acct = await this.wa.account(tenantId);
     if (!acct) return false;
     const from = new Date(Math.floor(now / DAY) * DAY - (SYNC_DAYS - 1) * DAY);
-    const r = await waPricingAnalytics(this.channels.fetch, acct.accessToken, acct.wabaId, from, new Date(now));
+    const stop = this.stopping.signal;
+    const r = await waPricingAnalytics((url, init) => this.channels.fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, stop]) : stop }), acct.accessToken, acct.wabaId, from, new Date(now));
     // Several countries (or tiers) on one day and category add up.
     const rows = new Map<string, { day: string; category: string; pricingType: string; volume: number; cost: number }>();
     for (const p of r.points) {

@@ -1,8 +1,11 @@
 // Low-stock alerts (PLAN.md §2H "Low-stock alerts", §5.8, acceptance #8; review log #37). The stock ledger trigger
 // writes an alert when a movement takes an active product at a branch from above its low-stock level to at or below
 // it, and tells the API on commit (`pg_notify('low_stock', tenant)`). Here that becomes a job per salon, which sends
-// every alert not yet sent: a bell notification and one email to each owner and manager. Telegram and WhatsApp are
-// MOCKED until their channels come (Phases 10 and 11).
+// every alert not yet sent: a bell notification and one email to each owner and manager. Phase 17 (acceptance #8):
+// also one message per run on Telegram to each owner and manager who linked their own chat to the salon's Telegram bot
+// (team-telegram.service.ts), and on WhatsApp to each who linked their phone to the team bot (team-bot.service.ts),
+// when the salon's low_stock template is approved (Meta's rule for a message nobody has just written for). Each only
+// when that person keeps low-stock alerts on.
 import {
   Inject,
   Injectable,
@@ -10,14 +13,18 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
-import { Prisma, type PrismaClient, withTenant } from "@salon/db";
+import { messageLocale, renderTemplate, waParams } from "@salon/domain";
+import { Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { Client } from "pg";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { MailService } from "../mail/mail.service";
 import { mails } from "../mail/templates";
+import { NotifyService } from "../messaging/notify.service";
+import { TemplatesService } from "../messaging/templates.service";
 import { NotifyUserService } from "../notify-user/notify-user.service";
+import { WaTemplatesService } from "../whatsapp/wa-templates.service";
 import { qtyText } from "./inventory.service";
 
 const QUEUE = "inventory-low-stock";
@@ -35,6 +42,9 @@ export class LowStockService implements OnModuleInit, OnModuleDestroy {
     @Inject(ENV) private readonly env: Env,
     private readonly mail: MailService,
     private readonly notifier: NotifyUserService,
+    private readonly notify: NotifyService,
+    private readonly templates: TemplatesService,
+    private readonly waTemplates: WaTemplatesService,
   ) {}
 
   onModuleInit() {
@@ -153,9 +163,11 @@ export class LowStockService implements OnModuleInit, OnModuleDestroy {
           link: items.length === 1 ? `/inventory/${items[0]!.productId}` : "/inventory",
           lowStockCount: items.length,
         });
-      return { salon: tenant!.name, items, people };
+      const chats = await this.chats(tx, tenantId, tenant!.name, alerts[0]!.id, items);
+      return { salon: tenant!.name, items, people, chats };
     });
     if (!out) return { alerts: 0, people: 0 };
+    for (const id of out.chats) await this.notify.kick(tenantId, id);
     for (const p of out.people) {
       if (!p.user.email) continue;
       this.mail.sendInBackground(
@@ -168,5 +180,47 @@ export class LowStockService implements OnModuleInit, OnModuleDestroy {
       );
     }
     return { alerts: out.items.length, people: out.people.length };
+  }
+
+  /**
+   * The run's one message on Telegram and on the WhatsApp team bot to each active owner and manager who linked one and
+   * keeps low-stock alerts on, in their language (else the salon's). Once per run and person (the run's first alert id).
+   */
+  private async chats(tx: Tx, tenantId: string, salon: string, runId: string, items: { product: string; left: string; branch: string }[]): Promise<string[]> {
+    const ids: string[] = [];
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { locale: true } });
+    const vars = { salon, items: items.map((i) => `${i.product} (${i.left} left, ${i.branch})`).join("; ") };
+    const who = { status: "active" as const, role: { in: ["owner" as const, "manager" as const] } };
+    const tg = await this.telegramOn(tx, tenantId);
+    if (tg) {
+      const chats = await tx.teamTelegram.findMany({ where: { tenantId, linkedAt: { not: null }, lowStock: true, membership: who }, select: { chatId: true, membershipId: true, membership: { select: { user: { select: { locale: true } } } } } });
+      for (const c of chats) {
+        const locale = messageLocale(c.membership.user.locale, t.locale);
+        const text = await this.templates.compose(tx, tenantId, "low_stock", "telegram", locale, vars);
+        const id = await this.notify.add(tx, tenantId, { event: "low_stock", channel: "telegram", recipient: c.chatId!, dedupeKey: `low_stock:${runId}:tg:${c.membershipId}`, body: text.body, link: null });
+        if (id) ids.push(id);
+      }
+    }
+    const phones = await tx.teamWhatsapp.findMany({ where: { tenantId, linkedAt: { not: null }, lowStock: true, membership: who }, select: { phoneE164: true, membershipId: true, membership: { select: { user: { select: { locale: true } } } } } });
+    for (const p of phones) {
+      const locale = messageLocale(p.membership.user.locale, t.locale);
+      const wa = await this.waTemplates.approved(tx, tenantId, "low_stock", locale);
+      if (!wa) continue;
+      const id = await this.notify.add(tx, tenantId, {
+        event: "low_stock",
+        channel: "whatsapp",
+        recipient: p.phoneE164!,
+        dedupeKey: `low_stock:${runId}:wa:${p.membershipId}`,
+        body: renderTemplate(wa.text, vars),
+        payload: { template: wa.name, language: wa.language, params: waParams(wa.params, vars), buttons: [] },
+      });
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
+  /** Whether the salon's Telegram bot is connected (the messages go out through it). */
+  private async telegramOn(tx: Tx, tenantId: string) {
+    return Boolean(await tx.channelAccount.findFirst({ where: { tenantId, channel: "telegram", status: "connected", deletedAt: null }, select: { id: true } }));
   }
 }

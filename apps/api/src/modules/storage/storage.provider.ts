@@ -34,7 +34,7 @@ export const STORAGE = Symbol("STORAGE");
 
 /**
  * Keys under this prefix are private (client photos, consent forms, documents): never served by a public URL, only
- * through the API to someone allowed to see that client. On R2 they live in a separate bucket with no public access.
+ * through the API to someone allowed to see that client. In S3 storage they live in a separate bucket with no public access.
  */
 export const PRIVATE_PREFIX = "private/";
 

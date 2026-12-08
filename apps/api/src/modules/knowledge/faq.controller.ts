@@ -61,7 +61,7 @@ export class FaqController {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${t.tenantId}:faqs`}, 0))`;
       const n = await tx.faqEntry.count({ where: { tenantId: t.tenantId, deletedAt: null } });
       if (n >= MAX_FAQS) throw new ConflictException({ code: "FAQ_LIMIT", message: `A salon can keep up to ${MAX_FAQS} FAQs. Remove one to add another.`, details: { limit: MAX_FAQS } });
-      const faq = await tx.faqEntry.create({ data: { tenantId: t.tenantId, ...body }, select });
+      const faq = await tx.faqEntry.create({ data: { ...body, tenantId: t.tenantId }, select });
       await this.audit.write(tx, { tenantId: t.tenantId, userId: t.userId, action: "faq.create", entity: "faq", entityId: faq.id, ip: t.ip, diff: { question: faq.question } });
       return faq;
     });

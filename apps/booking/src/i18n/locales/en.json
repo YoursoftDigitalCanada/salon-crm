@@ -71,6 +71,7 @@
     "email": "Email",
     "notes": "Anything we should know?",
     "optIn": "Send me offers and news",
+    "optInWhatsapp": "Send me booking messages from {{salon}} on WhatsApp",
     "sendCode": "Text me a code",
     "code": "Code",
     "codeSent": "We texted a code to your phone.",

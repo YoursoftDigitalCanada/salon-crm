@@ -16,6 +16,7 @@
     "@hookform/resolvers": "^7.0.12",
     "@salon/domain": "workspace:*",
     "@salon/shared": "workspace:*",
+    "@sentry/react": "11.23.0",
     "@tanstack/react-query": "^5.108.5",
     "i18next": "^27.2.11",
     "qrcode": "^1.5.4",

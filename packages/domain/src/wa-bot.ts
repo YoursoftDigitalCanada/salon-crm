@@ -16,7 +16,43 @@ export function isGreeting(text: string | null | undefined): boolean {
   return GREETINGS.has(w) || GREETINGS.has(text.trim().toLowerCase().replace(/[!.?,\s]+$/u, ""));
 }
 
-export const WA_MENU_ITEMS = ["book", "bookings", "prices", "location", "human"] as const;
+/**
+ * The language a greeting is in, when only one language says it that way (Phase 17, review log #79: "Bonjour" from a
+ * Canadian number that isn't a client yet gets the French menu); null for "Hi", "menu" and the like, so the salon's
+ * language stays.
+ */
+const GREETING_LOCALE: Record<string, MessageLocale> = {
+  bonjour: "fr",
+  salut: "fr",
+  hola: "es",
+  // Only the accented "Olá" is Portuguese; "Ola" and "Oi" (also Spanish, Hinglish, English chat) keep the salon's
+  // language (review item 12). Looked up on the unstripped word, so the accent counts.
+  olá: "pt",
+  ciao: "it",
+  namaste: "hi",
+  namaskar: "hi",
+  नमस्ते: "hi",
+  नमस्कार: "hi",
+  हाय: "hi",
+  हैलो: "hi",
+};
+/**
+ * Where the greeting's language is kept for 24 hours (Redis), per salon and WhatsApp address: the menu, the Flow and the
+ * AI read it for a sender without a language of their own (review item 12).
+ */
+export const waLangHintKey = (tenantId: string, address: string) => `wa:bot:lang:${tenantId}:${address}`;
+
+export function greetingLocale(text: string | null | undefined): MessageLocale | null {
+  if (!isGreeting(text)) return null;
+  const w = text!
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^\p{L}\p{M}]/gu, "")
+    .toLowerCase();
+  return GREETING_LOCALE[w] ?? GREETING_LOCALE[text!.trim().toLowerCase().replace(/[!.?,\s]+$/u, "")] ?? null;
+}
+
+export const WA_MENU_ITEMS =["book", "bookings", "prices", "location", "human"] as const;
 export type WaMenuItem = (typeof WA_MENU_ITEMS)[number];
 /** A menu row's id: `menu:<item>`. */
 export const waMenuId = (item: WaMenuItem) => `menu:${item}`;
@@ -287,3 +323,28 @@ export const WA_BOT: Record<MessageLocale, WaBotTexts> = {
     },
   },
 };
+
+/**
+ * Several people share the client's number (a family, acceptance #24): before the booking Flow, the bot asks whom it is
+ * for. A list row per person (`person:<client id>`) and one for someone else (`person:new`). Meta's limits: body 1024,
+ * button 20, section title 24, row title 24 characters.
+ */
+export interface WaPersonTexts {
+  body: string;
+  button: string;
+  section: string;
+  someoneElse: string;
+}
+export const WA_PERSON: Record<MessageLocale, WaPersonTexts> = {
+  en: { body: "Who is this booking for?", button: "Choose", section: "On this number", someoneElse: "Someone else" },
+  fr: { body: "Pour qui est ce rendez-vous ?", button: "Choisir", section: "Sur ce numéro", someoneElse: "Quelqu'un d'autre" },
+  es: { body: "¿Para quién es esta reserva?", button: "Elegir", section: "En este número", someoneElse: "Otra persona" },
+  pt: { body: "Para quem é este agendamento?", button: "Escolher", section: "Neste número", someoneElse: "Outra pessoa" },
+  it: { body: "Per chi è questa prenotazione?", button: "Scegli", section: "Su questo numero", someoneElse: "Qualcun altro" },
+  hi: { body: "यह बुकिंग किसके लिए है?", button: "चुनें", section: "इस नंबर पर", someoneElse: "कोई और" },
+};
+/** A person row's id: `person:<client id>`, or `person:new` for someone else. */
+export function parseWaPerson(id: string | null | undefined): string | null {
+  const m = /^person:(new|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(id ?? "");
+  return m ? m[1]!.toLowerCase() : null;
+}

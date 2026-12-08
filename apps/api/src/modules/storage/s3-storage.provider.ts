@@ -1,32 +1,35 @@
 import { DeleteObjectCommand, GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import type { Env } from "../../env";
+import { type Env, s3Settings, type S3Settings } from "../../env";
 import { assertSafeKey, keyFromBase, PRIVATE_PREFIX, type StorageProvider, type StorageUploadInput, type StorageUploadResult } from "./storage.provider";
 
 /**
- * Cloudflare R2 through its S3 API. Copied from the agent repo's `S3StorageProvider` (same client settings: path-style,
- * custom endpoint); R2 ignores the region, which must still be set, and "auto" is what Cloudflare documents.
- * MOCKED until an R2 bucket and keys exist: dev and tests use LocalStorageProvider.
+ * Any S3-compatible object store (STORAGE_DRIVER=s3, or its alias r2; PLAN.md review log #80): the Canadian server
+ * provider's storage, AWS S3, MinIO, R2 and the like. Copied from the agent repo's `S3StorageProvider` (same client
+ * settings: custom endpoint, path-style unless on AWS itself). Settings: the S3_* variables, or only the R2_* names (s3Settings).
+ * MOCKED until a bucket and keys exist: dev and tests use LocalStorageProvider.
  */
 export class S3StorageProvider implements StorageProvider {
   readonly providerName = "s3-compatible" as const;
   private readonly client: S3Client;
+  readonly settings: S3Settings;
 
   constructor(private readonly env: Env) {
+    this.settings = s3Settings(env);
     this.client = new S3Client({
-      region: "auto",
-      endpoint: env.R2_ENDPOINT,
-      forcePathStyle: true,
-      credentials: { accessKeyId: env.R2_ACCESS_KEY_ID ?? "", secretAccessKey: env.R2_SECRET_ACCESS_KEY ?? "" },
+      region: this.settings.region,
+      endpoint: this.settings.endpoint,
+      forcePathStyle: this.settings.forcePathStyle,
+      credentials: { accessKeyId: this.settings.accessKeyId ?? "", secretAccessKey: this.settings.secretAccessKey ?? "" },
     });
   }
 
   bucketName(): string {
-    return this.env.R2_BUCKET ?? "";
+    return this.settings.bucket ?? "";
   }
 
   /** Private keys go to the private bucket, which has no public URL. */
   private bucketFor(key: string): string {
-    return key.startsWith(PRIVATE_PREFIX) ? (this.env.R2_PRIVATE_BUCKET ?? "") : this.bucketName();
+    return key.startsWith(PRIVATE_PREFIX) ? (this.settings.privateBucket ?? "") : this.bucketName();
   }
 
   async upload(input: StorageUploadInput): Promise<StorageUploadResult> {

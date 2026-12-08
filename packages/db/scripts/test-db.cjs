@@ -30,6 +30,8 @@ async function prepareTestDb(name, opts = {}) {
     admin: `postgresql://app_admin:${process.env.APP_ADMIN_PASSWORD ?? "app_admin_local"}@${host}/${name}`,
     // Phase 16: the super-admin routes' role (BYPASSRLS, read-mostly; DATABASE_PLATFORM_URL).
     platform: `postgresql://app_platform:${process.env.APP_PLATFORM_PASSWORD ?? "app_platform_local"}@${host}/${name}`,
+    // Phase 17: the worker's role (app_user plus the worker-only cross-salon list; DATABASE_WORKER_URL).
+    worker: `postgresql://app_worker:${process.env.APP_WORKER_PASSWORD ?? "app_worker_local"}@${host}/${name}`,
   };
   if (opts.seed) {
     execFileSync("node", ["dist/seed.js"], { cwd: root, env: { ...process.env, SEED_ADMIN_URL: urls.admin, SEED_APP_URL: urls.app, SEED_DATABASE: name }, stdio: "pipe" });

@@ -102,16 +102,20 @@ describe("WhatsApp e-bill", () => {
     expect((await settled(s, c)).map((l) => l.status)).toEqual(["sent"]);
   });
 
-  it("nothing without the client's opt-in, a phone or an approved template", async () => {
+  // Phase 17 (QA C): a client the WhatsApp e-bill can't reach gets it by email when they have one (noPhone); without an
+  // email (noOptIn) or without an approved template (pending) nothing is sent.
+  it("no WhatsApp e-bill without the client's opt-in, a phone or an approved template (email when there is one)", async () => {
     const s = await waSalon();
     const noOptIn = await client(s, { phone: phone() });
-    const noPhone = await client(s, { optInWhatsapp: true, email: `e${Date.now()}@example.com` });
+    const email = `e${Date.now()}@example.com`;
+    const noPhone = await client(s, { optInWhatsapp: true, email });
     for (const c of [noOptIn, noPhone]) expect((await paidSale(s, c)).status).toBe(201);
     const pending = await waSalon(false);
     const c3 = await client(pending, { phone: phone(), optInWhatsapp: true });
     expect((await paidSale(pending, c3)).status).toBe(201);
     await new Promise((r) => setTimeout(r, 200));
-    for (const [salon, c] of [[s, noOptIn], [s, noPhone], [pending, c3]] as const) expect(await logOf(salon, c)).toEqual([]);
+    for (const [salon, c] of [[s, noOptIn], [pending, c3]] as const) expect(await logOf(salon, c)).toEqual([]);
+    expect((await logOf(s, noPhone)).map((l) => [l.channel, l.recipient])).toEqual([["email", email]]);
   });
 
   /** Meta reports a message it couldn't deliver, signed as Meta signs its webhook. */

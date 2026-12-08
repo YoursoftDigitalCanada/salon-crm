@@ -105,7 +105,7 @@ model Subscription subscriptions nosoft file=platform
   @@index([tenantId])
 
 model PlatformInvoice platform_invoices nosoft file=platform
-  tenant_id uuid -> Tenant cascade
+  tenant_id uuid? -> Tenant setnull
   number text unique
   amount money
   tax money default=0
@@ -880,7 +880,6 @@ model ChannelAccount channel_accounts tenant file=messaging
   channel Enum:Channel
   config_enc text?
   status text default="disconnected"
-  webhook_secret text?
   is_default bool default=false
 
 model MessageTemplate message_templates tenant file=messaging
@@ -1050,7 +1049,7 @@ model PushSubscription push_subscriptions nosoft file=messaging
 model WebhookOut webhooks_out tenant file=messaging
   url text
   events text[] default=[]
-  secret text
+  secret_enc text
   is_active bool default=true
 
 model WebhookDelivery webhook_deliveries tenant nosoft file=messaging

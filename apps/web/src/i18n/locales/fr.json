@@ -880,7 +880,28 @@
       "newBookings": "Nouvelles réservations en ligne",
       "newBookingsSub": "Chaque réservation faite sur votre page de réservation.",
       "schedule": "Mon planning de demain",
-      "scheduleSub": "Vos rendez-vous du lendemain, le soir."
+      "scheduleSub": "Vos rendez-vous du lendemain, le soir.",
+      "lowStock": "Stock bas",
+      "lowStockSub": "Quand un produit passe sous son seuil de stock bas."
+    },
+    "tgAlerts": {
+      "title": "Alertes Telegram",
+      "sub": "Le bot Telegram du salon dans votre propre conversation : alertes de stock bas.",
+      "connected": "Connecté",
+      "unavailable": "Connectez d'abord le bot Telegram du salon (Paramètres → Canaux).",
+      "how": "Connectez votre Telegram",
+      "howSub": "Obtenez un lien à usage unique, ouvrez-le dans Telegram puis appuyez sur Démarrer.",
+      "connect": "Connecter mon Telegram",
+      "newCode": "Nouveau lien",
+      "send": "Ouvrez le lien, ou envoyez « {{text}} » à {{bot}} sur Telegram",
+      "until": "Le lien fonctionne une fois, jusqu'à {{time}}.",
+      "open": "Ouvrir Telegram",
+      "linked": "Le bot écrit dans votre conversation Telegram.",
+      "disconnect": "Déconnecter",
+      "disconnectTitle": "Déconnecter votre Telegram ?",
+      "disconnectBody": "Le bot n'écrira plus dans cette conversation. Vous pouvez vous reconnecter à tout moment.",
+      "lowStock": "Stock bas",
+      "lowStockSub": "Quand un produit passe sous son seuil de stock bas."
     },
     "aiTest": {
       "title": "Appel test",
@@ -909,6 +930,48 @@
         "agent": "Votre réceptionniste a mis fin à l'appel.",
         "failed": "L'appel a échoué. Réessayez."
       }
+    },
+    "data": {
+      "ownerOnly": "Seul le propriétaire du salon peut exporter toutes ses données ou le supprimer.",
+      "exportTitle": "Exporter toutes vos données",
+      "exportSub": "Un fichier .zip avec chaque client, rendez-vous, vente, message et réglage (en fichiers JSON et tableur) et vos fichiers enregistrés. Les mots de passe et les clés des services connectés n'y sont pas.",
+      "export": "Tout exporter",
+      "exporting": "Préparation de l'export…",
+      "rows_one": "{{count}} ligne",
+      "rows_other": "{{count}} lignes",
+      "download": "Télécharger",
+      "status": {
+        "queued": "En attente",
+        "running": "Préparation…",
+        "completed": "Prêt",
+        "failed": "Échec"
+      },
+      "deleteTitle": "Supprimer ce salon",
+      "deleteSub": "Le salon ferme tout de suite pour toute votre équipe et sa page de réservation. Vous pouvez le restaurer pendant {{days}} jours; ensuite, le salon et ses fichiers sont effacés pour de bon. Annulez d'abord votre abonnement.",
+      "delete": "Supprimer le salon",
+      "deleteConfirmTitle": "Supprimer ce salon?",
+      "deleteConfirmBody": "Tout le monde perd l'accès maintenant. Après {{days}} jours, toutes ses données sont effacées sans retour possible. Exportez vos données d'abord si vous voulez une copie.",
+      "typeSlug": "Tapez {{slug}} pour confirmer",
+      "password": "Votre mot de passe",
+      "passwordHint": "Laissez vide si vous vous connectez avec Google.",
+      "deleteForGood": "Supprimer le salon",
+      "deletedTitle": "Salon supprimé",
+      "deletedBody": "Vous pouvez le restaurer jusqu'au {{date}}. Ensuite, il est effacé pour de bon.",
+      "restore": "Restaurer le salon",
+      "restored": "Restauré. Le salon est de nouveau ouvert.",
+      "continue": "Continuer",
+      "exportConfirmTitle": "Exporter toutes les données du salon ?",
+      "exportConfirmBody": "Confirmez que c'est bien vous : l'archive contient les coordonnées de chaque client. Elle est conservée {{days}} jours, puis supprimée.",
+      "exportStart": "Lancer l'export",
+      "emailCode": "Code reçu par courriel",
+      "sendCode": "M'envoyer un code par courriel",
+      "codeSent": "Nous vous avons envoyé un code à 6 chiffres. Il est valable 10 minutes.",
+      "totpCode": "Code de votre application d'authentification",
+      "expired": "Expiré : supprimé après {{days}} jours",
+      "deletedSalonsTitle": "Salons supprimés",
+      "deletedSalonsSub": "Les salons que vous avez supprimés peuvent être restaurés jusqu'à la date indiquée. Ensuite, ils sont effacés définitivement.",
+      "restoreUntil": "Restaurable jusqu'au {{date}}",
+      "openSalon": "Ouvrir le salon"
     }
   },
   "clients": {
@@ -1019,6 +1082,7 @@
       "lastName": "Nom",
       "phone": "Téléphone",
       "phoneHint": "Avec l’indicatif du pays, p. ex. +1 514 555 0123",
+      "phoneHintLocal": "Avec l’indicatif du pays, ou un numéro local du pays du salon, p. ex. {{example}}",
       "email": "Courriel",
       "gender": "Genre",
       "birthday": "Date de naissance",
@@ -1075,7 +1139,8 @@
         "packages": "Forfaits",
         "memberships": "Abonnements",
         "marketing": "Marketing",
-        "calls": "Appels"
+        "calls": "Appels",
+        "household": "Foyer"
       }
     },
     "timeline": {
@@ -1429,6 +1494,18 @@
       "queue": "Programmer l'appel",
       "queuedToast": "Appel à {{name}} programmé",
       "alreadyQueued": "Un appel à {{name}} pour ce motif est déjà en attente."
+    },
+    "household": {
+      "holder": "Titulaire du {{phone}}",
+      "sharesNumber": "Partage ce numéro",
+      "alone": "Personne d’autre sur ce numéro",
+      "aloneBody": "Ajoutez un membre de la famille qui réserve avec ce numéro : le bot WhatsApp et la réceptionniste téléphonique demanderont pour qui est chaque réservation.",
+      "noNumber": "Ce client n’a pas de numéro à partager : ajoutez-en un d’abord.",
+      "add": "Ajouter un membre de la famille sur ce numéro",
+      "addButton": "Ajouter un membre",
+      "unlink": "Dissocier",
+      "unlinkTitle": "Dissocier {{name}} ?",
+      "unlinkBody": "{{name}} reste client, sans numéro de téléphone, et ne partage plus celui-ci."
     }
   },
   "calendar": {
@@ -3130,7 +3207,7 @@
     "assignMe": "Moi",
     "unassign": "Personne",
     "yours": "Attribuée à vous",
-    "withWho": "Avec {{who}}",
+    "withWho": "Assigné à {{who}}",
     "snoozeIt": "Mettre en pause",
     "snoozedTill": "En pause jusqu’au {{when}}",
     "snooze": {

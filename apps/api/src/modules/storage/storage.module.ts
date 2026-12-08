@@ -9,7 +9,7 @@ import { S3StorageProvider } from "./s3-storage.provider";
 import { PRIVATE_PREFIX, STORAGE, type StorageProvider } from "./storage.provider";
 
 /**
- * Serves LocalStorageProvider files (dev, tests, and any install without R2). With R2 the bucket's public URL serves them
+ * Serves LocalStorageProvider files (dev, tests, and any install without object storage). With S3 storage the public bucket's URL serves them
  * and this route is a 404. Only image types we accept are served, always with their own Content-Type and nosniff.
  */
 @Controller("files")
@@ -46,7 +46,7 @@ export class FilesController {
     {
       provide: STORAGE,
       inject: [ENV],
-      useFactory: (env: Env): StorageProvider => (env.STORAGE_DRIVER === "r2" ? new S3StorageProvider(env) : new LocalStorageProvider(env)),
+      useFactory: (env: Env): StorageProvider => (env.STORAGE_DRIVER !== "local" ? new S3StorageProvider(env) : new LocalStorageProvider(env)),
     },
   ],
   controllers: [FilesController],

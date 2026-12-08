@@ -60,6 +60,8 @@ export const registerSchema = z.object({
   timezone: timeZoneSchema.default(DEFAULT_TIME_ZONE),
   phone: e164Schema.optional(),
   locale: localeSchema.default("en"),
+  /** The bot-check widget's token (GET /auth/captcha says which provider, if any; review log #80). */
+  captchaToken: z.string().max(4096).optional(),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

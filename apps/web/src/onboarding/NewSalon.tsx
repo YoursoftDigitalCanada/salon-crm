@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { BUSINESS_TYPES } from '@salon/shared'
 import { useAuth } from '../app/auth'
 import { Alert, apiFields, AuthLayout, TextField, useErrorText } from '../auth/kit'
+import DeletedSalons from '../pages/settings/DeletedSalons'
 
 /** Signed in but in no salon (Google sign-up, or removed from every team): create one. */
 export default function NewSalon() {
@@ -35,6 +36,8 @@ export default function NewSalon() {
 
   return (
     <AuthLayout title={t('onboarding.newSalon.title')} sub={t('onboarding.newSalon.sub')}>
+      {/* Review item 7: an owner whose only salon was deleted lands here and can take it back. */}
+      <DeletedSalons onRestored={() => void navigate('/', { replace: true })} />
       <form className="form" onSubmit={submit} noValidate>
         {error ? <Alert tone="error">{error}</Alert> : null}
         <TextField label={t('auth.businessName')} name="businessName" value={name} onChange={(e) => setName(e.target.value)} error={fieldError} autoFocus maxLength={120} />

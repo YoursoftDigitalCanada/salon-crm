@@ -208,8 +208,8 @@ describe("DNS_MODE", () => {
   };
   it("is fake outside production and live in production; fake is refused in production", () => {
     expect(readEnv({ ...base, NODE_ENV: "development" }).DNS_MODE).toBe("fake");
-    expect(readEnv({ ...base, NODE_ENV: "production" }).DNS_MODE).toBe("live");
-    expect(() => readEnv({ ...base, NODE_ENV: "production", DNS_MODE: "fake" })).toThrow(/development and tests only/);
+    expect(readEnv({ ...base, NODE_ENV: "production", CAPTCHA_PROVIDER: "none" }).DNS_MODE).toBe("live");
+    expect(() => readEnv({ ...base, NODE_ENV: "production", CAPTCHA_PROVIDER: "none", DNS_MODE: "fake" })).toThrow(/development and tests only/);
   });
 });
 

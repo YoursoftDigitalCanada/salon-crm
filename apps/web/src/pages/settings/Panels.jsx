@@ -6,6 +6,7 @@ import { BILLING_HISTORY, PLANS } from '../../data/config'
 import { cx, dateLong, money, num } from '../../lib/format'
 import { saveFile } from '../../lib/files'
 import WhatsAppAlertsCard from './WhatsAppAlertsCard'
+import TelegramAlertsCard from './TelegramAlertsCard'
 import PushDeviceCard from './PushDeviceCard'
 import { api } from '../../lib/api'
 import { useErrorText } from '../../auth/kit'
@@ -297,6 +298,7 @@ export function NotificationsPanel() {
     <>
       <PushDeviceCard />
       <WhatsAppAlertsCard />
+      <TelegramAlertsCard />
       <Card className="st-card" d={120}>
         <CardHead title="Notifications" sub={`${total} of ${Object.keys(on).length} alerts on`}>
           <button type="button" className="btn outline sm" onClick={test}>

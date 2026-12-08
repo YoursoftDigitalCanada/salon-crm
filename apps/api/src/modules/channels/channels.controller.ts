@@ -10,6 +10,7 @@ import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { InboxService } from "../messaging/inbox.service";
 import { NotifyService } from "../messaging/notify.service";
+import { TeamTelegramService } from "../messaging/team-telegram.service";
 import { ChannelsService } from "./channels.service";
 import { FAKE_BOX, type FakeCall } from "./fake";
 
@@ -63,6 +64,7 @@ export class ChannelHooksController {
   constructor(
     private readonly channels: ChannelsService,
     private readonly inbox: InboxService,
+    private readonly teamTelegram: TeamTelegramService,
   ) {}
 
   @Post("telegram/:tenantId")
@@ -70,6 +72,8 @@ export class ChannelHooksController {
   async telegram(@Param("tenantId") tenantId: string, @Body() body: unknown, @Headers("x-telegram-bot-api-secret-token") secret?: string) {
     if (!(await this.channels.telegramHook(tenantId, secret))) return { ok: true };
     const m = parseTelegramUpdate(body);
+    // A team member linking their own chat (Phase 17, acceptance #8): never a client's message.
+    if (m && (await this.teamTelegram.onMessage(tenantId, m))) return { ok: true };
     if (m) await this.inbox.receive(tenantId, "telegram", { externalId: m.chatId, name: m.from.name, text: m.text, providerId: `tg:${m.updateId}` });
     return { ok: true };
   }

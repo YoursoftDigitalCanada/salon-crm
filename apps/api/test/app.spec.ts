@@ -132,6 +132,6 @@ describe("api env", () => {
   });
   it("secure cookies default on in production only", () => {
     expect(readEnv({ DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS }).COOKIE_SECURE).toBe(false);
-    expect(readEnv({ NODE_ENV: "production", DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS }).COOKIE_SECURE).toBe(true);
+    expect(readEnv({ NODE_ENV: "production", CAPTCHA_PROVIDER: "none", DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", ...SECRETS }).COOKIE_SECURE).toBe(true);
   });
 });

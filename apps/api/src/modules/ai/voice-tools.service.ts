@@ -15,6 +15,7 @@ import { messageLocale } from "@salon/domain";
 import type { Page } from "./salon-port";
 import { AuditService } from "../../common/audit.service";
 import { PRISMA } from "../../infra/infra.module";
+import { peopleOnNumber } from "../clients/household";
 import { EventsService, visitWhen } from "../messaging/events.service";
 import { KnowledgeService } from "../knowledge/knowledge.service";
 import { ReviewsService } from "../reviews/reviews.service";
@@ -68,7 +69,9 @@ export class VoiceToolsService {
       const client = phone.startsWith("+")
         ? await tx.client.findFirst({ where: { tenantId, phoneE164: phone, deletedAt: null }, select: { id: true, firstName: true, lastName: true, locale: true } })
         : null;
-      return { call, t, phone, client };
+      // A family's shared phone (acceptance #24): everyone on the number; the agent then asks who the booking is for.
+      const household = await peopleOnNumber(tx, tenantId, phone);
+      return { call, t, phone, client, household };
     });
     if (!ctx) throw new NotFoundException({ code: "NOT_FOUND", message: "No call in progress" });
 
@@ -99,6 +102,7 @@ export class VoiceToolsService {
       caller: async () => {
         const c = ctx.client;
         if (!c) return null;
+        if (ctx.household.length > 1) return { firstName: c.firstName, lastName: null, visits: 0, lastVisit: null, lastServices: null, lastStaff: null, upcoming: 0, household: ctx.household.map((p) => p.firstName) };
         return withTenant(this.prisma, tenantId, async (tx) => {
           const now = new Date();
           const [visits, last, upcoming] = await Promise.all([

@@ -1,0 +1,16 @@
+# Phase 17: nightly database backup and the weekly restore test (PLAN.md §9 job `backup`; GO_LIVE.md §4).
+# Install on the server (adjust the repo path and the mail address), then check with `crontab -l`:
+#   sudo cp infra/backup.cron /etc/cron.d/salon-crm-backup && sudo chmod 644 /etc/cron.d/salon-crm-backup
+# 07:30 UTC = 02:30 in Toronto (EST), 23:30 in Vancouver: the quietest hour for Canadian salons (to be confirmed).
+# `nightly` dumps, keeps BACKUP_RETENTION_DAYS (30) days, and on BACKUP_RESTORE_CHECK_DAY (UTC weekday, 0 = Sunday)
+# restores the newest dump into a scratch database and compares every table's row count. Any failure exits non-zero:
+# cron mails the output to MAILTO, and Sentry gets the error when SENTRY_DSN is set; BACKUP_HEARTBEAT_URL catches a
+# run that never happened.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CRON_TZ=UTC
+MAILTO=CHANGE_ME_ops@yourcrm.com
+# Review items 1, 19: the image of the release deploy.sh last rolled out (infra/.release); the log file is created first,
+# owned by deploy, and rotated by infra/logrotate-salon-crm (GO_LIVE.md §4 "Backups"). The heartbeat
+# (BACKUP_HEARTBEAT_URL) is the main alert: cron's mail is only a second channel.
+30 7 * * * deploy cd /opt/salon-crm && docker compose -f infra/docker-compose.prod.yml --env-file .env --env-file infra/.release --profile ops run --rm -T backup nightly >> /var/log/salon-crm-backup.log 2>&1 || tail -n 50 /var/log/salon-crm-backup.log

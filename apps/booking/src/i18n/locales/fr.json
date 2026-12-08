@@ -71,6 +71,7 @@
     "email": "Courriel",
     "notes": "Quelque chose à nous dire?",
     "optIn": "Envoyez-moi des offres et des nouvelles",
+    "optInWhatsapp": "Envoyez-moi les messages de réservation de {{salon}} sur WhatsApp",
     "sendCode": "M'envoyer un code par texto",
     "code": "Code",
     "codeSent": "Nous avons envoyé un code par texto à votre téléphone.",

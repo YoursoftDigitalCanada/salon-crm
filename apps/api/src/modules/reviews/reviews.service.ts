@@ -477,7 +477,8 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
 
   /** GET /public/:slug/review/:ref?token=: what the review page shows before the stars. */
   async page(tenantId: string, ref: string, token: string, ip: string) {
-    await this.bf.consume("public-review-look", ip, { max: 60, windowS: 600 });
+    // A read: if Redis is down it is let through (SECURITY.md "Rate limits"); posting a review is not.
+    await this.bf.consume("public-review-look", ip, { max: 60, windowS: 600 }, { failOpen: true });
     return withTenant(this.prisma, tenantId, async (tx) => {
       const a = await this.visit(tx, tenantId, ref, token);
       const t = await tx.tenant.findUniqueOrThrow({

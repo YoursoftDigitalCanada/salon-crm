@@ -5,7 +5,9 @@ const { Redis } = require("ioredis");
 
 module.exports = async function globalSetup() {
   const urls = await prepareTestDb("salon_crm_workertest", { seed: true });
-  process.env.TEST_DATABASE_URL = urls.app;
+  // Phase 17: the worker logs in as app_worker (app_user plus app_rpt_tenants; SECURITY.md).
+  process.env.TEST_DATABASE_URL = urls.worker;
+  process.env.TEST_APP_URL = urls.app;
   process.env.TEST_ADMIN_URL = urls.admin;
   const u = new URL(process.env.REDIS_URL ?? "redis://localhost:6379");
   u.pathname = "/8";

@@ -86,6 +86,8 @@ const OPEN = ["trial", "active", "past_due", "read_only"];
  */
 /** The booking page's marketing tick box (apps/booking i18n `optIn`, shown in the client's language; English here). */
 const BOOKING_PAGE_OPT_IN = 'Booking page tick box: "Send me offers and news"';
+/** The booking page's WhatsApp tick box (apps/booking i18n `optInWhatsapp`, in the client's language; English here). */
+export const bookingPageWhatsAppWording = (salon: string) => `Booking page tick box: "Send me booking messages from ${salon} on WhatsApp"`;
 
 @Injectable()
 export class PublicService {
@@ -259,10 +261,10 @@ export class PublicService {
           deposits: payments != null,
           waitlistEnabled: settings?.waitlistEnabled ?? true,
           termsText: settings?.termsText ?? null,
-          /** For the Turnstile widget; null when the check is off. */
-          turnstileSiteKey: this.env.TURNSTILE_SECRET
-            ? (this.env.TURNSTILE_SITE_KEY ?? null)
-            : null,
+          /** The bot-check widget to draw (Turnstile or hCaptcha); null when the check is off. */
+          captcha: this.verification.captchaConfig(),
+          /** Older field, kept for booking pages built before CAPTCHA_PROVIDER: the Turnstile site key, else null. */
+          turnstileSiteKey: this.verification.captchaConfig()?.provider === "turnstile" ? (this.verification.captchaConfig()?.siteKey ?? null) : null,
         },
       };
     });
@@ -333,12 +335,25 @@ export class PublicService {
     return phone;
   }
 
-  /** POST /public/:slug/otp: text a code to the phone (Turnstile first; capped per phone, address and salon). */
+  /**
+   * The bot check for a booking or a waitlist entry (review finding 2). A salon that asks for a texted code had the
+   * client solve the bot check to get that code (otp above), and the widget's token is spent by then: a request that
+   * carries a code is checked by the code instead (right, or 400 with nothing done), never by a second token. Without a
+   * code, the bot check as usual (and a salon asking for codes still refuses the booking below, OTP_REQUIRED, unless
+   * this phone showed a code a moment ago).
+   */
+  private async humanOrCode(requireOtp: boolean, tenantId: string, phone: string, body: { otpCode?: string; captchaToken?: string; turnstileToken?: string }, ip: string): Promise<void> {
+    if (requireOtp && body.otpCode) return this.verification.check(tenantId, phone, body.otpCode);
+    await this.verification.human(body.captchaToken ?? body.turnstileToken, ip, "booking");
+  }
+
+  /** POST /public/:slug/otp: text a code to the phone (address cap, then the bot check; then capped per phone and salon). */
   async otp(slug: string, body: PublicOtp, ip: string) {
     const { id: tenantId } = await this.tenantOf(slug);
-    await this.verification.human(body.turnstileToken, ip);
+    await this.verification.countCodeRequest(ip);
+    await this.verification.human(body.captchaToken ?? body.turnstileToken, ip, "otp");
     const { t } = await this.salon(tenantId);
-    return this.verification.send(tenantId, t.name, this.phoneOf(body.phone, t.country), ip);
+    return this.verification.send(tenantId, t.name, this.phoneOf(body.phone, t.country));
   }
 
   /**
@@ -357,13 +372,14 @@ export class PublicService {
       });
     // Pronto's limit: 20 booking attempts per address in 10 minutes.
     await this.bf.consume("public-book", ip, { max: 20, windowS: 600 });
-    await this.verification.human(body.turnstileToken, ip);
     const { t, settings } = await this.salon(tenantId);
     const phone = this.phoneOf(body.phone, t.country);
+    await this.humanOrCode(Boolean(settings?.requireOtp), tenantId, phone, body, ip);
     await withTenant(this.prisma, tenantId, (tx) => this.checkChoice(tx, tenantId, body));
     if (settings?.requireOtp) await this.verification.check(tenantId, phone, body.otpCode);
 
     const clientId = await this.clientFor(tenantId, phone, body, ip);
+    if (body.optInWhatsapp) await this.whatsappFromBookingPage(tenantId, clientId, t.name);
     // A deposit to pay: the booking is held as pending until it's paid (PaymentsService).
     const needsDeposit = await this.payments.wouldNeedDeposit(tenantId, body.serviceIds);
     const token = randomToken(32);
@@ -447,7 +463,18 @@ export class PublicService {
    */
   async bookFromWhatsApp(
     tenantId: string,
-    d: { phone: string; name: string; serviceIds: string[]; staffId: string; startsAt: string; optInWhatsapp: boolean; optInWording: string; source?: "whatsapp" | "voice" },
+    d: {
+      phone: string;
+      name: string;
+      serviceIds: string[];
+      staffId: string;
+      startsAt: string;
+      optInWhatsapp: boolean;
+      optInWording: string;
+      source?: "whatsapp" | "voice";
+      /** A family member on this number the client chose (acceptance #24; the caller found them by the number). */
+      clientId?: string;
+    },
   ) {
     const t0 = await withTenant(this.prisma, tenantId, (tx) =>
       tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true, enabledModules: true, slug: true } }),
@@ -458,7 +485,8 @@ export class PublicService {
     const { t, settings } = await this.salon(tenantId);
     await withTenant(this.prisma, tenantId, (tx) => this.checkChoice(tx, tenantId, d));
     const [firstName, ...rest] = d.name.trim().split(/\s+/);
-    const clientId = await this.clientFor(tenantId, d.phone, { firstName: firstName || "WhatsApp", lastName: rest.join(" ") || undefined, email: undefined, optInMarketing: false }, "");
+    const member = d.clientId ? await withTenant(this.prisma, tenantId, (tx) => tx.client.findFirst({ where: { tenantId, id: d.clientId, deletedAt: null }, select: { id: true } })) : null;
+    const clientId = member?.id ?? (await this.clientFor(tenantId, d.phone, { firstName: firstName || "WhatsApp", lastName: rest.join(" ") || undefined, email: undefined, optInMarketing: false }, ""));
     if (d.optInWhatsapp)
       await withTenant(this.prisma, tenantId, async (tx) => {
         await tx.$queryRaw`SELECT set_config('app.consent_source', 'whatsapp_flow', true), set_config('app.consent_wording', ${d.optInWording.slice(0, 200)}, true)`;
@@ -805,7 +833,6 @@ export class PublicService {
         message: "This salon isn't taking online bookings right now",
       });
     await this.bf.consume("public-waitlist", ip, { max: 10, windowS: 600 });
-    await this.verification.human(body.turnstileToken, ip);
     const { t, settings } = await this.salon(tenantId);
     if (settings && !settings.waitlistEnabled)
       throw new NotFoundException({
@@ -813,6 +840,7 @@ export class PublicService {
         message: "This salon doesn't keep a waitlist",
       });
     const phone = this.phoneOf(body.phone, t.country);
+    await this.humanOrCode(Boolean(settings?.requireOtp), tenantId, phone, body, ip);
     await withTenant(this.prisma, tenantId, (tx) =>
       this.checkChoice(tx, tenantId, {
         serviceIds: [body.serviceId],
@@ -910,6 +938,18 @@ export class PublicService {
   /** The booking page's tick box, as the client saw it (CASL record, PLAN.md review log #44). */
   private async consentFromBookingPage(tx: Tx) {
     await tx.$queryRaw`SELECT set_config('app.consent_source', 'booking_page', true), set_config('app.consent_wording', ${BOOKING_PAGE_OPT_IN}, true)`;
+  }
+
+  /**
+   * The booking page's WhatsApp tick box (Phase 17, review of acceptance #3): Meta's opt-in, which names the salon, so
+   * booking messages may go by WhatsApp (opt_in_whatsapp, recorded with these words). It is about booking messages only:
+   * it never clears a STOP's marketing_unsubscribed_at, so it doesn't bring marketing back (CASL; QA rule B).
+   */
+  private async whatsappFromBookingPage(tenantId: string, clientId: string, salon: string) {
+    await withTenant(this.prisma, tenantId, async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.consent_source', 'booking_page', true), set_config('app.consent_wording', ${bookingPageWhatsAppWording(salon).slice(0, 200)}, true)`;
+      await tx.client.updateMany({ where: { tenantId, id: clientId, optInWhatsapp: false }, data: { optInWhatsapp: true } });
+    });
   }
 
   private async clientFor(

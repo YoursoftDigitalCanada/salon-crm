@@ -107,7 +107,7 @@ describe("WhatsApp broadcasts", () => {
     expect((await get(s, id)).whatsapp).toMatchObject({ status: "approved", current: true });
 
     const [ann, ben] = [phone(), phone()];
-    const annId = await client(s, "Ann", { phone: ann, optInWhatsapp: true });
+    const annId = await client(s, "Ann", { phone: ann, optInWhatsapp: true, optInMarketing: true }); // QA B: WhatsApp marketing needs marketing consent too
     await client(s, "Ben", { phone: ben, optInMarketing: true }); // may get marketing, but not on WhatsApp
     await client(s, "Cara", { optInWhatsapp: false, email: `cara.${Date.now()}@example.com` }); // no phone
     const aud = await call(h, "GET", "/campaigns/audience?channel=whatsapp", { token: s.token });
@@ -139,11 +139,11 @@ describe("WhatsApp broadcasts", () => {
     for (let i = 0; i < 52; i++) {
       const p = phone();
       people.push(p);
-      await client(s, `Guest${i}`, { phone: p, optInWhatsapp: true });
+      await client(s, `Guest${i}`, { phone: p, optInWhatsapp: true, optInMarketing: true }); // QA B
     }
     // Zed wrote to the salon an hour ago: inside his 24 hours, he takes no room.
     const zed = phone();
-    await client(s, "Zed", { phone: zed, optInWhatsapp: true });
+    await client(s, "Zed", { phone: zed, optInWhatsapp: true, optInMarketing: true }); // QA B
     expect((await say(s, zed, "Do you open on Sunday?")).statusCode).toBe(200);
     await new Promise((r) => setTimeout(r, 300));
 

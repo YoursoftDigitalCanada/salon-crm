@@ -686,7 +686,7 @@ export class ReportsService {
       const t = a.tenantId;
       const tz = c.timezone;
       const staffItem = (alias: string) =>
-        c.staffId ? Prisma.sql`AND EXISTS (SELECT 1 FROM appointment_items it WHERE it.tenant_id = ${alias}.tenant_id AND it.appointment_id = ${alias}.id AND it.deleted_at IS NULL AND it.staff_id = ${c.staffId}::uuid)` : Prisma.empty;
+        c.staffId ? Prisma.sql`AND EXISTS (SELECT 1 FROM appointment_items it WHERE it.tenant_id = ${Prisma.raw(alias)}.tenant_id AND it.appointment_id = ${Prisma.raw(alias)}.id AND it.deleted_at IS NULL AND it.staff_id = ${c.staffId}::uuid)` : Prisma.empty;
       const visits = await tx.$queryRaw<{ m: string; d: string; rebooked: boolean }[]>`
         SELECT to_char((ap.starts_at AT TIME ZONE ${tz})::date, 'YYYY-MM') AS m, ${dayOf("ap.starts_at", tz)} AS d,
                EXISTS (SELECT 1 FROM appointments nx

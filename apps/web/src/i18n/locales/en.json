@@ -880,7 +880,28 @@
       "newBookings": "New online bookings",
       "newBookingsSub": "Each booking made on your booking page.",
       "schedule": "My schedule for tomorrow",
-      "scheduleSub": "Your appointments for the next day, in the evening."
+      "scheduleSub": "Your appointments for the next day, in the evening.",
+      "lowStock": "Low stock",
+      "lowStockSub": "When a product drops below its low-stock level."
+    },
+    "tgAlerts": {
+      "title": "Telegram alerts",
+      "sub": "Your salon's Telegram bot in your own chat: low-stock alerts.",
+      "connected": "Connected",
+      "unavailable": "Connect the salon's Telegram bot first (Settings → Channels).",
+      "how": "Connect your Telegram",
+      "howSub": "Get a one-time link and open it in Telegram, then press Start.",
+      "connect": "Connect my Telegram",
+      "newCode": "New link",
+      "send": "Open the link, or send \"{{text}}\" to {{bot}} on Telegram",
+      "until": "The link works once, until {{time}}.",
+      "open": "Open Telegram",
+      "linked": "The bot writes to your Telegram chat.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect your Telegram?",
+      "disconnectBody": "The bot stops writing to this chat. You can connect again any time.",
+      "lowStock": "Low stock",
+      "lowStockSub": "When a product drops below its low-stock level."
     },
     "aiTest": {
       "title": "Test call",
@@ -909,6 +930,48 @@
         "agent": "Your receptionist ended the call.",
         "failed": "The call failed. Try again."
       }
+    },
+    "data": {
+      "ownerOnly": "Only the salon's owner can export all its data or delete it.",
+      "exportTitle": "Export all your data",
+      "exportSub": "One .zip with every client, booking, sale, message and setting (as JSON and spreadsheet files) and your stored files. Passwords and connected-service keys are left out.",
+      "export": "Export everything",
+      "exporting": "Preparing your export…",
+      "rows_one": "{{count}} row",
+      "rows_other": "{{count}} rows",
+      "download": "Download",
+      "status": {
+        "queued": "Waiting to start",
+        "running": "Preparing…",
+        "completed": "Ready",
+        "failed": "Failed"
+      },
+      "deleteTitle": "Delete this salon",
+      "deleteSub": "The salon closes at once for your whole team and its booking page. You can restore it for {{days}} days; after that it and its files are erased for good. Cancel your subscription first.",
+      "delete": "Delete salon",
+      "deleteConfirmTitle": "Delete this salon?",
+      "deleteConfirmBody": "Everyone loses access now. After {{days}} days all of its data is erased and can't be brought back. Export your data first if you want a copy.",
+      "typeSlug": "Type {{slug}} to confirm",
+      "password": "Your password",
+      "passwordHint": "Leave empty if you sign in with Google.",
+      "deleteForGood": "Delete salon",
+      "deletedTitle": "Salon deleted",
+      "deletedBody": "You can restore it until {{date}}. After that it is erased for good.",
+      "restore": "Restore salon",
+      "restored": "Restored. The salon is open again.",
+      "continue": "Continue",
+      "exportConfirmTitle": "Export all of the salon's data?",
+      "exportConfirmBody": "Confirm it's you: the archive holds every client's details. It's kept for {{days}} days, then deleted.",
+      "exportStart": "Start export",
+      "emailCode": "Code from your email",
+      "sendCode": "Email me a code",
+      "codeSent": "We emailed you a 6-digit code. It works for 10 minutes.",
+      "totpCode": "Code from your authenticator app",
+      "expired": "Expired: deleted after {{days}} days",
+      "deletedSalonsTitle": "Deleted salons",
+      "deletedSalonsSub": "Salons you deleted can be restored until the date shown. After that they are erased for good.",
+      "restoreUntil": "Can be restored until {{date}}",
+      "openSalon": "Open salon"
     }
   },
   "clients": {
@@ -1019,6 +1082,7 @@
       "lastName": "Last name",
       "phone": "Phone",
       "phoneHint": "With country code, e.g. +91 98765 43210",
+      "phoneHintLocal": "With country code, or a local number in your salon's country, e.g. {{example}}",
       "email": "Email",
       "gender": "Gender",
       "birthday": "Birthday",
@@ -1075,7 +1139,8 @@
         "packages": "Packages",
         "memberships": "Memberships",
         "marketing": "Marketing",
-        "calls": "Calls"
+        "calls": "Calls",
+        "household": "Household"
       }
     },
     "timeline": {
@@ -1429,6 +1494,18 @@
       "queue": "Queue the call",
       "queuedToast": "Call to {{name}} queued",
       "alreadyQueued": "A call to {{name}} for this reason is already queued."
+    },
+    "household": {
+      "holder": "Holds {{phone}}",
+      "sharesNumber": "Shares this number",
+      "alone": "Nobody else on this number",
+      "aloneBody": "Add a family member who books with this phone number: the WhatsApp bot and the phone receptionist will ask who each booking is for.",
+      "noNumber": "This client has no phone number to share: add one first.",
+      "add": "Add family member on this number",
+      "addButton": "Add family member",
+      "unlink": "Unlink",
+      "unlinkTitle": "Unlink {{name}}?",
+      "unlinkBody": "{{name}} stays a client, without a phone number, and no longer shares this one."
     }
   },
   "calendar": {
@@ -3130,7 +3207,7 @@
     "assignMe": "Me",
     "unassign": "Nobody",
     "yours": "Assigned to you",
-    "withWho": "With {{who}}",
+    "withWho": "Assigned to {{who}}",
     "snoozeIt": "Snooze",
     "snoozedTill": "Snoozed until {{when}}",
     "snooze": {

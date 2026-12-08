@@ -3,14 +3,13 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import {
   BadRequestException,
-  ForbiddenException,
   Inject,
   Injectable,
-  Logger,
 } from "@nestjs/common";
 import { OTP_LENGTH, OTP_MAX_ATTEMPTS, OTP_TTL_MIN } from "@salon/shared";
 import type { Redis } from "ioredis";
 import { BruteForceService } from "../../common/brute-force.service";
+import { type CaptchaAction, CaptchaService } from "../../common/captcha.service";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
 import { SmsService } from "../sms/sms.service";
@@ -33,13 +32,12 @@ const field = (name: string, message: string, code = "VALIDATION_ERROR") =>
 
 @Injectable()
 export class VerificationService {
-  private readonly log = new Logger("PublicVerification");
-
   constructor(
     @Inject(ENV) private readonly env: Env,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly bf: BruteForceService,
     private readonly sms: SmsService,
+    private readonly captcha: CaptchaService,
   ) {}
 
   private hash(tenantId: string, phone: string, code: string) {
@@ -50,52 +48,36 @@ export class VerificationService {
   private key = (tenantId: string, phone: string) => `otp:${tenantId}:${phone}`;
   private okKey = (tenantId: string, phone: string) => `otp-ok:${tenantId}:${phone}`;
 
-  /**
-   * Cloudflare Turnstile: the widget's token, checked with Cloudflare. Skipped when no secret is set (MOCKED until a
-   * Turnstile site exists); a set secret and a missing or rejected token is 403 CAPTCHA_FAILED.
-   */
-  async human(token: string | undefined, ip: string): Promise<void> {
-    if (!this.env.TURNSTILE_SECRET) return;
-    const refuse = () =>
-      new ForbiddenException({
-        code: "CAPTCHA_FAILED",
-        message: "Please confirm you're not a robot and try again",
-      });
-    if (!token) throw refuse();
-    let ok = false;
-    try {
-      const r = await fetch(this.env.TURNSTILE_VERIFY_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          secret: this.env.TURNSTILE_SECRET,
-          response: token,
-          remoteip: ip,
-        }),
-        signal: AbortSignal.timeout(8_000),
-      });
-      ok = r.ok && ((await r.json()) as { success?: boolean }).success === true;
-    } catch (err) {
-      this.log.warn(`turnstile check failed: ${String(err)}`);
-    }
-    if (!ok) throw refuse();
+  /** The bot check (CaptchaService: Turnstile, hCaptcha or none, from CAPTCHA_PROVIDER); 403 CAPTCHA_FAILED. */
+  async human(token: string | undefined, ip: string, action: CaptchaAction): Promise<void> {
+    await this.captcha.verify(token, ip, action);
   }
 
-  /** Text a code. A new code replaces the last one. */
+  /**
+   * The per-address code limit, counted before the bot check (review finding 15): a flood of requests with bad tokens is
+   * capped here instead of each reaching the bot-check provider. send() checks the phone and salon caps after.
+   */
+  async countCodeRequest(ip: string): Promise<void> {
+    await this.bf.consume("otp-ip", ip, OTP_LIMITS.ip);
+  }
+
+  /** The widget the booking page draws (null when the check is off). */
+  captchaConfig() {
+    return this.captcha.config();
+  }
+
+  /** Text a code. A new code replaces the last one. The per-address cap is counted first (countCodeRequest). */
   async send(
     tenantId: string,
     salonName: string,
     phone: string,
-    ip: string,
   ): Promise<{ sent: true; expiresInS: number }> {
-    await this.bf.assertAllowed("otp-phone-salon", `${tenantId}:${phone}`, OTP_LIMITS.phoneSalon);
-    await this.bf.assertAllowed("otp-phone", phone, OTP_LIMITS.phone);
-    await this.bf.assertAllowed("otp-ip", ip, OTP_LIMITS.ip);
-    await this.bf.assertAllowed("otp-salon", tenantId, OTP_LIMITS.salon);
-    await this.bf.hit("otp-phone-salon", `${tenantId}:${phone}`, OTP_LIMITS.phoneSalon);
-    await this.bf.hit("otp-phone", phone, OTP_LIMITS.phone);
-    await this.bf.hit("otp-ip", ip, OTP_LIMITS.ip);
-    await this.bf.hit("otp-salon", tenantId, OTP_LIMITS.salon);
+    // The phone and salon caps, checked and counted atomically, all or none (QA finding 1: parallel sends can't pass).
+    await this.bf.consumeAll([
+      { scope: "otp-phone-salon", id: `${tenantId}:${phone}`, limit: OTP_LIMITS.phoneSalon },
+      { scope: "otp-phone", id: phone, limit: OTP_LIMITS.phone },
+      { scope: "otp-salon", id: tenantId, limit: OTP_LIMITS.salon },
+    ]);
     const code = String(randomInt(10 ** (OTP_LENGTH - 1), 10 ** OTP_LENGTH));
     const key = this.key(tenantId, phone);
     await this.redis
@@ -113,15 +95,20 @@ export class VerificationService {
     return { sent: true, expiresInS: OTP_TTL_MIN * 60 };
   }
 
-  /** Has this phone shown a code lately (for this salon)? */
-  async verified(tenantId: string, phone: string): Promise<boolean> {
-    return (await this.redis.exists(this.okKey(tenantId, phone))) === 1;
-  }
-
-  /** Check a code: right, the phone counts as verified for a while; wrong, a try is used up. */
+  /**
+   * Check a code: right, the phone counts as verified for a while (a booking and a waitlist join can follow the same
+   * code); wrong, a try is used up. QA review: within that while the same code must still be sent (its hash is kept),
+   * so a verified phone doesn't book with any code at all ("000000"); wrong ones there count toward the same cap.
+   */
   async check(tenantId: string, phone: string, code: string | undefined): Promise<void> {
-    if (await this.verified(tenantId, phone)) return;
     if (!code) throw field("otpCode", "Enter the code we texted you", "OTP_REQUIRED");
+    const ok = this.okKey(tenantId, phone);
+    const verified = await this.redis.hget(ok, "h");
+    if (verified) {
+      if (this.same(this.hash(tenantId, phone, code), verified)) return;
+      if ((await this.redis.hincrby(ok, "n", 1)) >= OTP_MAX_ATTEMPTS) await this.redis.del(ok);
+      throw field("otpCode", "That code isn't right", "OTP_WRONG");
+    }
     const key = this.key(tenantId, phone);
     const stored = await this.redis.hget(key, "h");
     if (!stored) throw field("otpCode", "That code has expired. Ask for a new one.", "OTP_EXPIRED");
@@ -131,14 +118,19 @@ export class VerificationService {
       await this.redis.del(key);
       throw field("otpCode", "Too many wrong codes. Ask for a new one.", "OTP_EXPIRED");
     }
-    const a = Buffer.from(this.hash(tenantId, phone, code), "hex");
-    const b = Buffer.from(stored, "hex");
-    if (a.length !== b.length || !timingSafeEqual(a, b))
-      throw field("otpCode", "That code isn't right", "OTP_WRONG");
+    if (!this.same(this.hash(tenantId, phone, code), stored)) throw field("otpCode", "That code isn't right", "OTP_WRONG");
     await this.redis
       .multi()
       .del(key)
-      .set(this.okKey(tenantId, phone), "1", "EX", VERIFIED_S)
+      .del(ok)
+      .hset(ok, { h: stored, n: "0" })
+      .expire(ok, VERIFIED_S)
       .exec();
+  }
+
+  private same(hexA: string, hexB: string): boolean {
+    const a = Buffer.from(hexA, "hex");
+    const b = Buffer.from(hexB, "hex");
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 }

@@ -24,19 +24,37 @@ export const QUICK_REPLY_LIMITS = { title: 60, body: 1000 } as const;
 export const SNOOZE_MAX_DAYS = 30;
 
 /**
- * A client's whole message, read as a keyword (CASL s.11: a way out that is simple and quick): case, spaces and
- * punctuation aside. Twilio's own opt-out words (it answers these itself on a Twilio number) and the French "ARRÊT";
- * "YES" is left out, a client says it to confirm a booking.
+ * A client's whole message, read as a keyword (CASL s.11: a way out that is simple and quick): case, spaces, accents and
+ * punctuation aside, after NFKC (full-width and other look-alike letters count as the plain ones). On WhatsApp,
+ * Telegram and Viber only clear opt-out words count (Phase 17 review item 3): STOP, STOPALL, UNSUBSCRIBE and the French
+ * ARRÊT, ARRÊTER and DÉSABONNER; "Cancel" there is a client wanting to cancel a booking, for the bot or the team. A text
+ * message also takes Twilio's own list (CANCEL, END, QUIT), which a Twilio number answers itself. "YES" is left out, a
+ * client says it to confirm a booking. START, UNSTOP and the French RECOMMENCER opt back in.
  */
-export const STOP_WORDS = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "ARRET"] as const;
-export const START_WORDS = ["START", "UNSTOP"] as const;
-export function keywordOf(text: string): "stop" | "start" | null {
-  const w = text
+export const STOP_WORDS = ["STOP", "STOPALL", "UNSUBSCRIBE", "ARRET", "ARRETER", "DESABONNER"] as const;
+/** Twilio's opt-out words that only a text message reads as STOP. */
+export const SMS_STOP_WORDS = ["CANCEL", "END", "QUIT"] as const;
+export const START_WORDS = ["START", "UNSTOP", "RECOMMENCER"] as const;
+/** The French keywords, so the answer to one can be in French. */
+export const FRENCH_KEYWORDS = ["ARRET", "ARRETER", "DESABONNER", "RECOMMENCER"] as const;
+
+/** The message as a keyword would be compared: NFKC, no accents, letters only, upper case. */
+export function keywordWord(text: string): string {
+  return text
+    .normalize("NFKC")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^A-Za-z]/g, "")
     .toUpperCase();
+}
+
+/** STOP or START, on this channel (default: a chat channel, where Twilio's CANCEL/END/QUIT aren't opt-outs). */
+export function keywordOf(text: string, channel: InboxChannel | "chat" = "chat"): "stop" | "start" | null {
+  // Telegram's "/start" (with or without a link's code) is what opening a bot sends, not a consent to marketing.
+  if (/^\s*\/start(?:@\w+)?(?:\s|$)/i.test(text)) return null;
+  const w = keywordWord(text);
   if ((STOP_WORDS as readonly string[]).includes(w)) return "stop";
+  if (channel === "sms" && (SMS_STOP_WORDS as readonly string[]).includes(w)) return "stop";
   if ((START_WORDS as readonly string[]).includes(w)) return "start";
   return null;
 }

@@ -47,7 +47,7 @@ test("a WhatsApp workflow step sends the approved template; its Unsubscribe link
   await page.getByRole("switch", { name: "Turn on WhatsApp nudge" }).click();
   await expect(page.getByRole("switch", { name: "Turn off WhatsApp nudge" })).toHaveAttribute("aria-checked", "true");
 
-  const client = await call(page, s.token, "/clients", { firstName: "Leena", lastName: "Shah", phone: `+91${phone()}`, optInWhatsapp: true });
+  const client = await call(page, s.token, "/clients", { firstName: "Leena", lastName: "Shah", phone: `+91${phone()}`, optInWhatsapp: true, optInMarketing: true });
   const appt = await call(page, s.token, "/appointments", { serviceIds: [s.cut], staffId: s.asha, startsAt: at("10:00"), clientId: client.id });
   await call(page, s.token, `/appointments/${appt.id}/complete`, {});
 

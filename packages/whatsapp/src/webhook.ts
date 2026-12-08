@@ -109,6 +109,19 @@ export interface WaQualityEvent {
   limit: string | null;
 }
 
+/**
+ * A user stopped or resumed marketing messages from the business in WhatsApp itself (the "Stop promotions" choice;
+ * field user_preferences, category marketing_messages, value stop | resume; Meta's webhooks reference, read
+ * 2026-12-09). `address` is "+" and the wa_id, else the user id when the number is hidden.
+ */
+export interface WaPreferenceEvent {
+  kind: "preference";
+  phoneNumberId: string;
+  address: string;
+  value: "stop" | "resume";
+  at: Date;
+}
+
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -124,7 +137,7 @@ function pricingOf(raw: unknown): WaStatus["pricing"] {
   return category && type ? { category, type, model: str(p.pricing_model) } : null;
 }
 
-export type WaWebhookItem = WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent | WaCoexistEvent;
+export type WaWebhookItem = WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent | WaCoexistEvent | WaPreferenceEvent;
 
 export function waParseWebhook(body: unknown): WaWebhookItem[] {
   const root = obj(body);
@@ -168,6 +181,20 @@ export function waParseWebhook(body: unknown): WaWebhookItem[] {
           event,
           reason: why.length ? why.join(": ") : null,
         });
+        continue;
+      }
+      if (c.field === "user_preferences") {
+        const v = obj(c.value);
+        const phoneNumberId = str(obj(v.metadata).phone_number_id);
+        if (!phoneNumberId) continue;
+        for (const raw of arr(v.user_preferences)) {
+          const p = obj(raw);
+          const value = p.value;
+          if (p.category !== "marketing_messages" || (value !== "stop" && value !== "resume")) continue;
+          const waId = str(p.wa_id);
+          const address = waId ? `+${waId.replace(/^\+/, "")}` : str(p.user_id);
+          if (address) out.push({ kind: "preference", phoneNumberId, address, value, at: when(p.timestamp) });
+        }
         continue;
       }
       if (c.field !== "messages") continue;

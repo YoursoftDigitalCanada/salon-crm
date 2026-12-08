@@ -71,6 +71,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('activity.changed', () => void qc.invalidateQueries({ queryKey: ['activity'] }))
     // A team member linked or unlinked their phone from WhatsApp itself (review log #69).
     s.on('team_whatsapp.changed', () => void qc.invalidateQueries({ queryKey: ['me', 'whatsapp-alerts'] }))
+    // A team member linked their own Telegram chat from Telegram itself (Phase 17, acceptance #8).
+    s.on('team_telegram.changed', () => void qc.invalidateQueries({ queryKey: ['me', 'telegram-alerts'] }))
     // The message log: a message sent, failed or tried again.
     s.on('notifications.log', () => void qc.invalidateQueries({ queryKey: ['messaging'] }))
     // Workflows changed or one ran: the list, its counts and the open run log refetch.

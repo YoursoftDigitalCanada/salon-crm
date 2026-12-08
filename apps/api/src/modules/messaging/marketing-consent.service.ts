@@ -39,7 +39,12 @@ type ConsentFields = { optInMarketing: boolean; optInEmail: boolean; optInSms: b
 
 /** May this client get marketing by this channel now? (CASL: express consent, else a purchase in the last two years.) */
 export function consentOf(c: ConsentFields, channel: MarketingChannel, now = Date.now(), opts: { expressOnly?: boolean } = {}): Consent {
-  const own = channel === "email" ? c.optInEmail : channel === "sms" ? c.optInSms : channel === "whatsapp" ? c.optInWhatsapp : false;
+  // WhatsApp (Phase 17, QA decision B): opt_in_whatsapp is Meta's opt-in to the salon's WhatsApp messages (booking
+  // updates, reminders, the e-bill), never consent to marketing. Marketing there needs it and consent to marketing:
+  // the express opt_in_marketing, or implied consent not ended by an unsubscribe. The booking-updates tick boxes (the
+  // Flow's and the booking page's) set only opt_in_whatsapp, so after a STOP they bring no marketing back.
+  if (channel === "whatsapp" && !c.optInWhatsapp) return { ok: false, reason: "The client hasn't opted in to WhatsApp" };
+  const own = channel === "email" ? c.optInEmail : channel === "sms" ? c.optInSms : false;
   if (c.optInMarketing || own) return { ok: true, basis: "express" };
   if (c.marketingUnsubscribedAt) return { ok: false, reason: "The client unsubscribed" };
   // Phase 13 review item 5: a promotional AI call (and the message after one) from a salon in Canada needs express

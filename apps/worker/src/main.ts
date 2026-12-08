@@ -1,6 +1,6 @@
 import { fakeCallAi } from "@salon/ai-tools";
 import { createPrisma } from "@salon/db";
-import { EnvError } from "@salon/server-kit";
+import { EnvError, flushSentry, initSentry, postgresCheck, redisCheck } from "@salon/server-kit";
 import { readWorkerEnv } from "./env";
 import { connectionFromUrl, startVoiceWorkers, startWorkers } from "./queues";
 import { fakeTwilioCalls } from "./voice/dial";
@@ -15,9 +15,12 @@ import { startStatsWorkers } from "./stats/queues";
 import { statsPrismaOptions } from "./stats/rebuild";
 import { startBillingWorkers } from "./billing/queues";
 import { mailSender } from "./billing/mail";
+import { startHealthServer } from "./health";
 
 async function main() {
   const env = readWorkerEnv();
+  // Phase 17: Sentry (when SENTRY_DSN is set) gets every console.error, which is where each failed job is reported.
+  initSentry({ dsn: env.SENTRY_DSN, service: "worker", environment: env.SENTRY_ENVIRONMENT, release: process.env.RELEASE ?? process.env.npm_package_version, captureConsoleErrors: true });
   const connection = connectionFromUrl(env.REDIS_URL);
   const workers = startWorkers(connection, env.QUEUE_PREFIX);
   await workers.systemQueue.upsertJobScheduler("heartbeat", { every: 60_000 }, { name: "heartbeat", data: { kind: "heartbeat", at: "" } });
@@ -67,11 +70,16 @@ async function main() {
   void backfillLeadPhones(prisma)
     .then((r) => r.filled && console.log(`[worker] lead phones backfilled: ${r.filled} of ${r.scanned}`))
     .catch((err: unknown) => console.error(`[worker] lead phone backfill: ${String(err)}`));
+  // Phase 17: health, readiness and metrics on the private network (infra/docker-compose.prod.yml checks /ready).
+  const health = env.WORKER_HEALTH_PORT
+    ? await startHealthServer({ port: env.WORKER_HEALTH_PORT, version: process.env.npm_package_version ?? "0.1.0", checks: { postgres: postgresCheck(env.DATABASE_URL), redis: redisCheck(env.REDIS_URL) } })
+    : null;
   console.log("worker started");
   const stop = async () => {
+    health?.close();
     await Promise.allSettled([voice.close(), push.close(), leads.close(), stats.close(), billing.close(), workers.close()]);
     redis.disconnect();
-    await Promise.allSettled([prisma.$disconnect(), statsPrisma.$disconnect()]);
+    await Promise.allSettled([prisma.$disconnect(), statsPrisma.$disconnect(), flushSentry()]);
     process.exit(0);
   };
   process.on("SIGTERM", () => void stop());

@@ -48,6 +48,7 @@ const KIND_ICON = {
   review_unhappy: ['star', 'red'],
   staff_late: ['clock', 'amber'],
   chat_message: ['chat', 'blue'],
+  inbox_assigned: ['chat', 'accent'],
   task_assigned: ['check', 'accent'],
   task_due: ['clock', 'amber'],
   lead_new: ['sparkle', 'accent'],

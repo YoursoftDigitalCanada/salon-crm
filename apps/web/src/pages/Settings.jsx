@@ -18,6 +18,7 @@ import OnlineBookingPanel from './settings/OnlineBookingPanel'
 import ConsentPanel from './settings/ConsentPanel'
 import ServicesPanel from './settings/ServicesPanel'
 import StaffPanel from './settings/StaffPanel'
+import DataPanel from './settings/DataPanel'
 import '../styles/pages/settings.css'
 
 const TABS = [
@@ -39,6 +40,8 @@ const TABS = [
   { id: 'notifications', label: 'Notifications', icon: 'bell', hint: 'Email, push and in-app', panel: NotificationsPanel },
   { id: 'team', label: 'Team', icon: 'users', hint: 'Members, roles and seats', panel: TeamPanel },
   { id: 'billing', label: 'Billing', icon: 'receipt', hint: 'Plan, usage and invoices', panel: BillingPanel },
+  // Phase 17: the owner's full export and salon deletion.
+  { id: 'data', label: 'Your data', icon: 'download', hint: 'Export everything or delete the salon', panel: DataPanel },
 ]
 
 /** #/settings/<tab> — every tab is linkable; switching updates the URL. */

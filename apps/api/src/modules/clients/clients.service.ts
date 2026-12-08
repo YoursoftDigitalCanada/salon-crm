@@ -1,10 +1,11 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { PG, pgErrorCode, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
-import { type ClientBulk, type ClientCreate, type ClientFilter, clientFilterSchema, type ClientListQuery, type ClientNoteCreate, type ClientNoteUpdate, type ClientUpdate, type SegmentCreate, type SegmentUpdate, type TagCreate, type TagUpdate } from "@salon/shared";
+import { type ClientBulk, type ClientCreate, type ClientFilter, clientFilterSchema, type ClientListQuery, type ClientNoteCreate, type ClientNoteUpdate, type ClientUpdate, phoneExample, type SegmentCreate, type SegmentUpdate, type TagCreate, type TagUpdate } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
+import { normalisePhone } from "./import-format";
 
 const notFound = (what: string, field?: string) =>
   new NotFoundException({ code: "NOT_FOUND", message: `${what} not found`, ...(field ? { fields: { [field]: [`${what} not found`] } } : {}) });
@@ -127,6 +128,21 @@ export class ClientsService {
     return c;
   }
 
+  /**
+   * A phone typed the local way ("416-555-0123", "(416) 555 0123") is read in the salon's country and kept in E.164, as
+   * a client import does (Phase 17); one that can't be read is refused with an example from the salon's country.
+   */
+  private async localPhone<T extends { phone?: string | null }>(tx: Tx, tenantId: string, d: T): Promise<T> {
+    if (!d.phone || /^\+[1-9]\d{6,14}$/.test(d.phone)) return d;
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { country: true } });
+    const e164 = normalisePhone(d.phone, t.country);
+    if (!e164) {
+      const message = `Enter a valid phone number, e.g. ${phoneExample(t.country)}`;
+      throw new BadRequestException({ code: "VALIDATION_ERROR", message, fields: { phone: [message] } });
+    }
+    return { ...d, phone: e164 };
+  }
+
   /** A phone number belongs to one client per salon (families: the others go in the same household without one). */
   private async phoneFree(tx: Tx, tenantId: string, phone: string | null | undefined, except?: string) {
     if (!phone) return;
@@ -225,6 +241,7 @@ export class ClientsService {
 
   create(a: TenantAuth, d: ClientCreate) {
     return this.change(a, "client.create", "client", async (tx) => {
+      d = await this.localPhone(tx, a.tenantId, d);
       await this.checkLinks(tx, a.tenantId, d);
       await this.phoneFree(tx, a.tenantId, d.phone);
       const c = await tx.client.create({ data: { ...(columns(d) as Prisma.ClientUncheckedCreateInput), tenantId: a.tenantId, firstName: d.firstName } });
@@ -241,6 +258,7 @@ export class ClientsService {
       "client",
       async (tx) => {
         const before = await this.client(tx, a, id);
+        d = await this.localPhone(tx, a.tenantId, d);
         await this.checkLinks(tx, a.tenantId, d, id);
         if (d.phone !== undefined && d.phone !== before.phoneE164) await this.phoneFree(tx, a.tenantId, d.phone, id);
         await tx.client.update({ where: { id }, data: columns(d) });

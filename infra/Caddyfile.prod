@@ -20,26 +20,62 @@
 	}
 }
 
+# Phase 17 security pass (SECURITY.md "CSP and security headers"). One policy per site; each allows only what that app
+# loads: the bot check (Turnstile: challenges.cloudflare.com; hCaptcha: hcaptcha.com, *.hcaptcha.com, per their CSP
+# docs), the theme's Google font, the API (https and the realtime websocket) and voice hosts, Sentry, and images from
+# any https host (logos come from STORAGE_PUBLIC_URL, which is the operator's own bucket). React's style attributes need style-src 'unsafe-inline';
+# the dashboard's one inline script (the theme applied before first paint, apps/web/index.html) is allowed by its
+# hash, which apps/api/test/security-pass.spec.ts keeps in step. CSP_CONNECT_EXTRA (optional, space separated)
+# adds hosts such as a self-hosted Sentry. No Stripe.js: deposits and billing go to Stripe's own hosted pages, so neither
+# app loads js.stripe.com or frames hooks.stripe.com.
+(csp_web) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-/5RRHz+aPvbvtuvXdrbIaWggLHY0xfP2uZi/hMKv2tg=' https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://hcaptcha.com https://*.hcaptcha.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://api.{$DOMAIN} wss://api.{$DOMAIN} wss://voice.{$DOMAIN} https://voice.{$DOMAIN} https://hcaptcha.com https://*.hcaptcha.com https://*.sentry.io https://graph.facebook.com https://www.facebook.com {$CSP_CONNECT_EXTRA}; frame-src 'self' blob: https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), geolocation=(), microphone=(self), payment=(self)"
+		Cross-Origin-Opener-Policy same-origin-allow-popups
+	}
+}
+# The booking site is also shown inside salons' own websites (the iframe and widget snippets, apps/web/src/lib/embed.ts),
+# so any site may frame it: frame-ancestors * and no X-Frame-Options. Except a client's own pages (the manage link, the
+# review page and the unsubscribe link, apps/booking/src/App.tsx): those act with a secret link, so nobody may frame them
+# (clickjacking). The two matchers don't overlap, so the order Caddy runs them in doesn't matter. No inline script.
+(csp_booking) {
+	@framable not path /manage* /review* /unsubscribe*
+	header @framable Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com; style-src 'self' 'unsafe-inline' https://hcaptcha.com https://*.hcaptcha.com; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://api.{$DOMAIN} https://hcaptcha.com https://*.hcaptcha.com https://*.sentry.io {$CSP_CONNECT_EXTRA}; frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com; object-src 'none'; base-uri 'self'; form-action 'self' https:; frame-ancestors *"
+	@unframable path /manage* /review* /unsubscribe*
+	header @unframable {
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com; style-src 'self' 'unsafe-inline' https://hcaptcha.com https://*.hcaptcha.com; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://api.{$DOMAIN} https://hcaptcha.com https://*.hcaptcha.com https://*.sentry.io {$CSP_CONNECT_EXTRA}; frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com; object-src 'none'; base-uri 'self'; form-action 'self' https:; frame-ancestors 'none'"
+		X-Frame-Options DENY
+	}
+	header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(self)"
+}
+
 app.{$DOMAIN} {
 	import common
+	import csp_web
 	reverse_proxy web:80
 }
 
 api.{$DOMAIN} {
 	import common
-	# The certificate check is for Caddy on the internal network only.
-	@internal path /api/v1/internal/*
+	# The certificate check is for Caddy on the internal network only; so are the Prometheus metrics (Phase 17).
+	@internal path /api/v1/internal/* /api/v1/metrics
 	respond @internal 404
 	reverse_proxy api:4000
 }
 
 voice.{$DOMAIN} {
 	import common
+	# Prometheus scrapes the metrics on the internal network only (Phase 17).
+	@internal path /api/v1/metrics
+	respond @internal 404
 	reverse_proxy voice:4100
 }
 
 book.{$DOMAIN} {
 	import common
+	import csp_booking
 	reverse_proxy booking:80
 }
 
@@ -47,6 +83,7 @@ book.{$DOMAIN} {
 # from the host name; the ask endpoint above decides who gets a certificate.
 https:// {
 	import common
+	import csp_booking
 	tls {
 		on_demand
 	}

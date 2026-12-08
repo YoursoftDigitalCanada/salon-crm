@@ -3,6 +3,13 @@ FROM node:22-alpine AS build
 RUN corepack enable
 WORKDIR /repo
 ARG APP
+# Phase 17: Vite reads VITE_* at build time (infra/docker-compose.prod.yml passes them from .env). An argument that is
+# not passed stays unset, so the app's own default applies; VITE_API_URL must be passed (its default is localhost).
+ARG VITE_API_URL
+ARG VITE_BOOKING_HOST
+ARG VITE_GOOGLE_SIGNIN
+ARG VITE_SENTRY_DSN
+ARG VITE_SENTRY_ENVIRONMENT
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm --filter @salon/${APP} build && cp -r apps/${APP}/dist /site
 

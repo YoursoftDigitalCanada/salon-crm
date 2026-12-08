@@ -880,7 +880,28 @@
       "newBookings": "Novas marcações online",
       "newBookingsSub": "Cada marcação feita na sua página de marcações.",
       "schedule": "A minha agenda de amanhã",
-      "scheduleSub": "As suas marcações do dia seguinte, ao fim da tarde."
+      "scheduleSub": "As suas marcações do dia seguinte, ao fim da tarde.",
+      "lowStock": "Estoque baixo",
+      "lowStockSub": "Quando um produto fica abaixo do nível de estoque baixo."
+    },
+    "tgAlerts": {
+      "title": "Alertas do Telegram",
+      "sub": "O bot de Telegram do salão no seu próprio chat: alertas de estoque baixo.",
+      "connected": "Conectado",
+      "unavailable": "Conecte primeiro o bot de Telegram do salão (Configurações → Canais).",
+      "how": "Conecte seu Telegram",
+      "howSub": "Obtenha um link de uso único, abra-o no Telegram e toque em Iniciar.",
+      "connect": "Conectar meu Telegram",
+      "newCode": "Novo link",
+      "send": "Abra o link ou envie \"{{text}}\" para {{bot}} no Telegram",
+      "until": "O link funciona uma vez, até {{time}}.",
+      "open": "Abrir Telegram",
+      "linked": "O bot escreve no seu chat do Telegram.",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "Desconectar seu Telegram?",
+      "disconnectBody": "O bot deixa de escrever neste chat. Você pode se conectar de novo a qualquer momento.",
+      "lowStock": "Estoque baixo",
+      "lowStockSub": "Quando um produto fica abaixo do nível de estoque baixo."
     },
     "aiTest": {
       "title": "Chamada de teste",
@@ -909,6 +930,48 @@
         "agent": "A sua rececionista terminou a chamada.",
         "failed": "A chamada falhou. Tente novamente."
       }
+    },
+    "data": {
+      "ownerOnly": "Só o proprietário do salão pode exportar todos os seus dados ou eliminá-lo.",
+      "exportTitle": "Exportar todos os seus dados",
+      "exportSub": "Um .zip com cada cliente, marcação, venda, mensagem e definição (em ficheiros JSON e de folha de cálculo) e os seus ficheiros guardados. Palavras-passe e chaves dos serviços ligados ficam de fora.",
+      "export": "Exportar tudo",
+      "exporting": "A preparar a exportação…",
+      "rows_one": "{{count}} linha",
+      "rows_other": "{{count}} linhas",
+      "download": "Transferir",
+      "status": {
+        "queued": "À espera",
+        "running": "A preparar…",
+        "completed": "Pronto",
+        "failed": "Falhou"
+      },
+      "deleteTitle": "Eliminar este salão",
+      "deleteSub": "O salão fecha de imediato para toda a equipa e para a página de marcações. Pode restaurá-lo durante {{days}} dias; depois, o salão e os seus ficheiros são apagados de vez. Cancele primeiro a subscrição.",
+      "delete": "Eliminar salão",
+      "deleteConfirmTitle": "Eliminar este salão?",
+      "deleteConfirmBody": "Todos perdem o acesso agora. Após {{days}} dias todos os dados são apagados e não podem ser recuperados. Exporte os dados primeiro se quiser uma cópia.",
+      "typeSlug": "Escreva {{slug}} para confirmar",
+      "password": "A sua palavra-passe",
+      "passwordHint": "Deixe vazio se entra com o Google.",
+      "deleteForGood": "Eliminar salão",
+      "deletedTitle": "Salão eliminado",
+      "deletedBody": "Pode restaurá-lo até {{date}}. Depois é apagado de vez.",
+      "restore": "Restaurar salão",
+      "restored": "Restaurado. O salão está aberto de novo.",
+      "continue": "Continuar",
+      "exportConfirmTitle": "Exportar todos os dados do salão?",
+      "exportConfirmBody": "Confirme que é você: o arquivo contém os dados de cada cliente. Fica guardado {{days}} dias e depois é apagado.",
+      "exportStart": "Iniciar exportação",
+      "emailCode": "Código do seu e-mail",
+      "sendCode": "Enviar-me um código por e-mail",
+      "codeSent": "Enviámos um código de 6 dígitos. É válido durante 10 minutos.",
+      "totpCode": "Código da sua app de autenticação",
+      "expired": "Expirado: apagado após {{days}} dias",
+      "deletedSalonsTitle": "Salões eliminados",
+      "deletedSalonsSub": "Os salões que eliminou podem ser restaurados até à data indicada. Depois disso são apagados para sempre.",
+      "restoreUntil": "Pode ser restaurado até {{date}}",
+      "openSalon": "Abrir salão"
     }
   },
   "clients": {
@@ -1019,6 +1082,7 @@
       "lastName": "Sobrenome",
       "phone": "Telefone",
       "phoneHint": "Com código do país, ex.: +55 11 91234 5678",
+      "phoneHintLocal": "Com código do país, ou um número local do país do salão, ex.: {{example}}",
       "email": "Email",
       "gender": "Gênero",
       "birthday": "Aniversário",
@@ -1075,7 +1139,8 @@
         "packages": "Pacotes",
         "memberships": "Assinaturas",
         "marketing": "Marketing",
-        "calls": "Chamadas"
+        "calls": "Chamadas",
+        "household": "Família"
       }
     },
     "timeline": {
@@ -1429,6 +1494,18 @@
       "queue": "Agendar a chamada",
       "queuedToast": "Chamada para {{name}} agendada",
       "alreadyQueued": "Já há uma chamada para {{name}} em fila por este motivo."
+    },
+    "household": {
+      "holder": "Titular do {{phone}}",
+      "sharesNumber": "Partilha este número",
+      "alone": "Mais ninguém neste número",
+      "aloneBody": "Adicione um familiar que marca com este número: o bot do WhatsApp e a rececionista telefónica vão perguntar para quem é cada marcação.",
+      "noNumber": "Este cliente não tem número para partilhar: adicione um primeiro.",
+      "add": "Adicionar familiar neste número",
+      "addButton": "Adicionar familiar",
+      "unlink": "Desligar",
+      "unlinkTitle": "Desligar {{name}}?",
+      "unlinkBody": "{{name}} continua cliente, sem número de telefone, e deixa de partilhar este."
     }
   },
   "calendar": {
@@ -3130,7 +3207,7 @@
     "assignMe": "A mim",
     "unassign": "Ninguém",
     "yours": "Atribuída a si",
-    "withWho": "Com {{who}}",
+    "withWho": "Atribuído a {{who}}",
     "snoozeIt": "Adiar",
     "snoozedTill": "Adiada até {{when}}",
     "snooze": {

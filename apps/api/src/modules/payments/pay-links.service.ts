@@ -60,7 +60,14 @@ export class PayLinksService implements OnModuleInit {
 
   /** GET /sales/:id/pay-links: newest first. */
   async list(a: TenantAuth, saleId: string) {
-    const rows = await withTenant(this.prisma, a.tenantId, (tx) => tx.paymentLink.findMany({ where: { tenantId: a.tenantId, saleId }, orderBy: { createdAt: "desc" }, take: 20 }), { userId: a.userId });
+    // Phase 17 isolation suite: a sale that isn't this salon's is 404, as on every other route (not an empty list).
+    const rows = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => ((await tx.sale.findFirst({ where: { tenantId: a.tenantId, id: saleId }, select: { id: true } })) ? tx.paymentLink.findMany({ where: { tenantId: a.tenantId, saleId }, orderBy: { createdAt: "desc" }, take: 20 }) : null),
+      { userId: a.userId },
+    );
+    if (!rows) throw new NotFoundException({ code: "NOT_FOUND", message: "Sale not found" });
     return { data: rows.map((r) => present(r)) };
   }
 
@@ -140,8 +147,9 @@ export class PayLinksService implements OnModuleInit {
     );
     let sentTo: PayLinkView["sentTo"];
     if (d.send && c && to) {
-      const text = PAY_LINK_TEXT[messageLocale(c.locale, t.locale)];
-      const vars = { first_name: c.firstName, salon: t.name, amount: emailMoney(fromCents(due), t.currency), link: checkout.url };
+      const locale = messageLocale(c.locale, t.locale);
+      const text = PAY_LINK_TEXT[locale];
+      const vars = { first_name: c.firstName, salon: t.name, amount: emailMoney(fromCents(due), t.currency, locale), link: checkout.url };
       await this.notify.notify(a.tenantId, {
         event: "payment_link",
         channel: d.send,

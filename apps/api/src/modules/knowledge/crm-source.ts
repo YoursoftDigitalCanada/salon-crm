@@ -33,16 +33,16 @@ const localToday = (now: Date, tz: string) => new Intl.DateTimeFormat("en-CA", {
 // The salon statuses whose booking page is open (public.service.ts OPEN).
 const OPEN = ["trial", "active", "past_due", "read_only"];
 
-function depositWords(mode: string, value: string, currency: string) {
+function depositWords(mode: string, value: string, currency: string, locale: string | null) {
   if (mode === "percent") return `a deposit of ${Number(value)}% of the price`;
-  if (mode === "fixed") return `a deposit of ${emailMoney(value, currency)}`;
+  if (mode === "fixed") return `a deposit of ${emailMoney(value, currency, locale)}`;
   if (mode === "full") return "the full price in advance";
   return null;
 }
 
 export async function crmDocuments(prisma: PrismaClient, env: Pick<Env, "BOOKING_URL">, tenantId: string, now = new Date()): Promise<SourceDoc[]> {
   return withTenant(prisma, tenantId, async (tx) => {
-    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, businessType: true, currency: true, status: true, enabledModules: true, deletedAt: true } });
+    const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, businessType: true, currency: true, locale: true, status: true, enabledModules: true, deletedAt: true } });
     // As PublicService.tenantOf: the booking page exists only for an open salon with the bookings module on.
     const bookingPage = !t.deletedAt && OPEN.includes(t.status) && t.enabledModules.includes("bookings");
     const settings = await tx.bookingSettings.findFirst({ where: { tenantId } });
@@ -66,6 +66,9 @@ export async function crmDocuments(prisma: PrismaClient, env: Pick<Env, "BOOKING
     const faqs = await tx.faqEntry.findMany({ where: { tenantId, isActive: true, deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, question: true, answer: true } });
 
     const cur = t.currency;
+    // Amounts as the salon's clients read them (review item 14): a French salon in Canada says "45,00 $", and the
+    // receptionist and the WhatsApp AI quote them so.
+    const lang = t.locale;
     const docs: SourceDoc[] = [];
     const where = (b: (typeof branches)[number]) => [b.address, b.city].filter(Boolean).join(", ");
     docs.push({
@@ -108,13 +111,13 @@ export async function crmDocuments(prisma: PrismaClient, env: Pick<Env, "BOOKING
 
     // As the booking page: a service nobody bookable does can't be booked, so the AI isn't told about it either.
     for (const s of services.filter((x) => offered.some((o) => o.serviceId === x.id))) {
-      const price = s.priceType === "free" ? "Free" : `${s.priceType === "from" ? "From " : ""}${emailMoney(s.price.toString(), cur)}`;
+      const price = s.priceType === "free" ? "Free" : `${s.priceType === "from" ? "From " : ""}${emailMoney(s.price.toString(), cur, lang)}`;
       const people = offered
         .filter((o) => o.serviceId === s.id && (o.priceOverride != null || o.durationOverride != null))
         .sort((a, b) => a.staff.sort - b.staff.sort || a.staff.name.localeCompare(b.staff.name))
-        .map((o) => `With ${o.staff.name}: ${[o.durationOverride != null && minutes(o.durationOverride), o.priceOverride != null && emailMoney(o.priceOverride.toString(), cur)].filter(Boolean).join(", ")}.`);
+        .map((o) => `With ${o.staff.name}: ${[o.durationOverride != null && minutes(o.durationOverride), o.priceOverride != null && emailMoney(o.priceOverride.toString(), cur, lang)].filter(Boolean).join(", ")}.`);
       const dep = s.depositOverride as { mode?: string; value?: string } | null;
-      const depWords = paid && dep?.mode ? (dep.mode === "none" ? "No deposit is taken for this service." : `Booking it takes ${depositWords(dep.mode, String(dep.value ?? "0"), cur)}.`) : null;
+      const depWords = paid && dep?.mode ? (dep.mode === "none" ? "No deposit is taken for this service." : `Booking it takes ${depositWords(dep.mode, String(dep.value ?? "0"), cur, lang)}.`) : null;
       docs.push({
         key: `crm:service:${s.id}`,
         sourceType: "crm",
@@ -142,7 +145,7 @@ export async function crmDocuments(prisma: PrismaClient, env: Pick<Env, "BOOKING
       depositValue: (settings?.depositValue ?? 0).toString(),
       termsText: settings?.termsText ?? null,
     };
-    const deposit = paid ? depositWords(b.depositMode, b.depositValue, cur) : null;
+    const deposit = paid ? depositWords(b.depositMode, b.depositValue, cur, lang) : null;
     docs.push({
       key: "crm:policies",
       sourceType: "crm",

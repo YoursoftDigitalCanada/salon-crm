@@ -1,4 +1,14 @@
+import { isIP } from "node:net";
 import { z } from "zod";
+
+/** "10.0.0.0/8", "fd00::/8" or a single address. */
+function isCidr(v: string): boolean {
+  const [addr, bits, ...rest] = v.split("/");
+  const kind = isIP(addr ?? "");
+  if (!kind || rest.length) return false;
+  if (bits === undefined) return true;
+  return /^\d{1,3}$/.test(bits) && Number(bits) <= (kind === 4 ? 32 : 128);
+}
 
 /** Variables every server process (api, voice, worker) needs. */
 export const baseEnvSchema = z.object({
@@ -20,6 +30,24 @@ export const baseEnvSchema = z.object({
         .map((s) => s.trim())
         .filter(Boolean),
     ),
+  /**
+   * Proxies allowed to set X-Forwarded-For (comma-separated CIDRs or addresses). Empty: loopback and private ranges
+   * (http.ts DEFAULT_TRUSTED_PROXIES). Anyone else's header is ignored: the peer address is the client's.
+   */
+  TRUSTED_PROXIES: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .refine((list) => list.every(isCidr), "TRUSTED_PROXIES must be comma-separated IP addresses or CIDRs (10.0.0.0/8, fd00::/8)"),
+  /** Phase 17: Sentry project DSN for this service (api, voice, worker each have their own). Unset: no error reporting. */
+  SENTRY_DSN: z.preprocess((v) => (v === "" ? undefined : v), z.string().url("SENTRY_DSN must be a URL").optional()),
+  /** The environment shown in Sentry (production, staging). Default: NODE_ENV. */
+  SENTRY_ENVIRONMENT: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(64).optional()),
 });
 
 export class EnvError extends Error {

@@ -68,7 +68,7 @@ describe("browser test calls", () => {
   });
 
   it("needs the voice service's public URL set in production when test calls are on", () => {
-    const prod = { NODE_ENV: "production", DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "x".repeat(32), REFRESH_TOKEN_PEPPER: "y".repeat(32), ENCRYPTION_KEY: Buffer.alloc(32).toString("base64") };
+    const prod = { NODE_ENV: "production", CAPTCHA_PROVIDER: "none", DATABASE_URL: "postgresql://x/y", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "x".repeat(32), REFRESH_TOKEN_PEPPER: "y".repeat(32), ENCRYPTION_KEY: Buffer.alloc(32).toString("base64") };
     expect(() => readEnv({ ...prod, VOICE_INTERNAL_TOKEN: TOKEN })).toThrow(/VOICE_PUBLIC_URL is required/);
     expect(readEnv({ ...prod, VOICE_INTERNAL_TOKEN: TOKEN, VOICE_PUBLIC_URL: "http://localhost:8100" }).VOICE_PUBLIC_URL).toBe("http://localhost:8100");
     // Without the shared secret no test call can be made, so nothing is needed.

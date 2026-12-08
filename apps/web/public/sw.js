@@ -111,7 +111,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: typeof p.body === 'string' ? p.body : '',
-      icon: '/favicon.svg',
+      icon: '/icon-192.png',
       // A newer one of the same kind for the same salon replaces the older one, and still rings (renotify needs a tag).
       tag,
       renotify: Boolean(tag),

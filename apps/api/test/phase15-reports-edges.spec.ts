@@ -605,21 +605,29 @@ describe("cross-salon isolation", () => {
     expect((await q("SELECT visits_count FROM clients WHERE id = $1", [b.isha]))[0].visits_count).toBe(1);
   });
 
-  it("app_rpt_tenants() is an id-only lookup (every live salon's id, nothing else; kept by design for the worker)", async () => {
+  it("app_rpt_tenants() is an id-only lookup (every live salon's id, nothing else) for the worker's login only (Phase 17: app_user, the API's login, is refused)", async () => {
     const a = await salon();
     const b = await salon();
     await q("UPDATE tenants SET deleted_at = now() WHERE id = $1", [b.tenantId]);
     const app = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
     await app.connect();
     try {
-      const r = await app.query("SELECT * FROM app_rpt_tenants()");
+      await expect(app.query("SELECT * FROM app_rpt_tenants()")).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await app.end();
+    }
+    const worker = new pg.Client({ connectionString: process.env.TEST_WORKER_URL });
+    await worker.connect();
+    try {
+      const r = await worker.query("SELECT * FROM app_rpt_tenants()");
       expect(r.fields.map((f: { name: string }) => f.name)).toEqual(["tenant_id"]);
       const ids = r.rows.map((x: { tenant_id: string }) => x.tenant_id);
       expect([ids.includes(a.tenantId), ids.includes(b.tenantId)]).toEqual([true, false]);
     } finally {
-      await app.end();
+      await worker.end();
     }
   });
+
 });
 
 /* ====================================================================================================== */

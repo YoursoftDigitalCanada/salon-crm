@@ -34,6 +34,7 @@ import {
   type WaTemplateEvent,
   waDownloadMedia,
   type WaAccountEvent,
+  type WaPreferenceEvent,
   type WaEcho,
   type WaHistory,
   type WaContactSync,
@@ -419,6 +420,7 @@ export class WhatsAppService {
     // Coexistence (review log #73): the app's messages, chats and contacts by number; account changes by account.
     const fromApp: Array<{ tenantId: string; item: WaEcho | WaHistory | WaContactSync }> = [];
     const accounts: WaAccountEvent[] = [];
+    const preferences: Array<{ tenantId: string; item: WaPreferenceEvent }> = [];
     const tenants = new Map<string, string | null>();
     for (const item of waParseWebhook(body)) {
       if (item.kind === "template") {
@@ -437,9 +439,11 @@ export class WhatsAppService {
       const tenantId = tenants.get(item.phoneNumberId);
       if (!tenantId) continue;
       if (item.kind === "echo" || item.kind === "history" || item.kind === "contacts") fromApp.push({ tenantId, item });
+      // The user's own "stop / resume marketing messages" in WhatsApp (Phase 17).
+      else if (item.kind === "preference") preferences.push({ tenantId, item });
       else routed.push({ tenantId, item });
     }
-    return { routed, templates, quality, fromApp, accounts };
+    return { routed, templates, quality, fromApp, accounts, preferences };
   }
 
   /* ---------------- the local stand-in's popup (CHANNELS_MODE=fake) ---------------- */

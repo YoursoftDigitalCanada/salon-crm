@@ -1,0 +1,44 @@
+# Phase 17: what the outside uptime monitor checks (GO_LIVE.md §1 row 20, §4). Any monitor that does HTTP checks with
+# keyword matching and heartbeats will do (UptimeRobot, Better Stack, a self-hosted Uptime Kuma on ANOTHER machine);
+# which one is the owner's choice (to be confirmed). Enter these by hand; DOMAIN is your domain, SLUG a real salon that
+# agreed to be the canary (or a demo salon). All checks are GET, every 1 minute, alert after 2 failures, from at
+# least two regions. infra/smoke-test.sh runs the same checks once after each deploy.
+checks:
+  - name: API alive
+    url: https://api.DOMAIN/api/v1/health
+    expect_status: 200
+    expect_body: '"status":"ok"'
+  - name: API ready (database and Redis reachable)
+    url: https://api.DOMAIN/api/v1/ready
+    expect_status: 200
+    expect_body: '"status":"ok"'
+  - name: Voice service ready (phone calls)
+    url: https://voice.DOMAIN/api/v1/ready
+    expect_status: 200
+    expect_body: '"status":"ok"'
+  - name: Dashboard loads
+    url: https://app.DOMAIN/
+    expect_status: 200
+    expect_body: '<div id="root">'
+  - name: Booking site loads
+    url: https://book.DOMAIN/b/SLUG
+    expect_status: 200
+    expect_body: '<div id="root">'
+  - name: A salon's booking data (public API)
+    url: https://api.DOMAIN/api/v1/public/SLUG
+    expect_status: 200
+    expect_body: '"slug":"SLUG"'
+  - name: Metrics are NOT public
+    url: https://api.DOMAIN/api/v1/metrics
+    expect_status: 404
+  - name: TLS certificate expiry
+    url: https://app.DOMAIN/
+    certificate_expiry_warning_days: 14
+
+heartbeats:
+  # The nightly backup calls BACKUP_HEARTBEAT_URL after a good run (and after the weekly restore test passes); alert
+  # when no call arrives for 26 hours.
+  - name: Nightly database backup
+    env: BACKUP_HEARTBEAT_URL
+    period_hours: 24
+    grace_hours: 2

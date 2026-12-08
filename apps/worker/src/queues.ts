@@ -3,6 +3,7 @@ import { VOICE_MESSAGES_QUEUE, VOICE_QUEUE, type VoiceJob, type VoiceMessageJob 
 import { type DialDeps, dialDue } from "./voice/dial";
 import { postCall, type PostCallDeps } from "./voice/post-call";
 import { callClientsOfAbsentStaff, callUnansweredWaitlistOffers, escalateUnansweredReminders } from "./voice/scans";
+import { skipDeletedTenants } from "./tenant-guard";
 
 /** Queue names. Every job payload that touches tenant data must carry `tenantId` (PLAN.md §4). */
 export const QUEUES = { system: "system", voice: VOICE_QUEUE } as const;
@@ -93,7 +94,8 @@ export function startVoiceWorkers(connection: ConnectionOptions, prefix: string,
     await messages.add("message", job, { jobId: `msg-${job.tenantId}-${job.dedupeKey}`.replace(/:/g, "_") });
   };
   // The dialler runs one at a time per worker (the salon locks make several workers safe); post-call jobs in parallel.
-  const voiceWorker = new Worker<VoiceJob>(QUEUES.voice, (job) => handleVoiceJob({ ...deps, message, log }, job), { connection, prefix, concurrency: 4 });
+  // Phase 17 review: a job for a deleted salon is skipped (tenant-guard.ts).
+  const voiceWorker = new Worker<VoiceJob>(QUEUES.voice, skipDeletedTenants(deps.prisma, QUEUES.voice, (job: Job<VoiceJob>) => handleVoiceJob({ ...deps, message, log }, job), log), { connection, prefix, concurrency: 4 });
   let closing = false;
   const report = (what: string) => (err: Error) => {
     if (closing && /Connection is closed/.test(err.message)) return;

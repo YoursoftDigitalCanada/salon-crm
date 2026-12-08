@@ -1,4 +1,5 @@
 import { createBrowserRouter, RouterProvider, useParams } from 'react-router'
+import { patternOf, setRoutePattern } from './lib/sentry'
 import { useTranslation } from 'react-i18next'
 import { salonFrom } from './lib/where'
 import { BookPage } from './pages/Book'
@@ -40,6 +41,8 @@ const router = createBrowserRouter([
   { path: '/unsubscribe/:token', element: <UnsubscribePage /> },
   { path: '*', element: <NoSalon /> },
 ])
+// Phase 17 review: error reports name the page by its route pattern (/manage/:ref), never the reference itself.
+setRoutePattern(() => patternOf(router.state.matches))
 
 export function App() {
   return <RouterProvider router={router} />

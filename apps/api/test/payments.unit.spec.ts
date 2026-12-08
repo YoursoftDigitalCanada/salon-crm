@@ -27,11 +27,11 @@ const sess = {
 describe("PAYMENTS_MODE", () => {
   it("is fake outside production and live in production; fake is refused in production", () => {
     expect(readEnv({ ...base, NODE_ENV: "development" }).PAYMENTS_MODE).toBe("fake");
-    expect(readEnv({ ...base, NODE_ENV: "production" }).PAYMENTS_MODE).toBe("live");
+    expect(readEnv({ ...base, NODE_ENV: "production", CAPTCHA_PROVIDER: "none" }).PAYMENTS_MODE).toBe("live");
     expect(readEnv({ ...base, NODE_ENV: "development", PAYMENTS_MODE: "live" }).PAYMENTS_MODE).toBe(
       "live",
     );
-    expect(() => readEnv({ ...base, NODE_ENV: "production", PAYMENTS_MODE: "fake" })).toThrow(
+    expect(() => readEnv({ ...base, NODE_ENV: "production", CAPTCHA_PROVIDER: "none", PAYMENTS_MODE: "fake" })).toThrow(
       /development and tests only/,
     );
   });

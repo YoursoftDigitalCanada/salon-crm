@@ -23,7 +23,7 @@ test("a WhatsApp campaign waits for Meta's approval, then goes only to the clien
   const { wabaId, phoneNumberId } = acct.account;
 
   const mobile = `+1416555${String(Date.now() % 10_000).padStart(4, "0")}`;
-  await post(page, s.token, "/clients", { firstName: "Asha", lastName: "Rao", phone: mobile, optInWhatsapp: true });
+  await post(page, s.token, "/clients", { firstName: "Asha", lastName: "Rao", phone: mobile, optInWhatsapp: true, optInMarketing: true });
   await post(page, s.token, "/clients", { firstName: "Ben", lastName: "Fox", phone: "+14165550123", email: uniqueEmail("ben"), optInMarketing: true });
 
   await page.goto(`${WEB}/workflows/campaigns`);

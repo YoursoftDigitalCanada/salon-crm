@@ -5,6 +5,7 @@
 // - app_rpt_refresh runs once at a time (a second caller is "skipped") and a failed refresh is written down;
 // - app_rpt_tenants answers ids only.
 import { randomUUID } from "node:crypto";
+import { createPrisma } from "../src/client";
 import { DEMO } from "../src/seed/demo";
 import { closeHarness, expectPgError, openHarness, type Harness } from "./support";
 
@@ -118,13 +119,25 @@ describe("app_rpt_rebuild_client_stats as app_user", () => {
   });
 });
 
-describe("app_rpt_refresh as app_user", () => {
+// Phase 17 review (finding 10): app_rpt_refresh is the worker's (app_worker), no longer app_user's. Same checks, run as
+// the worker's login; app_user is refused.
+describe("app_rpt_refresh as the worker (app_worker)", () => {
+  let worker: ReturnType<typeof createPrisma>;
+  beforeAll(() => {
+    worker = createPrisma({ url: process.env.TEST_WORKER_URL! });
+  });
+  afterAll(() => worker.$disconnect());
+
+  it("app_user may not refresh every salon's report views (42501)", async () => {
+    await expectPgError(h.app.$queryRaw`SELECT app_rpt_refresh() AS r`, "42501");
+  });
+
   it("one refresh at a time: a second caller while one runs returns 'skipped' at once", async () => {
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
     let first!: (r: Refresh) => void;
     const firstDone = new Promise<Refresh>((r) => (first = r));
-    const tx = h.app.$transaction(
+    const tx = worker.$transaction(
       async (t) => {
         const [r] = await t.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`;
         first(r!.r);
@@ -134,13 +147,13 @@ describe("app_rpt_refresh as app_user", () => {
     );
     expect((await firstDone).status).toBe("ok");
     const started = Date.now();
-    const [second] = await h.app.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`;
+    const [second] = await worker.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`;
     expect(second!.r).toEqual({ status: "skipped" });
     expect(Date.now() - started).toBeLessThan(2_000);
     release();
     await tx;
     // Free again.
-    const [third] = await h.app.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`;
+    const [third] = await worker.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`;
     expect(third!.r.status).toBe("ok");
   });
 
@@ -152,7 +165,7 @@ describe("app_rpt_refresh as app_user", () => {
     await h.owner.query("LOCK TABLE sale_items IN ACCESS EXCLUSIVE MODE");
     let r: Refresh;
     try {
-      r = await h.app.$transaction(async (t) => {
+      r = await worker.$transaction(async (t) => {
         await t.$executeRaw`SET LOCAL lock_timeout = '200ms'`;
         return (await t.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`)[0]!.r;
       });
@@ -168,14 +181,20 @@ describe("app_rpt_refresh as app_user", () => {
     expect(s.last_attempt_at!.getTime()).toBeGreaterThan(good.refreshed_at.getTime());
     // The next good refresh clears it.
     expect(
-      (await h.app.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`)[0]!.r.status,
+      (await worker.$queryRaw<{ r: Refresh }[]>`SELECT app_rpt_refresh() AS r`)[0]!.r.status,
     ).toBe("ok");
     expect(await state()).toMatchObject({ ok: true, error: null });
   });
 
-  it("app_rpt_tenants answers live salon ids only", async () => {
-    const rows = await h.app.$queryRaw<Record<string, unknown>[]>`SELECT * FROM app_rpt_tenants()`;
-    expect(rows.length).toBeGreaterThanOrEqual(2);
-    expect(Object.keys(rows[0]!)).toEqual(["tenant_id"]);
+  it("app_rpt_tenants answers live salon ids only, to the worker's login (app_worker); app_user is refused (Phase 17)", async () => {
+    await expectPgError(h.app.$queryRaw`SELECT * FROM app_rpt_tenants()`, "42501");
+    const worker = createPrisma({ url: process.env.TEST_WORKER_URL! });
+    try {
+      const rows = await worker.$queryRaw<Record<string, unknown>[]>`SELECT * FROM app_rpt_tenants()`;
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      expect(Object.keys(rows[0]!)).toEqual(["tenant_id"]);
+    } finally {
+      await worker.$disconnect();
+    }
   });
 });

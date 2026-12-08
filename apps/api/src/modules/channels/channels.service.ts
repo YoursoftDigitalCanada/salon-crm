@@ -40,8 +40,8 @@ const NAMES: Record<OwnChannel, string> = { telegram: "Telegram", viber: "Viber"
 /** Who a channel's errors are about: for texts, the salon's provider. */
 const nameOf = (channel: OwnChannel, provider?: string) => (channel === "sms" && provider === "msg91" ? "MSG91" : NAMES[channel]);
 
-/** The global fetch, with a time limit (a provider that doesn't answer in 10 s counts as down). */
-const liveFetch: Fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+/** The global fetch, with a time limit (a provider that doesn't answer in 10 s counts as down); the caller's own signal (a shutdown) still applies. */
+const liveFetch: Fetch = (url, init) => fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000) });
 /** The same for uploads (bytes in the body): a minute, files take longer. */
 const liveBytesFetch: BytesFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
 const liveMediaFetch: MediaFetch = (url, init) => fetch(url, { ...init, body: init?.body as NonNullable<Parameters<typeof fetch>[1]>["body"], signal: AbortSignal.timeout(60_000) });

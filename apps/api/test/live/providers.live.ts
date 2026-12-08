@@ -3,7 +3,7 @@
 // without secrets reports skips, not failures. Services that arrive with later phases are listed as todo until built.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Env } from "../../src/env";
+import { type Env, s3Settings } from "../../src/env";
 import { MailService } from "../../src/modules/mail/mail.service";
 import { S3StorageProvider } from "../../src/modules/storage/s3-storage.provider";
 import Stripe from "stripe";
@@ -97,20 +97,16 @@ describe("Google (sign-in client + Calendar)", () => {
   );
 });
 
-describe("File storage (Cloudflare R2)", () => {
+// Any S3-compatible store (review log #80): the S3_* variables, each falling back to its older R2_* name.
+const s3 = s3Settings(e);
+describe("File storage (S3-compatible)", () => {
   when(
-    has(
-      "R2_ENDPOINT",
-      "R2_BUCKET",
-      "R2_PRIVATE_BUCKET",
-      "R2_ACCESS_KEY_ID",
-      "R2_SECRET_ACCESS_KEY",
-      "STORAGE_PUBLIC_URL",
-    ),
+    !!(s3.endpoint && s3.region && s3.bucket && s3.privateBucket && s3.accessKeyId && s3.secretAccessKey) &&
+      has("STORAGE_PUBLIC_URL"),
   )(
     "uploads a public file (loadable from its URL) and a private one (readable only through the API), then removes both",
     async () => {
-      const s = new S3StorageProvider(env());
+      const s = new S3StorageProvider({ ...env(), STORAGE_DRIVER: e.STORAGE_DRIVER === "r2" ? "r2" : "s3" } as Env);
       const id = stamp().toLowerCase();
       const pub = `live-test/${id}.txt`;
       const priv = `private/live-test/${id}.txt`;
@@ -135,7 +131,7 @@ describe("File storage (Cloudflare R2)", () => {
   );
 });
 
-describe("Bot check (Cloudflare Turnstile)", () => {
+describe("Bot check (Turnstile)", () => {
   when(has("TURNSTILE_SECRET"))(
     "Cloudflare accepts the secret (a made-up token is refused as a bad response, not a bad secret)",
     async () => {
@@ -154,6 +150,25 @@ describe("Bot check (Cloudflare Turnstile)", () => {
       expect(body.success).toBe(false);
       expect(body["error-codes"]).toContain("invalid-input-response");
       expect(body["error-codes"]).not.toContain("invalid-input-secret");
+    },
+  );
+});
+
+describe("Bot check (hCaptcha)", () => {
+  when(has("HCAPTCHA_SECRET"))(
+    "hCaptcha accepts the secret (a made-up token is refused as a bad response, not a bad secret)",
+    async () => {
+      const form = new URLSearchParams({ secret: e.HCAPTCHA_SECRET!, response: "live-test-not-a-real-token" });
+      if (e.HCAPTCHA_SITE_KEY) form.set("sitekey", e.HCAPTCHA_SITE_KEY);
+      const r = await fetch(e.HCAPTCHA_VERIFY_URL ?? "https://api.hcaptcha.com/siteverify", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form,
+      });
+      const body = (await r.json()) as { success: boolean; "error-codes"?: string[] };
+      expect(body.success).toBe(false);
+      expect(body["error-codes"] ?? []).not.toContain("invalid-input-secret");
+      expect(body["error-codes"] ?? []).not.toContain("sitekey-secret-mismatch");
     },
   );
 });

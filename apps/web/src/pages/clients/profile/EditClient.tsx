@@ -1,7 +1,8 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { clientUpdateSchema, GENDERS, OPT_IN_CHANNELS } from '@salon/shared'
+import { clientUpdateSchema, GENDERS, OPT_IN_CHANNELS, phoneExample } from '@salon/shared'
+import { useAuth } from '../../../app/auth'
 import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../../auth/kit'
 import { Modal } from '../../../components/typed'
 import { api } from '../../../lib/api'
@@ -18,6 +19,7 @@ const OPT_KEY = {
 /** Every field of the client record. Only what changed is sent, so the audit log shows just that. */
 export function EditClient({ client, onClose }: { client: Client; onClose: () => void }) {
   const { t } = useTranslation()
+  const { session } = useAuth()
   const errorText = useErrorText()
   const qc = useQueryClient()
   const [d, setD] = useState({
@@ -95,7 +97,7 @@ export function EditClient({ client, onClose }: { client: Client; onClose: () =>
           {text('lastName')}
         </div>
         <div className="cl-form-row">
-          {text('phone', { hint: t('clients.fields.phoneHint'), inputMode: 'tel' })}
+          {text('phone', { hint: t('clients.fields.phoneHintLocal', { example: phoneExample(session?.tenant?.country) }), inputMode: 'tel' })}
           {text('email', { type: 'email' })}
         </div>
         <div className="cl-form-row">

@@ -11,6 +11,7 @@ import { twilioUpdateCall } from "@salon/channels";
 import { openAiRealtime } from "./realtime/connector";
 import { dialTwiml } from "./telephony/twiml";
 import { FakeRealtime } from "./realtime/fake-realtime";
+import { parseVadPresets } from "./realtime/vad-presets";
 import type { Env } from "./env";
 import type { ConnectionOptions } from "bullmq";
 import { bullVoiceJobs, type VoiceJobs } from "./calls/voice-jobs";
@@ -55,6 +56,7 @@ export function defaultStarter(env: Env, prisma: ReturnType<typeof createPrisma>
     connector: () => (mode === "live" ? openAiRealtime({ apiKey: key, model: env.OPENAI_REALTIME_MODEL }) : new FakeRealtime().connector),
     tools: apiTools(env.API_INTERNAL_URL, env.VOICE_INTERNAL_TOKEN),
     transcriptionModel: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL,
+    vadPresets: parseVadPresets(env.VOICE_VAD_PRESETS),
     transfer:
       env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN
         ? { twilio: (sid, to) => twilioUpdateCall(fetch, { accountSid: env.TWILIO_ACCOUNT_SID, authToken: env.TWILIO_AUTH_TOKEN }, sid, dialTwiml(to)) }

@@ -14,6 +14,7 @@ import { type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { z } from "zod";
 import { type CallSetup, RealtimeCall, type RealtimeVoice } from "../realtime/call";
 import type { RealtimeConnector } from "../realtime/connector";
+import { vadForCall, type VadPresets } from "../realtime/vad-presets";
 import type { CallLeg } from "../realtime/call";
 import type { CallProvider } from "../telephony/media-streams";
 import { type CallContext, type CallStarter, onSharedPhone } from "./incoming-calls";
@@ -31,6 +32,8 @@ export interface ReceptionistDeps {
   now?: () => Date;
   /** How each provider puts a live call through to a number; a provider without one (the browser test call) can't transfer. */
   transfer?: Partial<Record<CallProvider, (providerCallSid: string, to: string) => Promise<void>>>;
+  /** Phase 17: turn detection per call language (VOICE_VAD_PRESETS; realtime/vad-presets.ts). */
+  vadPresets?: VadPresets;
 }
 
 const NO_TRANSFER = "Transfers aren't available on this line: offer to take a message instead.";
@@ -229,7 +232,8 @@ export function receptionistStarter(d: ReceptionistDeps): CallStarter {
         voice: mapRealtimeVoice(ctx.agent.voice),
         tools,
         transcriptionModel: d.transcriptionModel,
-        vad: vadFrom(ctx.agent.vadConfig),
+        // The agent's own setting, else the language's (agent language + salon country; realtime/vad-presets.ts).
+        vad: vadForCall(vadFrom(ctx.agent.vadConfig), ctx.agent.language, facts.salon.country, d.vadPresets),
       },
       phone,
       d.connector(),

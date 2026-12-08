@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { totp } from "../src/common/totp";
+import { oauthNonceCookieName } from "../src/modules/auth/cookies";
 import { call, type Harness, openHarness, ORIGIN, register, uniqueEmail } from "./support";
 
 interface FakeProfile {
@@ -82,18 +83,50 @@ describe("Google sign-in (fake provider)", () => {
   });
   afterAll(() => h.close());
 
+  // Phase 17 review (finding 3): the browser that starts a sign-in gets a nonce cookie and must bring it to the callback.
+  // start() keeps each state's nonce, as the browser would; finish() sends it back (or `nonce` to override).
+  const nonces = new Map<string, string>();
   async function start(returnTo?: string) {
     const r = await call(h, "GET", `/auth/google${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`);
     expect(r.status).toBe(302);
     const loc = new URL(String(r.headers.location));
+    nonces.set(loc.searchParams.get("state")!, r.cookies.oauth_nonce!.value);
     return loc;
   }
 
-  async function finish(state: string, profile: FakeProfile | null, code = `c-${Math.random().toString(36).slice(2)}`) {
+  async function finish(state: string, profile: FakeProfile | null, code = `c-${Math.random().toString(36).slice(2)}`, nonce: string | null = nonces.get(state) ?? null) {
     if (profile) codes.set(code, profile);
-    const r = await call(h, "GET", `/auth/google/callback?code=${code}&state=${state}`);
+    const r = await call(h, "GET", `/auth/google/callback?code=${code}&state=${state}`, nonce === null ? {} : { headers: { cookie: `oauth_nonce=${nonce}` } });
     return { ...r, location: new URL(String(r.headers.location)) };
   }
+
+  it("binds the sign-in to the browser that started it: no nonce cookie, or another browser's, is refused with no session", async () => {
+    const started = await call(h, "GET", "/auth/google");
+    const raw = String(([] as string[]).concat(started.headers["set-cookie"] as string[] | string).find((c) => c.startsWith("oauth_nonce=")));
+    expect(raw).toMatch(/HttpOnly/i);
+    expect(raw).toMatch(/SameSite=Lax/i);
+    expect(raw).toMatch(/Path=\//);
+    expect(raw).toMatch(/Max-Age=600/);
+    // The victim's browser follows the attacker's callback link: it never got the attacker's nonce.
+    const email = uniqueEmail("csrf");
+    const victim = await finish(new URL(String(started.headers.location)).searchParams.get("state")!, { sub: `g-csrf-${Date.now()}`, email, email_verified: true }, undefined, null);
+    expect(victim.location.searchParams.get("error")).toBe("OAUTH_STATE");
+    expect(victim.cookies.rt).toBeUndefined();
+    // A nonce from another sign-in is no better; and nothing was created for the attacker's Google account.
+    const a = await start();
+    const b = await start();
+    const crossed = await finish(a.searchParams.get("state")!, { sub: `g-csrf2-${Date.now()}`, email: uniqueEmail("csrf2"), email_verified: true }, undefined, nonces.get(b.searchParams.get("state")!)!);
+    expect(crossed.location.searchParams.get("error")).toBe("OAUTH_STATE");
+    expect(crossed.cookies.rt).toBeUndefined();
+    expect((await h.owner.query("SELECT 1 FROM users WHERE email = $1", [email])).rowCount).toBe(0);
+    // The callback always clears the nonce (single use).
+    expect(String(crossed.headers["set-cookie"])).toMatch(/oauth_nonce=;/);
+  });
+
+  it("on https the nonce cookie is __Host- (Secure, Path=/, no Domain)", () => {
+    expect(oauthNonceCookieName({ COOKIE_SECURE: true })).toBe("__Host-oauth_nonce");
+    expect(oauthNonceCookieName({ COOKIE_SECURE: false })).toBe("oauth_nonce");
+  });
 
   it("redirects to Google with PKCE (S256), state and our callback", async () => {
     const loc = await start("/calendar");

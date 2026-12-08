@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { baseEnvSchema, EnvError, loadEnv, portSchema } from "@salon/server-kit";
+import { parseVadPresets } from "./realtime/vad-presets";
 
 export const envSchema = baseEnvSchema.extend({
   VOICE_PORT: portSchema(4100),
@@ -35,6 +36,20 @@ export const envSchema = baseEnvSchema.extend({
   // DetectMessageEnd with Twilio's default 30 s (the agent: Enable, 3 s), as the worker (twilio.com/docs/voice/answering-machine-detection).
   TWILIO_MACHINE_DETECTION: z.enum(["Enable", "DetectMessageEnd"]).default("DetectMessageEnd"),
   TWILIO_MACHINE_DETECTION_TIMEOUT: z.coerce.number().int().min(3).max(59).default(30),
+  // Phase 17: turn detection per call language (realtime/vad-presets.ts), as JSON keyed by locale or language, e.g.
+  // {"fr-CA":{"mode":"server_vad","silenceDurationMs":600}}. Empty: the built-in table (the agent repo's defaults).
+  // An agent's own setting (AI Agent page) still wins.
+  VOICE_VAD_PRESETS: z
+    .string()
+    .optional()
+    .default("")
+    .superRefine((v, ctx) => {
+      try {
+        parseVadPresets(v);
+      } catch (e) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `VOICE_VAD_PRESETS: ${e instanceof Error ? e.message : "invalid"}` });
+      }
+    }),
 });
 export type Env = Omit<ReturnType<typeof envSchema.parse>, "VOICE_PUBLIC_URL"> & { VOICE_PUBLIC_URL: string };
 

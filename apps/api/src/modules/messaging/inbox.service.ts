@@ -33,7 +33,9 @@ import {
   type InboxChannel,
   type InboxListQuery,
   type InboxMessagesQuery,
+  FRENCH_KEYWORDS,
   keywordOf,
+  keywordWord,
   type PermissionOverrides,
   type QuickReplySave,
   type Role,
@@ -165,15 +167,20 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         UPDATE conversations SET last_message_at = ${inserted[0]!.created_at}, unread_count = unread_count + 1, status = 'open', snoozed_until = NULL, updated_at = now()
          WHERE id = ${id}::uuid`;
       // A typed word, or a tapped button with that word (a template's "Unsubscribe" quick reply).
-      const kw = text && (type === "text" || type === "interactive") ? keywordOf(text) : null;
+      // On WhatsApp, Telegram and Viber only clear opt-out words count; "Cancel" there goes to the bot or the team.
+      const kw = text && (type === "text" || type === "interactive") ? keywordOf(text, channel) : null;
       const conv = await tx.conversation.findUniqueOrThrow({ where: { id }, select: { clientId: true } });
-      const changed = kw && conv.clientId ? await this.keyword(tx, tenantId, conv.clientId, channel, kw, text ?? "") : false;
-      return { id, kw: changed ? kw : null };
+      // The address's own record (CASL, review item 5): a STOP from someone who isn't a client yet is kept, and applied
+      // when a client gets this address (the clients trigger) or the chat is linked to one; START removes it.
+      if (kw) await this.addressKeyword(tx, tenantId, channel, m.externalId, kw, text ?? "");
+      if (kw && conv.clientId) await this.keyword(tx, tenantId, conv.clientId, channel, kw, text ?? "");
+      // Every STOP and START is answered, a client's or not (Twilio answers them itself on a text number).
+      return { id, kw };
     });
     if (!out) return null;
     this.realtime.toTenant(tenantId, "inbox.message", { conversationId: out.id });
     // Telegram and Viber: the bot says what happened. A Twilio number answers STOP and START itself.
-    if (out.kw && channel !== "sms") await this.answerKeyword(tenantId, out.id, out.kw);
+    if (out.kw && channel !== "sms") await this.answerKeyword(tenantId, out.id, out.kw, text);
     return out.id;
   }
 
@@ -241,10 +248,58 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
-  private async answerKeyword(tenantId: string, conversationId: string, kw: "stop" | "start") {
+  /**
+   * Meta's user_preferences webhook: a client chose in WhatsApp to stop (or resume) the salon's marketing messages.
+   * stop: no marketing from the salon anywhere (CASL: one unsubscribe ends it), but WhatsApp service messages stay
+   * allowed (it was marketing only). resume: noted only; marketing comes back with an express opt-in (START or a
+   * marketing tick box), never by itself (to be confirmed). A non-client's stop is Meta's to enforce, so nothing is kept.
+   */
+  async marketingPreference(tenantId: string, address: string, value: "stop" | "resume"): Promise<boolean> {
+    const changed = await withTenant(this.prisma, tenantId, async (tx) => {
+      const client = await this.findClient(tx, tenantId, "whatsapp", address);
+      if (!client) return null;
+      if (value === "stop") {
+        await tx.$queryRaw`SELECT set_config('app.consent_source', 'keyword', true), set_config('app.consent_wording', 'WhatsApp: stop marketing messages', true)`;
+        const c = await tx.client.findFirstOrThrow({ where: { tenantId, id: client.id }, select: { marketingUnsubscribedAt: true } });
+        await tx.client.update({ where: { id: client.id }, data: { optInMarketing: false, optInEmail: false, optInSms: false, marketingUnsubscribedAt: c.marketingUnsubscribedAt ?? new Date() } });
+      }
+      await this.audit.write(tx, { tenantId, userId: null, action: value === "stop" ? "client.unsubscribe" : "client.marketing_resume_requested", entity: "client", entityId: client.id, diff: { source: "whatsapp_user_preferences", channel: "whatsapp" } });
+      return client.id;
+    });
+    if (changed) this.realtime.toTenant(tenantId, "clients.changed", { id: changed });
+    return Boolean(changed);
+  }
+
+  /** A STOP kept for the address (upserted), or a START that removes it. */
+  private async addressKeyword(tx: Tx, tenantId: string, channel: InboxChannel, address: string, kw: "stop" | "start", words: string) {
+    if (kw === "stop") {
+      await tx.channelOptOut.upsert({
+        where: { tenantId_channel_address: { tenantId, channel: channel as Channel, address } },
+        create: { tenantId, channel: channel as Channel, address, words: words.slice(0, 200) },
+        update: { words: words.slice(0, 200) },
+      });
+    } else await tx.channelOptOut.deleteMany({ where: { tenantId, channel: channel as Channel, address } });
+  }
+
+  /**
+   * A chat linked to a client: a STOP its address sent before (when it wasn't anyone's) becomes the client's, as when a
+   * client is given that address (review item 5).
+   */
+  private async applyAddressOptOut(tx: Tx, tenantId: string, clientId: string, channel: string, address: string | null) {
+    if (!address) return;
+    const o = await tx.channelOptOut.findFirst({ where: { tenantId, channel: channel as Channel, address }, select: { words: true } });
+    if (o) await this.keyword(tx, tenantId, clientId, channel as InboxChannel, "stop", o.words ?? "STOP");
+  }
+
+  private async answerKeyword(tenantId: string, conversationId: string, kw: "stop" | "start", said: string | null = null) {
     try {
-      const t = await withTenant(this.prisma, tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true } }));
-      const words = KEYWORD_REPLY[messageLocale(t.locale)] ?? KEYWORD_REPLY.en!;
+      const { t, client } = await withTenant(this.prisma, tenantId, async (tx) => ({
+        t: await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true } }),
+        client: (await tx.conversation.findFirst({ where: { tenantId, id: conversationId }, select: { client: { select: { locale: true } } } }))?.client ?? null,
+      }));
+      // In the client's language, else the word's ("ARRÊT" is French), else the salon's (Phase 17, review log #79).
+      const wordLocale = said && (FRENCH_KEYWORDS as readonly string[]).includes(keywordWord(said)) ? "fr" : null;
+      const words = KEYWORD_REPLY[messageLocale(client?.locale, wordLocale, t.locale)] ?? KEYWORD_REPLY.en!;
       await this.send(tenantId, conversationId, words[kw].replace("{salon}", t.name), null);
     } catch (err) {
       this.log.warn(`keyword answer not sent: ${String(err)}`);
@@ -486,6 +541,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         action = "conversation.assign";
       } else if (d.clientId !== undefined) {
         data = d.clientId ? { client: { connect: { id: await this.link(tx, a, c, d.clientId) } } } : { client: { disconnect: true } };
+        if (d.clientId) await this.applyAddressOptOut(tx, a.tenantId, d.clientId, c.channel, c.externalId);
         action = "conversation.link";
       } else if (d.bot) {
         if (c.channel !== "whatsapp") throw invalid("bot", "Only WhatsApp chats have the bot");
@@ -565,7 +621,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     const out = await this.tx(a, async (tx) => {
       if (id && !(await tx.quickReply.findFirst({ where: { tenantId: a.tenantId, id, deletedAt: null }, select: { id: true } })))
         throw new NotFoundException({ code: "NOT_FOUND", message: "Quick reply not found" });
-      const r = id ? await tx.quickReply.update({ where: { id }, data: d }) : await tx.quickReply.create({ data: { tenantId: a.tenantId, ...d } });
+      const r = id ? await tx.quickReply.update({ where: { id }, data: d }) : await tx.quickReply.create({ data: { ...d, tenantId: a.tenantId } });
       await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: id ? "quick_reply.update" : "quick_reply.create", entity: "quick_reply", entityId: r.id, ip: a.ip, diff: { title: d.title } });
       return { id: r.id, title: r.title, body: r.body };
     });

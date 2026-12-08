@@ -178,3 +178,23 @@ export function scheduleLine(items: string[], max = 600): string {
   }
   return out;
 }
+
+/**
+ * The salon's Telegram bot for a team member (Phase 17, acceptance #8: low-stock alerts on Telegram). Linking is only by
+ * a one-time code carried in the bot's start link (`/start own_<code>`, Pronto's owner-chat link): a bare /start never
+ * links anyone. The code is the team bot's (TEAM_CODE_ALPHABET, TEAM_CODE_LENGTH, TEAM_CODE_MINUTES).
+ */
+export const TELEGRAM_LINK_PREFIX = "own_";
+/** "/start own_<code>" (or "/start@Bot own_<code>"): the code, upper-cased; anything else: null. */
+export function telegramLinkCode(text: string | null | undefined): string | null {
+  const m = /^\/start(?:@\w+)?\s+own_([A-Za-z0-9]{4,16})\s*$/.exec((text ?? "").trim());
+  return m ? m[1]!.toUpperCase() : null;
+}
+export const TEAM_TELEGRAM_REPLIES: Record<MessageLocale, { linked: string; badCode: string }> = {
+  en: { linked: "Connected, {{name}}! {{salon}} will send you low-stock alerts here.", badCode: "This link isn't valid or has run out. Get a new one in Settings → Notifications." },
+  fr: { linked: "Connecté, {{name}} ! {{salon}} vous enverra ici les alertes de stock bas.", badCode: "Ce lien n'est pas valide ou a expiré. Demandez-en un nouveau dans Paramètres → Notifications." },
+  es: { linked: "¡Conectado, {{name}}! {{salon}} te enviará aquí los avisos de stock bajo.", badCode: "Este enlace no es válido o ha caducado. Pide uno nuevo en Ajustes → Notificaciones." },
+  pt: { linked: "Conectado, {{name}}! {{salon}} vai enviar aqui os avisos de estoque baixo.", badCode: "Este link não é válido ou expirou. Peça um novo em Configurações → Notificações." },
+  it: { linked: "Collegato, {{name}}! {{salon}} ti invierà qui gli avvisi di scorte basse.", badCode: "Questo link non è valido o è scaduto. Chiedine uno nuovo in Impostazioni → Notifiche." },
+  hi: { linked: "जुड़ गए, {{name}}! {{salon}} आपको यहाँ कम स्टॉक की सूचनाएँ भेजेगा।", badCode: "यह लिंक मान्य नहीं है या इसकी समय-सीमा खत्म हो गई है। सेटिंग्स → सूचनाएँ में नया लें।" },
+};

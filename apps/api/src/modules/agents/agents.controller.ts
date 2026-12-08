@@ -107,7 +107,7 @@ export class AgentsController {
       this.prisma,
       t.tenantId,
       async (tx) => {
-        const agent = await tx.agent.create({ data: { tenantId: t.tenantId, ...body, vadConfig: body.vadConfig ?? {} }, select: full });
+        const agent = await tx.agent.create({ data: { ...body, vadConfig: body.vadConfig ?? {}, tenantId: t.tenantId }, select: full });
         await this.audit.write(tx, { tenantId: t.tenantId, userId: t.userId, action: "agent.create", entity: "agent", entityId: agent.id, ip: t.ip, diff: { name: agent.name } });
         return agent;
       },

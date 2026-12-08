@@ -1,7 +1,8 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { clientCreateSchema, GENDERS } from '@salon/shared'
+import { clientCreateSchema, GENDERS, phoneExample } from '@salon/shared'
+import { useAuth } from '../../app/auth'
 import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth/kit'
 import { Icon, Modal } from '../../components/typed'
 import { api, ApiError } from '../../lib/api'
@@ -28,6 +29,7 @@ const EMPTY: Draft = {
 /** Add a client. A phone that already belongs to someone offers to open that client instead. */
 export function AddClient({ onClose, onCreated, onOpen }: { onClose: () => void; onCreated: (c: Client) => void; onOpen: (id: string) => void }) {
   const { t } = useTranslation()
+  const { session } = useAuth()
   const errorText = useErrorText()
   const qc = useQueryClient()
   const [d, setD] = useState<Draft>(EMPTY)
@@ -87,7 +89,7 @@ export function AddClient({ onClose, onCreated, onOpen }: { onClose: () => void;
           <TextField label={t('clients.fields.firstName')} value={d.firstName} onChange={(e) => set('firstName')(e.target.value)} error={errors.firstName} autoFocus autoComplete="off" />
           <TextField label={t('clients.fields.lastName')} value={d.lastName} onChange={(e) => set('lastName')(e.target.value)} error={errors.lastName} autoComplete="off" />
         </div>
-        <TextField label={t('clients.fields.phone')} value={d.phone} onChange={(e) => set('phone')(e.target.value)} error={errors.phone} hint={t('clients.fields.phoneHint')} inputMode="tel" autoComplete="off" />
+        <TextField label={t('clients.fields.phone')} value={d.phone} onChange={(e) => set('phone')(e.target.value)} error={errors.phone} hint={t('clients.fields.phoneHintLocal', { example: phoneExample(session?.tenant?.country) })} inputMode="tel" autoComplete="off" />
         {taken ? (
           <button type="button" className="btn sm soft cl-taken" onClick={() => onOpen(taken)}>
             <Icon name="eye" size={15} /> {t('clients.add.openExisting')}

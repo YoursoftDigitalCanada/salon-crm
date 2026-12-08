@@ -103,6 +103,9 @@ export interface Salon {
     deposits: boolean
     waitlistEnabled: boolean
     termsText: string | null
+    /** The bot-check widget (Turnstile or hCaptcha); null when the check is off. */
+    captcha?: { provider: 'turnstile' | 'hcaptcha'; siteKey: string | null } | null
+    /** Older, Turnstile-only field. */
     turnstileSiteKey: string | null
   }
 }

@@ -112,6 +112,7 @@ export class TeamBotService implements OnModuleInit, OnModuleDestroy {
           dailySummary: row?.dailySummary ?? true,
           newBookings: row?.newBookings ?? true,
           schedule: row?.schedule ?? true,
+          lowStock: row?.lowStock ?? true,
           // What this member can get: the summary and new bookings are the owner's and managers'; a schedule needs a
           // staff profile of their own.
           canSummary: a.role === "owner" || a.role === "manager",
@@ -142,7 +143,7 @@ export class TeamBotService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** PATCH /me/whatsapp-alerts */
-  async prefs(a: TenantAuth, d: { dailySummary?: boolean; newBookings?: boolean; schedule?: boolean }) {
+  async prefs(a: TenantAuth, d: { dailySummary?: boolean; newBookings?: boolean; schedule?: boolean; lowStock?: boolean }) {
     await withTenant(
       this.prisma,
       a.tenantId,

@@ -14,3 +14,7 @@ apps/*/.vite/
 packages/db/generated/
 ~$*
 .data/
+# Phase 17 review: the release deploy.sh last rolled out (RELEASE=<sha>), and secrets kept beside the repo on the server
+# (the Alertmanager SMTP password file).
+infra/.release
+secrets/

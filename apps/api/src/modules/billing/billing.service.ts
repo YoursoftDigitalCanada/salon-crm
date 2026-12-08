@@ -297,6 +297,15 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     return this.env.BILLING_MODE === "fake";
   }
 
+  /**
+   * Phase 17 review (item 17): a purged salon's subscription ends at its provider at once (the salon's tenant jobs; in
+   * fake mode the stand-in reports it back as a webhook, as a cancel would). A failure is thrown: the purge retries.
+   */
+  async cancelForPurge(provider: string, subscriptionId: string): Promise<void> {
+    if (provider !== "stripe" && provider !== "razorpay") throw new Error(`unknown billing provider ${provider}`);
+    await this.adapters[provider].cancelNow(subscriptionId);
+  }
+
   /** The stand-in for a provider (fake mode), for /dev/billing. */
   fakeFor(provider: BillingProviderName): FakeBilling | null {
     const a = this.adapters[provider];

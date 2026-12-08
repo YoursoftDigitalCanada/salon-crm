@@ -68,8 +68,10 @@ export class AuthService {
 
   // ---------------------------------------------------------------- register / login
 
-  async register(input: RegisterInput, meta: ClientMeta): Promise<{ session: SessionPayload; refreshToken: string }> {
+  /** `human`: the bot check, run after the per-address limit is counted and before anything else (SECURITY.md). */
+  async register(input: RegisterInput, meta: ClientMeta, human?: () => Promise<void>): Promise<{ session: SessionPayload; refreshToken: string }> {
     await this.bf.consume("register", meta.ip, LIMITS.register);
+    await human?.();
     if (await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } })) {
       throw new ConflictException({ code: "EMAIL_TAKEN", message: "An account with this email already exists", fields: { email: ["An account with this email already exists"] } });
     }
@@ -110,17 +112,20 @@ export class AuthService {
   }
 
   async login(email: string, password: string, preferredTenant: string | undefined, meta: ClientMeta): Promise<LoginResult> {
-    await this.bf.assertAllowed("login", `${email}|${meta.ip}`, LIMITS.login);
-    await this.bf.assertAllowed("login-ip", meta.ip, LIMITS.loginIp);
+    // Every attempt is counted before the password is checked, in one atomic step (QA finding 1: N parallel guesses
+    // check at most `max` passwords); a correct one clears the account's counter and gives the address's back.
+    await this.bf.consumeAll([
+      { scope: "login", id: `${email}|${meta.ip}`, limit: LIMITS.login },
+      { scope: "login-ip", id: meta.ip, limit: LIMITS.loginIp },
+    ]);
     const user = await this.prisma.user.findUnique({ where: { email } });
     const ok = await verifyPassword(user && !user.deletedAt ? user.passwordHash : null, password);
     if (!user || !ok) {
-      await this.bf.hit("login", `${email}|${meta.ip}`, LIMITS.login);
-      await this.bf.hit("login-ip", meta.ip, LIMITS.loginIp);
       if (user) await this.audit.record({ tenantId: null, userId: user.id, action: "auth.login_failed", entity: "user", entityId: user.id, ip: meta.ip });
       throw invalidLogin();
     }
     await this.bf.clear("login", `${email}|${meta.ip}`);
+    await this.bf.release("login-ip", meta.ip);
     if (user.totpSecretEnc) {
       return { kind: "mfa", mfaToken: await this.tokens.signMfa(user.id, preferredTenant ?? null) };
     }
@@ -130,11 +135,14 @@ export class AuthService {
   async verifyMfa(mfaToken: string, code: string, meta: ClientMeta): Promise<{ session: SessionPayload; refreshToken: string }> {
     const claims = await this.tokens.verifyMfa(mfaToken);
     if (!claims) throw new UnauthorizedException({ code: "MFA_EXPIRED", message: "Sign in again" });
-    await this.bf.assertAllowed("mfa", claims.sub, LIMITS.mfa);
+    // Counted before the code is checked (atomic; QA finding 1); a correct code clears it, as before.
+    await this.bf.consume("mfa", claims.sub, LIMITS.mfa);
     const user = await this.prisma.user.findUnique({ where: { id: claims.sub } });
-    if (!user?.totpSecretEnc || user.deletedAt) throw new UnauthorizedException({ code: "MFA_EXPIRED", message: "Sign in again" });
+    if (!user?.totpSecretEnc || user.deletedAt) {
+      await this.bf.release("mfa", claims.sub);
+      throw new UnauthorizedException({ code: "MFA_EXPIRED", message: "Sign in again" });
+    }
     if (!(await this.checkTotp(user.id, decrypt(this.env.ENCRYPTION_KEY, user.totpSecretEnc), code))) {
-      await this.bf.hit("mfa", claims.sub, LIMITS.mfa);
       throw new UnauthorizedException({ code: "INVALID_CODE", message: "That code is not valid", fields: { code: ["That code is not valid"] } });
     }
     await this.bf.clear("mfa", claims.sub);
@@ -297,11 +305,11 @@ export class AuthService {
   async enable2fa(userId: string, code: string, ip: string): Promise<void> {
     const sealed = await this.redis.get(`mfa:pending:${userId}`);
     if (!sealed) throw new BadRequestException({ code: "MFA_SETUP_EXPIRED", message: "Start the setup again" });
-    await this.bf.assertAllowed("mfa", userId, LIMITS.mfa);
+    await this.bf.consume("mfa", userId, LIMITS.mfa);
     if (!(await this.checkTotp(userId, decrypt(this.env.ENCRYPTION_KEY, sealed), code))) {
-      await this.bf.hit("mfa", userId, LIMITS.mfa);
       throw new BadRequestException({ code: "INVALID_CODE", message: "That code is not valid", fields: { code: ["That code is not valid"] } });
     }
+    await this.bf.release("mfa", userId); // a correct code isn't a wrong guess (as before: only wrong ones counted)
     await this.prisma.user.update({ where: { id: userId }, data: { totpSecretEnc: sealed } });
     await this.redis.del(`mfa:pending:${userId}`);
     await this.audit.record({ tenantId: null, userId, action: "auth.2fa_enabled", entity: "user", entityId: userId, ip });
@@ -310,11 +318,11 @@ export class AuthService {
   async disable2fa(userId: string, code: string, ip: string): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (!user.totpSecretEnc) return;
-    await this.bf.assertAllowed("mfa", userId, LIMITS.mfa);
+    await this.bf.consume("mfa", userId, LIMITS.mfa);
     if (!(await this.checkTotp(userId, decrypt(this.env.ENCRYPTION_KEY, user.totpSecretEnc), code))) {
-      await this.bf.hit("mfa", userId, LIMITS.mfa);
       throw new BadRequestException({ code: "INVALID_CODE", message: "That code is not valid", fields: { code: ["That code is not valid"] } });
     }
+    await this.bf.release("mfa", userId);
     await this.prisma.user.update({ where: { id: userId }, data: { totpSecretEnc: null } });
     await this.audit.record({ tenantId: null, userId, action: "auth.2fa_disabled", entity: "user", entityId: userId, ip });
   }

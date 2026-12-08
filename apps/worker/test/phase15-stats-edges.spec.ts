@@ -14,7 +14,7 @@ jest.setTimeout(180_000);
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { prepareTestDb } = require(path.resolve(__dirname, "../../../packages/db/scripts/test-db.cjs")) as {
-  prepareTestDb: (name: string, o?: { seed?: boolean }) => Promise<{ app: string; admin: string; owner: string }>;
+  prepareTestDb: (name: string, o?: { seed?: boolean }) => Promise<{ app: string; admin: string; owner: string; worker: string }>;
 };
 
 let admin: PrismaClient;
@@ -78,7 +78,8 @@ describe("stats.rebuild on an empty database", () => {
 
   it("the first refresh with no salon at all: nothing to fix, nothing failed, the view refreshed and its time noted; twice in a row too", async () => {
     const urls = await prepareTestDb(name, { seed: false });
-    empty = createPrisma({ url: urls.app, poolMax: 2, queryTimeoutMs: 60_000 });
+    // Phase 17: the worker's own login (app_worker; app_user may no longer list every salon).
+    empty = createPrisma({ url: urls.worker, poolMax: 2, queryTimeoutMs: 60_000 });
     const before = (await empty.$queryRaw<{ at: Date }[]>`SELECT app_rpt_refreshed_at('client_visits') AS at`)[0]!.at;
     const r1 = await rebuildStats(empty, () => undefined);
     expect(r1).toMatchObject({ tenants: 0, clientsFixed: 0, failed: 0 });

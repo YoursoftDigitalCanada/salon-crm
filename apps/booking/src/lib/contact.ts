@@ -6,6 +6,8 @@ export interface ContactValues {
   email: string
   notes: string
   optInMarketing: boolean
+  /** Booking messages on WhatsApp (Meta's opt-in, naming the salon); booking only. */
+  optInWhatsapp: boolean
 }
-export const emptyContact: ContactValues = { firstName: '', lastName: '', phone: '', email: '', notes: '', optInMarketing: false }
+export const emptyContact: ContactValues = { firstName: '', lastName: '', phone: '', email: '', notes: '', optInMarketing: false, optInWhatsapp: false }
 

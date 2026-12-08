@@ -1,8 +1,10 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { BUSINESS_TYPES, emailSchema, passwordSchema } from '@salon/shared'
 import { useAuth } from '../app/auth'
+import { api } from '../lib/api'
+import { Captcha, type CaptchaConfig } from './Captcha'
 import { Alert, apiFields, AuthLayout, PasswordField, TextField, useErrorText } from './kit'
 
 /** The browser's time zone, if the API will accept it (it checks against the IANA list). */
@@ -23,6 +25,21 @@ export default function Register() {
   const [fields, setFields] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // The bot check (CAPTCHA_PROVIDER on the API): drawn only when the API names a provider with a site key.
+  const [captcha, setCaptcha] = useState<CaptchaConfig | null>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | undefined>()
+  const [captchaReset, setCaptchaReset] = useState(0)
+  useEffect(() => {
+    let gone = false
+    api<{ captcha: CaptchaConfig | null }>('/auth/captcha', { auth: false })
+      .then((r) => {
+        if (!gone) setCaptcha(r?.captcha ?? null)
+      })
+      .catch(() => undefined)
+    return () => {
+      gone = true
+    }
+  }, [])
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((cur) => ({ ...cur, [k]: e.target.value }))
 
   const submit = async (e: FormEvent) => {
@@ -48,6 +65,7 @@ export default function Register() {
         password: v.password,
         locale: i18n.resolvedLanguage,
         timezone: browserTimeZone(),
+        captchaToken,
       }
       try {
         await register(input)
@@ -61,6 +79,9 @@ export default function Register() {
       const af = apiFields(err)
       if (Object.keys(af).length) setFields(af)
       setError(errorText(err))
+      // A token is good for one check: draw a fresh widget for the next try.
+      setCaptchaToken(undefined)
+      setCaptchaReset((n) => n + 1)
       setBusy(false)
     }
   }
@@ -85,6 +106,7 @@ export default function Register() {
         </div>
         <TextField label={t('auth.email')} name="email" type="email" autoComplete="email" value={v.email} onChange={set('email')} error={fields.email} />
         <PasswordField label={t('auth.password')} name="password" autoComplete="new-password" value={v.password} onChange={set('password')} error={fields.password} hint={t('auth.passwordHint')} />
+        <Captcha config={captcha} action="signup" onToken={setCaptchaToken} resetKey={captchaReset} />
         <button type="submit" className="btn accent lg block" disabled={busy}>
           {t('auth.register.submit')}
         </button>

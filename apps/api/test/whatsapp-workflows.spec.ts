@@ -101,7 +101,7 @@ describe("the workflow step 'send by WhatsApp'", () => {
     await q("UPDATE branches SET address = '12 King St W', city = 'Toronto', phone = '+14165550142' WHERE tenant_id = $1", [s.tenantId]);
     const flowId = await flow(s);
     const mobile = phone();
-    const c = await client(s, { phone: mobile, optInWhatsapp: true });
+    const c = await client(s, { phone: mobile, optInWhatsapp: true, optInMarketing: true }); // QA B: WhatsApp marketing needs marketing consent too
     await completedVisit(s, c, "10:00");
     expect((await runsOf(s, flowId))[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["sent", "whatsapp"], ["sent", "whatsapp"], ["done", undefined]]);
     const log = await settled(s, c, 2);
@@ -133,7 +133,7 @@ describe("the workflow step 'send by WhatsApp'", () => {
 
     // A marketing template approved without the link (made before it, or changed at Meta) isn't used.
     await q("UPDATE wa_templates SET components = jsonb_set(components, '{meta}', (SELECT jsonb_agg(x) FROM jsonb_array_elements(components->'meta') x WHERE x->>'type' = 'BODY')) WHERE tenant_id = $1 AND event_key = 'reactivation'", [s.tenantId]);
-    await completedVisit(s, await client(s, { phone: phone(), optInWhatsapp: true }), "12:00");
+    await completedVisit(s, await client(s, { phone: phone(), optInWhatsapp: true, optInMarketing: true }), "12:00"); // QA B
     expect((await runsOf(s, flowId))[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["sent", "whatsapp"], ["skipped", "no_template"], ["done", undefined]]);
   });
 });

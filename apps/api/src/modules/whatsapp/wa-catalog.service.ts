@@ -67,6 +67,7 @@ export interface WaCatalogView {
 export class WaCatalogService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("WaCatalog");
   private q?: OpenQueue<Record<string, never>>;
+  private stopping = false;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -91,6 +92,8 @@ export class WaCatalogService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    // As WaCostsService: closing the queue waits for the running sync, so it stops at the next salon instead of going on.
+    this.stopping = true;
     await this.q?.close();
   }
 
@@ -205,6 +208,7 @@ export class WaCatalogService implements OnModuleInit, OnModuleDestroy {
     const tenants = await this.prisma.$queryRaw<{ tenant_id: string }[]>`SELECT tenant_id FROM app_wa_cost_tenants()`;
     let synced = 0;
     for (const t of tenants) {
+      if (this.stopping) break;
       try {
         if (await this.sync(t.tenant_id)) synced++;
       } catch (err) {

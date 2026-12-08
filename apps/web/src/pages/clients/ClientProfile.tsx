@@ -12,6 +12,7 @@ import { Consent } from './profile/Consent'
 import { Duplicates } from './profile/Duplicates'
 import { EditClient } from './profile/EditClient'
 import { Files } from './profile/Files'
+import { Household } from './profile/Household'
 import { Loyalty } from './profile/Loyalty'
 import { Marketing } from './profile/Marketing'
 import { Notes } from './profile/Notes'
@@ -22,7 +23,7 @@ import { Wallet } from './profile/Wallet'
 import '../../styles/pages/contacts.css'
 import './clients.css'
 
-const TABS = ['timeline', 'notes', 'files', 'calls', 'consent', 'marketing', 'loyalty', 'wallet', 'packages', 'memberships', 'duplicates'] as const
+const TABS = ['timeline', 'notes', 'files', 'calls', 'consent', 'marketing', 'loyalty', 'wallet', 'packages', 'memberships', 'household', 'duplicates'] as const
 type Tab = (typeof TABS)[number]
 
 /** One client: who they are, what they're worth, and everything that happened with them. */
@@ -207,6 +208,7 @@ export default function ClientProfile({ id }: { id: string }) {
         {tab === 'wallet' ? <Wallet clientId={id} canAdjust={can('settings.manage')} /> : null}
         {tab === 'packages' ? <Packages clientId={id} /> : null}
         {tab === 'memberships' ? <Memberships clientId={id} /> : null}
+        {tab === 'household' ? <Household clientId={id} canEdit={canEdit} hasPhone={Boolean(c.phone)} /> : null}
         {tab === 'duplicates' ? (
           <Duplicates
             clientId={id}

@@ -2,17 +2,49 @@
 // POST /exotel/incoming). Ported from ai-agent-platform (commit 00bfc6a) apps/api/src/modules/voice
 // (incoming-call.controller.ts, exotel-incoming-call.controller.ts, and their guards): a bad signature is 403, a webhook
 // without its call fields 400, anything else is answered with XML for the provider.
-import { Controller, ForbiddenException, BadRequestException, HttpCode, Inject, Post, Query, Req, Res } from "@nestjs/common";
+import { Controller, ForbiddenException, BadRequestException, HttpCode, HttpException, HttpStatus, Inject, Post, Query, Req, Res } from "@nestjs/common";
+import { rateLimitIp } from "@salon/server-kit";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import type { Redis } from "ioredis";
 import type { MediaProvider } from "../telephony/media-streams";
 import { BadWebhookError, IncomingCalls } from "./incoming-calls";
 import { formParams } from "./signatures";
 
 export const INCOMING_CALLS = Symbol("INCOMING_CALLS");
 
+/**
+ * Phase 17 review (finding 8): a flood cap on the "a call is ringing" webhooks, per address (IPv6 per /64) and
+ * provider, before the signature work: 600 a minute (to be confirmed with real traffic; a provider's real webhooks come
+ * from many addresses). Counted atomically in Redis (the key always gets its TTL). Redis down: refused, as the call
+ * can't be set up without Redis anyway (stream tokens).
+ */
+export const INCOMING_FLOOD = { max: 600, windowS: 60 };
+const HIT = `local n = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return n`;
+/**
+ * IPv6 counts per /64, IPv4 and IPv4-mapped (every spelling: ::ffff:1.2.3.4, ::ffff:102:304, written out) as the IPv4
+ * address: the same rateLimitIp as the API's rate limits (@salon/server-kit; QA finding 4).
+ */
+export function floodKey(provider: string, ip: string): string {
+  return `voice-flood:${provider}:${rateLimitIp(ip).toLowerCase()}`;
+}
+
 @Controller()
 export class IncomingCallController {
-  constructor(@Inject(INCOMING_CALLS) private readonly calls: IncomingCalls) {}
+  constructor(
+    @Inject(INCOMING_CALLS) private readonly calls: IncomingCalls,
+    @Inject("VOICE_CLIENTS") private readonly clients: { redis: Redis },
+  ) {}
+
+  private async floodCap(provider: MediaProvider, ip: string): Promise<void> {
+    const key = floodKey(provider, ip);
+    const n = Number(await this.clients.redis.eval(HIT, 1, key, INCOMING_FLOOD.windowS));
+    if (n > INCOMING_FLOOD.max) {
+      const ttl = Math.max(1, await this.clients.redis.ttl(key));
+      throw new HttpException({ code: "RATE_LIMITED", message: "Too many calls from this address", retryAfter: ttl }, HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
 
   @Post("twilio/incoming")
   @HttpCode(200)
@@ -56,6 +88,7 @@ export class IncomingCallController {
   }
 
   private async handle(provider: MediaProvider, req: FastifyRequest & { rawBody?: Buffer }, reply: FastifyReply) {
+    await this.floodCap(provider, req.ip);
     const params = formParams(req.body);
     if (!this.calls.verify(provider, { params, rawBody: req.rawBody, headers: req.headers })) throw new ForbiddenException(`Invalid ${provider === "twilio" ? "Twilio" : "Exotel"} signature.`);
     let xml: string;

@@ -220,6 +220,12 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
           // Phase 16 review (item 12): a read-only or suspended salon sends nothing to its clients, decided by the
           // message's audience rather than its client id (a call link to a caller not on file yet has none). The team's
           // own notices still go; billing and sign-in emails don't come through here.
+          // Phase 17 QA: a deleted salon (waiting for its purge) sends nothing at all; the message ends, not retried.
+          const salon = await tx.tenant.findUnique({ where: { id: tenantId }, select: { deletedAt: true } });
+          if (!salon || salon.deletedAt) {
+            this.log.log(`message ${id} (${m.event}) not sent: the salon was deleted`);
+            throw new SendFailure("Not sent: the salon was deleted", false);
+          }
           if (clientFacing(m.event, m.clientId)) {
             const t = await tx.tenant.findUnique({ where: { id: tenantId }, select: { status: true } });
             if (t && (t.status === "read_only" || t.status === "suspended")) {

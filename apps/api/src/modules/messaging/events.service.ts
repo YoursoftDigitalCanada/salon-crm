@@ -30,6 +30,7 @@ import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { ChannelsService } from "../channels/channels.service";
 import { WaTemplatesService } from "../whatsapp/wa-templates.service";
+import { reachOf } from "./reach";
 import { CONSENT_FIELDS, consentOf } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
 import { TemplatesService } from "./templates.service";
@@ -212,7 +213,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       include: {
         appointmentItems: { where: { deletedAt: null }, orderBy: { startsAt: "asc" }, include: { service: { select: { name: true } }, staff: { select: { name: true } } } },
         client: {
-          select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, deletedAt: true },
+          select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, householdId: true, deletedAt: true },
         },
         branch: { select: { timezone: true, address: true, city: true } },
       },
@@ -224,7 +225,8 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       if (!["pending", "confirmed", "checked_in"].includes(a.status) || !opts.minutes) return [];
     } else if (event === "booking_cancelled" ? a.status !== "cancelled" : a.status !== "confirmed" || a.startsAt.getTime() <= now) return [];
 
-    const c = a.client;
+    // A household member without a number of their own: by the holder's number and opt-ins, still in their own name.
+    const c = await reachOf(tx, tenantId, a.client);
     const locale = messageLocale(c.locale, tenant.locale);
     const { date, time } = visitWhen(a.startsAt, a.branch.timezone, locale, tenant.country);
     const vars = {
@@ -340,7 +342,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
             service: { select: { name: true } },
             offerStaff: { select: { name: true } },
             client: {
-              select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, deletedAt: true },
+              select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, householdId: true, deletedAt: true },
             },
           },
         });
@@ -351,7 +353,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
           select: { timezone: true, address: true, city: true },
         });
         const tz = branch?.timezone ?? tenant.timezone;
-        const c = w.client;
+        const c = await reachOf(tx, tenantId, w.client);
         const locale = messageLocale(c.locale, tenant.locale);
         const vars = {
           first_name: c.firstName,

@@ -37,7 +37,7 @@ async function toDetails(page: Page, s: Salon, time = "10:00") {
   await page.locator(`[data-day="${DAY}"]`).click();
   await page.getByTestId("slot").filter({ hasText: time }).click();
   await page.getByLabel("First name").fill("Ann");
-  await page.getByLabel("Phone").fill(phone());
+  await page.getByLabel("Phone", { exact: true }).fill(phone());
 }
 
 test.use({ locale: "en-GB" });

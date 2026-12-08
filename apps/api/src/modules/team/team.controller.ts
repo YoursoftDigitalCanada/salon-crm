@@ -8,7 +8,7 @@ import { NoImpersonation } from "../../common/impersonation";
 import type { Env } from "../../env";
 import { ENV } from "../../infra/infra.module";
 import { AuthService } from "../auth/auth.service";
-import { clientMeta, setRefreshCookie } from "../auth/cookies";
+import { assertAllowedOrigin, clientMeta, setRefreshCookie } from "../auth/cookies";
 import { TokensService } from "../auth/tokens.service";
 import { TeamService } from "./team.service";
 
@@ -82,6 +82,8 @@ export class TeamController {
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
+    // Sets the session cookie: same Origin check as sign-in (login CSRF; SECURITY.md).
+    assertAllowedOrigin(req, this.env);
     const r = await this.team.accept(token, a?.userId ?? null, body, req.ip);
     if (a) return this.auth.buildSession(r.userId, a.sessionId, r.tenantId);
     const { familyId, token: refresh } = await this.tokens.startSession(r.userId, clientMeta(req));

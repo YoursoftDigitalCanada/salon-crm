@@ -11,7 +11,8 @@ import { depositCents, fromCents, googleCalendarUrl } from '@salon/domain'
 import { api, API_URL, ApiError, type Booked, NetworkError, newKey, type Salon, type Slots } from '../lib/api'
 import { addDays, clock, dayParts, formatLocale, longDate, money, time, todayIn } from '../lib/format'
 import { embedded, tellParent } from '../lib/embed'
-import { Turnstile } from '../lib/turnstile'
+import { Captcha } from '../lib/captcha'
+import { captchaOf } from '../lib/captcha-config'
 import { type ContactValues, emptyContact } from '../lib/contact'
 import { ContactFields } from './Contact'
 import { Frame } from './Frame'
@@ -192,10 +193,12 @@ export function BookPage({ slug }: { slug: string }) {
     setErrors({})
     setMessage(null)
     try {
-      await api(`/public/${encodeURIComponent(slug)}/otp`, { method: 'POST', body: { phone: contact.phone, turnstileToken: captcha } })
+      await api(`/public/${encodeURIComponent(slug)}/otp`, { method: 'POST', body: { phone: contact.phone, captchaToken: captcha } })
       setCodeSent(true)
     } catch (e) {
       if (!fieldsFrom(e)) setMessage(problem(e, t))
+    } finally {
+      // A token is good once: sending the code spent it (the booking is then checked by the code, not a second token).
       setCaptchaReset((n) => n + 1)
     }
   }
@@ -221,8 +224,9 @@ export function BookPage({ slug }: { slug: string }) {
           email: contact.email,
           notes: contact.notes,
           optInMarketing: contact.optInMarketing,
+          optInWhatsapp: contact.optInWhatsapp,
           otpCode: code || undefined,
-          turnstileToken: captcha,
+          captchaToken: captcha,
           via: embedded ? 'widget' : undefined,
         },
       })
@@ -278,10 +282,11 @@ export function BookPage({ slug }: { slug: string }) {
           notes: contact.notes,
           optInMarketing: contact.optInMarketing,
           otpCode: code || undefined,
-          turnstileToken: captcha,
+          captchaToken: captcha,
         },
       })
       setStep('waitlisted')
+      setCaptchaReset((n) => n + 1)
     } catch (err) {
       setKey(newKey())
       setCaptchaReset((n) => n + 1)
@@ -601,7 +606,7 @@ export function BookPage({ slug }: { slug: string }) {
             {t('details.heading')}
           </h2>
           {summary}
-          <ContactFields value={contact} onChange={setContact} errors={errors} />
+          <ContactFields value={contact} onChange={setContact} errors={errors} whatsappSalon={data.salon.name} />
           {codeStep}
           {depositDue > 0 && (
             <div className="bk-deposit" data-testid="deposit-due">
@@ -612,7 +617,7 @@ export function BookPage({ slug }: { slug: string }) {
             </div>
           )}
           {data.booking.termsText && <p className="bk-terms muted">{data.booking.termsText}</p>}
-          <Turnstile siteKey={data.booking.turnstileSiteKey} onToken={setCaptcha} resetKey={captchaReset} />
+          <Captcha config={captchaOf(data.booking)} action={otpNeeded && !codeSent ? 'otp' : 'booking'} onToken={setCaptcha} resetKey={captchaReset} />
           {alert}
           <button className="btn accent lg block" type="submit" disabled={saving || (otpNeeded && code.length !== 6)} data-testid="confirm">
             {saving ? t('details.booking') : depositDue > 0 ? t('deposit.payAndBook') : t('details.confirm')}
@@ -720,7 +725,7 @@ export function BookPage({ slug }: { slug: string }) {
           </div>
           <ContactFields value={contact} onChange={setContact} errors={errors} />
           {codeStep}
-          <Turnstile siteKey={data.booking.turnstileSiteKey} onToken={setCaptcha} resetKey={captchaReset} />
+          <Captcha config={captchaOf(data.booking)} action={otpNeeded && !codeSent ? 'otp' : 'booking'} onToken={setCaptcha} resetKey={captchaReset} />
           {alert}
           <button className="btn accent lg block" type="submit" disabled={saving || (otpNeeded && code.length !== 6)} data-testid="join-waitlist">
             {t('waitlist.join')}

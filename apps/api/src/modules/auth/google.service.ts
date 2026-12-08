@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { BadRequestException, Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import type { PrismaClient } from "@salon/db";
 import type { Redis } from "ioredis";
@@ -16,6 +16,7 @@ interface GoogleProfile {
 }
 
 const STATE_TTL_S = 10 * 60;
+const nonceHash = (nonce: string) => createHash("sha256").update(`oauth-nonce:${nonce}`).digest("hex");
 
 /**
  * "Sign in with Google": authorization-code flow with PKCE and a one-time state.
@@ -41,12 +42,17 @@ export class GoogleAuthService {
     return { id: this.env.GOOGLE_CLIENT_ID, secret: this.env.GOOGLE_CLIENT_SECRET };
   }
 
-  async authorizeUrl(returnTo: string | undefined): Promise<string> {
+  /**
+   * Where to send the browser, and the nonce to put in its cookie (cookies.ts setOauthNonceCookie): only its hash is
+   * kept with the state, and the callback needs the cookie back (login CSRF; review finding 3).
+   */
+  async authorizeUrl(returnTo: string | undefined): Promise<{ url: string; nonce: string }> {
     const client = this.assertConfigured();
     const state = randomToken(24);
     const verifier = randomToken(48);
+    const nonce = randomToken(32);
     const safeReturn = returnTo && /^\/[A-Za-z0-9/_?=&%.-]*$/.test(returnTo) && !returnTo.startsWith("//") ? returnTo : "/";
-    await this.redis.set(`oauth:google:${state}`, JSON.stringify({ verifier, returnTo: safeReturn }), "EX", STATE_TTL_S);
+    await this.redis.set(`oauth:google:${state}`, JSON.stringify({ verifier, returnTo: safeReturn, nonceHash: nonceHash(nonce) }), "EX", STATE_TTL_S);
     const q = new URLSearchParams({
       client_id: client.id,
       redirect_uri: this.redirectUri,
@@ -57,16 +63,21 @@ export class GoogleAuthService {
       code_challenge_method: "S256",
       prompt: "select_account",
     });
-    return `${this.env.GOOGLE_AUTH_URL}?${q.toString()}`;
+    return { url: `${this.env.GOOGLE_AUTH_URL}?${q.toString()}`, nonce };
   }
 
   /** Exchange the code and find, link or create the user. Returns the user id and where to send the browser. */
-  async callback(code: string | undefined, state: string | undefined, ip: string): Promise<{ userId: string; returnTo: string; created: boolean }> {
+  async callback(code: string | undefined, state: string | undefined, ip: string, nonce: string | undefined): Promise<{ userId: string; returnTo: string; created: boolean }> {
     const client = this.assertConfigured();
     if (!code || !state) throw new BadRequestException({ code: "OAUTH_FAILED", message: "Google sign-in was cancelled" });
     const raw = await this.redis.getdel(`oauth:google:${state}`);
     if (!raw) throw new BadRequestException({ code: "OAUTH_STATE", message: "Sign-in link expired, try again" });
-    const { verifier, returnTo } = JSON.parse(raw) as { verifier: string; returnTo: string };
+    const { verifier, returnTo, nonceHash: expected } = JSON.parse(raw) as { verifier: string; returnTo: string; nonceHash?: string };
+    // The browser that started this sign-in must be the one finishing it (before the code is spent at Google).
+    const got = nonce ? Buffer.from(nonceHash(nonce), "hex") : Buffer.alloc(0);
+    const want = Buffer.from(expected ?? "", "hex");
+    if (!want.length || got.length !== want.length || !timingSafeEqual(got, want))
+      throw new BadRequestException({ code: "OAUTH_STATE", message: "Sign-in link expired, try again" });
 
     const tokenRes = await fetch(this.env.GOOGLE_TOKEN_URL, {
       method: "POST",

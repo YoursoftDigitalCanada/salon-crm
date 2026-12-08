@@ -152,6 +152,8 @@ model TeamWhatsapp {
   dailySummary  Boolean    @default(true) @map("daily_summary")
   newBookings   Boolean    @default(true) @map("new_bookings")
   schedule      Boolean    @default(true)
+  /// Phase 17 (acceptance #8): low-stock alerts on the team bot, for owners and managers.
+  lowStock      Boolean    @default(true) @map("low_stock")
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -159,6 +161,27 @@ model TeamWhatsapp {
   @@unique([tenantId, phoneE164])
   @@index([tenantId])
   @@map("team_whatsapp")
+}
+
+/// A team member's own Telegram chat with the salon's Telegram bot (Phase 17, acceptance #8): linked only by a one-time
+/// code opened as the bot's start link (Pronto's owner-chat link, lib/owner-chat-link.ts), never by a bare /start.
+model TeamTelegram {
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String     @map("tenant_id") @db.Uuid
+  membershipId  String     @unique @map("membership_id") @db.Uuid
+  membership    Membership @relation("TeamTelegram_membershipId", fields: [membershipId], references: [id], onDelete: Cascade)
+  chatId        String?    @map("chat_id")
+  linkedAt      DateTime?  @map("linked_at") @db.Timestamptz(3)
+  codeHash      String?    @unique @map("code_hash")
+  codeExpiresAt DateTime?  @map("code_expires_at") @db.Timestamptz(3)
+  lowStock      Boolean    @default(true) @map("low_stock")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, chatId])
+  @@index([tenantId])
+  @@map("team_telegram")
 }
 
 model WaOrder {

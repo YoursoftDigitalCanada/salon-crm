@@ -215,7 +215,8 @@ export interface FakeMetaLead {
  */
 export const REALTIME_RELAY_CHANNEL = "realtime-relay";
 // Phase 16 (Dev A): "tenant.updated" from the worker's billing job (a salon's billing status moved).
-export const RELAYED_EVENTS = ["leads.changed", "tasks.changed", "activity.changed", "settings.changed", "tenant.updated"] as const;
+// Phase 17 review (Dev B): "tenant.export.changed" from the tenant jobs runner (a salon data export finished or failed).
+export const RELAYED_EVENTS = ["leads.changed", "tasks.changed", "activity.changed", "settings.changed", "tenant.updated", "tenant.export.changed"] as const;
 export interface RelayMessage {
   tenantId: string;
   event: (typeof RELAYED_EVENTS)[number];

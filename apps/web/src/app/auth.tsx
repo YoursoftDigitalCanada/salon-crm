@@ -18,6 +18,8 @@ export interface RegisterInput {
   country?: string
   timezone?: string
   locale?: string
+  /** The bot-check token, when the API asks for one (GET /auth/captcha). */
+  captchaToken?: string
 }
 
 interface AuthValue {

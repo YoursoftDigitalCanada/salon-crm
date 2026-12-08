@@ -394,8 +394,11 @@ describe("one-time codes (when the salon asks for them)", () => {
     expect(wrong.status).toBe(400);
     expect(wrong.body.error.code).toBe("OTP_WRONG");
     expect((await bookAt(s, slug, { phone, otpCode: code })).status).toBe(201);
-    // another time, same phone: no new code needed for half an hour
-    expect((await bookAt(s, slug, { phone, startsAt: at(TUESDAY, "11:00") })).status).toBe(201);
+    // another time, same phone: no new code texted for half an hour, but the same code must come with it (Phase 17 QA
+    // review, a deliberate change: a verified phone used to book with no code, or any code, for those 30 minutes)
+    expect((await bookAt(s, slug, { phone, startsAt: at(TUESDAY, "11:00") })).body.error.code).toBe("OTP_REQUIRED");
+    expect((await bookAt(s, slug, { phone, startsAt: at(TUESDAY, "11:00"), otpCode: code === "000000" ? "111111" : "000000" })).body.error.code).toBe("OTP_WRONG");
+    expect((await bookAt(s, slug, { phone, startsAt: at(TUESDAY, "11:00"), otpCode: code })).status).toBe(201);
     // the code was used up
     expect((await bookAt(s, slug, { phone: localPhone(), otpCode: code })).body.error.code).toBe(
       "OTP_EXPIRED",
@@ -511,10 +514,13 @@ describe("Turnstile (with a secret set)", () => {
       req.on("end", () => {
         const f = new URLSearchParams(b);
         seen.push(f);
-        const ok = f.get("secret") === "test-secret" && f.get("response") === "human-token";
+        // Phase 17 review: Turnstile answers with the widget's action and the page's host name, and the API checks
+        // both; this stand-in reads the action from the token ("human-token:otp").
+        const [token, action] = (f.get("response") ?? "").split(":");
+        const ok = f.get("secret") === "test-secret" && token === "human-token";
         res
           .writeHead(200, { "content-type": "application/json" })
-          .end(JSON.stringify({ success: ok }));
+          .end(JSON.stringify(ok ? { success: true, hostname: "localhost", action } : { success: false }));
       });
     });
     await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
@@ -530,7 +536,8 @@ describe("Turnstile (with a secret set)", () => {
   });
 
   it("no token or a bad one is 403 CAPTCHA_FAILED (nothing texted or booked); a good one passes, with the client's address", async () => {
-    const s = await salonIn(th);
+    // Phase 17: signup has the bot check too (review log #80), so the salon is made with a good token.
+    const s = await salonIn(th, { captchaToken: "human-token:signup" });
     const slug = (await th.owner.query("SELECT slug FROM tenants WHERE id = $1", [s.tenantId]))
       .rows[0].slug as string;
     const ip = freshIp();
@@ -545,7 +552,7 @@ describe("Turnstile (with a secret set)", () => {
       expect(r.status).toBe(403);
       expect(r.body.error.code).toBe("CAPTCHA_FAILED");
     }
-    expect((await post("/otp", { phone, turnstileToken: "human-token" })).status).toBe(200);
+    expect((await post("/otp", { phone, turnstileToken: "human-token:otp" })).status).toBe(200);
     expect(seen.at(-1)!.get("remoteip")).toBe(ip);
     const booking = {
       serviceIds: [s.svc.cut],
@@ -555,7 +562,7 @@ describe("Turnstile (with a secret set)", () => {
       phone,
     };
     expect((await post("/bookings", booking)).status).toBe(403);
-    expect((await post("/bookings", { ...booking, turnstileToken: "human-token" })).status).toBe(
+    expect((await post("/bookings", { ...booking, turnstileToken: "human-token:booking" })).status).toBe(
       201,
     );
   });

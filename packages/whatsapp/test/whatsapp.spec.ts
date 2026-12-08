@@ -137,6 +137,37 @@ describe("WhatsApp webhooks", () => {
     expect(waVerifySignature("", body, sig)).toBe(false);
   });
 
+  it("reads Meta's user_preferences webhook: a user stopping or resuming marketing messages (Phase 17)", () => {
+    const body = {
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: "102290129340398",
+          changes: [
+            {
+              field: "user_preferences",
+              value: {
+                messaging_product: "whatsapp",
+                metadata: { display_phone_number: "15550783881", phone_number_id: "106540352242922" },
+                contacts: [{ wa_id: "14165550123", user_id: "CA.1" }],
+                user_preferences: [
+                  { wa_id: "14165550123", user_id: "CA.1", detail: "User requested to stop marketing messages", category: "marketing_messages", value: "stop", timestamp: 1749416383 },
+                  { user_id: "CA.2", detail: "User requested to resume marketing messages", category: "marketing_messages", value: "resume", timestamp: 1749416384 },
+                  { wa_id: "1", category: "something_else", value: "stop", timestamp: 1 },
+                  { wa_id: "2", category: "marketing_messages", value: "maybe", timestamp: 1 },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(waParseWebhook(body)).toEqual([
+      { kind: "preference", phoneNumberId: "106540352242922", address: "+14165550123", value: "stop", at: new Date(1749416383000) },
+      { kind: "preference", phoneNumberId: "106540352242922", address: "CA.2", value: "resume", at: new Date(1749416384000) },
+    ]);
+  });
+
   it("reads messages, button taps and statuses, and skips the rest", () => {
     const wrap = (value: object, field = "messages") => ({
       object: "whatsapp_business_account",

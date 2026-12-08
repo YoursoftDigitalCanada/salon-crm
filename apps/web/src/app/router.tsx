@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router'
+import { patternOf, setRoutePattern } from '../lib/sentry'
 import { Dashboard, PublicOnly, RequireAuth, RequireSalon, Root } from './gates'
 import AcceptInvite from '../auth/AcceptInvite'
 import AuthCallback from '../auth/AuthCallback'
@@ -40,3 +41,6 @@ export const router = createBrowserRouter([
     ],
   },
 ])
+
+// Phase 17 review: error reports name the page by its route pattern (/clients/:id), never the ids in the address.
+setRoutePattern(() => patternOf(router.state.matches))

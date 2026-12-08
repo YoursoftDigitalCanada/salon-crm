@@ -77,7 +77,7 @@ export class HealthController {
 export const postgresCheck =
   (url: string): HealthCheck =>
   async () => {
-    const client = new Client({ connectionString: url, connectionTimeoutMillis: 1500 });
+    const client = new Client({ connectionString: url, connectionTimeoutMillis: 1500, query_timeout: 1500 });
     try {
       await client.connect();
       await client.query("select 1");
@@ -86,17 +86,30 @@ export const postgresCheck =
     }
   };
 
-/** Redis check: PING on a short-lived connection, no retries. */
+/**
+ * Redis check: PING on a short-lived connection, no retries. QA (Phase 17): the connection is always closed, also when
+ * Redis accepts it but never answers (runChecks gives up after 2 s and the PING would wait for good, keeping the
+ * connection open): after `deadlineMs` it is disconnected, which ends the PING with an error.
+ */
 export const redisCheck =
-  (url: string): HealthCheck =>
+  (url: string, deadlineMs = 1800): HealthCheck =>
   async () => {
     const redis = new Redis(url, { lazyConnect: true, maxRetriesPerRequest: 0, connectTimeout: 1500, enableOfflineQueue: false, retryStrategy: () => null });
     redis.on("error", () => undefined);
+    // disconnect() alone leaves the socket of a connection still being set up open: at the deadline it is destroyed
+    // (closed on this side at once; the peer sees the close when it next reads, as Redis does).
+    const stream = () => (redis as unknown as { stream?: { destroy(): void } }).stream;
+    const timer = setTimeout(() => {
+      stream()?.destroy();
+      redis.disconnect();
+    }, deadlineMs);
     try {
       await redis.connect();
       const pong = await redis.ping();
       if (pong !== "PONG") throw new Error(`unexpected PING reply: ${pong}`);
     } finally {
+      clearTimeout(timer);
+      stream()?.destroy();
       redis.disconnect();
     }
   };

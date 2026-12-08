@@ -1,0 +1,285 @@
+# Production stack on the VPS (Phase 17; GO_LIVE.md §4). Everything runs on one Canadian server: the database, its
+# backups and the files stay in Canada (review log #80). Run from the repo root with the server's .env:
+#   docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --build      (infra/deploy.sh does this)
+# One-off steps (profile ops): `run --rm migrate` (roles + migrations as DATABASE_OWNER_URL), `run --rm backup nightly`.
+# Monitoring (profile monitoring): Prometheus, Alertmanager, Grafana and exporters, reachable only on 127.0.0.1 (use an
+# SSH tunnel). Not validated on the build machine (no Docker there): `docker compose ... config` runs on the server first.
+# Review (D64): images are tagged with the release (the commit); infra/deploy.sh writes the release that passed its smoke
+# test to infra/.release (RELEASE=<sha>, git-ignored) and also tags it :latest, so every later command is run with
+#   docker compose -f infra/docker-compose.prod.yml --env-file .env --env-file infra/.release ...
+name: salon-crm
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+# Every app service reads the same .env (the repo root's, next to this folder): DATABASE_URL, REDIS_URL, secrets, keys.
+x-app: &app
+  env_file: [../.env]
+  restart: unless-stopped
+  logging: *logging
+  depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+
+# Review item 13 (D65): what the app services never need from .env, blanked in their environment (an environment entry
+# overrides env_file): the database owner's login, the postgres superuser and role passwords (the migrate step alone),
+# the backup key (the backup step alone) and Grafana's password.
+x-no-ops-secrets: &no-ops-secrets
+  DATABASE_OWNER_URL: ""
+  DATABASE_ADMIN_URL: ""
+  POSTGRES_PASSWORD: ""
+  GRAFANA_ADMIN_PASSWORD: ""
+  BACKUP_ENCRYPTION_KEY: ""
+  BACKUP_DATABASE_URL: ""
+  APP_USER_PASSWORD: ""
+  APP_ADMIN_PASSWORD: ""
+  APP_PLATFORM_PASSWORD: ""
+  APP_WORKER_PASSWORD: ""
+  APP_MONITOR_PASSWORD: ""
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-salon_crm}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    # Not published: only the containers on this network reach it.
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 20 }
+    shm_size: 256mb
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20 }
+
+  api:
+    <<: *app
+    build: { context: .., dockerfile: infra/Dockerfile.node, target: run, args: { APP: api } }
+    image: salon-crm/api:${RELEASE:-latest}
+    environment:
+      <<: *no-ops-secrets
+      NODE_ENV: production
+      API_PORT: "4000"
+      RELEASE: ${RELEASE:-latest}
+      # Salon exports and purges run in tenant-worker, not in the API (D50).
+      TENANT_JOBS_IN_API: "false"
+    # Review item 8: in-flight requests get 30 s to finish on a redeploy (Nest closes on SIGTERM).
+    stop_grace_period: 30s
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/v1/ready"], interval: 15s, timeout: 5s, retries: 5, start_period: 30s }
+
+  voice:
+    <<: *app
+    build: { context: .., dockerfile: infra/Dockerfile.node, target: run, args: { APP: voice } }
+    image: salon-crm/voice:${RELEASE:-latest}
+    # VOICE_VAD_PRESETS (optional JSON, Dev C): passed through from .env; empty = the built-in turn-detection table.
+    environment:
+      <<: *no-ops-secrets
+      NODE_ENV: production
+      VOICE_PORT: "4100"
+      API_INTERNAL_URL: "http://api:4000"
+      VOICE_VAD_PRESETS: "${VOICE_VAD_PRESETS:-}"
+      RELEASE: ${RELEASE:-latest}
+    # Review item 8: a call in progress gets up to 2 minutes to end before the old container stops; deploy.sh recreates
+    # voice last, and a deploy is done outside calling hours (GO_LIVE.md §4).
+    stop_grace_period: 120s
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4100/api/v1/ready"], interval: 15s, timeout: 5s, retries: 5, start_period: 30s }
+
+  worker:
+    <<: *app
+    build: { context: .., dockerfile: infra/Dockerfile.node, target: run, args: { APP: worker } }
+    image: salon-crm/worker:${RELEASE:-latest}
+    # The worker logs in as its own role app_worker (SECURITY.md; required in production), not as DATABASE_URL's app_user.
+    environment:
+      <<: *no-ops-secrets
+      NODE_ENV: production
+      WORKER_HEALTH_PORT: "4200"
+      RELEASE: ${RELEASE:-latest}
+      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:?set DATABASE_WORKER_URL (postgresql://app_worker:<APP_WORKER_PASSWORD>@postgres:5432/salon_crm) in .env}
+    # Review item 8: the job in hand gets 60 s to finish (BullMQ's close waits for it); review item 5: a memory ceiling
+    # (1 GB, to be confirmed against the server's size: GO_LIVE.md §4).
+    stop_grace_period: 60s
+    mem_limit: 1g
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4200/api/v1/ready"], interval: 15s, timeout: 5s, retries: 5, start_period: 30s }
+
+  # Review items 4, 5, 17 (D50): salon data exports, salon purges and the daily sweep, from the API image (the salons'
+  # storage driver and the billing adapters are the API's). As the worker's login. Health and metrics on :4300.
+  tenant-worker:
+    <<: *app
+    image: salon-crm/api:${RELEASE:-latest}
+    pull_policy: never
+    entrypoint: ["node", "dist/ops/tenant-jobs-cli.js"]
+    command: ["run"]
+    environment:
+      <<: *no-ops-secrets
+      NODE_ENV: production
+      RELEASE: ${RELEASE:-latest}
+      TENANT_JOBS_HEALTH_PORT: "4300"
+      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:?set DATABASE_WORKER_URL (postgresql://app_worker:<APP_WORKER_PASSWORD>@postgres:5432/salon_crm) in .env}
+    # An export streams to a temporary file and uploads the finished zip (D58): memory near the zip's size at the end.
+    # 2 GB and the temp space under /tmp to be confirmed against the largest salon (GO_LIVE.md §4).
+    stop_grace_period: 60s
+    mem_limit: 2g
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4300/api/v1/ready"], interval: 15s, timeout: 5s, retries: 5, start_period: 30s }
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.static
+      args:
+        APP: web
+        VITE_API_URL: ${VITE_API_URL:?set VITE_API_URL (https://api.<your-domain>) in .env}
+        VITE_GOOGLE_SIGNIN: ${VITE_GOOGLE_SIGNIN:-}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN_WEB:-}
+        VITE_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+    image: salon-crm/web:${RELEASE:-latest}
+    restart: unless-stopped
+    logging: *logging
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"], interval: 30s, timeout: 5s, retries: 3 }
+
+  booking:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.static
+      args:
+        APP: booking
+        VITE_API_URL: ${VITE_API_URL:?set VITE_API_URL (https://api.<your-domain>) in .env}
+        VITE_BOOKING_HOST: ${VITE_BOOKING_HOST:?set VITE_BOOKING_HOST (book.<your-domain>) in .env}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN_BOOKING:-}
+        VITE_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+    image: salon-crm/booking:${RELEASE:-latest}
+    restart: unless-stopped
+    logging: *logging
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"], interval: 30s, timeout: 5s, retries: 3 }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN (yourcrm.com) in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      # Optional extra connect-src origins for the dashboard's CSP (space separated; SECURITY.md).
+      CSP_CONNECT_EXTRA: ${CSP_CONNECT_EXTRA:-}
+    # Review item 9 (D66): the infra folder is mounted, not the single file: `git pull` replaces Caddyfile.prod with a new
+    # file, which a single-file bind mount would never show (it keeps the old inode). deploy.sh validates the new file
+    # inside the running container, then reloads it (no restart, no dropped connections).
+    command: ["caddy", "run", "--config", "/etc/caddy/infra/Caddyfile.prod", "--adapter", "caddyfile"]
+    volumes:
+      - ./:/etc/caddy/infra:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      voice: { condition: service_healthy }
+      web: { condition: service_started }
+      booking: { condition: service_started }
+
+  # ---------------- one-off steps (profile ops) ----------------
+
+  # Roles (app_user, app_admin, app_platform, app_worker with the passwords from .env) and migrations, as the database owner.
+  migrate:
+    profiles: [ops]
+    build: { context: .., dockerfile: infra/Dockerfile.node, target: migrate, args: { APP: api } }
+    image: salon-crm/migrate:${RELEASE:-latest}
+    env_file: [../.env]
+    # setup-local.mjs creates app_user, app_admin, app_platform, app_worker (and app_monitor for the metrics exporter)
+    # with these passwords (from .env). In production it refuses to run without the four; an existing role's password
+    # is changed only with ROTATE_ROLE_PASSWORDS=1 (review item 3).
+    environment:
+      NODE_ENV: production
+      POSTGRES_DB: "${POSTGRES_DB:-salon_crm}"
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:?set APP_USER_PASSWORD (the app_user role's password) in .env}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:?set APP_ADMIN_PASSWORD (the app_admin role's password) in .env}
+      APP_PLATFORM_PASSWORD: ${APP_PLATFORM_PASSWORD:?set APP_PLATFORM_PASSWORD (the app_platform role's password) in .env}
+      APP_WORKER_PASSWORD: ${APP_WORKER_PASSWORD:?set APP_WORKER_PASSWORD (the app_worker role's password) in .env}
+      APP_MONITOR_PASSWORD: ${APP_MONITOR_PASSWORD:-}
+      ROTATE_ROLE_PASSWORDS: ${ROTATE_ROLE_PASSWORDS:-}
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  # The nightly backup and weekly restore test (infra/backup.cron): `docker compose ... run --rm backup nightly`.
+  backup:
+    profiles: [ops]
+    image: salon-crm/api:${RELEASE:-latest}
+    env_file: [../.env]
+    environment: { NODE_ENV: production }
+    pull_policy: never
+    entrypoint: ["node", "dist/ops/backup-cli.js"]
+    command: ["nightly"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+    logging: *logging
+
+  # ---------------- monitoring (profile monitoring) ----------------
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    logging: *logging
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d", "--web.listen-address=:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+
+  alertmanager:
+    profiles: [monitoring]
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    logging: *logging
+    # Review item 14: the SMTP password is a file outside the tracked config (git-ignored; GO_LIVE.md §4 "Monitoring").
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ${ALERTMANAGER_SMTP_PASSWORD_FILE:-../secrets/alertmanager-smtp-password}:/etc/alertmanager/smtp_password:ro
+    ports: ["127.0.0.1:9093:9093"]
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+
+  postgres-exporter:
+    profiles: [monitoring]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    logging: *logging
+    # Review item 13: its own read-only role app_monitor (pg_monitor), made by the migrate step; never the superuser.
+    environment:
+      DATA_SOURCE_NAME: postgresql://app_monitor:${APP_MONITOR_PASSWORD:?set APP_MONITOR_PASSWORD (the app_monitor role's password) in .env}@postgres:5432/${POSTGRES_DB:-salon_crm}?sslmode=disable
+
+  redis-exporter:
+    profiles: [monitoring]
+    image: oliver006/redis_exporter:v1.74.0
+    restart: unless-stopped
+    logging: *logging
+    environment: { REDIS_ADDR: "redis://redis:6379" }
+
+  node-exporter:
+    profiles: [monitoring]
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    logging: *logging
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes: ["/:/host:ro,rslave"]
+
+volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {}, promdata: {}, grafanadata: {} }

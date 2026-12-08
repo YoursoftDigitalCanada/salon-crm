@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import type { AiToolDefinition, ToolResult } from "@salon/ai-tools";
 import type { RealtimeConnector, RealtimeSocket } from "./connector";
+import { firstAudioSeconds, turnLatencySeconds } from "./metrics";
 import { isActiveResponseConflict, isBenignCancellationError, type OpenAiRealtimeEvent, parseToolArguments, pcmuDurationMs } from "./events";
 
 /** The voices the agent offers (its realtime.types.ts). */
@@ -94,6 +95,10 @@ export class RealtimeCall {
   private endingResponse = false;
   private endTimer?: NodeJS.Timeout;
   private queue: Promise<void> = Promise.resolve();
+  /** Turn timings (realtime/metrics.ts): when the call started, and when the caller last stopped speaking. */
+  private startedAt?: number;
+  private firstAudioSeen = false;
+  private speechStoppedAt?: number;
 
   constructor(
     private readonly setup: CallSetup,
@@ -103,8 +108,27 @@ export class RealtimeCall {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Feeds the turn histograms on audio sent to the caller: the greeting's first, and the first after each end of speech. */
+  private timeAudio() {
+    const at = this.now();
+    const language = this.setup.language || "unknown";
+    try {
+      if (!this.firstAudioSeen && this.startedAt !== undefined) {
+        this.firstAudioSeen = true;
+        firstAudioSeconds().observe({ language }, (at - this.startedAt) / 1000);
+      }
+      if (this.speechStoppedAt !== undefined) {
+        turnLatencySeconds().observe({ language }, (at - this.speechStoppedAt) / 1000);
+        this.speechStoppedAt = undefined;
+      }
+    } catch {
+      /* a metric never stops a call */
+    }
+  }
+
   /** Opens the session, configures it, sends what the caller said meanwhile, and greets. */
   async start(): Promise<void> {
+    this.startedAt = this.now();
     const socket = await this.connect(
       {
         // One event at a time, in order; a failure ends the call (the agent closed the socket with 1011).
@@ -199,9 +223,11 @@ export class RealtimeCall {
         return;
       }
       case "input_audio_buffer.speech_started":
+        this.speechStoppedAt = undefined;
         this.bargeIn();
         return;
       case "input_audio_buffer.speech_stopped":
+        this.speechStoppedAt = this.now();
         if (this.respondAfterSpeechStops) {
           const p = this.respondAfterSpeechStops;
           this.respondAfterSpeechStops = undefined;
@@ -218,6 +244,7 @@ export class RealtimeCall {
           if (this.playback) this.playback.audioSentMs += pcmuDurationMs(event.delta);
           this.leg.play(event.delta);
           if (this.playback && this.playback.firstWriteAt === undefined) this.playback.firstWriteAt = this.now();
+          this.timeAudio();
         }
         return;
       case "response.function_call_arguments.done":

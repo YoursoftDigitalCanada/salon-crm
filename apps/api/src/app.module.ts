@@ -17,6 +17,8 @@ import { RealtimeService } from "./common/realtime.service";
 import { RevokedSessions } from "./common/sessions";
 import type { Env } from "./env";
 import { InfraModule } from "./infra/infra.module";
+import { CaptchaService } from "./common/captcha.service";
+import { RateLimitGuard } from "./common/rate-limit.guard";
 import { AuthController } from "./modules/auth/auth.controller";
 import { AuthService } from "./modules/auth/auth.service";
 import { GoogleAuthService } from "./modules/auth/google.service";
@@ -51,6 +53,8 @@ import { ClientFilesService } from "./modules/clients/client-files.service";
 import { ClientsController } from "./modules/clients/clients.controller";
 import { ClientsService } from "./modules/clients/clients.service";
 import { ClientMergeService } from "./modules/clients/merge.service";
+import { HouseholdController } from "./modules/clients/household.controller";
+import { HouseholdService } from "./modules/clients/household.service";
 import { ClientImportController } from "./modules/clients/import.controller";
 import { ClientImportService } from "./modules/clients/import.service";
 import { ClientExportController } from "./modules/clients/export.controller";
@@ -108,6 +112,7 @@ import { StocktakeService } from "./modules/inventory/stocktake.service";
 import { LowStockService } from "./modules/inventory/low-stock.service";
 import { InventoryIoController } from "./modules/inventory/inventory-io.controller";
 import { ChannelHooksController, ChannelsController, DevChannelsController } from "./modules/channels/channels.controller";
+import { TeamTelegramController, TeamTelegramService } from "./modules/messaging/team-telegram.service";
 import { ChannelsService } from "./modules/channels/channels.service";
 import { DevAiController, DevTeamBotController, DevWhatsAppController, TeamWhatsAppController, WaAiController, WaCatalogController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
@@ -164,6 +169,8 @@ import { ReportsService } from "./modules/reports/reports.service";
 import { ReportLinksService } from "./modules/reports/links.service";
 import { ADMIN_CONTROLLERS, ADMIN_PROVIDERS } from "./modules/admin/admin.module";
 import { BILLING_CONTROLLERS, BILLING_PROVIDERS } from "./modules/billing/billing.module";
+import { TenantDataController } from "./modules/tenants/tenant-data.controller";
+import { TenantDataService } from "./modules/tenants/tenant-data.service";
 
 export const SERVICE_NAME = "api";
 export const VERSION = process.env.npm_package_version ?? "0.1.0";
@@ -197,6 +204,7 @@ export class AppModule {
         StaffController,
         BusinessController,
         ClientsController,
+        HouseholdController,
         ClientFilesController,
         ClientImportController,
         ClientExportController,
@@ -221,6 +229,7 @@ export class AppModule {
         ChannelHooksController,
         DevChannelsController,
         TeamWhatsAppController,
+        TeamTelegramController,
         DevTeamBotController,
         WhatsAppController,
         WaCatalogController,
@@ -273,6 +282,8 @@ export class AppModule {
         ...ADMIN_CONTROLLERS,
         // Phase 16 (Dev A): SaaS billing (/billing/*, /webhooks/stripe, /webhooks/razorpay, /dev/billing).
         ...BILLING_CONTROLLERS,
+        // Phase 17 (Dev B): the owner's full data export and salon deletion.
+        TenantDataController,
       ],
       providers: [
         {
@@ -287,8 +298,11 @@ export class AppModule {
           },
         },
         { provide: APP_GUARD, useClass: AuthGuard },
+        // Phase 17: per-route limits for webhooks, public page reads, reports, exports and imports (after AuthGuard).
+        { provide: APP_GUARD, useClass: RateLimitGuard },
         AuditService,
         BruteForceService,
+        CaptchaService,
         MembershipCache,
         RevokedSessions,
         TokensService,
@@ -301,6 +315,7 @@ export class AppModule {
         CatalogService,
         StaffService,
         ClientsService,
+        HouseholdService,
         ClientFilesService,
         ClientMergeService,
         ClientImportService,
@@ -344,6 +359,7 @@ export class AppModule {
         WaTemplatesService,
         WaInboundService,
         TeamBotService,
+        TeamTelegramService,
         WaCostsService,
         WaCatalogService,
         WaCoexistService,
@@ -378,6 +394,8 @@ export class AppModule {
         ...ADMIN_PROVIDERS,
         // Phase 16 (Dev A): SaaS billing.
         ...BILLING_PROVIDERS,
+        // Phase 17 (Dev B): the owner's full data export and salon deletion.
+        TenantDataService,
       ],
     };
   }

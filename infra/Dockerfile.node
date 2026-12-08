@@ -8,8 +8,18 @@ ARG APP
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm turbo build --filter=@salon/${APP}... && pnpm deploy --filter=@salon/${APP} --prod /out
 
+# Phase 17: the one-off migration step of infra/deploy.sh (docker compose run --rm migrate). It runs from the full build
+# (it needs the prisma CLI and packages/db/prisma/migrations), as the database owner (DATABASE_OWNER_URL).
+FROM build AS migrate
+WORKDIR /repo/packages/db
+CMD ["sh", "-c", "SETUP_URL=\"$DATABASE_OWNER_URL\" SETUP_DATABASES=\"${POSTGRES_DB:-salon_crm}\" node scripts/setup-local.mjs && pnpm exec prisma migrate deploy"]
+
 FROM node:22-alpine AS run
+ARG APP
 ENV NODE_ENV=production
+# Phase 17: the api image also runs the nightly backup (dist/ops/backup-cli.js), which needs pg_dump and pg_restore of
+# the server's major version (Postgres 16, infra/docker-compose.prod.yml).
+RUN if [ "$APP" = "api" ]; then apk add --no-cache postgresql16-client; fi
 WORKDIR /app
 COPY --from=build /out .
 USER node

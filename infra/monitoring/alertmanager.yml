@@ -1,0 +1,26 @@
+# Phase 17: where alerts go. Email through Resend's SMTP relay (the same Resend account as the app's mail; GO_LIVE.md
+# §1 row 6). Alertmanager does not read environment variables: on the server, replace the two CHANGE_ME addresses here.
+# Review item 14: the SMTP password (a Resend API key) is never in this tracked file: it is read from
+# /etc/alertmanager/smtp_password, mounted from secrets/alertmanager-smtp-password (git-ignored; or the path in
+# ALERTMANAGER_SMTP_PASSWORD_FILE). SMTP host and port to be confirmed in the Resend dashboard (Settings → SMTP).
+# Check on the server before starting it: docker compose ... run --rm --entrypoint amtool alertmanager check-config
+# /etc/alertmanager/alertmanager.yml (smtp_auth_password_file needs Alertmanager 0.25 or later; the image is 0.28.1).
+global:
+  smtp_smarthost: smtp.resend.com:587
+  smtp_from: CHANGE_ME_alerts@yourcrm.com
+  smtp_auth_username: resend
+  smtp_auth_password_file: /etc/alertmanager/smtp_password
+  smtp_require_tls: true
+
+route:
+  receiver: team
+  group_by: [alertname, job]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: team
+    email_configs:
+      - to: CHANGE_ME_alerts@yourcrm.com
+        send_resolved: true

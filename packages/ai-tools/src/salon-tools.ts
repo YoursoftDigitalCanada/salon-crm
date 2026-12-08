@@ -27,7 +27,11 @@ export interface SalonPort {
   services(): Promise<{ currency: string; allowAnyStaff: boolean; services: PortService[] }>;
   /** Free start times on one day (YYYY-MM-DD, the salon's time zone) for these services, with one person or anyone. */
   times(d: { serviceIds: string[]; staffId: string | "any"; date: string }): Promise<{ date: string; times: { startsAt: string; time: string }[] }>;
-  book(d: { serviceIds: string[]; staffId: string | "any"; startsAt: string; name?: string }): Promise<PortBooking & { depositUrl?: string | null; depositAmount?: string | null; status: string }>;
+  /**
+   * `person`: who the booking is for when several people share the number (a first name from the household), or a new
+   * person's name with `newPerson` (added to the household). Phase 17, acceptance #24.
+   */
+  book(d: { serviceIds: string[]; staffId: string | "any"; startsAt: string; name?: string; person?: string; newPerson?: boolean }): Promise<PortBooking & { depositUrl?: string | null; depositAmount?: string | null; status: string; person?: string | null }>;
   bookings(): Promise<PortBooking[]>;
   cancel(ref: string): Promise<{ result: "cancelled" | "already_cancelled" | "too_late" | "not_found" }>;
   info(): Promise<Record<string, unknown>>;
@@ -73,23 +77,28 @@ export function salonTools(port: SalonPort): ToolDefinition<any, unknown>[] { //
       }
     },
   };
-  const book: ToolDefinition<{ service_ids: string[]; staff_id: string; starts_at: string; name?: string }> = {
+  const book: ToolDefinition<{ service_ids: string[]; staff_id: string; starts_at: string; name?: string; person?: string; new_person?: boolean }> = {
     name: "book_appointment",
-    description: "Book the client in. Only after check_availability gave this exact starts_at and the client said yes to the services, person, day and time. Give the client's name only when they are new and told you.",
-    schema: z.object({ service_ids: z.array(uuid).min(1).max(5), staff_id: z.union([uuid, z.literal("any")]), starts_at: z.string().datetime({ offset: true }), name: z.string().trim().min(1).max(80).optional() }).strict(),
+    description:
+      "Book the client in. Only after check_availability gave this exact starts_at and the client said yes to the services, person, day and time. Give the client's name only when they are new and told you. When several people share the number, `person` says who it is for.",
+    schema: z
+      .object({ service_ids: z.array(uuid).min(1).max(5), staff_id: z.union([uuid, z.literal("any")]), starts_at: z.string().datetime({ offset: true }), name: z.string().trim().min(1).max(80).optional(), person: z.string().trim().min(1).max(80).optional(), new_person: z.boolean().optional() })
+      .strict(),
     jsonSchema: objectSchema(
       {
         service_ids: { type: "array", items: { type: "string" }, description: "Service ids from list_services." },
         staff_id: { type: "string", description: "The staff id, or \"any\"." },
         starts_at: { type: "string", description: "starts_at exactly as check_availability returned it." },
         name: { type: "string", description: "The client's name, for a new client only." },
+        person: { type: "string", description: "Who the booking is for when several people share this phone number: their first name; for someone new, their full name with new_person." },
+        new_person: { type: "boolean", description: "true only when the client confirmed the booking is for someone new on this number." },
       },
       ["service_ids", "staff_id", "starts_at"],
     ),
     async execute(i) {
       try {
-        const r = await port.book({ serviceIds: i.service_ids, staffId: i.staff_id, startsAt: i.starts_at, name: i.name });
-        return ok(`Booked ${r.ref}`, { ref: r.ref, status: r.status, when: r.when, services: r.services, staff: r.staff, manage_link: r.manageUrl, deposit_link: r.depositUrl ?? null, deposit_amount: r.depositAmount ?? null });
+        const r = await port.book({ serviceIds: i.service_ids, staffId: i.staff_id, startsAt: i.starts_at, name: i.name, person: i.person, newPerson: i.new_person });
+        return ok(`Booked ${r.ref}`, { ref: r.ref, status: r.status, when: r.when, services: r.services, staff: r.staff, manage_link: r.manageUrl, deposit_link: r.depositUrl ?? null, deposit_amount: r.depositAmount ?? null, ...(r.person ? { for: r.person } : {}) });
       } catch (e) {
         return no(errText(e));
       }

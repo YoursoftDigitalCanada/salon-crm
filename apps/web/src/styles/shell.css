@@ -1,15 +1,12 @@
 /* ============================================================
-   Shell — page, rounded frame, purple side band, top bar and
+   Shell — page, full-window frame (it used to float as a rounded card; the owner asked for full screen), purple side band, top bar and
    every overlay (popovers, modals, drawers, palette, toasts).
    ============================================================ */
 .app {
   min-height: 100vh;
-  /* outer breathing room around the rounded frame */
-  padding: 28px clamp(10px, 2.2vw, 44px);
-  background:
-    radial-gradient(1200px 600px at 100% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
-    radial-gradient(900px 600px at -10% 110%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%),
-    var(--page);
+  /* full window: no outer margin around the frame */
+  padding: 0;
+  background: var(--shell);
   transition: background-color 0.5s var(--ease);
 }
 
@@ -22,25 +19,15 @@
 
 .shell {
   position: relative;
-  max-width: 1840px;
-  margin: 0 auto;
-  min-height: calc((100vh - 56px) / var(--z));
+  margin: 0;
+  min-height: calc(100vh / var(--z));
   display: grid;
   grid-template-columns: 108px minmax(0, 1fr);
   background: var(--shell);
-  border-radius: var(--r-xl);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.7) inset,
-    0 40px 80px -50px rgba(60, 56, 140, 0.35);
   /* backwards (not both): once played, no transform lingers — a transformed
      ancestor would trap the fixed mobile dock inside the shell */
   animation: shellIn 0.9s var(--ease) backwards;
   transition: background-color 0.5s var(--ease);
-}
-[data-theme='dark'] .shell {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
-    0 40px 80px -40px rgba(0, 0, 0, 0.8);
 }
 
 .content {
@@ -60,9 +47,9 @@
      nor the band moves while the page scrolls (lengths are divided by --z
      because the frame is drawn zoomed) */
   position: sticky;
-  top: calc(28px / var(--z));
+  top: 0;
   align-self: start;
-  height: calc((100vh - 56px) / var(--z));
+  height: calc(100vh / var(--z));
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1347,6 +1334,10 @@
 .boot-mark .brand-stroke {
   stroke-dasharray: 60;
   animation: logoDraw 0.62s var(--ease) 0.08s both;
+}
+/* the Zodo mark pops in as a whole (it has no stroke to draw) */
+.boot-mark .brand-bare {
+  animation: popIn 0.6s var(--spring) 0.08s both;
 }
 .boot-mark .brand-dot {
   transform-box: fill-box;

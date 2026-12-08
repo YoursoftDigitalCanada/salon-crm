@@ -1,0 +1,13 @@
+# Phase 17 review (item 19): rotation of the backup log written by infra/backup.cron. Install on the server:
+#   sudo cp infra/logrotate-salon-crm /etc/logrotate.d/salon-crm && sudo chmod 644 /etc/logrotate.d/salon-crm
+#   sudo logrotate -d /etc/logrotate.d/salon-crm      (dry run: checks the file)
+# Weekly, 12 weeks kept, compressed; recreated owned by deploy (the user the cron line runs as).
+/var/log/salon-crm-backup.log {
+    weekly
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 deploy deploy
+}

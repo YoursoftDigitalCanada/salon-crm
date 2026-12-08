@@ -280,7 +280,7 @@ export class WhatsAppHooksController {
   async hook(@Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature?: string) {
     // Let in (or refused), then handled: template reviews, delivery statuses and reminder buttons (review log #55-56).
     // Other messages reach the Inbox with its WhatsApp step. Acknowledged either way, so Meta doesn't retry.
-    const { routed, templates, quality, fromApp, accounts } = await this.wa.hook(req.rawBody, signature, body);
+    const { routed, templates, quality, fromApp, accounts, preferences } = await this.wa.hook(req.rawBody, signature, body);
     for (const e of templates) await this.templates.onStatus(e);
     for (const e of quality) await this.wa.onQuality(e);
     // The WhatsApp Business app on a coexistence number (review log #73): its messages, past chats and contacts, and
@@ -288,6 +288,7 @@ export class WhatsAppHooksController {
     for (const e of accounts) await this.wa.onAccount(e);
     await this.coexist.handle(fromApp);
     await this.inbound.handle(routed);
+    await this.inbound.preferences(preferences);
     return { ok: true, routed: routed.length };
   }
 }
@@ -448,7 +449,7 @@ export class DevWhatsAppController {
   }
 }
 
-const teamPrefsSchema = z.object({ dailySummary: z.boolean().optional(), newBookings: z.boolean().optional(), schedule: z.boolean().optional() }).strict();
+const teamPrefsSchema = z.object({ dailySummary: z.boolean().optional(), newBookings: z.boolean().optional(), schedule: z.boolean().optional(), lowStock: z.boolean().optional() }).strict();
 
 /** Settings → Notifications → WhatsApp alerts (review log #69): each team member links their own phone to the salon's
  * bot. Anyone in the salon, for themselves only. */

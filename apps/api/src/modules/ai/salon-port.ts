@@ -9,9 +9,11 @@ import { type PrismaClient, withTenant } from "@salon/db";
 import type { MessageLocale } from "@salon/domain";
 import { PAYMENT_PROVIDERS } from "@salon/shared";
 import type { Env } from "../../env";
+import { AuditService } from "../../common/audit.service";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { AvailabilityService } from "../appointments/availability.service";
 import { emailMoney } from "../mail/templates";
+import { addToHousehold, HOUSEHOLD_MAX, HouseholdFullError, peopleOnNumber, personNamed, removeAddedMember } from "../clients/household";
 import { visitWhen } from "../messaging/events.service";
 import { PublicService } from "../public/public.service";
 
@@ -29,6 +31,8 @@ export interface ClientChannel {
   name: string | null;
   fallbackName: string;
   locale: MessageLocale;
+  /** WhatsApp: the language the sender's greeting was in, when they have none of their own (review item 12). */
+  localeHint?: MessageLocale | null;
 }
 
 @Injectable()
@@ -38,6 +42,7 @@ export class SalonPorts {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly pub: PublicService,
     private readonly slots: AvailabilityService,
+    private readonly audit: AuditService,
   ) {}
 
   /** The booking tools' view of the salon: this salon, this client's number, nothing else. */
@@ -51,10 +56,11 @@ export class SalonPorts {
     const phone = ch.phone?.startsWith("+") ? ch.phone : null;
     const mine = (refCode?: string) =>
       withTenant(this.prisma, tenantId, async (tx) => {
-        const c = phone ? await tx.client.findFirst({ where: { tenantId, phoneE164: phone, deletedAt: null }, select: { id: true } }) : null;
-        if (!c) return [];
+        // Everyone on the number: a family's shared phone sees the bookings of each of them (acceptance #24).
+        const people = await peopleOnNumber(tx, tenantId, phone);
+        if (!people.length) return [];
         return tx.appointment.findMany({
-          where: { tenantId, clientId: c.id, deletedAt: null, status: { in: ["pending", "confirmed"] }, startsAt: { gt: new Date() }, ...(refCode ? { refCode } : {}) },
+          where: { tenantId, clientId: { in: people.map((p) => p.id) }, deletedAt: null, status: { in: ["pending", "confirmed"] }, startsAt: { gt: new Date() }, ...(refCode ? { refCode } : {}) },
           orderBy: { startsAt: "asc" },
           take: 5,
           select: { id: true, refCode: true, startsAt: true, status: true, branch: { select: { timezone: true } }, appointmentItems: { where: { deletedAt: null }, select: { staffId: true, service: { select: { name: true } } } } },
@@ -75,7 +81,7 @@ export class SalonPorts {
       services: async () => ({
         currency: page.salon.currency,
         allowAnyStaff: page.booking.allowAnyStaff,
-        services: page.services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, price: emailMoney(s.price, page.salon.currency), staff: s.staff.map((o) => ({ id: o.id, name: staffName(o.id) ?? "" })) })),
+        services: page.services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, price: emailMoney(s.price, page.salon.currency, ch.locale), staff: s.staff.map((o) => ({ id: o.id, name: staffName(o.id) ?? "" })) })),
       }),
       times: async (d) => {
         known(d.serviceIds);
@@ -86,14 +92,31 @@ export class SalonPorts {
       book: async (d) => {
         known(d.serviceIds);
         if (!phone) throw new Error(ch.source === "voice" ? "The caller's number is hidden: send them the booking page instead (salon_info), or take a message" : "This chat has no phone number to book with: give the booking page link from salon_info instead");
-        const r = await this.pub.bookFromWhatsApp(tenantId, { phone, name: d.name ?? ch.name ?? ch.fallbackName, serviceIds: d.serviceIds, staffId: d.staffId, startsAt: d.startsAt, optInWhatsapp: false, optInWording: "", source: ch.source });
+        // Rows made from here on are this booking's: the greeting's language goes to a client it creates (review item 12).
+        const started = new Date();
+        const who = await this.personFor(tenantId, phone, d);
+        let r;
+        try {
+          r = await this.pub.bookFromWhatsApp(tenantId, { phone, name: d.name ?? ch.name ?? ch.fallbackName, serviceIds: d.serviceIds, staffId: d.staffId, startsAt: d.startsAt, optInWhatsapp: false, optInWording: "", source: ch.source, clientId: who?.id });
+        } catch (err) {
+          // Someone new was added for this booking and it failed: they go again (review item 10), so a retry adds them once.
+          if (who?.created) await withTenant(this.prisma, tenantId, (tx) => removeAddedMember(tx, tenantId, who.id));
+          throw err;
+        }
+        // A client this booking made keeps the greeting's language as their own (review item 12).
+        if (ch.localeHint)
+          await withTenant(this.prisma, tenantId, async (tx) => {
+            const b = await tx.appointment.findFirst({ where: { tenantId, refCode: r.ref }, select: { clientId: true } });
+            if (b?.clientId) await tx.client.updateMany({ where: { tenantId, id: b.clientId, locale: null, createdAt: { gte: started } }, data: { locale: ch.localeHint! } });
+          });
         const [a] = await mine(r.ref);
         return {
+          person: who?.name ?? null,
           ...(a ? view(a) : { ref: r.ref, when: when(new Date(r.startsAt)), services: "", staff: null, manageUrl: r.manageUrl }),
           manageUrl: r.manageUrl,
           status: a?.status ?? "pending",
           depositUrl: r.deposit?.payUrl ?? null,
-          depositAmount: r.deposit ? emailMoney(r.deposit.amount, r.deposit.currency) : null,
+          depositAmount: r.deposit ? emailMoney(r.deposit.amount, r.deposit.currency, ch.locale) : null,
         };
       },
       bookings: async () => (await mine()).map(view),
@@ -105,10 +128,43 @@ export class SalonPorts {
       },
       info: async () => {
         const b = page.branches[0];
-        return this.infoOf({ name: page.salon.name, slug: page.salon.slug, branch: b ?? null, bookingPage: true, cancelWindowH: page.booking.cancelWindowH, deposits: page.booking.deposits, depositMode: page.booking.depositMode, depositValue: page.booking.depositValue });
+        return this.infoOf({ name: page.salon.name, slug: page.salon.slug, branch: b ?? null, bookingPage: true, cancelWindowH: page.booking.cancelWindowH, deposits: page.booking.deposits, depositMode: page.booking.depositMode, depositValue: page.booking.depositValue, money: (v) => emailMoney(v, page.salon.currency, ch.locale) });
       },
     };
     return { port, mine, view, when, phone };
+  }
+
+  /**
+   * Who a booking from this number is for (acceptance #24). One person (or nobody yet) on the number: as before, the
+   * number's own client (a new person, with `newPerson`, joins the holder's household). Several: `person` must name one
+   * of them, or a new one with `newPerson`; otherwise the model is told to ask, with their names.
+   */
+  private async personFor(tenantId: string, phone: string, d: { person?: string; newPerson?: boolean }): Promise<{ id: string; name: string; created: boolean } | null> {
+    return withTenant(this.prisma, tenantId, async (tx) => {
+      const people = await peopleOnNumber(tx, tenantId, phone);
+      const names = people.map((p) => p.firstName).join(", ");
+      const asked = d.person?.trim();
+      // Someone new: only their full name can mean a person already here (review item 10), not a shared first name.
+      const named = personNamed(people, asked, { fullOnly: d.newPerson === true });
+      if (named) return { id: named.id, name: [named.firstName, named.lastName].filter(Boolean).join(" "), created: false };
+      if (asked && d.newPerson && people.length) {
+        if (people.length >= HOUSEHOLD_MAX) throw new Error(`At most ${HOUSEHOLD_MAX} people can share one number (${names}). Book for one of them, or give the booking page link from salon_info.`);
+        const [firstName, ...rest] = asked.split(/\s+/);
+        let id: string;
+        try {
+          id = await addToHousehold(tx, tenantId, people[0]!.id, { firstName: firstName!, lastName: rest.join(" ") || null, source: "family member" });
+        } catch (err) {
+          if (err instanceof HouseholdFullError) throw new Error(`At most ${HOUSEHOLD_MAX} people can share one number (${names}). Book for one of them, or give the booking page link from salon_info.`);
+          throw err;
+        }
+        await this.audit.write(tx, { tenantId, userId: null, action: "client.household.add", entity: "client", entityId: id, diff: { holder: people[0]!.id, name: asked, via: "ai" } });
+        return { id, name: asked, created: true };
+      }
+      // The number has a holder and the request names someone who isn't on it (review item 10): ask, even with one person.
+      if (asked && people.length) throw new Error(`"${asked}" isn't one of the people on this number (${names}). Ask again; if it's someone new, confirm their name and book with new_person true.`);
+      if (people.length < 2) return null;
+      throw new Error(`Several people share this number (${names}). Ask who the booking is for (or someone else), then book with their first name as person.`);
+    });
   }
 
   /** salon_info's answer (the WhatsApp bot's and the receptionist's). */
@@ -121,6 +177,8 @@ export class SalonPorts {
     deposits: boolean;
     depositMode: string;
     depositValue: string;
+    /** A fixed deposit as the client reads it (review item 14: "45,00 $" in French for a Canadian salon). */
+    money?: (v: string) => string;
   }): Record<string, unknown> {
     const b = d.branch;
     const where = [b?.address, b?.city].filter(Boolean).join(", ");
@@ -132,7 +190,7 @@ export class SalonPorts {
       opening_hours: (b?.hours ?? []).map((h) => ({ day: WEEKDAY[h.weekday] ?? String(h.weekday), open: h.isClosed ? "closed" : `${h.openTime}–${h.closeTime}`, break: h.breakStart && h.breakEnd ? `${h.breakStart}–${h.breakEnd}` : null })),
       booking_page: d.bookingPage ? `${this.env.BOOKING_URL.replace(/\/$/, "")}/${d.slug}` : null,
       cancel_or_move_up_to_hours_before: d.cancelWindowH,
-      deposits: d.deposits && d.depositMode !== "none" ? { mode: d.depositMode, value: d.depositValue } : null,
+      deposits: d.deposits && d.depositMode !== "none" ? { mode: d.depositMode, value: d.depositValue, ...(d.depositMode === "fixed" && d.money ? { amount: d.money(d.depositValue) } : {}) } : null,
     };
   }
 
@@ -143,7 +201,7 @@ export class SalonPorts {
    */
   async infoFor(tenantId: string): Promise<Record<string, unknown>> {
     return withTenant(this.prisma, tenantId, async (tx) => {
-      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, status: true, enabledModules: true, deletedAt: true } });
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, status: true, enabledModules: true, deletedAt: true, currency: true, locale: true } });
       const b = await tx.branch.findFirst({ where: { tenantId, deletedAt: null, isActive: true }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { id: true, address: true, city: true, lat: true, lng: true, phone: true } });
       const hours = b ? await tx.businessHour.findMany({ where: { tenantId, branchId: b.id }, orderBy: { weekday: "asc" } }) : [];
       const settings = await tx.bookingSettings.findFirst({ where: { tenantId } });
@@ -157,6 +215,7 @@ export class SalonPorts {
         deposits: paid > 0,
         depositMode: settings?.depositMode ?? "none",
         depositValue: (settings?.depositValue ?? 0).toString(),
+        money: (v) => emailMoney(v, t.currency, t.locale),
       });
     });
   }

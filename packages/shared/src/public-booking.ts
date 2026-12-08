@@ -12,14 +12,17 @@ const phoneInput = z
   .trim()
   .min(5, "Enter your phone number")
   .max(30, "That doesn't look like a phone number");
-const turnstileToken = z.string().max(2048).optional();
+/** The bot-check widget's token (Turnstile or hCaptcha, whichever the API names in `captcha`). */
+const captchaToken = z.string().max(4096).optional();
+/** The older name of captchaToken (Turnstile-only booking pages); still accepted. */
+const turnstileToken = captchaToken;
 
 export const OTP_LENGTH = 6;
 export const OTP_TTL_MIN = 10;
 export const OTP_MAX_ATTEMPTS = 5;
 
 /** POST /public/:slug/otp: text a one-time code to this phone. */
-export const publicOtpSchema = z.object({ phone: phoneInput, turnstileToken });
+export const publicOtpSchema = z.object({ phone: phoneInput, captchaToken, turnstileToken });
 export type PublicOtp = z.infer<typeof publicOtpSchema>;
 
 /** POST /public/:slug/bookings. */
@@ -49,9 +52,15 @@ export const publicBookingSchema = z.object({
     .trim()
     .regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `Enter the ${OTP_LENGTH}-digit code`)
     .optional(),
+  captchaToken,
   turnstileToken,
   /** Offers and news (marketing). Booking messages need no opt-in. */
   optInMarketing: z.boolean().default(false),
+  /**
+   * Booking messages (confirmation, reminders) on WhatsApp: Meta's opt-in, worded with the salon's name. Not marketing,
+   * and it never undoes an unsubscribe (Phase 17).
+   */
+  optInWhatsapp: z.boolean().default(false),
   /** Booked through the widget on the salon's own website rather than its booking page (shown as the booking's source). */
   via: z.enum(["page", "widget"]).default("page"),
 });
@@ -97,6 +106,7 @@ export const publicWaitlistSchema = z
     email: publicBookingSchema.shape.email,
     notes: optionalText(500),
     otpCode: publicBookingSchema.shape.otpCode,
+    captchaToken,
     turnstileToken,
     optInMarketing: z.boolean().default(false),
   })

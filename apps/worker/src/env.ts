@@ -54,6 +54,13 @@ export const workerEnvSchema = baseEnvSchema.extend({
   RESEND_API_KEY: z.preprocess(blank, z.string().optional()),
   WEB_URL: z.string().url().default("http://localhost:5173"),
   APP_NAME: z.string().default("Salon CRM"),
+  /**
+   * Phase 17 security pass (SECURITY.md): the worker's own database login, role app_worker (app_user plus the
+   * worker-only cross-salon list app_rpt_tenants()). Used instead of DATABASE_URL when set; required in production.
+   */
+  DATABASE_WORKER_URL: z.preprocess(blank, z.string().refine((v) => /^postgres(ql)?:\/\//.test(v), "DATABASE_WORKER_URL must start with postgres:// or postgresql://").optional()),
+  /** Phase 17: the worker's own health, readiness and metrics server (/api/v1/health, /ready, /metrics); 0 = off. */
+  WORKER_HEALTH_PORT: z.coerce.number().int().min(0).max(65535).default(4200),
 });
 
 export type WorkerEnv = Omit<z.infer<typeof workerEnvSchema>, "CHANNELS_MODE" | "AI_MODE" | "VOICE_PUBLIC_URL"> & {
@@ -68,8 +75,10 @@ export function readWorkerEnv(source: Record<string, string | undefined> = proce
   if (production && env.CHANNELS_MODE === "fake") throw new Error("CHANNELS_MODE=fake is for development and tests only");
   if (production && env.AI_MODE === "fake") throw new Error("AI_MODE=fake is for development and tests only");
   if (env.MAIL_TRANSPORT === "resend" && !env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is required when MAIL_TRANSPORT=resend");
+  if (production && !env.DATABASE_WORKER_URL) throw new Error("DATABASE_WORKER_URL (role app_worker) is required in production");
   return {
     ...env,
+    DATABASE_URL: env.DATABASE_WORKER_URL ?? env.DATABASE_URL,
     CHANNELS_MODE: env.CHANNELS_MODE ?? (production ? "live" : "fake"),
     AI_MODE: env.AI_MODE ?? (production ? "live" : "fake"),
     VOICE_PUBLIC_URL: env.VOICE_PUBLIC_URL ?? "http://localhost:4100",

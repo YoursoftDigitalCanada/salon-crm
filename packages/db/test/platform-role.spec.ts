@@ -92,9 +92,8 @@ describe("app_platform role", () => {
 
   it("never reads a provider secret either: column grants built from the column names (review fix)", async () => {
     const secrets: Array<[string, string]> = [
-      ["channel_accounts", "webhook_secret"],
       ["channel_accounts", "config_enc"],
-      ["webhooks_out", "secret"],
+      ["webhooks_out", "secret_enc"], // Phase 17: renamed from secret (encrypted at rest); channel_accounts.webhook_secret dropped
       ["integrations", "config_enc"],
       ["wa_accounts", "access_token_enc"],
       ["wa_accounts", "flow_key_enc"],

@@ -3,7 +3,7 @@ import { dirname, resolve, sep } from "node:path";
 import type { Env } from "../../env";
 import { assertSafeKey, keyFromBase, type StorageProvider, type StorageUploadInput, type StorageUploadResult } from "./storage.provider";
 
-/** Files in a folder on this machine, served by FilesController. The stand-in for R2 in dev and tests. */
+/** Files in a folder on this machine, served by FilesController. The stand-in for S3-compatible storage in dev and tests. */
 export class LocalStorageProvider implements StorageProvider {
   readonly providerName = "local" as const;
   readonly root: string;

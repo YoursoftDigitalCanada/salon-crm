@@ -17,6 +17,7 @@ import { PRISMA } from "../../infra/infra.module";
 import { AppointmentsService } from "./appointments.service";
 import { AvailabilityService } from "./availability.service";
 import { WaitlistOffersService, withPassed } from "./waitlist-offers.service";
+import { numberOf } from "../messaging/reach";
 
 const notFound = (what = "Waitlist entry") =>
   new NotFoundException({ code: "NOT_FOUND", message: `${what} not found` });
@@ -465,12 +466,14 @@ export class WaitlistService {
         select: {
           id: true,
           offerStaff: { select: { name: true } },
-          client: { select: { id: true, firstName: true, phoneE164: true, locale: true } },
+          client: { select: { id: true, firstName: true, phoneE164: true, householdId: true, locale: true } },
         },
       }),
     );
-    if (!w?.client?.phoneE164 || w.client.phoneE164 !== t.from) return { kind: "not_theirs" };
-    const base = { client: { ...w.client, phoneE164: w.client.phoneE164 }, startsAt: new Date(t.startsAt), staff: w.offerStaff?.name ?? "" };
+    // The client's own number, or (a household member without one) the holder's, where the offer went (reach.ts).
+    const number = w?.client ? await withTenant(this.prisma, tenantId, (tx) => numberOf(tx, tenantId, w.client!)) : null;
+    if (!w?.client || !number || number !== t.from) return { kind: "not_theirs" };
+    const base = { client: { id: w.client.id, firstName: w.client.firstName, locale: w.client.locale, phoneE164: number }, startsAt: new Date(t.startsAt), staff: w.offerStaff?.name ?? "" };
     try {
       if (!t.yes) {
         await this.decline(caller, w.id, { startsAt: t.startsAt, via: "whatsapp" });

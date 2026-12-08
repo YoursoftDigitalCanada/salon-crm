@@ -12,7 +12,7 @@
 import { createHmac } from "node:crypto";
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { type PrismaClient, withTenant } from "@salon/db";
-import { isGreeting, type MessageLocale, messageLocale, parseWaMenu, renderTemplate, WA_BOT, WA_MENU_ITEMS, type WaMenuItem, waMenuId } from "@salon/domain";
+import { greetingLocale, isGreeting, MESSAGE_LOCALES, type MessageLocale, messageLocale, parseWaMenu, parseWaPerson, renderTemplate, WA_BOT, WA_MENU_ITEMS, WA_PERSON, type WaMenuItem, waLangHintKey, waMenuId } from "@salon/domain";
 import {
   waCreateFlow,
   waFlowClient,
@@ -39,6 +39,7 @@ import { ENV, PRISMA, REDIS } from "../../infra/infra.module";
 import { AvailabilityService } from "../appointments/availability.service";
 import { ChannelsService } from "../channels/channels.service";
 import { emailMoney } from "../mail/templates";
+import { addToHousehold, HouseholdFullError, peopleOnNumber, removeAddedMember } from "../clients/household";
 import { visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
 import { PublicService } from "../public/public.service";
@@ -49,6 +50,7 @@ import { WhatsAppService } from "./whatsapp.service";
 export const WA_BOT_REPLY = "whatsapp_reply";
 const TOKEN = "wa:flow:";
 const TOKEN_TTL_S = 86_400;
+/** The language a greeting picked for someone who isn't a client with a language yet (Phase 17, review log #79), for the menu's answers. */
 
 interface FlowSession {
   tenantId: string;
@@ -56,6 +58,9 @@ interface FlowSession {
   address: string;
   name: string | null;
   locale: MessageLocale;
+  /** A family's shared phone (acceptance #24): the person the client chose, or someone new (named on the last screen). */
+  clientId?: string;
+  newPerson?: boolean;
 }
 
 const asIds = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)) : []);
@@ -155,6 +160,11 @@ export class WaFlowService {
     if (!address) return false;
     // The Flow's own completion message: the booking was made (and answered) by the endpoint.
     if (m.flowReply) return true;
+    const person = parseWaPerson(m.buttonId);
+    if (person) {
+      await this.forPerson(tenantId, m, address, person);
+      return true;
+    }
     const item = parseWaMenu(m.buttonId);
     if (item) {
       await this.pick(tenantId, m, address, item);
@@ -167,14 +177,20 @@ export class WaFlowService {
     return false;
   }
 
-  private async who(tenantId: string, address: string) {
-    return withTenant(this.prisma, tenantId, async (tx) => {
-      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, locale: true, country: true, currency: true } });
-      const c = address.startsWith("+")
-        ? await tx.client.findFirst({ where: { tenantId, phoneE164: address, deletedAt: null }, select: { id: true, firstName: true, locale: true } })
-        : null;
-      return { t, c, locale: messageLocale(c?.locale, t.locale) };
-    });
+  private async who(tenantId: string, address: string, greeting?: string | null) {
+    // A greeting only one language says ("Bonjour", "Namaste") sets the menu's language for 24 hours for a sender without
+    // a language of their own; "Hi" keeps the salon's (review log #79). A client's own language always wins, and their
+    // greeting writes no hint (review item 12).
+    const key = waLangHintKey(tenantId, address);
+    const { t, c } = await withTenant(this.prisma, tenantId, async (tx) => ({
+      t: await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, locale: true, country: true, currency: true } }),
+      c: address.startsWith("+") ? await tx.client.findFirst({ where: { tenantId, phoneE164: address, deletedAt: null }, select: { id: true, firstName: true, locale: true } }) : null,
+    }));
+    if (c?.locale) return { t, c, locale: messageLocale(c.locale, t.locale) };
+    const said = greetingLocale(greeting);
+    if (said) await this.redis.set(key, said, "EX", TOKEN_TTL_S);
+    const hint = said ?? (await this.redis.get(key));
+    return { t, c, locale: messageLocale(hint, t.locale) };
   }
 
   private send(tenantId: string, m: WaIncoming, address: string, body: string, opts: { interactive?: Record<string, unknown>; clientId?: string | null; suffix?: string } = {}) {
@@ -190,7 +206,7 @@ export class WaFlowService {
   }
 
   private async menu(tenantId: string, m: WaIncoming, address: string) {
-    const { t, c, locale } = await this.who(tenantId, address);
+    const { t, c, locale } = await this.who(tenantId, address, m.text);
     const x = WA_BOT[locale].menu;
     const body = renderTemplate(x.body, { salon: t.name });
     const interactive = waListMessage({
@@ -207,14 +223,21 @@ export class WaFlowService {
     const bookingPage = `${this.env.BOOKING_URL.replace(/\/$/, "")}/${t.slug}`;
     if (item === "book") {
       const flow = await this.row(tenantId);
-      // The Flow books by phone number: a client whose number Meta hides (only a user id) gets the booking page.
+      // Several people on this number (a family, acceptance #24): first, whom the booking is for.
       if (flow?.status === "published" && flow.metaFlowId && address.startsWith("+")) {
-        const token = randomToken(24);
-        const s: FlowSession = { tenantId, address, name: m.name ?? null, locale };
-        await this.redis.set(TOKEN + token, JSON.stringify(s), "EX", TOKEN_TTL_S);
-        const body = renderTemplate(x.flow.body, { salon: t.name });
-        await this.send(tenantId, m, address, body, { interactive: waFlowMessage({ body, cta: x.flow.cta, flowId: flow.metaFlowId, flowToken: token }), clientId: c?.id });
-      } else await this.send(tenantId, m, address, renderTemplate(x.bookLink, { link: bookingPage }), { clientId: c?.id });
+        const people = await withTenant(this.prisma, tenantId, (tx) => peopleOnNumber(tx, tenantId, address));
+        if (people.length > 1) {
+          const p = WA_PERSON[locale];
+          const interactive = waListMessage({
+            body: p.body,
+            button: p.button,
+            sections: [{ title: p.section.slice(0, 24), rows: [...people.slice(0, 9).map((x) => ({ id: `person:${x.id}`, title: x.firstName.slice(0, 24) })), { id: "person:new", title: p.someoneElse.slice(0, 24) }] }],
+          });
+          await this.send(tenantId, m, address, p.body, { interactive, clientId: c?.id, suffix: ":person" });
+          return;
+        }
+      }
+      await this.offerBooking(tenantId, m, address, {});
       return;
     }
     if (item === "human") {
@@ -236,16 +259,17 @@ export class WaFlowService {
       const services = await withTenant(this.prisma, tenantId, (tx) =>
         tx.service.findMany({ where: { tenantId, deletedAt: null, isActive: true, onlineBookable: true }, orderBy: [{ sort: "asc" }, { name: "asc" }], take: 20, select: { name: true, price: true, durationMin: true } }),
       );
-      const lines = services.map((s) => `• ${s.name}: ${emailMoney(s.price.toString(), t.currency)} (${s.durationMin} min)`);
+      const lines = services.map((s) => `• ${s.name}: ${emailMoney(s.price.toString(), t.currency, locale)} (${s.durationMin} min)`);
       const body = [renderTemplate(x.prices.header, { salon: t.name }), ...lines, "", renderTemplate(x.prices.more, { link: bookingPage })].join("\n");
       await this.send(tenantId, m, address, body, { clientId: c?.id });
       return;
     }
     // My bookings: the upcoming ones of the client with this number, each with its own change-or-cancel link.
     const upcoming = c
-      ? await withTenant(this.prisma, tenantId, (tx) =>
+      ? await withTenant(this.prisma, tenantId, async (tx) =>
           tx.appointment.findMany({
-            where: { tenantId, clientId: c.id, deletedAt: null, status: { in: ["pending", "confirmed"] }, startsAt: { gt: new Date() } },
+            // Everyone on the number (a family's shared phone, acceptance #24).
+            where: { tenantId, clientId: { in: [c.id, ...(await peopleOnNumber(tx, tenantId, address)).map((p) => p.id)] }, deletedAt: null, status: { in: ["pending", "confirmed"] }, startsAt: { gt: new Date() } },
             orderBy: { startsAt: "asc" },
             take: 5,
             select: { id: true, refCode: true, startsAt: true, branch: { select: { timezone: true } }, appointmentItems: { where: { deletedAt: null }, select: { service: { select: { name: true } } } } },
@@ -261,6 +285,29 @@ export class WaFlowService {
         ].join("\n")
       : renderTemplate(x.bookings.none, { salon: t.name });
     await this.send(tenantId, m, address, body, { clientId: c?.id });
+  }
+
+  /** Book: the salon's Flow (for the person chosen on a shared number), else the booking page's link. */
+  private async offerBooking(tenantId: string, m: WaIncoming, address: string, who: { clientId?: string; newPerson?: boolean }) {
+    const { t, c, locale } = await this.who(tenantId, address);
+    const x = WA_BOT[locale];
+    const flow = await this.row(tenantId);
+    // The Flow books by phone number: a client whose number Meta hides (only a user id) gets the booking page.
+    if (flow?.status === "published" && flow.metaFlowId && address.startsWith("+")) {
+      const token = randomToken(24);
+      const s: FlowSession = { tenantId, address, name: m.name ?? null, locale, ...who };
+      await this.redis.set(TOKEN + token, JSON.stringify(s), "EX", TOKEN_TTL_S);
+      const body = renderTemplate(x.flow.body, { salon: t.name });
+      await this.send(tenantId, m, address, body, { interactive: waFlowMessage({ body, cta: x.flow.cta, flowId: flow.metaFlowId, flowToken: token }), clientId: c?.id });
+    } else await this.send(tenantId, m, address, renderTemplate(x.bookLink, { link: `${this.env.BOOKING_URL.replace(/\/$/, "")}/${t.slug}` }), { clientId: c?.id });
+  }
+
+  /** The client picked whom the booking is for (acceptance #24): only someone on this number, or someone new. */
+  private async forPerson(tenantId: string, m: WaIncoming, address: string, picked: string) {
+    if (picked === "new") return this.offerBooking(tenantId, m, address, { newPerson: true });
+    const people = await withTenant(this.prisma, tenantId, (tx) => peopleOnNumber(tx, tenantId, address));
+    const p = people.find((x) => x.id === picked);
+    return this.offerBooking(tenantId, m, address, p ? { clientId: p.id } : {});
   }
 
   /* ---------------- the Flow's endpoint ---------------- */
@@ -304,12 +351,12 @@ export class WaFlowService {
     return this.pub.page(slug.slug);
   }
 
-  private async servicesScreen(tenantId: string, _s: FlowSession) {
+  private async servicesScreen(tenantId: string, s: FlowSession) {
     const p = await this.page(tenantId);
     return {
       screen: FLOW_SCREENS.services,
       data: {
-        services: p.services.slice(0, 20).map((x) => ({ id: x.id, title: x.name.slice(0, 30), description: `${x.durationMin} min · ${emailMoney(x.price, p.salon.currency)}`.slice(0, 300) })),
+        services: p.services.slice(0, 20).map((x) => ({ id: x.id, title: x.name.slice(0, 30), description: `${x.durationMin} min · ${emailMoney(x.price, p.salon.currency, s.locale)}`.slice(0, 300) })),
       },
     };
   }
@@ -357,7 +404,7 @@ export class WaFlowService {
         service_ids: chosen.map((x) => x.id),
         staff_id: staffId,
         starts_at: new Date(time).toISOString(),
-        ask_name: !known,
+        ask_name: !known || s.newPerson === true,
       },
     };
   }
@@ -370,9 +417,34 @@ export class WaFlowService {
     if (!s.address.startsWith("+")) throw new WaFlowError(427, "No phone number to book with");
     const p = await this.page(tenantId);
     const tz = p.branches[0]?.timezone ?? p.salon.timezone;
+    // A family's shared phone (acceptance #24): the person chosen, still on this number; someone new joins the household.
+    const named = (typeof d.name === "string" && d.name.trim()) || "";
+    let clientId: string | undefined;
+    // Rows made from here on are this booking's: the greeting's language goes to a client it creates (review item 12).
+    const started = new Date();
+    let created = false;
+    if (s.clientId || (s.newPerson && named)) {
+      clientId = await withTenant(this.prisma, tenantId, async (tx) => {
+        const people = await peopleOnNumber(tx, tenantId, s.address);
+        if (s.clientId) return people.find((x) => x.id === s.clientId)?.id;
+        if (!people.length) return undefined;
+        const [firstName, ...rest] = named.split(/\s+/);
+        let id: string;
+        try {
+          id = await addToHousehold(tx, tenantId, people[0]!.id, { firstName: firstName!, lastName: rest.join(" ") || null, source: "family member" });
+        } catch (err) {
+          if (err instanceof HouseholdFullError) throw new WaFlowError(427, err.message);
+          throw err;
+        }
+        await this.audit.write(tx, { tenantId, userId: null, action: "client.household.add", entity: "client", entityId: id, diff: { holder: people[0]!.id, name: named, via: "whatsapp_flow" } });
+        created = true;
+        return id;
+      });
+    }
     let r;
     try {
       r = await this.pub.bookFromWhatsApp(tenantId, {
+        clientId,
         phone: s.address,
         name: (typeof d.name === "string" && d.name.trim()) || s.name || "WhatsApp",
         serviceIds,
@@ -382,6 +454,11 @@ export class WaFlowService {
         optInWording: renderTemplate(t.screens.optIn, { salon: p.salon.name }),
       });
     } catch (err) {
+      // The person added for this booking goes again (review item 10): a retry from the times screen adds them once more.
+      if (created && clientId) {
+        const id = clientId;
+        await withTenant(this.prisma, tenantId, (tx) => removeAddedMember(tx, tenantId, id));
+      }
       // Taken meanwhile (or no longer allowed by the salon's rules): back to the times, saying so.
       if (err instanceof ConflictException || err instanceof BadRequestException || err instanceof NotFoundException) {
         const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.parse(startsAt) || Date.now()));
@@ -391,10 +468,11 @@ export class WaFlowService {
       throw err;
     }
     await this.redis.del(TOKEN + token);
+    await saveLangHint(this.prisma, this.redis, tenantId, s.address, r.ref, started);
     const when = visitWhen(new Date(r.startsAt), tz, s.locale, p.salon.country);
     const chosen = p.services.filter((x) => serviceIds.includes(x.id)).map((x) => x.name).join(", ");
     const lines = [renderTemplate(t.booked, { salon: p.salon.name, ...when, services: chosen, link: r.manageUrl })];
-    if (r.deposit?.payUrl) lines.push(renderTemplate(t.deposit, { amount: emailMoney(r.deposit.amount, r.deposit.currency), link: r.deposit.payUrl }));
+    if (r.deposit?.payUrl) lines.push(renderTemplate(t.deposit, { amount: emailMoney(r.deposit.amount, r.deposit.currency, s.locale), link: r.deposit.payUrl }));
     await this.notify.notify(tenantId, { event: WA_BOT_REPLY, channel: "whatsapp", recipient: s.address, dedupeKey: `wa-flow-booked:${r.ref}`, body: lines.join("\n\n") });
     return { screen: "SUCCESS", data: { extension_message_response: { params: { flow_token: token, ref: r.ref } } } };
   }
@@ -414,4 +492,17 @@ export class WaFlowService {
       throw err;
     }
   }
+}
+
+/**
+ * A client this booking just made from WhatsApp keeps the language their greeting was in (review item 12): saved as
+ * their own, so later messages (reminders, the e-bill) are in it too. Clients made earlier, or with a language, keep theirs.
+ */
+export async function saveLangHint(prisma: PrismaClient, redis: Redis, tenantId: string, address: string, ref: string, since: Date): Promise<void> {
+  const hint = await redis.get(waLangHintKey(tenantId, address));
+  if (!hint || !(MESSAGE_LOCALES as readonly string[]).includes(hint)) return;
+  await withTenant(prisma, tenantId, async (tx) => {
+    const a = await tx.appointment.findFirst({ where: { tenantId, refCode: ref }, select: { clientId: true } });
+    if (a?.clientId) await tx.client.updateMany({ where: { tenantId, id: a.clientId, locale: null, createdAt: { gte: since } }, data: { locale: hint } });
+  });
 }

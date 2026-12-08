@@ -24,6 +24,8 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     MAIL_TRANSPORT: "capture",
     // Each harness has its own uploads folder, so it gets its own queues too: a job must run where its file is.
     QUEUE_PREFIX: `test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`,
+    // Phase 17 review: the salon purge's cross-salon steps run as the worker's login, as in production (D51).
+    ...(process.env.TEST_WORKER_URL ? { DATABASE_WORKER_URL: process.env.TEST_WORKER_URL } : {}),
     ...overrides,
   });
 }
@@ -87,7 +89,9 @@ let ipCounter = 1;
 export function freshIp(): string {
   ipCounter++;
   const hex = (n: number) => (n & 0xffff).toString(16);
-  return `fd00::${hex(WORKER)}:${hex(Math.floor(LOADED / 0x10000))}:${hex(LOADED)}:${hex(ipCounter)}`;
+  // Phase 17: rate limits count an IPv6 client per /64 network (common/ip.ts), so everything that keeps test
+  // addresses apart (worker, suite load time, counter) sits in the first 64 bits, as it sat in the last 64 before.
+  return `fd${(WORKER & 0xff).toString(16).padStart(2, "0")}:${hex(Math.floor(LOADED / 0x10000))}:${hex(LOADED)}:${hex(ipCounter)}::1`;
 }
 
 export async function call(

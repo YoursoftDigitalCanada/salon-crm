@@ -1,8 +1,9 @@
 // The `push` queue's worker (Phase 14): push.send fans out to one push.deliver per device; deliveries are tried again
 // with backoff (pushBackoff) when the push service is busy or down.
 import { PUSH_QUEUE, type PushJob } from "@salon/shared";
-import { type ConnectionOptions, Queue, Worker } from "bullmq";
+import { type ConnectionOptions, type Job, Queue, Worker } from "bullmq";
 import { DELIVER_ATTEMPTS, handlePushJob, type PushDeps, pushBackoff } from "./push";
+import { skipDeletedTenants } from "../tenant-guard";
 
 export function startPushWorkers(
   connection: ConnectionOptions,
@@ -16,7 +17,8 @@ export function startPushWorkers(
   const enqueue: PushDeps["enqueue"] = async (job, jobId) => {
     await queue.add("deliver", job, { jobId, attempts: DELIVER_ATTEMPTS, backoff: { type: "push" } });
   };
-  const worker = new Worker<PushJob>(PUSH_QUEUE, (job) => handlePushJob({ ...deps, enqueue, log }, job), {
+  // Phase 17 review: a push for a deleted salon is skipped (tenant-guard.ts).
+  const worker = new Worker<PushJob>(PUSH_QUEUE, skipDeletedTenants(deps.prisma, PUSH_QUEUE, (job: Job<PushJob>) => handlePushJob({ ...deps, enqueue, log }, job), log), {
     connection,
     prefix,
     concurrency: 8,

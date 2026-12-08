@@ -7,11 +7,14 @@ export function ContactFields({
   onChange,
   errors,
   notes = true,
+  whatsappSalon,
 }: {
   value: ContactValues
   onChange: (v: ContactValues) => void
   errors: Record<string, string[]>
   notes?: boolean
+  /** The salon's name: shows the WhatsApp tick box (booking messages), whose words must name the salon (Meta's opt-in). */
+  whatsappSalon?: string
 }) {
   const { t } = useTranslation()
   const set = (k: keyof ContactValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -66,6 +69,12 @@ export function ContactFields({
         <input type="checkbox" checked={value.optInMarketing} onChange={set('optInMarketing')} />
         <span>{t('details.optIn')}</span>
       </label>
+      {whatsappSalon && (
+        <label className="bk-check">
+          <input type="checkbox" name="optInWhatsapp" checked={value.optInWhatsapp} onChange={set('optInWhatsapp')} />
+          <span>{t('details.optInWhatsapp', { salon: whatsappSalon })}</span>
+        </label>
+      )}
     </div>
   )
 }

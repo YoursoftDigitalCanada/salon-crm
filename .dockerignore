@@ -4,4 +4,9 @@
 .turbo
 playwright-report
 test-results
-.env
+# Phase 17 review: no env file from any folder goes into an image (the example is documentation only), nor the server's
+# secrets or release file.
+**/.env*
+!.env.example
+secrets
+infra/.release

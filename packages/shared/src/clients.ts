@@ -1,13 +1,16 @@
 import { z } from "zod";
 import { optionalText } from "./onboarding";
 import { dateSchema } from "./setup";
+import { PHONE_INPUT } from "./market";
 import { e164Schema, localeSchema } from "./validation";
 
 /** Clients CRM (PLAN.md §6 "CRM / Clients", §5.4). */
 
 const name = (max: number) => z.string().trim().min(1, "Required").max(max, `At most ${max} characters`);
 const uuid = (what: string) => z.string().uuid(`Pick a ${what}`);
-const phone = z.union([e164Schema, z.literal("").transform(() => null)]).nullable().optional();
+// International form, or a local number ("416-555-0123") that the API reads in the salon's country and stores as E.164
+// (Phase 17); one that can't be read is refused there, with an example from the salon's country.
+const phone = z.union([e164Schema, z.string().trim().regex(PHONE_INPUT, "Enter a phone number"), z.literal("").transform(() => null)]).nullable().optional();
 const email = z.union([z.string().trim().toLowerCase().email("Enter a valid email address").max(254), z.literal("").transform(() => null)]).nullable().optional();
 
 export const GENDERS = ["female", "male", "other", "unspecified"] as const;
@@ -274,4 +277,34 @@ export function consentHtmlToText(html: string): string {
     .split("</p><p>")
     .map((p) => p.replace(/<br>/g, "\n").replace(/&(amp|lt|gt|quot|#39);/g, (e) => UNESC[e]!))
     .join("\n\n");
+}
+
+/* ---------------- household: family members on one phone number (Phase 17, acceptance #24) ---------------- */
+
+/**
+ * POST /clients/:id/household: another person on this client's number (a child, a partner). A number belongs to one
+ * client per salon, so the new profile has none of its own: it shares the household's number (the holder's).
+ */
+export const householdMemberCreateSchema = z.object({
+  firstName: name(80),
+  lastName: optionalText(80),
+  birthday: z.union([birthdaySchema, z.literal("").transform(() => null)]).nullable().optional(),
+  locale: localeSchema.nullable().optional(),
+});
+export type HouseholdMemberCreate = z.infer<typeof householdMemberCreateSchema>;
+
+/** One person in a household, as GET /clients/:id/household lists them. */
+export interface HouseholdMember {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string | null;
+  /** The number's holder: the one profile with the phone. */
+  holdsNumber: boolean;
+}
+export interface HouseholdView {
+  /** The number they share (the holder's); null when the household has no holder with a number. */
+  phone: string | null;
+  /** Everyone on the number, the holder first; just this client when they're alone. */
+  members: HouseholdMember[];
 }

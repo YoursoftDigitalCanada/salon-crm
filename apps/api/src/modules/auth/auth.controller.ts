@@ -4,10 +4,11 @@ import { forgotSchema, loginSchema, mfaVerifySchema, refreshSchema, registerSche
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { Auth, type AuthContext, UserOnly } from "../../common/auth-context";
+import { CaptchaService } from "../../common/captcha.service";
 import type { Env } from "../../env";
 import { ENV } from "../../infra/infra.module";
 import { AuthService } from "./auth.service";
-import { assertAllowedOrigin, clearRefreshCookie, clientMeta, readRefreshCookie, setRefreshCookie } from "./cookies";
+import { assertAllowedOrigin, clearOauthNonceCookie, clearRefreshCookie, clientMeta, readOauthNonceCookie, readRefreshCookie, setOauthNonceCookie, setRefreshCookie } from "./cookies";
 import { GoogleAuthService } from "./google.service";
 import { TokensService } from "./tokens.service";
 
@@ -22,12 +23,25 @@ export class AuthController {
     private readonly google: GoogleAuthService,
     private readonly tokens: TokensService,
     @Inject(ENV) private readonly env: Env,
+    private readonly captcha: CaptchaService,
   ) {}
+
+  /** The bot-check widget the signup page draws (review log #80): { provider, siteKey }, or null when it is off. */
+  @Public()
+  @Get("captcha")
+  captchaConfig() {
+    return { captcha: this.captcha.config() };
+  }
 
   @Public()
   @Post("register")
   async register(@Body(new ZodPipe(registerSchema)) body: z.infer<typeof registerSchema>, @Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
-    const r = await this.auth.register(body, clientMeta(req));
+    // These routes set the session cookie, so a foreign page may not post to them (login CSRF; SECURITY.md).
+    assertAllowedOrigin(req, this.env);
+    // The per-address signup limit first, then the bot check (CAPTCHA_PROVIDER; skipped without a secret), so a flood
+    // of bad tokens is capped before it reaches the provider (review finding 15).
+    const meta = clientMeta(req);
+    const r = await this.auth.register(body, meta, () => this.captcha.verify(body.captchaToken, meta.ip, "signup"));
     setRefreshCookie(reply, this.env, r.refreshToken);
     void reply.status(201);
     return r.session;
@@ -37,6 +51,7 @@ export class AuthController {
   @Post("login")
   @HttpCode(200)
   async login(@Body(new ZodPipe(loginSchema)) body: z.infer<typeof loginSchema>, @Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
+    assertAllowedOrigin(req, this.env);
     const r = await this.auth.login(body.email, body.password, body.tenantId, clientMeta(req));
     if (r.kind === "mfa") return { mfaRequired: true, mfaToken: r.mfaToken };
     setRefreshCookie(reply, this.env, r.refreshToken);
@@ -47,6 +62,7 @@ export class AuthController {
   @Post("2fa/verify")
   @HttpCode(200)
   async verifyMfa(@Body(new ZodPipe(mfaVerifySchema)) body: z.infer<typeof mfaVerifySchema>, @Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
+    assertAllowedOrigin(req, this.env);
     const r = await this.auth.verifyMfa(body.mfaToken, body.code, clientMeta(req));
     setRefreshCookie(reply, this.env, r.refreshToken);
     return r.session;
@@ -158,15 +174,19 @@ export class AuthController {
   @Public()
   @Get("google")
   async googleStart(@Query("returnTo") returnTo: string | undefined, @Res() reply: FastifyReply) {
-    const url = await this.google.authorizeUrl(returnTo);
+    const { url, nonce } = await this.google.authorizeUrl(returnTo);
+    setOauthNonceCookie(reply, this.env, nonce);
     return reply.redirect(url, 302);
   }
 
   @Public()
   @Get("google/callback")
   async googleCallback(@Query("code") code: string | undefined, @Query("state") state: string | undefined, @Req() req: FastifyRequest, @Res() reply: FastifyReply) {
+    // The nonce is single-use: gone whatever happens next.
+    const nonce = readOauthNonceCookie(req, this.env);
+    clearOauthNonceCookie(reply, this.env);
     try {
-      const r = await this.google.callback(code, state, req.ip);
+      const r = await this.google.callback(code, state, req.ip, nonce);
       const login = await this.auth.externalLogin(r.userId, clientMeta(req), "google");
       if (login.kind === "mfa") {
         // 2FA on: no session yet. The login page asks for the code; the MFA token rides in the fragment (never sent to

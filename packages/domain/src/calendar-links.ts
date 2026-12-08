@@ -67,9 +67,9 @@ export function icsStamp(ms: number): string {
   return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-/** RFC 5545 §3.3.11: backslash, semicolon and comma are escaped; new lines become \n. */
+/** RFC 5545 §3.3.11: backslash, semicolon and comma are escaped; new lines (CRLF, LF or a lone CR) become \n. */
 export function icsText(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
 }
 
 const utf8 = new TextEncoder();

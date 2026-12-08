@@ -169,7 +169,7 @@ describe("workflows", () => {
     expect(calls).toEqual([{ client_id: withPhone, reason: "FEEDBACK", status: "pending", ref_type: "workflow_run", from_run: true }]);
 
     // Agreed to WhatsApp, but the salon has no approved template: not sent, and the log says so.
-    const agreed = await client(s, { phone: phone(), optInWhatsapp: true });
+    const agreed = await client(s, { phone: phone(), optInWhatsapp: true, optInMarketing: true }); // QA B: WhatsApp marketing needs marketing consent too
     const v2 = await visit(s, agreed, "12:00");
     await complete(s, v2);
     runs = await runsOf(s, flowId);

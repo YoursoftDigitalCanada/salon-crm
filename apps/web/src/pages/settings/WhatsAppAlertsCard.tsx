@@ -12,6 +12,7 @@ interface Alerts {
   dailySummary: boolean
   newBookings: boolean
   schedule: boolean
+  lowStock: boolean
   canSummary: boolean
   canSchedule: boolean
 }
@@ -22,7 +23,7 @@ interface Code {
   expiresAt: string
   number: string
 }
-type Pref = 'dailySummary' | 'newBookings' | 'schedule'
+type Pref = 'dailySummary' | 'newBookings' | 'schedule' | 'lowStock'
 const WA_ALERTS_KEY = ['me', 'whatsapp-alerts'] as const
 
 /**
@@ -55,6 +56,7 @@ export default function WhatsAppAlertsCard() {
     { key: 'dailySummary', show: v.canSummary },
     { key: 'newBookings', show: v.canSummary },
     { key: 'schedule', show: v.canSchedule },
+    { key: 'lowStock', show: v.canSummary },
   ]
   const until = code ? new Intl.DateTimeFormat(i18n.language, { hour: 'numeric', minute: '2-digit' }).format(new Date(code.expiresAt)) : ''
 

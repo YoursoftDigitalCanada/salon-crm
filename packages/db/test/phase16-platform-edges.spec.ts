@@ -28,8 +28,7 @@ const SECRET_COLUMNS: Array<[string, string]> = [
   ["users", "totp_secret_enc"],
   ["integrations", "config_enc"],
   ["channel_accounts", "config_enc"],
-  ["channel_accounts", "webhook_secret"],
-  ["webhooks_out", "secret"],
+  ["webhooks_out", "secret_enc"], // Phase 17: renamed from secret (encrypted at rest); channel_accounts.webhook_secret dropped
   ["wa_accounts", "access_token_enc"], // the WhatsApp token and the number's 2-step PIN (JSON, encrypted)
   ["wa_accounts", "flow_key_enc"],
   ["staff", "gcal_refresh_token_enc"],
