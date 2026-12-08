@@ -6,6 +6,7 @@
 //   (from a client: from, id, timestamp, type, text.body / interactive.button_reply / button) or `statuses`
 //   (sent, delivered, read, failed with errors[]) (…/whatsapp/webhooks/reference/messages).
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { type WaOrder, waParseOrder } from "./catalog";
 
 /** The GET handshake: the challenge to echo back, or null when the request isn't Meta's with our verify token. */
 export function waVerifyChallenge(query: Record<string, unknown>, verifyToken: string): string | null {
@@ -48,6 +49,8 @@ export interface WaIncoming {
   media: WaMedia | null;
   /** A completed Flow (interactive `nfm_reply`): its `response_json`, the endpoint's final params (flow_token first). */
   flowReply?: Record<string, unknown>;
+  /** An order from the salon's catalog (type "order", review log #72). */
+  order?: WaOrder;
 }
 
 export interface WaMedia {
@@ -175,6 +178,7 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
         let buttonId: string | null = null;
         let media: WaMedia | null = null;
         let flowReply: Record<string, unknown> | undefined;
+        let order: WaOrder | null = null;
         if ((MEDIA_TYPES as readonly string[]).includes(type)) {
           // Meta's image / video / audio / document / sticker webhooks: { id, mime_type, caption?, filename?, voice? }.
           const a = obj(m[type]);
@@ -196,6 +200,9 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
           const lat = typeof l.latitude === "number" ? l.latitude : null;
           const lng = typeof l.longitude === "number" ? l.longitude : null;
           text = words || (lat !== null && lng !== null ? `${lat}, ${lng}` : null);
+        } else if (type === "order") {
+          order = waParseOrder(m.order);
+          text = order?.text ?? null;
         } else if (type === "text") text = str(obj(m.text).body);
         else if (type === "interactive") {
           const i = obj(m.interactive);
@@ -221,6 +228,7 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
           contextId: str(obj(m.context).id),
           media,
           ...(flowReply ? { flowReply } : {}),
+          ...(order ? { order } : {}),
         });
       }
       for (const raw of arr(value.statuses)) {

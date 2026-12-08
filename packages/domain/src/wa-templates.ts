@@ -399,3 +399,74 @@ export const WA_WAITLIST_REPLIES: Record<MessageLocale, WaWaitlistReplies> = {
     taken: "माफ़ कीजिए, {{first_name}}, यह समय अभी किसी और ने बुक कर लिया। आप हमारी वेटलिस्ट में बने रहेंगे, और अगले समय के बारे में हम आपको मैसेज करेंगे।",
   },
 };
+
+/**
+ * Our answers to an order from the salon's WhatsApp catalog (review log #72), sent as free text (the client has just
+ * written). `received` + `payHere` or `payAtSalon`, then `missing` for what couldn't be ordered; `services` when only
+ * services (or nothing we sell any more) were in the cart; `failed` when the order couldn't be taken.
+ */
+export interface WaOrderReplies {
+  received: string;
+  payHere: string;
+  payAtSalon: string;
+  missing: string;
+  services: string;
+  failed: string;
+}
+export const WA_ORDER_REPLIES: Record<MessageLocale, WaOrderReplies> = {
+  en: {
+    received: "Thanks, {{first_name}}! {{salon}} has your order:\n{{items}}\nTotal: {{total}}.",
+    payHere: "Pay here: {{link}}",
+    payAtSalon: "Pay when you collect it at the salon.",
+    missing: "Not available to order here: {{items}}.",
+    services: "Services are booked rather than ordered, {{first_name}}. Choose a time here: {{link}}",
+    failed: "Sorry, {{first_name}}, we couldn't take this order. Someone from {{salon}} will reply here.",
+  },
+  fr: {
+    received: "Merci, {{first_name}} ! {{salon}} a bien reçu votre commande :\n{{items}}\nTotal : {{total}}.",
+    payHere: "Payez ici : {{link}}",
+    payAtSalon: "Vous paierez en la récupérant au salon.",
+    missing: "Impossible à commander ici : {{items}}.",
+    services: "Les prestations se réservent plutôt qu'elles ne se commandent, {{first_name}}. Choisissez un créneau ici : {{link}}",
+    failed: "Désolé, {{first_name}}, nous n'avons pas pu prendre cette commande. Quelqu'un de {{salon}} vous répondra ici.",
+  },
+  es: {
+    received: "¡Gracias, {{first_name}}! {{salon}} recibió tu pedido:\n{{items}}\nTotal: {{total}}.",
+    payHere: "Paga aquí: {{link}}",
+    payAtSalon: "Pagas al recogerlo en el salón.",
+    missing: "No se puede pedir aquí: {{items}}.",
+    services: "Los servicios se reservan, no se piden, {{first_name}}. Elige una hora aquí: {{link}}",
+    failed: "Lo sentimos, {{first_name}}, no pudimos tomar este pedido. Alguien de {{salon}} te responderá aquí.",
+  },
+  pt: {
+    received: "Obrigado, {{first_name}}! {{salon}} recebeu seu pedido:\n{{items}}\nTotal: {{total}}.",
+    payHere: "Pague aqui: {{link}}",
+    payAtSalon: "Você paga ao retirar no salão.",
+    missing: "Não disponível para pedir aqui: {{items}}.",
+    services: "Serviços são agendados, não pedidos, {{first_name}}. Escolha um horário aqui: {{link}}",
+    failed: "Desculpe, {{first_name}}, não conseguimos registrar este pedido. Alguém do {{salon}} vai responder aqui.",
+  },
+  it: {
+    received: "Grazie, {{first_name}}! {{salon}} ha ricevuto il tuo ordine:\n{{items}}\nTotale: {{total}}.",
+    payHere: "Paga qui: {{link}}",
+    payAtSalon: "Paghi al ritiro in salone.",
+    missing: "Non ordinabile qui: {{items}}.",
+    services: "I servizi si prenotano, non si ordinano, {{first_name}}. Scegli un orario qui: {{link}}",
+    failed: "Ci dispiace, {{first_name}}, non siamo riusciti a prendere questo ordine. Qualcuno di {{salon}} ti risponderà qui.",
+  },
+  hi: {
+    received: "धन्यवाद, {{first_name}}! {{salon}} को आपका ऑर्डर मिल गया:\n{{items}}\nकुल: {{total}}।",
+    payHere: "यहाँ भुगतान करें: {{link}}",
+    payAtSalon: "सैलून से लेते समय भुगतान करें।",
+    missing: "यहाँ ऑर्डर नहीं हो सकता: {{items}}।",
+    services: "{{first_name}}, सर्विसेज़ ऑर्डर नहीं, बुक की जाती हैं। यहाँ समय चुनें: {{link}}",
+    failed: "माफ़ कीजिए, {{first_name}}, हम यह ऑर्डर नहीं ले सके। {{salon}} से कोई आपको यहीं जवाब देगा।",
+  },
+};
+
+/** Our retailer ids in the WhatsApp catalog: "p_" + a product's id, "s_" + a service's. */
+export const waRetailerId = (kind: "product" | "service", id: string) => `${kind === "product" ? "p" : "s"}_${id}`;
+export function parseWaRetailerId(v: string): { kind: "product" | "service"; id: string } | null {
+  const m = /^([ps])_([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/.exec(v);
+  return m ? { kind: m[1] === "p" ? "product" : "service", id: m[2]!.toLowerCase() } : null;
+}

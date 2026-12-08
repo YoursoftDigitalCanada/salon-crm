@@ -876,3 +876,9 @@
     font-size: 15px;
   }
 }
+
+/* WhatsApp → Catalog: the latest orders from it (review log #72). */
+.wa-orders { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.wa-orders li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.wa-orders li > span:first-child { font-weight: 600; }
+.wa-orders li small { color: var(--muted, inherit); }

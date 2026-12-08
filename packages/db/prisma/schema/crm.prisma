@@ -76,6 +76,7 @@ model Client {
   calls                     Call[]              @relation("Call_clientId")
   outboundCalls             OutboundCall[]      @relation("OutboundCall_clientId")
   memoryFacts               MemoryFact[]        @relation("MemoryFact_clientId")
+  waOrders                  WaOrder[]           @relation("WaOrder_clientId")
 
   @@unique([tenantId, id])
   @@index([tenantId])

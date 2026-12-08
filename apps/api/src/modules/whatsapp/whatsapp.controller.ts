@@ -15,6 +15,7 @@ import { FAKE_WA, FAKE_WA_MEDIA } from "../channels/fake";
 import { WaFlowError } from "@salon/whatsapp";
 import { WaFlowService } from "./wa-flow.service";
 import { TeamBotService } from "./team-bot.service";
+import { WaCatalogService } from "./wa-catalog.service";
 import { WaCostsService } from "./wa-costs.service";
 import { WaInboundService } from "./wa-inbound.service";
 import { WaTemplatesService } from "./wa-templates.service";
@@ -62,6 +63,36 @@ export class WhatsAppController {
   @HttpCode(200)
   check(@Auth() a: AuthContext) {
     return this.wa.check(a as TenantAuth);
+  }
+}
+
+const catalogSchema = z.object({ catalogId: z.string().trim().regex(/^\d{5,32}$/, "The catalog ID is the number shown in Commerce Manager") });
+
+/** Settings → Channels → WhatsApp → Catalog (review log #72). Whoever manages settings. */
+@RequirePerm("settings.manage")
+@Controller("whatsapp/catalog")
+export class WaCatalogController {
+  constructor(private readonly catalog: WaCatalogService) {}
+
+  @Get()
+  view(@Auth() a: AuthContext) {
+    return this.catalog.view(a as TenantAuth);
+  }
+
+  @Put()
+  connect(@Auth() a: AuthContext, @Body(new ZodPipe(catalogSchema)) d: { catalogId: string }) {
+    return this.catalog.connect(a as TenantAuth, d.catalogId);
+  }
+
+  @Delete()
+  disconnect(@Auth() a: AuthContext) {
+    return this.catalog.disconnect(a as TenantAuth);
+  }
+
+  @Post("sync")
+  @HttpCode(200)
+  sync(@Auth() a: AuthContext) {
+    return this.catalog.syncNow(a as TenantAuth);
   }
 }
 
@@ -366,6 +397,14 @@ export class DevWhatsAppController {
     let updated = 0;
     for (const e of quality) updated += await this.wa.onQuality(e);
     return { ok: true, updated };
+  }
+
+  /** What the stand-in catalog holds (review log #72): item by retailer id. */
+  @Get("catalog/:id")
+  async catalogItems(@Param("id") id: string) {
+    if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
+    const all = await this.redis.hgetall(`${FAKE_WA}catalog:${id}`);
+    return { data: Object.values(all).map((v) => JSON.parse(v) as Record<string, unknown>) };
   }
 
   @Post("signup")

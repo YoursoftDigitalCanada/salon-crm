@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { WaAccountView, WaAiView, WaFlowView, WaSignupInput } from '@salon/shared'
-import { Alert, useErrorText } from '../../auth/kit'
+import { Alert, apiFields, TextField, useErrorText } from '../../auth/kit'
 import { Card, CardHead, Chip, Icon, Toggle } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm } from './common'
@@ -10,6 +10,117 @@ import { Confirm } from './common'
 const KEY = ['settings', 'whatsapp'] as const
 const FLOW_KEY = ['settings', 'whatsapp', 'booking-flow'] as const
 const AI_KEY = ['settings', 'whatsapp', 'ai'] as const
+// Under 'settings': a sync or an order (settings.changed) refreshes it.
+const CATALOG_KEY = ['settings', 'whatsapp', 'catalog'] as const
+
+interface WaCatalog {
+  catalogId: string | null
+  syncedAt: string | null
+  items: number
+  problems: { retailerId: string; name: string; kind: 'photo' | 'meta'; message: string | null }[]
+  orders: { id: string; at: string; client: { id: string; name: string } | null; status: 'received' | 'sale' | 'failed'; reason: string | null; saleId: string | null; total: string | null; lines: { quantity: number; name: string | null; retailerId: string }[] }[]
+}
+
+/**
+ * Selling in WhatsApp (review log #72): the catalog the salon connected in WhatsApp Manager, filled with its retail
+ * products and services; orders clients send from it become open sales at the till.
+ */
+function CatalogRow() {
+  const { t, i18n } = useTranslation()
+  const errorText = useErrorText()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: CATALOG_KEY, queryFn: () => api<WaCatalog>('/whatsapp/catalog') })
+  const [id, setId] = useState('')
+  const done = (v: WaCatalog) => qc.setQueryData(CATALOG_KEY, v)
+  const save = useMutation({ mutationFn: () => api<WaCatalog>('/whatsapp/catalog', { method: 'PUT', body: { catalogId: id.trim() } }), onSuccess: done })
+  const sync = useMutation({ mutationFn: () => api<WaCatalog>('/whatsapp/catalog/sync', { method: 'POST' }), onSuccess: done })
+  const remove = useMutation({ mutationFn: () => api<WaCatalog>('/whatsapp/catalog', { method: 'DELETE' }), onSuccess: done })
+  const v = q.data
+  if (!v) return null
+  const when = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  const err = save.error ?? sync.error ?? remove.error
+  const fieldError = save.error ? apiFields(save.error).catalogId : undefined
+  const photo = v.problems.filter((p) => p.kind === 'photo').map((p) => p.name)
+  const refused = v.problems.filter((p) => p.kind === 'meta')
+  return (
+    <li className="st-row" data-testid="wa-catalog">
+      <span className="st-row-ic">
+        <Icon name="tag" size={18} />
+      </span>
+      <div>
+        <strong>{t('settings.channels.whatsapp.catalog.title')}</strong>
+        {v.catalogId ? (
+          <>
+            <small data-testid="wa-catalog-state">
+              {t('settings.channels.whatsapp.catalog.state', { id: v.catalogId, count: v.items })}
+              {v.syncedAt ? ` · ${t('settings.channels.whatsapp.catalog.synced', { when: when(v.syncedAt) })}` : ''}
+            </small>
+            {photo.length ? <small className="field-hint">{t('settings.channels.whatsapp.catalog.needPhoto', { items: photo.join(', ') })}</small> : null}
+            {refused.map((p) => (
+              <small key={p.retailerId} className="field-hint">
+                {t('settings.channels.whatsapp.catalog.refused', { item: p.name, why: p.message ?? '' })}
+              </small>
+            ))}
+            {v.orders.length ? (
+              <ul className="wa-orders" data-testid="wa-orders" aria-label={t('settings.channels.whatsapp.catalog.orders')}>
+                {v.orders.slice(0, 5).map((o) => (
+                  <li key={o.id}>
+                    <span>{o.client?.name ?? t('settings.channels.whatsapp.catalog.someone')}</span>
+                    <span>{o.lines.map((l) => `${l.quantity} × ${l.name ?? l.retailerId}`).join(', ')}</span>
+                    <Chip tone={o.status === 'sale' ? 'green' : o.status === 'failed' ? 'amber' : undefined}>
+                      {o.status === 'sale' && o.total
+                        ? t('settings.channels.whatsapp.catalog.sale', { total: o.total })
+                        : t(`settings.channels.whatsapp.catalog.status.${o.status}`)}
+                    </Chip>
+                    <small>{when(o.at)}</small>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : (
+          <form
+            className="form"
+            noValidate
+            aria-label={t('settings.channels.whatsapp.catalog.title')}
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate()
+            }}
+          >
+            <small>{t('settings.channels.whatsapp.catalog.how')}</small>
+            <TextField
+              label={t('settings.channels.whatsapp.catalog.id')}
+              name="catalogId"
+              inputMode="numeric"
+              autoComplete="off"
+              value={id}
+              onChange={(e: { target: { value: string } }) => setId(e.target.value)}
+              error={fieldError}
+            />
+            <div className="st-actions">
+              <button type="submit" className="btn sm" disabled={save.isPending || !id.trim()}>
+                {t('settings.channels.whatsapp.catalog.connect')}
+              </button>
+            </div>
+          </form>
+        )}
+        {err && !fieldError ? <Alert tone="error">{errorText(err)}</Alert> : null}
+      </div>
+      {v.catalogId ? (
+        <div className="st-actions">
+          <button type="button" className="btn outline sm" disabled={sync.isPending} onClick={() => sync.mutate()}>
+            {t('settings.channels.whatsapp.catalog.sync')}
+          </button>
+          <button type="button" className="btn ghost sm" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {t('settings.channels.whatsapp.catalog.remove')}
+          </button>
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
 // Under 'settings': the hourly read of Meta's charges (settings.changed) refreshes it.
 const COSTS_KEY = ['settings', 'whatsapp', 'costs'] as const
 
@@ -261,6 +372,7 @@ export default function WhatsAppCard() {
             ) : null}
           </li>
           <CostsRow />
+          <CatalogRow />
           <BookingFlowRow />
           <AiRepliesRow />
         </ul>

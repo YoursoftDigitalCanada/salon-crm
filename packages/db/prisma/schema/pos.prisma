@@ -93,6 +93,7 @@ model Sale {
   clientMemberships ClientMembership[] @relation("ClientMembership_saleId")
   giftCards         GiftCard[]         @relation("GiftCard_saleId")
   commissions       Commission[]       @relation("Commission_saleId")
+  waOrders          WaOrder[]          @relation("WaOrder_saleId")
 
   @@unique([tenantId, id])
   @@unique([tenantId, invoiceNo])

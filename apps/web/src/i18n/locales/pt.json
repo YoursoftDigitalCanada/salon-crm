@@ -816,6 +816,27 @@
           "utility": "Utilidade",
           "authentication": "Autenticação",
           "service": "Serviço"
+        },
+        "catalog": {
+          "title": "Vender pelo WhatsApp",
+          "how": "Crie um catálogo no Commerce Manager da Meta e conecte-o a este número no WhatsApp Manager → Catálogo; depois cole aqui o ID do catálogo. Seus produtos à venda e serviços online entram nele, e os clientes podem pedir pela conversa.",
+          "id": "ID do catálogo",
+          "connect": "Usar este catálogo",
+          "state_one": "Catálogo {{id}}: {{count}} item",
+          "state_other": "Catálogo {{id}}: {{count}} itens",
+          "synced": "atualizado {{when}}",
+          "needPhoto": "Fora do catálogo até terem foto (ou adicione seu logo em Configurações → Empresa): {{items}}",
+          "refused": "A Meta não aceitou {{item}}: {{why}}",
+          "orders": "Pedidos pelo WhatsApp",
+          "someone": "Um cliente",
+          "sale": "Venda aberta · {{total}}",
+          "status": {
+            "received": "Recebido",
+            "sale": "Venda aberta",
+            "failed": "Sem venda"
+          },
+          "sync": "Sincronizar",
+          "remove": "Remover"
         }
       }
     },

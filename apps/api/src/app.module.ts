@@ -105,7 +105,7 @@ import { LowStockService } from "./modules/inventory/low-stock.service";
 import { InventoryIoController } from "./modules/inventory/inventory-io.controller";
 import { ChannelHooksController, ChannelsController, DevChannelsController } from "./modules/channels/channels.controller";
 import { ChannelsService } from "./modules/channels/channels.service";
-import { DevAiController, DevTeamBotController, DevWhatsAppController, TeamWhatsAppController, WaAiController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
+import { DevAiController, DevTeamBotController, DevWhatsAppController, TeamWhatsAppController, WaAiController, WaCatalogController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
 import { WaAiService } from "./modules/ai/wa-ai.service";
 import { PayLinksService } from "./modules/payments/pay-links.service";
@@ -113,6 +113,7 @@ import { EbillService } from "./modules/whatsapp/ebill.service";
 import { WaInboundService } from "./modules/whatsapp/wa-inbound.service";
 import { TeamBotService } from "./modules/whatsapp/team-bot.service";
 import { WaCostsService } from "./modules/whatsapp/wa-costs.service";
+import { WaCatalogService } from "./modules/whatsapp/wa-catalog.service";
 import { WaTemplatesService } from "./modules/whatsapp/wa-templates.service";
 import { WhatsAppService } from "./modules/whatsapp/whatsapp.service";
 import { CampaignsController, CampaignTrackingController, DevWorkflowsController, InboxController, MessagingController, TemplatesController, WorkflowsController } from "./modules/messaging/messaging.controller";
@@ -186,6 +187,7 @@ export class AppModule {
         TeamWhatsAppController,
         DevTeamBotController,
         WhatsAppController,
+        WaCatalogController,
         WaTemplatesController,
         WhatsAppHooksController,
         WaFlowsController,
@@ -288,6 +290,7 @@ export class AppModule {
         WaInboundService,
         TeamBotService,
         WaCostsService,
+        WaCatalogService,
         WaFlowService,
         WaAiService,
         PayLinksService,

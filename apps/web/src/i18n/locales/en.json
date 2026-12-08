@@ -816,6 +816,27 @@
           "utility": "Utility",
           "authentication": "Authentication",
           "service": "Service"
+        },
+        "catalog": {
+          "title": "Sell in WhatsApp",
+          "how": "Create a catalog in Meta's Commerce Manager and connect it to this number in WhatsApp Manager → Catalog, then paste the catalog ID here. Your retail products and online services go in it, and clients can order from the chat.",
+          "id": "Catalog ID",
+          "connect": "Use this catalog",
+          "state_one": "Catalog {{id}}: {{count}} item",
+          "state_other": "Catalog {{id}}: {{count}} items",
+          "synced": "updated {{when}}",
+          "needPhoto": "Not in the catalog until they have a photo (or add your logo in Settings → Business): {{items}}",
+          "refused": "Meta didn't accept {{item}}: {{why}}",
+          "orders": "Orders from WhatsApp",
+          "someone": "A client",
+          "sale": "Open sale · {{total}}",
+          "status": {
+            "received": "Received",
+            "sale": "Open sale",
+            "failed": "Not a sale"
+          },
+          "sync": "Sync now",
+          "remove": "Remove"
         }
       }
     },

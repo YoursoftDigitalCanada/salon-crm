@@ -816,6 +816,27 @@
           "utility": "यूटिलिटी",
           "authentication": "ऑथेंटिकेशन",
           "service": "सर्विस"
+        },
+        "catalog": {
+          "title": "WhatsApp पर बेचें",
+          "how": "Meta के Commerce Manager में एक कैटलॉग बनाएँ और WhatsApp Manager → Catalog में उसे इस नंबर से जोड़ें, फिर कैटलॉग ID यहाँ पेस्ट करें। आपके बिक्री वाले प्रोडक्ट और ऑनलाइन सर्विसेज़ उसमें दिखेंगी, और क्लाइंट चैट से ऑर्डर कर सकेंगे।",
+          "id": "कैटलॉग ID",
+          "connect": "यह कैटलॉग इस्तेमाल करें",
+          "state_one": "कैटलॉग {{id}}: {{count}} आइटम",
+          "state_other": "कैटलॉग {{id}}: {{count}} आइटम",
+          "synced": "{{when}} को अपडेट हुआ",
+          "needPhoto": "फ़ोटो के बिना ये कैटलॉग में नहीं जाएँगे (या Settings → Business में अपना लोगो जोड़ें): {{items}}",
+          "refused": "Meta ने {{item}} स्वीकार नहीं किया: {{why}}",
+          "orders": "WhatsApp से ऑर्डर",
+          "someone": "एक क्लाइंट",
+          "sale": "खुली बिक्री · {{total}}",
+          "status": {
+            "received": "मिला",
+            "sale": "खुली बिक्री",
+            "failed": "बिक्री नहीं"
+          },
+          "sync": "अभी सिंक करें",
+          "remove": "हटाएँ"
         }
       }
     },

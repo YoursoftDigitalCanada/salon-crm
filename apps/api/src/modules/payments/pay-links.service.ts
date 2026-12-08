@@ -64,7 +64,7 @@ export class PayLinksService implements OnModuleInit {
     return { data: rows.map((r) => present(r)) };
   }
 
-  /** POST /sales/:id/pay-link */
+  /** POST /sales/:id/pay-link. Also asked by the system, with no user (a WhatsApp catalog order, review log #72). */
   async create(a: TenantAuth, saleId: string, d: PayLinkCreate): Promise<PayLinkView> {
     const found = await withTenant(
       this.prisma,
@@ -77,7 +77,7 @@ export class PayLinksService implements OnModuleInit {
         }),
         open: await tx.paymentLink.findFirst({ where: { tenantId: a.tenantId, saleId, status: "open" } }),
       }),
-      { userId: a.userId },
+      a.userId ? { userId: a.userId } : {},
     );
     const { t, s } = found;
     if (!s) throw new NotFoundException({ code: "NOT_FOUND", message: "Sale not found" });
@@ -136,7 +136,7 @@ export class PayLinksService implements OnModuleInit {
         await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId || null, action: "sale.pay_link", entity: "sale", entityId: saleId, ip: a.ip, diff: { amount: fromCents(due), provider: checkout.provider, send: d.send ?? null } });
         return r;
       },
-      { userId: a.userId },
+      a.userId ? { userId: a.userId } : {},
     );
     let sentTo: PayLinkView["sentTo"];
     if (d.send && c && to) {

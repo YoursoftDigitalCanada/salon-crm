@@ -129,6 +129,35 @@ export function fakeChannels(redis: Redis): Fetch {
         const points = p.points.filter((x) => x.start >= from && x.start < to).map((x) => ({ ...x, end: x.start + 86_400 }));
         return answer(200, { currency: p.currency, pricing_analytics: { data: [{ data_points: points }] }, id });
       }
+      // The catalog and its items (review log #72). Any catalog id is the salon's, but one starting 404, which Meta
+      // doesn't know. items_batch keeps each item by retailer id (UPDATE adds or replaces, DELETE removes) and refuses,
+      // as Meta's validation_status, an item whose picture isn't a .jpg/.png/.webp or whose price isn't written "9.99 USD".
+      if (edge === "whatsapp_commerce_settings" && id === s.phoneNumberId && init?.method === "POST") {
+        await keep({ provider: "whatsapp", method: "whatsapp_commerce_settings", account: id, body: Object.fromEntries(u.searchParams) });
+        return answer(200, { success: true });
+      }
+      if (/^\d{5,32}$/.test(id) && id !== s.wabaId && id !== s.phoneNumberId && !id.startsWith("404") && (edge === "" || edge === "items_batch")) {
+        if (!edge && (init?.method ?? "GET") === "GET" && u.searchParams.get("fields") === "id,name") return answer(200, { id, name: "Salon shop" });
+        if (edge === "items_batch" && init?.method === "POST") {
+          const body = json() as { item_type?: string; requests?: Array<{ method: string; data: Record<string, unknown> }> };
+          const box = `${FAKE_WA}catalog:${id}`;
+          const status: Array<{ retailer_id: string; errors: Array<{ message: string }>; warnings: [] }> = [];
+          for (const r of body.requests ?? []) {
+            const rid = String(r.data.id ?? "");
+            if (r.method === "DELETE") await redis.hdel(box, rid);
+            else {
+              const img = Array.isArray(r.data.image) ? (r.data.image as Array<{ url?: string }>)[0]?.url : undefined;
+              if (!img || !/\.(jpe?g|png|webp)$/i.test(img)) status.push({ retailer_id: rid, errors: [{ message: "The image couldn't be downloaded" }], warnings: [] });
+              else if (!/^\d+\.\d{2} [A-Z]{3}$/.test(String(r.data.price ?? ""))) status.push({ retailer_id: rid, errors: [{ message: "Invalid price" }], warnings: [] });
+              else await redis.hset(box, rid, JSON.stringify(r.data));
+            }
+          }
+          await redis.expire(box, 86_400);
+          await keep({ provider: "whatsapp", method: "items_batch", account: id, body: { item_type: body.item_type, requests: (body.requests ?? []).map((r) => ({ method: r.method, id: r.data.id })) } });
+          return answer(200, { handles: [`fake-handle-${Date.now()}`], validation_status: status });
+        }
+      }
+      if (/^404\d+$/.test(id) && !edge && u.searchParams.get("fields") === "id,name") return err(400, 100, `Unsupported get request. Object with ID '${id}' does not exist, cannot be loaded due to missing permissions, or does not support this operation`);
       if (edge === "register" && id === s.phoneNumberId) {
         const body = json();
         await keep({ provider: "whatsapp", method: "register", account: id, body: { messaging_product: body.messaging_product, pinLength: String(body.pin ?? "").length } });

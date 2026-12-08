@@ -38,6 +38,7 @@ import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
 import { ReviewsService } from "../reviews/reviews.service";
 import { WaAiService } from "../ai/wa-ai.service";
+import { WaCatalogService } from "./wa-catalog.service";
 import { WaitlistService } from "../appointments/waitlist.service";
 import { TeamBotService } from "./team-bot.service";
 import { WaFlowService } from "./wa-flow.service";
@@ -73,6 +74,7 @@ export class WaInboundService {
     private readonly reviews: ReviewsService,
     private readonly waitlist: WaitlistService,
     private readonly team: TeamBotService,
+    private readonly catalog: WaCatalogService,
   ) {}
 
   /** Each item for its salon. Never throws: Meta must get its 200, or it sends everything again. */
@@ -83,6 +85,8 @@ export class WaInboundService {
         else if (parseWaButton(item.buttonId)) await this.button(tenantId, item);
         else if (parseWaRating(item.buttonId)) await this.rating(tenantId, item);
         else if (parseWaWaitlist(item.buttonId)) await this.waitlistTap(tenantId, item);
+        // An order from the salon's catalog (review log #72): a sale, an answer, and the chat in the Inbox.
+        else if (item.type === "order" && item.order) await this.catalog.order(tenantId, item);
         else if (item.type !== "reaction") await this.message(tenantId, item);
       } catch (err) {
         this.log.warn(`WhatsApp ${item.kind} ${item.id} not handled: ${String(err)}`);

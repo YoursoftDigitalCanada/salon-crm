@@ -1,4 +1,7 @@
 import {
+  parseWaRetailerId,
+  WA_ORDER_REPLIES,
+  waRetailerId,
   DEFAULT_TEMPLATES,
   MESSAGE_EVENT_KEYS,
   MESSAGE_LOCALES,
@@ -129,5 +132,24 @@ describe("WhatsApp templates from the salon's words", () => {
     const vars = { first_name: "Asha", salon: "Glow", staff: "Bela", date: "Tuesday 15 June", time: "12:00" };
     for (const l of MESSAGE_LOCALES)
       for (const [k, text] of Object.entries(WA_WAITLIST_REPLIES[l])) expect([l, k, /\{\{/.test(renderTemplate(text, vars))]).toEqual([l, k, false]);
+  });
+});
+
+describe("WhatsApp catalog orders (review log #72)", () => {
+  it("has every answer in every language, with the same blanks", () => {
+    const keys = Object.keys(WA_ORDER_REPLIES.en) as Array<keyof typeof WA_ORDER_REPLIES.en>;
+    const blanks = (s: string) => [...s.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort();
+    for (const l of MESSAGE_LOCALES) for (const k of keys) expect(blanks(WA_ORDER_REPLIES[l][k])).toEqual(blanks(WA_ORDER_REPLIES.en[k]));
+  });
+
+  it("names catalog items by what they are", () => {
+    const id = "3f2b6c1e-8a7d-4e2f-9b1c-0d4e5f6a7b8c";
+    expect(waRetailerId("product", id)).toBe(`p_${id}`);
+    expect(waRetailerId("service", id)).toBe(`s_${id}`);
+    expect(parseWaRetailerId(`p_${id}`)).toEqual({ kind: "product", id });
+    expect(parseWaRetailerId(`S_${id.toUpperCase()}`)).toBeNull();
+    expect(parseWaRetailerId(`s_${id.toUpperCase()}`)).toEqual({ kind: "service", id });
+    expect(parseWaRetailerId("di9ozbzfi4")).toBeNull();
+    expect(parseWaRetailerId(`p_${id}x`)).toBeNull();
   });
 });
