@@ -297,7 +297,10 @@
 - Commit `phase 17: Hardening & launch` with annotated tag `phase-17-done`; tracker ticked (`tracker: phase 17 done`).
 - Built: security pass (atomic per-route rate limits, trusted proxies, CSP and framing, Origin checks, Google OAuth nonce, `CAPTCHA_PROVIDER`, secrets encrypted or hashed, `app_worker` role, generic S3 storage with no Cloudflare dependency; `SECURITY.md`), the full tenant-isolation suite (every API route, voice tools, WhatsApp bot), Playwright E2E of the §13 scenarios, the availability and booking load test, the 50-call voice soak harness and per-language VAD presets, encrypted backups with a restore check, Sentry/Prometheus/Grafana/Alertmanager, production compose and deploy with rollback, data export and delete with a 30-day restore, and the WhatsApp-for-Canada rules. Decisions: PLAN.md review log #82.
 - `pnpm verify` green on the final tree with the build cache off (TURBO_FORCE): API 1782, db 152, shared 233, domain 133, voice 276, worker 233, web 207, server-kit 70, ai-tools 49, whatsapp 39, channels 28, booking 14 (3216 unit/integration) and 378 E2E (every phase). Built by three developer agents, checked by three code reviewers and three QA agents.
-- MOCKED or not run here: Docker, Caddy and every server step (no Docker on this Mac; GO_LIVE.md §5); the live voice soak and VAD tuning on real calls; real S3, bot-check and Sentry accounts.
+- MOCKED: live 50-call voice soak and VAD tuning on real calls (needs Twilio numbers + `OPENAI_API_KEY`; run against fake telephony here).
+- MOCKED: production deploy, backups to real storage and the restore drill, Caddy, Prometheus/Grafana/Alertmanager (needs the Canadian VPS with Docker; GO_LIVE.md §5; Docker is not installed on this Mac).
+- MOCKED: S3-compatible storage (needs buckets + keys at your Canadian provider), bot check (needs a Turnstile or hCaptcha site key + secret), Sentry (needs a DSN).
+- Known issues: test harnesses in `CHANNELS_MODE=live` send requests with fake tokens to graph.facebook.com until shutdown cancels them (follow-up); remaining test-memory overhead of about 275 MB from two jest/undici quirks (fixed size, not a leak).
 
 ## Phase 16 — APPROVED 2026-12-08 23:29
 - Commit `phase 16: SaaS billing & super-admin` with annotated tag `phase-16-done`; tracker ticked (`tracker: phase 16 done`).
