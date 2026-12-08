@@ -113,6 +113,17 @@ export function subtract(a: Interval[], b: Interval[]): Interval[] {
   return out;
 }
 
+/** The union of intervals in any order, overlapping or not: sorted, merged (touching ones join). Phase 15. */
+export function union(xs: Interval[]): Interval[] {
+  const out: Interval[] = [];
+  for (const x of [...xs].filter((i) => i.end > i.start).sort((p, q) => p.start - q.start)) {
+    const last = out[out.length - 1];
+    if (last && x.start <= last.end) last.end = Math.max(last.end, x.end);
+    else out.push({ start: x.start, end: x.end });
+  }
+  return out;
+}
+
 /** a ∩ b. */
 export function intersect(a: Interval[], b: Interval[]): Interval[] {
   const out: Interval[] = [];
@@ -172,6 +183,34 @@ export function workingHours(s: StaffSpec, date: string, tz: string, open: Inter
     .flatMap((sh) => dayRange(date, tz, sh.startTime, sh.endTime, sh.breakStart, sh.breakEnd))
     .sort((a, b) => a.start - b.start);
   return intersect(ranges, open);
+}
+
+/**
+ * The time a staff member can be booked on a local date, as the slot engine sees it: their working hours inside the
+ * branch's opening hours (none on a closed day or a closure), less their time off. Phase 15: the utilisation report's
+ * capacity, so "free" there means exactly what the booking page offers.
+ */
+export function workingIntervals(
+  s: Pick<StaffSpec, "shifts" | "timeOff">,
+  date: string,
+  tz: string,
+  hours: DayHours | null,
+  closed: boolean,
+): Interval[] {
+  if (closed || !hours || hours.isClosed || !hours.openTime || !hours.closeTime) return [];
+  const open = dayRange(
+    date,
+    tz,
+    hours.openTime,
+    hours.closeTime,
+    hours.breakStart,
+    hours.breakEnd,
+  );
+  // Overlapping shifts (two rows covering the same hours) count once: the union, then less the (merged) time off.
+  const work = union(
+    workingHours({ id: "", shifts: s.shifts, timeOff: [], busy: [], services: {} }, date, tz, open),
+  );
+  return subtract(work, union(s.timeOff));
 }
 
 /** The chain of services starting at `t` for one staff member: each item's time and its blocked range. */

@@ -455,3 +455,69 @@
 .analytics .an-kpis > * {
   min-width: 0;
 }
+
+/* ---------------- Phase 15: the wired report page ---------------- */
+.an-tabs {
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.an-card {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.an-card .an-rev-sum {
+  margin-bottom: 0;
+}
+.an-pending {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 8px 0;
+}
+.an-subhead {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.an-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+/* Phase 15 review: the previous range's numbers, dimmed while the new range loads */
+.an-refreshing {
+  position: relative;
+}
+.an-refreshing-body {
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+.an-refreshing-cue {
+  position: absolute;
+  top: -6px;
+  right: 0;
+  z-index: 1;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.an-kpi.is-refreshing .an-kpi-val,
+.an-kpi.is-refreshing .an-kpi-spark {
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+}
+.an-note {
+  margin: 0 0 12px;
+}
+.an-note.warn {
+  color: var(--amber);
+  font-weight: 600;
+}

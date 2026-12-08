@@ -188,7 +188,12 @@ describe("whose device it is", () => {
 
 describe("what a push carries", () => {
   it("low stock, review and chat pushes: generic title, salon name, link, id and tag only; no client names or phones", async () => {
-    const clients = await admin.client.findMany({ where: { tenantId: DEMO.glow.id }, select: { firstName: true, lastName: true, phoneE164: true }, take: 20 });
+    // Oldest first, so the demo seed's own clients (Ananya, रोहन, Sneha) are always in the set. Names shorter than 3
+    // characters are left out of the name check: other suites add one-letter test clients ("a", "b") to this salon, and
+    // such a "name" turns up inside any payload's ordinary words ("a new notification"); phones are still checked for all.
+    const all = await admin.client.findMany({ where: { tenantId: DEMO.glow.id }, select: { firstName: true, lastName: true, phoneE164: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 20 });
+    const clients = all.filter((cl) => cl.firstName.length >= 3);
+    expect(clients.map((cl) => cl.firstName)).toEqual(expect.arrayContaining(["Ananya", "Sneha"]));
     expect(clients.length).toBeGreaterThan(0);
     const dev = await subscription(userIds.glowOwner!);
     const { t, sent } = scripted(() => ({ status: 201 }));
@@ -211,10 +216,8 @@ describe("what a push carries", () => {
       const p = JSON.parse(s.payload) as Record<string, unknown>;
       expect(Object.keys(p).sort()).toEqual(["body", "link", "tag", "tenantId", "title"]);
       expect(p.body).toBe(salon);
-      for (const cl of clients) {
-        expect(s.payload).not.toContain(cl.firstName);
-        if (cl.phoneE164) expect(s.payload).not.toContain(cl.phoneE164.replace(/^\+/, ""));
-      }
+      for (const cl of clients) expect(s.payload).not.toContain(cl.firstName);
+      for (const cl of all) if (cl.phoneE164) expect(s.payload).not.toContain(cl.phoneE164.replace(/^\+/, ""));
     }
     expect(mine.map((s) => (JSON.parse(s.payload) as PushPayload).link)).toEqual(["/inventory/00000000-0000-4000-8000-000000000001", "/reviews", "/messages/00000000-0000-4000-8000-000000000002", "/", "/"]);
   });

@@ -235,14 +235,17 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
           if (f.retryable && !opts.once && tries < MAX_TRIES) retryIn = RETRY_AFTER_MS[tries - 1] ?? null;
           o = { status: retryIn !== null ? "queued" : "failed", error: f.message.slice(0, 500), providerId: null };
         }
+        // Our "sent" save never moves a status Meta already reported (delivered / read) back, nor replaces a sent_at
+        // already set (the earlier one stays; Phase 15 review: Meta's webhook can beat this save).
+        const ahead = o.status === "sent" && (m.status === "delivered" || m.status === "read");
         await tx.notificationLog.update({
           where: { id },
           data: {
-            status: o.status,
+            status: ahead ? m.status : o.status,
             error: o.error,
             providerId: o.providerId,
             attempts: tries,
-            ...(o.status === "sent" ? { sentAt: new Date() } : {}),
+            ...(o.status === "sent" ? { sentAt: m.sentAt ?? new Date() } : {}),
             nextAttemptAt: retryIn !== null ? new Date(Date.now() + retryIn) : null,
           },
         });
@@ -256,7 +259,12 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         // An Inbox reply's message follows its message in the log (review log #49).
         const replyId = replyOfKey(m.dedupeKey);
         const reply = replyId ? await tx.message.findFirst({ where: { tenantId, id: replyId }, select: { conversationId: true } }) : null;
-        if (reply) await tx.message.update({ where: { id: replyId! }, data: { status: o.status, error: o.error, providerMessageId: o.providerId } });
+        // Forward only, as the webhook: a reply Meta already marked delivered / read keeps that tick.
+        if (reply) {
+          const cur = await tx.message.findFirst({ where: { tenantId, id: replyId! }, select: { status: true } });
+          const keep = o.status === "sent" && (cur?.status === "delivered" || cur?.status === "read");
+          await tx.message.update({ where: { id: replyId! }, data: { status: keep ? cur!.status : o.status, error: o.error, providerMessageId: o.providerId } });
+        }
         return { o, retryIn, campaignId: c?.campaignId ?? null, conversationId: reply?.conversationId ?? null, m };
       },
       { timeout: 30_000 },

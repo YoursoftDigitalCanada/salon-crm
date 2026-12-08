@@ -129,9 +129,9 @@ export class RegisterService {
     return new Map(rows.map((r) => [r.userId, r.user.name]));
   }
 
-  private async present(tx: Tx, s: SessionRow) {
+  private async present(tx: Tx, s: SessionRow, known?: Map<string, string>) {
     const report = s.status === "closed" && s.report ? (s.report as unknown as ZReport) : await this.report(tx, s, new Date());
-    const who = await this.names(tx, s.tenantId, [s.openedBy, s.closedBy, ...s.cashMovements.map((m) => m.createdBy)]);
+    const who = known ?? (await this.names(tx, s.tenantId, [s.openedBy, s.closedBy, ...s.cashMovements.map((m) => m.createdBy)]));
     const name = (id: string | null) => (id ? (who.get(id) ?? null) : null);
     return {
       id: s.id,
@@ -259,6 +259,25 @@ export class RegisterService {
       const s = await tx.registerSession.findFirst({ where: { tenantId: a.tenantId, id }, include });
       if (!s) throw notFound("Register session");
       return this.present(tx, s);
+    });
+  }
+
+  /**
+   * Several sessions at once, in the order of `ids` (Phase 15's Z-report list): one query for the sessions and one
+   * for the names; a closed session's report is the one kept at closing, an open one's is worked out so far.
+   */
+  getMany(a: TenantAuth, ids: string[]) {
+    return this.tx(a, async (tx) => {
+      if (!ids.length) return [];
+      const rows = await tx.registerSession.findMany({ where: { tenantId: a.tenantId, id: { in: ids } }, include });
+      const who = await this.names(tx, a.tenantId, rows.flatMap((s) => [s.openedBy, s.closedBy, ...s.cashMovements.map((m) => m.createdBy)]));
+      const byId = new Map(rows.map((s) => [s.id, s]));
+      const data = [];
+      for (const id of ids) {
+        const s = byId.get(id);
+        if (s) data.push(await this.present(tx, s, who));
+      }
+      return data;
     });
   }
 

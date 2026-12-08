@@ -11,6 +11,8 @@ import { Redis } from "ioredis";
 import { fakeMetaLeadsRead } from "./leads/fake-graph";
 import { startLeadsWorkers } from "./leads/queues";
 import { backfillLeadPhones } from "./leads/backfill";
+import { startStatsWorkers } from "./stats/queues";
+import { statsPrismaOptions } from "./stats/rebuild";
 
 async function main() {
   const env = readWorkerEnv();
@@ -45,15 +47,19 @@ async function main() {
     publish: async (m) => void (await redis.publish(`${env.QUEUE_PREFIX}:${REALTIME_RELAY_CHANNEL}`, JSON.stringify(m))),
   });
   await leads.schedule();
+  // Phase 15 (Dev A): stats.rebuild, nightly; its own small pool, as a refresh can outlast the 5 s query timeout.
+  const statsPrisma = createPrisma(statsPrismaOptions(env.DATABASE_URL));
+  const stats = startStatsWorkers(connection, env.QUEUE_PREFIX, { prisma: statsPrisma });
+  await stats.schedule();
   // Phase 14 review: leads saved before phone_e164 was filled from the salon's country (one-time, idempotent).
   void backfillLeadPhones(prisma)
     .then((r) => r.filled && console.log(`[worker] lead phones backfilled: ${r.filled} of ${r.scanned}`))
     .catch((err: unknown) => console.error(`[worker] lead phone backfill: ${String(err)}`));
   console.log("worker started");
   const stop = async () => {
-    await Promise.allSettled([voice.close(), push.close(), leads.close(), workers.close()]);
+    await Promise.allSettled([voice.close(), push.close(), leads.close(), stats.close(), workers.close()]);
     redis.disconnect();
-    await prisma.$disconnect();
+    await Promise.allSettled([prisma.$disconnect(), statsPrisma.$disconnect()]);
     process.exit(0);
   };
   process.on("SIGTERM", () => void stop());

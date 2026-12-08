@@ -34,6 +34,41 @@ export interface WaCostsView {
 
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
 
+/**
+ * Messages by category (charged or free) and what Meta charged, from wa_message_costs counts and wa_cost_days rows.
+ * Shared by GET /whatsapp/costs and the WhatsApp report (GET /reports/whatsapp, Phase 15), so both count the same way:
+ * a day row whose category we don't know isn't counted; the currency is that of the latest row Meta's numbers updated.
+ */
+export function tallyWaCosts(
+  msgs: Array<{ category: WaCostCategory; billable: boolean; _count: { _all: number } }>,
+  charges: Array<{ category: string; cost: unknown; currency: string | null; updatedAt: Date }>,
+): Pick<WaCostsView, "currency" | "syncedAt" | "categories" | "totalCost"> {
+  const by = new Map(CATEGORIES.map((c) => [c, { category: c, sent: 0, charged: 0, free: 0, cost: 0 }]));
+  for (const m of msgs) {
+    const row = by.get(m.category)!;
+    row.sent += m._count._all;
+    if (m.billable) row.charged += m._count._all;
+    else row.free += m._count._all;
+  }
+  let currency: string | null = null;
+  let syncedAt: Date | null = null;
+  for (const c of charges) {
+    const cat = waCostCategory(c.category);
+    if (cat) by.get(cat)!.cost += Number(c.cost);
+    if (!syncedAt || c.updatedAt > syncedAt) {
+      syncedAt = c.updatedAt;
+      currency = c.currency ?? currency;
+    }
+  }
+  const categories = [...by.values()].map((x) => ({ ...x, cost: round4(x.cost) }));
+  return {
+    currency,
+    syncedAt: syncedAt?.toISOString() ?? null,
+    categories,
+    totalCost: round4(categories.reduce((s, x) => s + x.cost, 0)),
+  };
+}
+
 @Injectable()
 export class WaCostsService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("WaCosts");
@@ -113,31 +148,6 @@ export class WaCostsService implements OnModuleInit, OnModuleDestroy {
       msgs: await tx.waMessageCost.groupBy({ by: ["category", "billable"], where: { tenantId: a.tenantId, at: { gte: since } }, _count: { _all: true } }),
       charges: await tx.waCostDay.findMany({ where: { tenantId: a.tenantId, day: { gte: sinceDay } }, select: { category: true, cost: true, currency: true, updatedAt: true } }),
     }));
-    const by = new Map(CATEGORIES.map((c) => [c, { category: c, sent: 0, charged: 0, free: 0, cost: 0 }]));
-    for (const m of msgs) {
-      const row = by.get(m.category)!;
-      row.sent += m._count._all;
-      if (m.billable) row.charged += m._count._all;
-      else row.free += m._count._all;
-    }
-    let currency: string | null = null;
-    let syncedAt: Date | null = null;
-    for (const c of charges) {
-      const cat = waCostCategory(c.category);
-      if (cat) by.get(cat)!.cost += Number(c.cost);
-      if (!syncedAt || c.updatedAt > syncedAt) {
-        syncedAt = c.updatedAt;
-        currency = c.currency ?? currency;
-      }
-    }
-    const categories = [...by.values()].map((x) => ({ ...x, cost: round4(x.cost) }));
-    return {
-      days,
-      since: since.toISOString(),
-      currency,
-      syncedAt: syncedAt?.toISOString() ?? null,
-      categories,
-      totalCost: round4(categories.reduce((s, x) => s + x.cost, 0)),
-    };
+    return { days, since: since.toISOString(), ...tallyWaCosts(msgs, charges) };
   }
 }

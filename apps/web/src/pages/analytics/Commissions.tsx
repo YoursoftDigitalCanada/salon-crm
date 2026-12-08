@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth'
 import { Alert, useErrorText } from '../../auth/kit'
-import { Card, Chip, Empty, Icon, Modal, PageHead } from '../../components/typed'
-import { api } from '../../lib/api'
+import { Card, Chip, Empty, Icon, Menu, Modal, PageHead } from '../../components/typed'
+import { api, download } from '../../lib/api'
 import { useNav } from '../clients/data'
 import { useMoney } from '../pos/money'
 import { shiftMonth, thisMonth } from './month'
@@ -53,7 +53,7 @@ const REASON_TONE = { sale: 'green', refund: 'amber', void: 'red' } as const
  */
 export function CommissionsPage() {
   const { t, i18n } = useTranslation()
-  const { go } = useNav()
+  const { go, toast } = useNav()
   const { can } = useAuth()
   const errorText = useErrorText()
   const money = useMoney()
@@ -78,6 +78,20 @@ export function CommissionsPage() {
         <button type="button" className="btn ghost" onClick={() => go('analytics')}>
           <Icon name="arrowLeft" size={16} /> {t('commissions.back')}
         </button>
+        {/* Phase 15: the month's report as a file (GET /reports/commissions?period&format; a stylist gets their own). */}
+        <Menu
+          icon="download"
+          size={17}
+          label={t('analytics.exportOf', { report: t('commissions.title') })}
+          items={(['csv', 'xlsx'] as const).map((format) => ({
+            label: t(format === 'csv' ? 'analytics.exportCsv' : 'analytics.exportXlsx'),
+            icon: 'download',
+            run: () =>
+              void download(`/reports/commissions?period=${period}&format=${format}`, `commissions-${period}.${format}`).catch((err: unknown) =>
+                toast({ title: t('analytics.exportFailed'), body: errorText(err), icon: 'info', tone: 'danger' }),
+              ),
+          }))}
+        />
       </PageHead>
       <Card className="cm-card" aria-label={t('commissions.title')}>
         <div className="cm-month" role="group" aria-label={t('commissions.month')}>

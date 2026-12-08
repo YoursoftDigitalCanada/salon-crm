@@ -125,8 +125,12 @@ export class WaInboundService {
       /** Forward only: Meta may send "delivered" after "read"; failed always counts. */
       const moves = (now: string) => s.status === "failed" || (ORDER[now as keyof typeof ORDER] !== undefined && ORDER[s.status] > ORDER[now as keyof typeof ORDER]);
       const data = s.status === "failed" ? { status: "failed" as const, error: failed } : { status: s.status };
-      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true, event: true, dedupeKey: true, recipient: true } });
-      if (m && moves(m.status)) await tx.notificationLog.update({ where: { id: m.id }, data });
+      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true, event: true, dedupeKey: true, recipient: true, sentAt: true } });
+      // Delivered or read means Meta had it: a row whose own "sent" save hasn't landed yet (no sent_at) takes Meta's
+      // time as sent_at in the same update (notification_log_sent_check needs one), so the status isn't lost (Phase 15
+      // review). An earlier sent_at is kept.
+      const sentAt = !m?.sentAt && (s.status === "delivered" || s.status === "read") ? { sentAt: s.at && Number.isFinite(s.at.getTime()) ? s.at : new Date() } : {};
+      if (m && moves(m.status)) await tx.notificationLog.update({ where: { id: m.id }, data: { ...data, ...sentAt } });
       // An Inbox reply shows the same ticks.
       const r = await tx.message.findFirst({ where: { tenantId, direction: "outbound", providerMessageId: s.id, conversation: { channel: "whatsapp" } }, select: { id: true, status: true, conversationId: true } });
       if (r && moves(r.status)) await tx.message.update({ where: { id: r.id }, data });

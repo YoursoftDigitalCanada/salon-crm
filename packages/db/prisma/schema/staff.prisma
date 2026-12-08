@@ -28,6 +28,8 @@ model Staff {
   gcalSyncedAt          DateTime?         @map("gcal_synced_at") @db.Timestamptz(3)
   gcalError             String?           @map("gcal_error")
   icsTokenHash          String?           @map("ics_token_hash")
+  /// Phase 15: the stylist's sales target for a month, before tax (null: none set).
+  monthlyTarget         Decimal?          @map("monthly_target") @db.Decimal(12, 2)
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt             DateTime?         @map("deleted_at") @db.Timestamptz(3)

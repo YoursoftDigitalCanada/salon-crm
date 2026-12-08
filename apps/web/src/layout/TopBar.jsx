@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Icon from '../components/Icon'
-import { Kbd, MenuItem, Popover, Segmented } from '../components/ui'
+import { Kbd, Popover, Segmented } from '../components/ui'
 import { useApp } from '../app/store'
 import { useAuth } from '../app/auth'
 import { useServerNotifications } from '../app/notifications'
@@ -9,7 +9,6 @@ import { SEARCH_PROMPTS } from '../data/config'
 import { cx } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { preloadPage } from '../pages'
-import { downloadCsv, downloadJson } from '../lib/files'
 
 /** Types each prompt out, holds it, then deletes it — written into the DOM so the bar never re-renders. */
 function useTypewriter(ref) {
@@ -154,82 +153,22 @@ function useAgo() {
   }
 }
 
+/* "Export data" opens the Analytics page, where every report downloads as CSV or Excel (Phase 15): the theme's demo
+   deals / contacts / tasks export is gone. Only for members who see the salon's reports (reports.all). */
 function Export() {
-  const { deals, contacts, tasks, companyOf, contactOf, ownerOf, toast } = useApp()
-  const [open, setOpen] = useState(false)
-  const anchor = useRef(null)
-  const close = useCallback(() => setOpen(false), [])
-  const stamp = new Date().toISOString().slice(0, 10)
-
-  const run = (kind) => {
-    close()
-    if (kind === 'deals') {
-      downloadCsv(`salon-deals-${stamp}`, deals, [
-        { label: 'ID', get: (d) => d.id },
-        { label: 'Deal', get: (d) => d.name },
-        { label: 'Company', get: (d) => companyOf(d.company).name },
-        { label: 'Contact', get: (d) => contactOf(d.contact).name },
-        { label: 'Stage', get: (d) => d.stage },
-        { label: 'Value (USD)', get: (d) => d.value },
-        { label: 'Owner', get: (d) => ownerOf(d.owner).name },
-        { label: 'Close date', get: (d) => new Date(d.close).toISOString().slice(0, 10) },
-      ])
-      toast({ title: 'Deals exported', body: `${deals.length} rows saved as CSV`, icon: 'download' })
-    } else if (kind === 'contacts') {
-      downloadCsv(`salon-contacts-${stamp}`, contacts, [
-        { label: 'Name', get: (c) => c.name },
-        { label: 'Email', get: (c) => c.email },
-        { label: 'Phone', get: (c) => c.phone },
-        { label: 'Company', get: (c) => companyOf(c.company).name },
-        { label: 'Role', get: (c) => c.role },
-        { label: 'Status', get: (c) => c.status },
-        { label: 'Lead score', get: (c) => c.score },
-      ])
-      toast({ title: 'Contacts exported', body: `${contacts.length} rows saved as CSV`, icon: 'download' })
-    } else if (kind === 'tasks') {
-      downloadCsv(`salon-tasks-${stamp}`, tasks, [
-        { label: 'Task', get: (t) => t.title },
-        { label: 'Status', get: (t) => t.status },
-        { label: 'Priority', get: (t) => t.priority },
-        { label: 'Progress %', get: (t) => t.progress },
-        { label: 'Due', get: (t) => new Date(t.due).toISOString().slice(0, 10) },
-      ])
-      toast({ title: 'Tasks exported', body: `${tasks.length} rows saved as CSV`, icon: 'download' })
-    } else {
-      downloadJson(`salon-backup-${stamp}`, { exported: new Date().toISOString(), deals, contacts, tasks })
-      toast({ title: 'Backup downloaded', body: 'Deals, contacts and tasks saved as JSON', icon: 'download' })
-    }
-  }
-
+  const { go } = useApp()
+  if (!useAuth().can('reports.all')) return null
   return (
-    <>
-      <button ref={anchor} type="button" className={cx('btn outline export-btn', open && 'on')} onClick={() => setOpen((o) => !o)} style={{ '--i': 3 }} aria-haspopup="menu">
-        <Icon name="download" size={17} />
-        <span className="lbl">Export data</span>
-        <span className="badge">csv</span>
-      </button>
-      <Popover open={open} onClose={close} anchor={anchor} width={240}>
-        <p className="pop-label">Download as CSV</p>
-        <MenuItem icon="board" onClick={() => run('deals')}>
-          Deals
-        </MenuItem>
-        <MenuItem icon="users" onClick={() => run('contacts')}>
-          Contacts
-        </MenuItem>
-        <MenuItem icon="note" onClick={() => run('tasks')}>
-          Tasks
-        </MenuItem>
-        <hr />
-        <MenuItem icon="layers" onClick={() => run('all')}>
-          Full backup (JSON)
-        </MenuItem>
-      </Popover>
-    </>
+    <button type="button" className="btn outline export-btn" onClick={() => go('analytics')} onPointerEnter={() => preloadPage('analytics')} style={{ '--i': 3 }}>
+      <Icon name="download" size={17} />
+      <span className="lbl">Export data</span>
+      <span className="badge">csv</span>
+    </button>
   )
 }
 
 export default function TopBar() {
-  const { view, go, theme, updatePrefs, setPalette, openModal, nav } = useApp()
+  const { view, go, theme, updatePrefs, setPalette, nav } = useApp()
   const TABS = nav.filter((n) => n.top)
   const tabs = useRef(null)
   const ind = useRef(null)
@@ -291,10 +230,6 @@ export default function TopBar() {
           <Icon name="gear" size={22} />
         </button>
         <Export />
-        <button type="button" className="btn solid add-board" onClick={() => openModal('board')} style={{ '--i': 4 }} aria-label="Add new board">
-          <Icon name="plus" size={18} stroke={2.4} className="ic" />
-          <span className="lbl">Add new board</span>
-        </button>
       </div>
     </header>
   )

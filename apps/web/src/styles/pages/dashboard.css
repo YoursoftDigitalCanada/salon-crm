@@ -33,6 +33,14 @@
 .r-insights {
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.85fr);
 }
+/* Phase 15: rows drop the cards a member may not see (Dashboard.jsx Row). */
+.r-pair,
+.dash-row.r-three.n-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dash-row.n-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
 
 /* ---------------- illustrations ---------------- */
 .il {
@@ -905,6 +913,11 @@
 .cal-arrow:active {
   transform: scale(0.88);
 }
+.cal-arrow:disabled {
+  background: var(--soft);
+  color: var(--faint);
+  transform: none;
+}
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -1698,7 +1711,9 @@
   }
   .r-three,
   .r-bottom,
-  .r-insights {
+  .r-insights,
+  .r-pair,
+  .dash-row.r-three.n-2 {
     grid-template-columns: 1fr;
   }
   .wl-card,

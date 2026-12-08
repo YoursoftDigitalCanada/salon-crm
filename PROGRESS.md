@@ -215,6 +215,40 @@
   THIRD_PARTY_NOTICES.md gained web-push (MPL-2.0, used unmodified).
 - 2026-12-08 17:45 IST: **Phase 14 approved; Phase 15 (Dashboard & analytics) started.** Deliverables: home widgets on real data; all reports (§2K) plus call analytics and WhatsApp analytics via SQL views; CSV/XLSX export. First step: mapping each to the theme's dashboard and report pages and the data already stored, so the developers copy rather than guess.
 
+- 2026-12-08 20:40 IST: **Phase 15 built, reviewed and checked.** Two developer agents (Dev A: every §2K report, the
+  shared CSV/XLSX exporter, the Analytics page and the nightly `stats.rebuild`; Dev B: the Home dashboard, call analytics
+  and WhatsApp analytics), a code reviewer for each and two QA agents. Review fixes, Dev A: revenue no longer counts wallet
+  top-ups and gift cards sold (they counted twice once spent), with "Money taken" matching the Z-report; the target chart
+  compares like with like; saving targets with a departed stylist; a race where the nightly rebuild could overwrite fresh
+  client stats; fully refunded sales no longer make an active client or a campaign buyer; the rebuild limited to the current
+  salon and one refresh at a time; indexes and leaner queries; refresh failures recorded and stale lifetime figures flagged;
+  attainment from stylists with targets only; before-tax refunds without a cent of drift; leads, campaign and utilisation
+  definitions; exporter guards; reports on their own 30 s database pool. Dev B: daily "answered" no longer includes outbound
+  calls; a resent WhatsApp message counted once; local failures shown as "not sent"; good numbers kept when a refresh fails;
+  the week calendar's error state; goals from one small query and a week-only endpoint; WhatsApp bookings split AI / form /
+  staff; visit revenue before tax from the shared revenue view; the TopBar's demo "Add new board" and "Export data" removed.
+  QA found and the developers fixed: machine-answered calls counted as missed, one booking named twice counted once, refunded
+  tips counted as negative tax, XLSX summary values stored as text, and a Phase 11 WhatsApp race (a "delivered"/"read" from
+  Meta arriving before our own "sent" save was dropped; now it also sets sent_at). QA added about 80 edge-case tests
+  (phase15-insights-edges, phase15-reports-edges, phase15-stats-edges, e2e insights-edges and reports-edges).
+- Existing tests changed in Phase 15 (nothing deleted, skipped or loosened):
+  - `apps/api/test/workflows.spec.ts` (Phase 13) "a task step run again makes no second task" failed now and then under
+    load. Cause, found with a timed repro, in the test: it requeued the run with SQL `now()`, which Postgres rounds to the
+    millisecond and can land 1 ms after the app's clock, so the run wasn't due yet; and the minute scheduler could hold the
+    run while the test read the log. The requeue is now due a minute ago (as phase13-voice-edges does) and the test waits for
+    whoever holds the run to commit before its unchanged checks. A new test runs the scheduler and two manual runs at once and
+    asserts one task. The app never made a second task.
+  - `apps/worker/test/phase14-push-edges.spec.ts` (Phase 14) failed in the uncached run: it took 20 clients of the demo
+    salon in no set order and checked that no first name appears in a push. A Phase 13 suite adds clients named "a", "b",
+    "c" to that salon, and "a" is inside the words "a new notification", so the result depended on which suite ran first.
+    It now reads the clients oldest first (the seed's Ananya, रोहन and Sneha always included, asserted), checks every name
+    of 3 or more characters, and still checks every client's phone. Only one- and two-letter names left the name check.
+  - `e2e/support/db.ts` (a helper, not a test) reads `E2E_DB` when set, so a private run's SQL reaches its own database; the
+    suite itself still uses salon_crm_e2e.
+  - Phase 15's own new tests changed before commit, each to a decision recorded above (revenue fields, typed export columns,
+    outbound "answered", "not sent", lines on test sales), and QA's module-off E2E now clears the suite's own Redis cache
+    (DB 6) when no private Redis is given, instead of skipping the clear.
+
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
 - `pnpm verify` green from a clean build: lint (0 warnings), typecheck, 61 jest tests

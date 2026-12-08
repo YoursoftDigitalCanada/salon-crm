@@ -40,6 +40,11 @@ async function visit(s: Salon, clientId: string, time = "10:00") {
   return r.body.id as string;
 }
 const complete = (s: Salon, id: string) => call(h, "POST", `/appointments/${id}/complete`, { token: s.token, body: {} });
+/** Waits until no one holds the run (a tick advancing it commits first), then checks it isn't left waiting. */
+async function settled(runId: string) {
+  await q("SELECT id FROM workflow_runs WHERE id = $1 FOR UPDATE", [runId]);
+  expect((await q("SELECT status::text FROM workflow_runs WHERE id = $1", [runId]))[0].status).toBe("completed");
+}
 const runsOf = (s: Salon, id: string) => call(h, "GET", `/workflows/${id}/runs`, { token: s.token }).then((r) => r.body.data as { status: string; client: { name: string } | null; log: { outcome: string; detail?: string }[]; nextRunAt: string | null }[]);
 const sent = (s: Salon, event: string, clientId: string) =>
   q("SELECT channel, recipient, subject, body FROM notification_log WHERE tenant_id = $1 AND event = $2 AND client_id = $3 ORDER BY channel", [s.tenantId, event, clientId]) as Promise<{ channel: string; recipient: string; subject: string | null; body: string }[]>;
@@ -416,6 +421,23 @@ describe("Phase 13 review: steps checked when they run", () => {
     expect(await q("SELECT reason::text FROM outbound_calls WHERE tenant_id = $1", [s.tenantId])).toEqual([{ reason: "FEEDBACK" }]);
   });
 
+  it("a task step run by the scheduler's tick and by hand at the same moment makes one task (Phase 15 flake)", async () => {
+    const s = await salonIn(h);
+    const w = await call(h, "POST", "/workflows", { token: s.token, body: { name: "Task", triggerType: "appointment.completed", isActive: true, steps: [{ type: "create_task", title: "Ring about the colour", dueInHours: null }] } });
+    const c = await client(s, { phone: phone() });
+    await complete(s, await visit(s, c));
+    const [run] = await q("SELECT id FROM workflow_runs WHERE workflow_id = $1", [w.body.id]);
+    for (let k = 0; k < 5; k++) {
+      await q("UPDATE workflow_runs SET status = 'queued', current_step = 0, next_run_at = now() - interval '1 minute' WHERE id = $1", [run.id]);
+      await Promise.all([wf.tick(), wf.advance(s.tenantId, run.id), wf.advance(s.tenantId, run.id)]);
+      await settled(run.id);
+    }
+    expect(await q("SELECT dedupe_key FROM tasks WHERE tenant_id = $1", [s.tenantId])).toEqual([{ dedupe_key: `wf:${run.id}:0:task` }]);
+    const log = (await runsOf(s, w.body.id))[0]!.log.map((l) => [l.outcome, l.detail]);
+    // The first run made it; each of the 5 runs again (exactly one advancer each) found it there.
+    expect(log).toEqual([["task", "Ring about the colour"], ["done", undefined], ...Array.from({ length: 5 }, () => [["skipped", "task_exists"], ["done", undefined]]).flat()]);
+  });
+
   it("a task step run again makes no second task (item 17: wf:<run>:<step>:task)", async () => {
     const s = await salonIn(h);
     const w = await call(h, "POST", "/workflows", { token: s.token, body: { name: "Task", triggerType: "appointment.completed", isActive: true, steps: [{ type: "create_task", title: "Ring about the colour", dueInHours: null }] } });
@@ -423,9 +445,14 @@ describe("Phase 13 review: steps checked when they run", () => {
     const c = await client(s, { phone: phone() });
     await complete(s, await visit(s, c));
     const [run] = await q("SELECT id FROM workflow_runs WHERE workflow_id = $1", [w.body.id]);
-    // The run is run again from its task step (as after a crash between the task and the run's own save).
-    await q("UPDATE workflow_runs SET status = 'queued', current_step = 0, next_run_at = now() WHERE id = $1", [run.id]);
+    // The run is run again from its task step (as after a crash between the task and the run's own save). Due a minute
+    // ago: next_run_at is kept to the millisecond (rounded), so SQL now() can land 1 ms after the JS clock advance() reads
+    // and the run would not be due yet (Phase 15 flake fix).
+    await q("UPDATE workflow_runs SET status = 'queued', current_step = 0, next_run_at = now() - interval '1 minute' WHERE id = $1", [run.id]);
     await wf.advance(s.tenantId, run.id);
+    // The scheduler's tick (every minute, any test process on the same queue) may have taken the run first: advance()
+    // then skips the locked row and returns. Wait for whoever has it to commit, then check it ran to the end.
+    await settled(run.id);
     const tasks = await q("SELECT title, dedupe_key FROM tasks WHERE tenant_id = $1", [s.tenantId]);
     expect(tasks).toEqual([{ title: "Ring about the colour", dedupe_key: `wf:${run.id}:0:task` }]);
     const runs = await runsOf(s, w.body.id);

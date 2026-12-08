@@ -1,0 +1,105 @@
+/* The Analytics page's calls and WhatsApp sections (Phase 15, Dev B): a section head with its range and downloads,
+   a note line, a two-column figures list and a plain table, in the page's own spacing (analytics.css). */
+.an-sec {
+  display: grid;
+  gap: 22px;
+}
+.an-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+.an-sec-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+.an-sec-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.an-sec-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.an-sec-note {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--soft);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+/* A refresh failed: the figures shown are the earlier ones (the dashboard uses it too). */
+.stale-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--amber) 12%, var(--card));
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.stale-note .link-btn {
+  margin-left: auto;
+}
+.an-sec-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: -6px 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.an-sec-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.an-sec-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.an-sec-list dt {
+  color: var(--ink-2);
+}
+.an-sec-list dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.an-sec-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.an-sec-table th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  padding: 0 8px 8px 0;
+}
+.an-sec-table td {
+  padding: 8px 8px 8px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.an-sec-table th:not(:first-child),
+.an-sec-table td:not(:first-child) {
+  text-align: right;
+}
+.an-sec-empty {
+  padding: 20px 0;
+}

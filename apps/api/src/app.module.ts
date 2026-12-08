@@ -66,6 +66,7 @@ import { StorageModule } from "./modules/storage/storage.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
 import { CallsModule } from "./modules/calls/calls.module";
 import { PhoneNumbersModule } from "./modules/phone-numbers/phone-numbers.module";
+import { InsightsModule } from "./modules/insights/insights.module";
 import {
   DevPayController,
   PaymentsController,
@@ -158,6 +159,9 @@ import { ActivityController } from "./modules/activity/activity.controller";
 import { ActivityService } from "./modules/activity/activity.service";
 import { SearchController } from "./modules/search/search.controller";
 import { SearchService } from "./modules/search/search.service";
+import { ReportsController } from "./modules/reports/reports.controller";
+import { ReportsService } from "./modules/reports/reports.service";
+import { ReportLinksService } from "./modules/reports/links.service";
 
 export const SERVICE_NAME = "api";
 export const VERSION = process.env.npm_package_version ?? "0.1.0";
@@ -177,6 +181,8 @@ export class AppModule {
         KnowledgeModule,
         CallsModule,
         PhoneNumbersModule,
+        // Phase 15 (Dev B): GET /reports/dashboard, /reports/calls, /reports/whatsapp.
+        InsightsModule,
       ],
       controllers: [
         HealthController,
@@ -259,6 +265,8 @@ export class AppModule {
         TasksController,
         ActivityController,
         SearchController,
+        // Phase 15 (Dev A): reports.
+        ReportsController,
       ],
       providers: [
         {
@@ -357,6 +365,9 @@ export class AppModule {
         SearchService,
         RealtimeRelayService,
         { provide: USER_NOTIFIER, useExisting: NotifyUserService },
+        // Phase 15 (Dev A): reports.
+        ReportsService,
+        ReportLinksService,
       ],
     };
   }

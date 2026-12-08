@@ -11,7 +11,8 @@ const pg = require(require.resolve("pg", { paths: [path.resolve(__dirname, "../.
 
 export async function sql<T = Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T[]> {
   const u = new URL(process.env.PG_SUPER_URL ?? `postgresql://${os.userInfo().username}@localhost:5432/postgres`);
-  u.pathname = "/salon_crm_e2e";
+  // E2E_DB: a private run's own database (parallel agents); the suite itself always uses salon_crm_e2e.
+  u.pathname = `/${process.env.E2E_DB ?? "salon_crm_e2e"}`;
   const c = new pg.Client({ connectionString: u.toString() });
   await c.connect();
   try {

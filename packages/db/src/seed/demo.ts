@@ -281,5 +281,7 @@ export async function seedDemo(admin: PrismaClient, app: PrismaClient): Promise<
 
   const glow = await withTenant(app, DEMO.glow.id, (tx) => seedTenantData(tx, SPECS.glow, userIds.glowOwner), { timeout: 60_000 });
   const urban = await withTenant(app, DEMO.urban.id, (tx) => seedTenantData(tx, SPECS.urban, userIds.urbanOwner), { timeout: 60_000 });
+  // Phase 15: build the clients report's lifetime view (rpt.client_visits) for the seeded salons, as stats.rebuild would.
+  await admin.$queryRaw`SELECT app_rpt_refresh()`;
   return { glow, urban, userIds };
 }
