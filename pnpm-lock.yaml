@@ -430,9 +430,18 @@ importers:
       '@salon/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@salon/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@salon/server-kit':
         specifier: workspace:*
         version: link:../../packages/server-kit
+      '@salon/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      bullmq:
+        specifier: ^5.81.6
+        version: 5.81.6(supports-color@8.1.1)
       fastify:
         specifier: ^5.8.5
         version: 5.12.8
@@ -567,9 +576,24 @@ importers:
 
   apps/worker:
     dependencies:
+      '@salon/ai-tools':
+        specifier: workspace:*
+        version: link:../../packages/ai-tools
+      '@salon/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
+      '@salon/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@salon/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@salon/server-kit':
         specifier: workspace:*
         version: link:../../packages/server-kit
+      '@salon/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       bullmq:
         specifier: ^5.78.0
         version: 5.81.6(supports-color@8.1.1)

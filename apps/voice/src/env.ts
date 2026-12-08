@@ -27,6 +27,14 @@ export const envSchema = baseEnvSchema.extend({
   OPENAI_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(20).optional()),
   OPENAI_REALTIME_MODEL: z.string().min(1).default("gpt-realtime-2"),
   OPENAI_REALTIME_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
+  // Phase 13: the BullMQ key prefix the API and the worker use (the API's QUEUE_PREFIX): the post-call pipeline and
+  // messages about calls are handed to them on the shared Redis.
+  QUEUE_PREFIX: z.string().regex(/^[a-z0-9:_-]{1,40}$/i, "QUEUE_PREFIX: letters, digits, : _ -").default("salon"),
+  // Phase 13: Twilio's answering machine detection on the calls the AI places (MachineDetection, as the agent's
+  // twilio.service.ts startOutboundCall): Enable or DetectMessageEnd, and its timeout in seconds (3–59). Review item 9:
+  // DetectMessageEnd with Twilio's default 30 s (the agent: Enable, 3 s), as the worker (twilio.com/docs/voice/answering-machine-detection).
+  TWILIO_MACHINE_DETECTION: z.enum(["Enable", "DetectMessageEnd"]).default("DetectMessageEnd"),
+  TWILIO_MACHINE_DETECTION_TIMEOUT: z.coerce.number().int().min(3).max(59).default(30),
 });
 export type Env = Omit<ReturnType<typeof envSchema.parse>, "VOICE_PUBLIC_URL"> & { VOICE_PUBLIC_URL: string };
 

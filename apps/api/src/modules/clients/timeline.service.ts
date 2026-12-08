@@ -55,8 +55,11 @@ export class ClientTimelineService {
             FROM sales WHERE tenant_id = ${t}::uuid AND client_id = ${c}::uuid AND deleted_at IS NULL`,
           review: Prisma.sql`SELECT id, created_at, 'review', jsonb_build_object('rating', rating, 'comment', left(comment, 300))
             FROM reviews WHERE tenant_id = ${t}::uuid AND client_id = ${c}::uuid AND deleted_at IS NULL`,
-          call: Prisma.sql`SELECT id, coalesce(started_at, created_at), 'call', jsonb_build_object('direction', direction, 'status', status, 'durationS', duration_s)
-            FROM calls WHERE tenant_id = ${t}::uuid AND client_id = ${c}::uuid AND deleted_at IS NULL`,
+          // Phase 13: with the post-call summary (voice.post_call), when there is one.
+          call: Prisma.sql`SELECT cl.id, coalesce(cl.started_at, cl.created_at), 'call', jsonb_build_object('direction', cl.direction, 'status', cl.status, 'durationS', cl.duration_s,
+              'summary', left(cs.summary, 300), 'outcome', cs.outcome, 'nextAction', left(cs.next_action, 300))
+            FROM calls cl LEFT JOIN call_summaries cs ON cs.call_id = cl.id AND cs.deleted_at IS NULL
+           WHERE cl.tenant_id = ${t}::uuid AND cl.client_id = ${c}::uuid AND cl.deleted_at IS NULL`,
           consent: Prisma.sql`SELECT cs.id, coalesce(cs.signed_at, cs.created_at), 'consent', jsonb_build_object('form', f.name)
             FROM consent_signatures cs JOIN consent_forms f ON f.id = cs.form_id WHERE cs.tenant_id = ${t}::uuid AND cs.client_id = ${c}::uuid`,
           message: Prisma.sql`SELECT id, created_at, 'message', jsonb_build_object('event', event, 'channel', channel, 'status', status)

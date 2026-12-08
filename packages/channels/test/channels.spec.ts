@@ -15,7 +15,10 @@ import {
   twilioSendSms,
   twilioSignature,
   twilioStatus,
+  twilioFindCalls,
+  twilioStartCall,
   twilioUpdateCall,
+  UNREACHABLE,
   verifyTelegramWebhook,
   verifyTwilioSignature,
   verifyViberSignature,
@@ -76,10 +79,76 @@ describe("Twilio SMS", () => {
     const e = await fails(twilioUpdateCall(fake([400, { code: 21220, message: "Call is not in-progress" }]).f, acct, "CA9", "<Response/>"));
     expect(e).toMatchObject({ message: "Call is not in-progress (Twilio 21220)", retryable: false });
   });
+  it("places a call as the agent's startOutboundCall did: answered-call TwiML URL, status callback events, machine detection", async () => {
+    const { f, calls } = fake([201, { sid: "CA77", status: "queued" }]);
+    const r = await twilioStartCall(f, acct, { to: "+14165550100", from: "+15145550190", url: "https://v/out?c=1", statusCallback: "https://v/st?c=1", machineDetection: "Enable", machineDetectionTimeout: 3 });
+    expect(r).toEqual({ sid: "CA77", status: "queued" });
+    expect(calls[0]!.url).toBe("https://api.twilio.com/2010-04-01/Accounts/AC123/Calls.json");
+    expect(Object.fromEntries(new URLSearchParams(calls[0]!.init!.body!))).toEqual({
+      To: "+14165550100",
+      From: "+15145550190",
+      Url: "https://v/out?c=1",
+      Method: "POST",
+      StatusCallback: "https://v/st?c=1",
+      StatusCallbackMethod: "POST",
+      StatusCallbackEvent: "initiated ringing answered completed",
+      MachineDetection: "Enable",
+      MachineDetectionTimeout: "3",
+    });
+    const { f: g, calls: c2 } = fake([201, { sid: "CA78" }]);
+    await twilioStartCall(g, acct, { to: "+1", from: "+2", url: "u", statusCallback: "s" });
+    expect(new URLSearchParams(c2[0]!.init!.body!).has("MachineDetection")).toBe(false);
+    expect(await fails(twilioStartCall(fake([400, { code: 21215, message: "Geo permission" }]).f, acct, { to: "+1", from: "+2", url: "u", statusCallback: "s" }))).toMatchObject({ retryable: false, code: "21215" });
+    expect((await fails(twilioStartCall(fake([503, "x"]).f, acct, { to: "+1", from: "+2", url: "u", statusCallback: "s" }))).retryable).toBe(true);
+  });
   it("gives up on a call update Twilio doesn't answer", async () => {
     const hangs: Fetch = (_url, init) => new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timed out"))));
     const e = await fails(twilioUpdateCall(hangs, acct, "CA9", "<Response/>", "https://api.twilio.com", 30));
     expect(e.message).toBe("Twilio could not be reached: timed out");
+  });
+  it("a call: 502 / 504 and a body that never fully arrives are unreachable (outcome unknown); other 5xx stay retryable (final changes 1-2)", async () => {
+    const c = { to: "+1", from: "+2", url: "u", statusCallback: "s" };
+    for (const code of [502, 504]) expect(await fails(twilioStartCall(fake([code, "Bad Gateway"]).f, acct, c))).toMatchObject({ retryable: true, code: UNREACHABLE });
+    for (const code of [500, 503]) {
+      const e = await fails(twilioStartCall(fake([code, "x"]).f, acct, c));
+      expect([code, e.retryable, e.code]).toEqual([code, true, undefined]);
+    }
+    const halfBody: Fetch = async () => ({ ok: true, status: 201, text: async () => Promise.reject(new Error("body timed out")) });
+    expect(await fails(twilioStartCall(halfBody, acct, c))).toMatchObject({ retryable: true, code: UNREACHABLE, message: "Twilio could not be reached: body timed out" });
+    expect(await fails(twilioStartCall(fake(new TypeError("fetch failed")).f, acct, c))).toMatchObject({ code: UNREACHABLE });
+  });
+  it("machine detection with no timeout given sends Twilio's default, 30 s (final change 7)", async () => {
+    const { f, calls } = fake([201, { sid: "CA79" }]);
+    await twilioStartCall(f, acct, { to: "+1", from: "+2", url: "u", statusCallback: "s", machineDetection: "DetectMessageEnd" });
+    expect(new URLSearchParams(calls[0]!.init!.body!).get("MachineDetectionTimeout")).toBe("30");
+  });
+  it("finds the calls to a number from ours since a time: To, From, StartTime>= (a UTC date); newest first, older ones left out (final change 3)", async () => {
+    const since = new Date("2026-12-08T06:30:00Z");
+    const rfc = (iso: string) => new Date(iso).toUTCString();
+    const { f, calls } = fake([
+      200,
+      {
+        calls: [
+          { sid: "CAold", status: "completed", duration: "40", answered_by: null, date_created: rfc("2026-12-08T05:00:00Z"), start_time: rfc("2026-12-08T05:00:00Z") },
+          { sid: "CA1", status: "completed", duration: "12", answered_by: "human", date_created: rfc("2026-12-08T06:30:02Z"), start_time: rfc("2026-12-08T06:30:05Z") },
+          { sid: "CA2", status: "in-progress", duration: null, answered_by: null, date_created: rfc("2026-12-08T06:40:00Z"), start_time: null },
+        ],
+        page: 0,
+        page_size: 20,
+      },
+    ]);
+    const r = await twilioFindCalls(f, acct, { to: "+14165550100", from: "+15145550190", since });
+    expect(calls[0]!.url).toBe("https://api.twilio.com/2010-04-01/Accounts/AC123/Calls.json?To=%2B14165550100&From=%2B15145550190&StartTime%3E=2026-12-08&PageSize=20");
+    expect(calls[0]!.init).toMatchObject({ method: "GET", headers: { authorization: `Basic ${Buffer.from("AC123:tok").toString("base64")}` } });
+    expect(r).toEqual([
+      { sid: "CA2", status: "in-progress", duration: null, answeredBy: null },
+      { sid: "CA1", status: "completed", duration: 12, answeredBy: "human" },
+    ]);
+    expect(await twilioFindCalls(fake([200, { calls: [] }]).f, acct, { to: "+1", from: "+2", since })).toEqual([]);
+    expect(await fails(twilioFindCalls(fake([401, { code: 20003, message: "Authenticate" }]).f, acct, { to: "+1", from: "+2", since }))).toMatchObject({ retryable: false, code: "20003" });
+    expect((await fails(twilioFindCalls(fake([503, "x"]).f, acct, { to: "+1", from: "+2", since }))).retryable).toBe(true);
+    expect(await fails(twilioFindCalls(fake([200, { message: "odd" }]).f, acct, { to: "+1", from: "+2", since }))).toMatchObject({ message: "odd" });
+    expect(await fails(twilioFindCalls(fake(new Error("down")).f, acct, { to: "+1", from: "+2", since }))).toMatchObject({ code: UNREACHABLE });
   });
   it("signature: HMAC-SHA1 of the URL then each sorted field and its value", () => {
     const url = "https://api.example.com/api/v1/webhooks/sms?t=abc";

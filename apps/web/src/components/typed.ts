@@ -8,6 +8,7 @@ import {
   Checkbox as CheckboxJsx,
   Chip as ChipJsx,
   CountUp as CountUpJsx,
+  Drawer as DrawerJsx,
   Empty as EmptyJsx,
   Menu as MenuJsx,
   Modal as ModalJsx,
@@ -25,6 +26,7 @@ export const Empty = EmptyJsx as unknown as ComponentType<{ icon?: string; title
 export const Card = CardJsx as unknown as ComponentType<{ as?: string; d?: number; className?: string; style?: CSSProperties; children?: ReactNode; 'aria-label'?: string }>
 export const CardHead = CardHeadJsx as unknown as ComponentType<{ title: ReactNode; sub?: ReactNode; children?: ReactNode; i?: number }>
 export const Chip = ChipJsx as unknown as ComponentType<{ tone?: string; dot?: boolean; className?: string; children?: ReactNode }>
+export const Drawer = DrawerJsx as unknown as ComponentType<{ open: boolean; onClose: () => void; title: string; width?: number; head?: ReactNode; children?: ReactNode; footer?: ReactNode }>
 export const Modal = ModalJsx as unknown as ComponentType<{ open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; icon?: string; width?: number; children?: ReactNode; footer?: ReactNode; className?: string }>
 
 export interface Option<V extends string = string> {

@@ -13,7 +13,6 @@ import {
   WORKFLOW_MAX_CONDITIONS,
   WORKFLOW_MAX_STEPS,
   WORKFLOW_MESSAGES,
-  WORKFLOW_CALL_REASONS,
   WORKFLOW_TRIGGERS,
   type WorkflowCallReason,
   type WorkflowCondition,
@@ -27,6 +26,7 @@ import { Card, Chip, CountUp, Empty, Icon, Menu, Modal, PageHead, Toggle } from 
 import { api } from '../../lib/api'
 import { type Tag, useNav, useTags } from '../clients/data'
 import { Confirm } from '../settings/common'
+import { callReasonsFor, fitCallReason, ownCallReason } from './callReasons'
 import { AutomationTabs } from './Tabs'
 import '../../styles/pages/workflows.css'
 import './messaging.css'
@@ -56,6 +56,7 @@ interface Run {
 const KEY = ['workflows'] as const
 const TRIGGER_ICON: Record<WorkflowTrigger, string> = {
   'appointment.completed': 'checkCircle',
+  'appointment.no_show': 'flag',
   'client.birthday': 'gift',
   'client.no_visit': 'clock',
   'client.rebook_due': 'calendar',
@@ -65,6 +66,7 @@ const TRIGGER_ICON: Record<WorkflowTrigger, string> = {
 /** The trigger's words: workflows.trigger.<key>. */
 const TRIGGER_KEY: Record<WorkflowTrigger, string> = {
   'appointment.completed': 'completed',
+  'appointment.no_show': 'noShow',
   'client.birthday': 'birthday',
   'client.no_visit': 'noVisit',
   'client.rebook_due': 'rebookDue',
@@ -324,7 +326,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
   const setCondition = (i: number, c: WorkflowCondition) => setConditions((l) => l.map((x, j) => (j === i ? { ...c, key: x.key } : x)))
   const err = (k: string) => errors[k]
   const messages = WORKFLOW_MESSAGES.filter((m) => fits(m, trigger))
-  const reasons = WORKFLOW_CALL_REASONS.filter((r) => r !== 'feedback' || trigger === 'appointment.completed')
+  const reasons = callReasonsFor(trigger)
 
   const tagSelect = (value: string, onChange: (v: string) => void, label: string, error?: string) => (
     <select className={`input sm${error ? ' invalid' : ''}`} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined}>
@@ -383,14 +385,14 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
                   // Days count from a different point for a lapse and before an end: each starts from its own default.
                   if (hasDays(tr) && beforeEnd(tr) !== beforeEnd(trigger)) setDays(beforeEnd(tr) ? '7' : '60')
                   // A thank-you needs a visit, a rebooking reminder its service, a package reminder its package…:
-                  // another trigger swaps them for its own message.
+                  // another trigger swaps them for its own message, and an AI call it can't follow for its own reason.
                   const own = OWN_MESSAGE(tr)
                   setSteps((l) =>
                       l.map((s) =>
                         (s.type === 'send_message' || s.type === 'send_whatsapp') && !fits(s.event, tr)
                           ? { ...s, event: own }
-                          : s.type === 'ai_call' && s.reason === 'feedback' && tr !== 'appointment.completed'
-                            ? { ...s, reason: tr === 'client.rebook_due' ? 'rebook_due' : 'reactivation' }
+                          : s.type === 'ai_call'
+                            ? { ...s, reason: fitCallReason(s.reason, tr) }
                             : s,
                       ),
                     )
@@ -511,7 +513,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
               [
                 ['send', () => ({ type: 'send_message', event: messages[0]! })],
                 ['whatsapp', () => ({ type: 'send_whatsapp', event: messages[0]! })],
-                ['call', () => ({ type: 'ai_call', reason: reasons[0]! })],
+                ['call', () => ({ type: 'ai_call', reason: ownCallReason(trigger) })],
                 ['wait', () => ({ type: 'wait', hours: 24 })],
                 ['tag', () => ({ type: 'add_tag', tagId: firstTag })],
                 ['task', () => ({ type: 'create_task', title: '', dueInHours: null })],

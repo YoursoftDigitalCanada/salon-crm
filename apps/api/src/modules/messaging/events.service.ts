@@ -24,6 +24,7 @@ import {
   waWaitlistRef,
 } from "@salon/domain";
 import { type PrismaClient, type Tx, withTenant } from "@salon/db";
+import { VOICE_MESSAGE_KINDS, VOICE_MESSAGES_QUEUE, type VoiceMessageJob } from "@salon/shared";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
@@ -68,10 +69,14 @@ export async function clientChannels(
   return to;
 }
 
+/** Missed-call messages one salon sends an hour at most (review item 11). */
+export const MISSED_CALL_MESSAGES_PER_HOUR = 50;
+
 @Injectable()
 export class EventsService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("Events");
   private q?: OpenQueue<Record<string, never>>;
+  private voice?: OpenQueue<VoiceMessageJob>;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -84,6 +89,8 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     this.q = openQueue<Record<string, never>>(this.env, QUEUE, () => this.scan().then(() => undefined), this.log);
+    // Phase 13: messages about calls, handed over by the voice service and the worker.
+    this.voice = openQueue<VoiceMessageJob>(this.env, VOICE_MESSAGES_QUEUE, (job) => this.callMessage(job).then(() => undefined), this.log);
     try {
       // One schedule however many API processes run: BullMQ keeps it by id.
       await this.q.queue.upsertJobScheduler("reminders-scan", { every: SCAN_EVERY_MS }, { name: "scan", data: {} });
@@ -93,7 +100,66 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
-    await this.q?.close();
+    await Promise.allSettled([this.q?.close(), this.voice?.close()]);
+  }
+
+  /**
+   * A message about a call (Phase 13, PLAN.md §9 voice.missed_call / voice.dial / voice.post_call): "sorry we missed
+   * your call", "we left you a voicemail", or a follow-up after an AI call, to the caller's or client's own number. As
+   * callLink: by WhatsApp when the client said yes to it and the salon's template for the event is approved, else a
+   * text. Once per dedupe key (the job's: one per missed call, outbound call or call). Not for a salon that doesn't
+   * send messages. Returns what was logged.
+   */
+  async callMessage(job: VoiceMessageJob): Promise<{ sent: boolean; channel: "whatsapp" | "sms" | null; reason?: string }> {
+    if (!(VOICE_MESSAGE_KINDS as readonly string[]).includes(job.kind) || !/^\+[1-9]\d{6,14}$/.test(job.phone ?? "") || !job.dedupeKey) return { sent: false, channel: null, reason: "Not a message about a call" };
+    const event: MessageEvent = job.kind;
+    const out = await withTenant(this.prisma, job.tenantId, async (tx) => {
+      const t = await tx.tenant.findFirst({ where: { id: job.tenantId }, select: { name: true, locale: true, enabledModules: true, status: true } });
+      if (!t || !t.enabledModules.includes("notifications") || !["trial", "active", "past_due"].includes(t.status)) return { id: null, channel: null, reason: "This salon doesn't send messages right now" };
+      if (job.kind === "missed_call") {
+        const limit = await this.missedCallLimit(tx, job);
+        if (limit) return { id: null, channel: null, reason: limit };
+      }
+      const select = { id: true, firstName: true, lastName: true, locale: true, optInWhatsapp: true } as const;
+      const c =
+        (job.clientId ? await tx.client.findFirst({ where: { tenantId: job.tenantId, id: job.clientId, deletedAt: null }, select }) : null) ??
+        (await tx.client.findFirst({ where: { tenantId: job.tenantId, phoneE164: job.phone, deletedAt: null }, select }));
+      const locale = messageLocale(c?.locale, t.locale);
+      const vars = { first_name: c?.firstName ?? "", client_name: c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : "", salon: t.name };
+      const wa = c?.optInWhatsapp ? await this.waTemplates.approved(tx, job.tenantId, event, locale) : null;
+      if (wa) {
+        const id = await this.notify.add(tx, job.tenantId, {
+          event,
+          channel: "whatsapp",
+          recipient: job.phone,
+          dedupeKey: `${job.dedupeKey}:whatsapp`,
+          body: renderTemplate(wa.text, vars),
+          clientId: c?.id ?? null,
+          payload: { template: wa.name, language: wa.language, params: waParams(wa.params, vars), buttons: [] },
+        });
+        return { id, channel: "whatsapp" as const };
+      }
+      const text = await this.templates.compose(tx, job.tenantId, event, "sms", locale, vars);
+      const id = await this.notify.add(tx, job.tenantId, { event, channel: "sms", recipient: job.phone, dedupeKey: `${job.dedupeKey}:sms`, body: text.body, clientId: c?.id ?? null });
+      return { id, channel: "sms" as const };
+    });
+    if (!out.channel) return { sent: false, channel: null, reason: out.reason };
+    if (out.id) await this.notify.kick(job.tenantId, out.id);
+    return { sent: true, channel: out.channel };
+  }
+
+  /**
+   * Review items 6 and 11: "sorry we missed your call" goes at most once per number per 30 minutes, and at most
+   * MISSED_CALL_MESSAGES_PER_HOUR an hour per salon (a burst of missed calls can't run up the salon's messaging). This
+   * job's own earlier log rows (a retry) don't count. Under a per-salon lock, so two at once can't both slip through.
+   */
+  private async missedCallLimit(tx: Tx, job: VoiceMessageJob): Promise<string | null> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`missed_call_msg:${job.tenantId}`}, 0))`;
+    const now = Date.now();
+    const others = { tenantId: job.tenantId, event: "missed_call", NOT: { dedupeKey: { startsWith: `${job.dedupeKey}:` } } };
+    if (await tx.notificationLog.count({ where: { ...others, recipient: job.phone, createdAt: { gte: new Date(now - 30 * 60_000) } } })) return "A missed-call message went to this number in the last 30 minutes";
+    if ((await tx.notificationLog.count({ where: { ...others, createdAt: { gte: new Date(now - 3_600_000) } } })) >= MISSED_CALL_MESSAGES_PER_HOUR) return "The salon sent 50 missed-call messages in the last hour";
+    return null;
   }
 
   /** Reminders due now: every confirmed appointment starting inside a window, across salons. */

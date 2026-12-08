@@ -48,6 +48,14 @@ export const MESSAGE_EVENTS = {
    * change link, the deposit link, directions). {{what}} names it in the client's language (CALL_LINK_WHAT).
    */
   call_link: { audience: "client", marketing: false, vars: [...CLIENT, "what", "link"] },
+  /**
+   * Phase 13 (voice): the salon missed the client's call ("sorry we missed you"; the AI calls a known client back);
+   * the AI's call reached voicemail and left a message; an AI call that left something to follow up. Service messages
+   * about the client's own call, not marketing.
+   */
+  missed_call: { audience: "client", marketing: false, vars: CLIENT },
+  call_voicemail: { audience: "client", marketing: false, vars: CLIENT },
+  call_follow_up: { audience: "client", marketing: false, vars: CLIENT },
   payment_receipt: { audience: "client", marketing: false, vars: [...CLIENT, "invoice", "amount"] },
   new_booking: { audience: "team", marketing: false, vars: ["client_name", "salon", "service", "staff", "date", "time"] },
   low_stock: { audience: "team", marketing: false, vars: ["salon", "items"] },
@@ -123,6 +131,18 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     call_link: {
       subject: "Your link from {{salon}}",
       body: "Hello from {{salon}}! Here is the {{what}} you asked for on the phone: {{link}} Thank you for calling.",
+    },
+    missed_call: {
+      subject: "Sorry we missed your call",
+      body: "Hello from {{salon}}! Sorry we missed your call. We will get back to you shortly.",
+    },
+    call_voicemail: {
+      subject: "We tried to call you",
+      body: "Hello from {{salon}}! We just tried to call you and left a voicemail. Please call us back when you have a moment. Thank you.",
+    },
+    call_follow_up: {
+      subject: "Following up on your call with {{salon}}",
+      body: "Hello from {{salon}}! Thank you for your call. We will follow up with you shortly about what we discussed.",
     },
     birthday: {
       subject: "Happy Birthday from {{salon}}! 🎂",
@@ -206,6 +226,18 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Votre lien de {{salon}}",
       body: "Bonjour de la part de {{salon}} ! Voici le {{what}} demandé au téléphone : {{link}} Merci de votre appel.",
     },
+    missed_call: {
+      subject: "Désolés d'avoir manqué votre appel",
+      body: "Bonjour de la part de {{salon}} ! Désolés d'avoir manqué votre appel. Nous vous recontactons très bientôt.",
+    },
+    call_voicemail: {
+      subject: "Nous avons essayé de vous appeler",
+      body: "Bonjour de la part de {{salon}} ! Nous venons d'essayer de vous appeler et avons laissé un message vocal. Rappelez-nous quand vous aurez un moment. Merci.",
+    },
+    call_follow_up: {
+      subject: "Suite à votre appel avec {{salon}}",
+      body: "Bonjour de la part de {{salon}} ! Merci pour votre appel. Nous revenons vers vous très bientôt au sujet de notre échange.",
+    },
     birthday: {
       subject: "Joyeux anniversaire de la part de {{salon}} ! 🎂",
       body: "Bonjour {{first_name}}, toute l'équipe de {{salon}} vous souhaite un merveilleux anniversaire ! Pour fêter ça, venez vous faire plaisir.",
@@ -287,6 +319,18 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     call_link: {
       subject: "Tu enlace de {{salon}}",
       body: "¡Hola de parte de {{salon}}! Aquí tienes el {{what}} que pediste por teléfono: {{link}} Gracias por llamar.",
+    },
+    missed_call: {
+      subject: "Sentimos no haber atendido tu llamada",
+      body: "¡Hola de parte de {{salon}}! Sentimos no haber atendido tu llamada. Te contactaremos muy pronto.",
+    },
+    call_voicemail: {
+      subject: "Intentamos llamarte",
+      body: "¡Hola de parte de {{salon}}! Acabamos de intentar llamarte y te dejamos un mensaje de voz. Llámanos cuando tengas un momento. Gracias.",
+    },
+    call_follow_up: {
+      subject: "Sobre tu llamada con {{salon}}",
+      body: "¡Hola de parte de {{salon}}! Gracias por tu llamada. Te contactaremos muy pronto sobre lo que hablamos.",
     },
     birthday: {
       subject: "¡Feliz cumpleaños de parte de {{salon}}! 🎂",
@@ -370,6 +414,18 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "O seu link de {{salon}}",
       body: "Olá, aqui é {{salon}}! Aqui está o {{what}} que pediu ao telefone: {{link}} Obrigado pela chamada.",
     },
+    missed_call: {
+      subject: "Lamentamos não ter atendido a sua chamada",
+      body: "Olá, aqui é {{salon}}! Lamentamos não ter atendido a sua chamada. Entraremos em contacto consigo em breve.",
+    },
+    call_voicemail: {
+      subject: "Tentámos ligar-lhe",
+      body: "Olá, aqui é {{salon}}! Acabámos de tentar ligar-lhe e deixámos uma mensagem de voz. Ligue-nos quando tiver um momento. Obrigado.",
+    },
+    call_follow_up: {
+      subject: "Sobre a sua chamada com {{salon}}",
+      body: "Olá, aqui é {{salon}}! Obrigado pela sua chamada. Entraremos em contacto consigo em breve sobre o que falámos.",
+    },
     birthday: {
       subject: "Feliz aniversário de {{salon}}! 🎂",
       body: "Olá {{first_name}}, toda a equipe de {{salon}} deseja a você um feliz aniversário! Para comemorar, venha se presentear.",
@@ -452,6 +508,18 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Il tuo link da {{salon}}",
       body: "Ciao da {{salon}}! Ecco il {{what}} che hai chiesto al telefono: {{link}} Grazie per la chiamata.",
     },
+    missed_call: {
+      subject: "Ci dispiace di aver perso la tua chiamata",
+      body: "Ciao da {{salon}}! Ci dispiace di aver perso la tua chiamata. Ti ricontatteremo a breve.",
+    },
+    call_voicemail: {
+      subject: "Abbiamo provato a chiamarti",
+      body: "Ciao da {{salon}}! Abbiamo appena provato a chiamarti e ti abbiamo lasciato un messaggio in segreteria. Richiamaci quando hai un momento. Grazie.",
+    },
+    call_follow_up: {
+      subject: "A proposito della tua chiamata con {{salon}}",
+      body: "Ciao da {{salon}}! Grazie per la tua chiamata. Ti ricontatteremo a breve per quello di cui abbiamo parlato.",
+    },
     birthday: {
       subject: "Buon compleanno da {{salon}}! 🎂",
       body: "Ciao {{first_name}}, tutto il team di {{salon}} ti augura un felice compleanno! Per festeggiare, vieni a concederti una coccola.",
@@ -533,6 +601,18 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     call_link: {
       subject: "{{salon}} से आपका लिंक",
       body: "नमस्ते, यह {{salon}} है! फ़ोन पर आपने जो {{what}} माँगा था, वह यह है: {{link}} कॉल करने के लिए धन्यवाद।",
+    },
+    missed_call: {
+      subject: "माफ़ कीजिए, हम आपकी कॉल नहीं उठा पाए",
+      body: "नमस्ते, यह {{salon}} है! माफ़ कीजिए, हम आपकी कॉल नहीं उठा पाए। हम जल्द ही आपसे संपर्क करेंगे।",
+    },
+    call_voicemail: {
+      subject: "हमने आपको कॉल करने की कोशिश की",
+      body: "नमस्ते, यह {{salon}} है! हमने अभी आपको कॉल करने की कोशिश की और एक वॉइसमेल छोड़ा है। समय मिलने पर हमें वापस कॉल करें। धन्यवाद।",
+    },
+    call_follow_up: {
+      subject: "{{salon}} के साथ आपकी कॉल के बारे में",
+      body: "नमस्ते, यह {{salon}} है! कॉल करने के लिए धन्यवाद। हमने जो बात की थी, उसके बारे में हम जल्द ही आपसे संपर्क करेंगे।",
     },
     birthday: {
       subject: "{{salon}} की ओर से जन्मदिन की शुभकामनाएँ! 🎂",

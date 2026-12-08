@@ -12,12 +12,30 @@ import { openAiRealtime } from "./realtime/connector";
 import { dialTwiml } from "./telephony/twiml";
 import { FakeRealtime } from "./realtime/fake-realtime";
 import type { Env } from "./env";
+import type { ConnectionOptions } from "bullmq";
+import { bullVoiceJobs, type VoiceJobs } from "./calls/voice-jobs";
 
 export interface VoiceOverrides {
   /** Starts the AI on a connected call (tests); otherwise the receptionist, as the settings allow (defaultStarter). */
   starter?: CallStarter;
   /** The browser test call's time limit (tests); otherwise telephony/browser-test.ts BROWSER_TEST_MAX_MS. */
   browserTestMaxMs?: number;
+  /** Phase 13: where post-call and message jobs go (tests: a recorder); otherwise BullMQ queues on REDIS_URL. */
+  jobs?: VoiceJobs;
+}
+
+/** BullMQ connection settings from a redis:// URL (the same function as apps/worker/src/queues.ts). */
+export function connectionFromUrl(url: string): ConnectionOptions {
+  const u = new URL(url);
+  return {
+    host: u.hostname,
+    port: Number(u.port || 6379),
+    ...(u.password ? { password: decodeURIComponent(u.password) } : {}),
+    ...(u.username ? { username: decodeURIComponent(u.username) } : {}),
+    ...(u.protocol === "rediss:" ? { tls: {} } : {}),
+    ...(u.pathname.length > 1 ? { db: Number(u.pathname.slice(1)) } : {}),
+    maxRetriesPerRequest: null,
+  };
 }
 
 /**
@@ -44,6 +62,12 @@ export function defaultStarter(env: Env, prisma: ReturnType<typeof createPrisma>
   });
 }
 
+interface VoiceClients {
+  prisma: ReturnType<typeof createPrisma>;
+  redis: Redis;
+  jobs: VoiceJobs;
+}
+
 export const SERVICE_NAME = "voice";
 export const VERSION = process.env.npm_package_version ?? "0.1.0";
 
@@ -63,12 +87,13 @@ export class AppModule {
           useFactory: () => ({
             prisma: createPrisma({ url: env.DATABASE_URL, applicationName: "salon-voice" }),
             redis: new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 2 }),
+            jobs: overrides.jobs ?? bullVoiceJobs(connectionFromUrl(env.REDIS_URL), env.QUEUE_PREFIX),
           }),
         },
         {
           provide: INCOMING_CALLS,
           inject: ["VOICE_CLIENTS"],
-          useFactory: (c: { prisma: ReturnType<typeof createPrisma>; redis: Redis }) =>
+          useFactory: (c: VoiceClients) =>
             new IncomingCalls({
               prisma: c.prisma,
               tokens: redisStreamTokens(c.redis),
@@ -77,14 +102,16 @@ export class AppModule {
               exotelSecret: env.EXOTEL_WEBHOOK_SECRET || env.EXOTEL_API_TOKEN,
               starter: overrides.starter ?? defaultStarter(env, c.prisma),
               internalToken: env.VOICE_INTERNAL_TOKEN,
+              jobs: c.jobs,
             }),
         },
         {
           provide: CALLS_CLOSE,
           inject: ["VOICE_CLIENTS"],
-          useFactory: (c: { prisma: ReturnType<typeof createPrisma>; redis: Redis }) => async () => {
+          useFactory: (c: VoiceClients) => async () => {
             await c.prisma.$disconnect();
             c.redis.disconnect();
+            await c.jobs.close?.();
           },
         },
         {

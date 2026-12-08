@@ -326,6 +326,7 @@ enum OutboundStatus {
   completed
   failed
   cancelled
+  skipped
 }
 
 enum CallOutcome {

@@ -48,3 +48,22 @@ export function dialTwiml(to: string): string {
 export function unavailableTwiml(message = "We are unable to take your call at the moment."): string {
   return ['<?xml version="1.0" encoding="UTF-8"?>', "<Response>", `<Say>${escapeXml(message)}</Say>`, "<Hangup/>", "</Response>"].join("");
 }
+
+/** How long a forwarded call rings the salon before the AI (or a missed call) takes over (Phase 13). */
+export const FORWARD_RING_SECONDS = 20;
+
+/**
+ * Rings the salon's own phone first (Phase 13 inbound modes after_hours, overflow, no_answer, forward_only): Twilio's
+ * <Dial timeout action method>. Per Twilio's TwiML <Dial> reference (twilio.com/docs/voice/twiml/dial, read
+ * 2026-12-08): `timeout` defaults to 30 s (5–600, Twilio adds a 5 s buffer); with an `action` URL Twilio requests it
+ * when the dialled call ends, passing DialCallStatus (completed, answered, busy, no-answer, failed, canceled),
+ * DialCallSid and DialCallDuration, and the TwiML it answers continues the caller's call.
+ */
+export function dialForwardTwiml(to: string, actionUrl: string, timeoutSeconds = FORWARD_RING_SECONDS): string {
+  return ['<?xml version="1.0" encoding="UTF-8"?>', "<Response>", `<Dial timeout="${timeoutSeconds}" action="${escapeXml(actionUrl)}" method="POST">${escapeXml(to)}</Dial>`, "</Response>"].join("");
+}
+
+/** Ends the call with nothing more to say (the dialled call already ended, or a late duplicate callback). */
+export function hangupTwiml(): string {
+  return ['<?xml version="1.0" encoding="UTF-8"?>', "<Response>", "<Hangup/>", "</Response>"].join("");
+}

@@ -8,7 +8,8 @@ import { z } from "zod";
  * `client.rebook_due` (review log #66): a visit had a service with a rebooking interval (Catalog → service → "Remind to
  * rebook after"), and that many days have passed with nothing booked since.
  */
-export const WORKFLOW_TRIGGERS = ["appointment.completed", "client.birthday", "client.no_visit", "client.rebook_due", "client.package_expiring", "client.membership_ending"] as const;
+/** `appointment.no_show` (Phase 13): a booking was marked as a no-show; one run per booking. */
+export const WORKFLOW_TRIGGERS = ["appointment.completed", "appointment.no_show", "client.birthday", "client.no_visit", "client.rebook_due", "client.package_expiring", "client.membership_ending"] as const;
 /**
  * `client.package_expiring` / `client.membership_ending` (review log #67): N days before a client's package (with
  * sessions left) or membership period ends; N is the trigger's `days`.
@@ -30,11 +31,61 @@ export const MESSAGE_TRIGGER: Partial<Record<WorkflowMessage, { trigger: Workflo
 export type WorkflowMessage = (typeof WORKFLOW_MESSAGES)[number];
 
 /**
- * Why an AI call step calls (the voice agent's outbound reasons, PLAN.md §5 `outbound_calls.reason`). The call is queued
- * for the voice agent, which comes in Phase 13; until then nothing dials it (MOCKED).
+ * Why an AI call step calls: the voice agent's outbound reasons (PLAN.md §5 `outbound_calls.reason`), all fourteen
+ * (Phase 13). The call is queued in `outbound_calls`; voice.dial places it (calling hours, DND, consent, retries).
  */
-export const WORKFLOW_CALL_REASONS = ["reactivation", "feedback", "rebook_due"] as const;
+export const WORKFLOW_CALL_REASONS = [
+  "reactivation",
+  "feedback",
+  "rebook_due",
+  "reminder",
+  "no_show",
+  "waitlist_offer",
+  "lead_follow_up",
+  "missed_call_callback",
+  "staff_absence_reschedule",
+  "payment_due",
+  "package_expiry",
+  "birthday",
+  "campaign",
+  "manual",
+] as const;
 export type WorkflowCallReason = (typeof WORKFLOW_CALL_REASONS)[number];
+
+/** The outbound_calls.reason a workflow's call reason queues. */
+export const callReasonToOutbound = (r: WorkflowCallReason) => r.toUpperCase() as Uppercase<WorkflowCallReason>;
+
+/**
+ * Which triggers a call reason may follow (review log #52's rule for feedback, Phase 13 for the rest): a reason that is
+ * about something (a visit, a no-show, a service due again, a birthday, a package or membership ending, an absence of
+ * visits) only after the trigger that found it, so the AI can name it. `null`: any trigger (a general follow-up, a
+ * campaign call, a plain call). `[]`: never from a workflow, because the system queues those calls itself: a
+ * reminder call when a WhatsApp reminder goes unanswered (wa.reminder.escalate), a waitlist offer from the waitlist
+ * one client at a time (review log #68), a missed-call callback when the salon misses a call, a reschedule call when a
+ * stylist's time off covers bookings (voice.staff_absence).
+ */
+export const CALL_REASON_TRIGGERS: Record<WorkflowCallReason, { triggers: readonly WorkflowTrigger[] | null; message: string }> = {
+  feedback: { triggers: ["appointment.completed"], message: "A feedback call can only follow a finished visit" },
+  payment_due: { triggers: ["appointment.completed"], message: "A payment call can only follow a finished visit" },
+  no_show: { triggers: ["appointment.no_show"], message: "A no-show call can only follow a missed visit" },
+  rebook_due: { triggers: ["client.rebook_due"], message: "A rebooking call can only follow a service being due again" },
+  reactivation: { triggers: ["client.no_visit"], message: "A we-miss-you call can only follow no visit for a while" },
+  birthday: { triggers: ["client.birthday"], message: "A birthday call can only follow a birthday" },
+  package_expiry: { triggers: ["client.package_expiring", "client.membership_ending"], message: "This call can only follow a package or membership ending" },
+  lead_follow_up: { triggers: null, message: "" },
+  campaign: { triggers: null, message: "" },
+  manual: { triggers: null, message: "" },
+  reminder: { triggers: [], message: "Reminder calls go out by themselves when a WhatsApp reminder isn't answered" },
+  waitlist_offer: { triggers: [], message: "Waitlist offers go from the waitlist, one client at a time" },
+  missed_call_callback: { triggers: [], message: "Missed calls are called back by themselves" },
+  staff_absence_reschedule: { triggers: [], message: "Clients of an absent stylist are called by themselves" },
+};
+
+/** May a workflow with this trigger have a call for this reason? */
+export const callReasonAllowed = (reason: WorkflowCallReason, trigger: WorkflowTrigger) => {
+  const t = CALL_REASON_TRIGGERS[reason].triggers;
+  return t === null || t.includes(trigger);
+};
 
 export const WORKFLOW_MAX_STEPS = 8;
 export const WORKFLOW_MAX_CONDITIONS = 5;
@@ -87,8 +138,8 @@ export const workflowSaveSchema = z
       // name what ends: only their own trigger knows it.
       const own = (s.type === "send_message" || s.type === "send_whatsapp") ? MESSAGE_TRIGGER[s.event] : undefined;
       if (own && w.triggerType !== own.trigger) ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: own.message });
-      if (s.type === "ai_call" && s.reason === "feedback" && w.triggerType !== "appointment.completed")
-        ctx.addIssue({ code: "custom", path: ["steps", i, "reason"], message: "A feedback call can only follow a finished visit" });
+      if (s.type === "ai_call" && !callReasonAllowed(s.reason, w.triggerType))
+        ctx.addIssue({ code: "custom", path: ["steps", i, "reason"], message: CALL_REASON_TRIGGERS[s.reason].message });
     });
     if (w.steps.at(-1)?.type === "wait") ctx.addIssue({ code: "custom", path: ["steps", w.steps.length - 1], message: "A wait needs a step after it" });
   });

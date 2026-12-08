@@ -46,7 +46,7 @@ export default function AiReceptionistPanel() {
   return <TestCallCard agents={q.data.data} />
 }
 
-function TestCallCard({ agents }: { agents: Agent[] }) {
+export function TestCallCard({ agents }: { agents: Agent[] }) {
   const { t } = useTranslation()
   const errorText = useErrorText()
   const [agentId, setAgentId] = useState(agents[0]?.id ?? '')

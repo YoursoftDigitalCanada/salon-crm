@@ -197,7 +197,8 @@
     "settings": "Settings",
     "reviews": "Reviews",
     "pos": "Checkout",
-    "inventory": "Inventory"
+    "inventory": "Inventory",
+    "ai": "AI & Calls"
   },
   "app": {
     "noAccess": "You don’t have access to this page",
@@ -1073,7 +1074,8 @@
         "wallet": "Wallet",
         "packages": "Packages",
         "memberships": "Memberships",
-        "marketing": "Marketing"
+        "marketing": "Marketing",
+        "calls": "Calls"
       }
     },
     "timeline": {
@@ -1402,6 +1404,31 @@
         "keyword": "Keyword (START)",
         "whatsapp_flow": "WhatsApp booking"
       }
+    },
+    "calls": {
+      "queued": "Calls waiting to be made",
+      "queuedChip": "Queued",
+      "from": "From {{when}}",
+      "empty": "No calls yet",
+      "emptyBody": "Calls with this client show up here, with recordings and summaries.",
+      "callWithAi": "Call with AI",
+      "callWithAiSub": "Your AI receptionist calls {{name}}.",
+      "reasonLabel": "Why",
+      "reason": {
+        "REMINDER": "Appointment reminder",
+        "FEEDBACK": "Ask for feedback",
+        "NO_SHOW": "Missed appointment",
+        "REBOOK_DUE": "Time to rebook",
+        "REACTIVATION": "Haven't seen them in a while",
+        "PAYMENT_DUE": "Payment due",
+        "PACKAGE_EXPIRY": "Package expiring",
+        "BIRTHDAY": "Birthday wishes",
+        "MANUAL": "Other"
+      },
+      "hint": "The call is placed within calling hours, and not to clients who asked not to be called.",
+      "queue": "Queue the call",
+      "queuedToast": "Call to {{name}} queued",
+      "alreadyQueued": "A call to {{name}} for this reason is already queued."
     }
   },
   "calendar": {
@@ -2678,6 +2705,9 @@
       "waitlist_offer": "Waitlist offer",
       "running_late": "Running late",
       "call_link": "Link asked for on a call",
+      "missed_call": "Missed call",
+      "call_voicemail": "Voicemail left",
+      "call_follow_up": "Call follow-up",
       "payment_receipt": "Receipt",
       "new_booking": "New booking (team)",
       "low_stock": "Low stock (team)",
@@ -2807,6 +2837,7 @@
     "when": "When this happens",
     "trigger": {
       "completed": "A visit is finished",
+      "noShow": "A client didn't show up",
       "birthday": "It's the client's birthday",
       "noVisit": "A client hasn't been in for a while",
       "rebookDue": "A service is due again",
@@ -2906,7 +2937,18 @@
     "callReason": {
       "reactivation": "invite them back",
       "feedback": "ask how the visit went",
-      "rebook_due": "book the next visit"
+      "rebook_due": "book the next visit",
+      "reminder": "remind them of their booking",
+      "no_show": "follow up on a missed booking",
+      "waitlist_offer": "offer a waitlist opening",
+      "lead_follow_up": "follow up on their enquiry",
+      "missed_call_callback": "call back a missed call",
+      "staff_absence_reschedule": "move a booking when a stylist is away",
+      "payment_due": "remind them of a payment",
+      "package_expiry": "mention their package or membership ending",
+      "birthday": "wish them a happy birthday",
+      "campaign": "share the salon's news or offer",
+      "manual": "check in with them"
     },
     "whatsappMessage": "WhatsApp message",
     "callReasonLabel": "Why the AI calls"
@@ -3138,6 +3180,285 @@
       "resume": "Hand back to the bot",
       "on": "The bot answers here",
       "pause": "Pause the bot"
+    }
+  },
+  "ai": {
+    "title": "AI & Calls",
+    "tabs": {
+      "calls": "Calls",
+      "agent": "AI receptionist",
+      "numbers": "Phone numbers",
+      "knowledge": "Knowledge base"
+    },
+    "calls": {
+      "sub": "Every call your AI receptionist took or made, with recordings, transcripts and summaries.",
+      "search": "Search by phone number",
+      "direction": "Direction",
+      "all": "All",
+      "dir": {
+        "inbound": "Incoming",
+        "outbound": "Outgoing"
+      },
+      "status": "Status",
+      "anyStatus": "Any status",
+      "st": {
+        "queued": "Queued",
+        "ringing": "Ringing",
+        "in_progress": "On the call",
+        "completed": "Completed",
+        "failed": "Failed",
+        "busy": "Busy",
+        "no_answer": "No answer",
+        "voicemail": "Voicemail",
+        "cancelled": "Cancelled"
+      },
+      "from": "From",
+      "to": "To",
+      "clear": "Clear filters",
+      "col": {
+        "who": "Caller",
+        "when": "When",
+        "agent": "Receptionist",
+        "duration": "Length",
+        "status": "Status",
+        "outcome": "Outcome"
+      },
+      "outcome": {
+        "booked": "Booked",
+        "rescheduled": "Rescheduled",
+        "cancelled": "Cancelled",
+        "feedback": "Feedback",
+        "info": "Information",
+        "transfer": "Put through",
+        "voicemail": "Voicemail",
+        "no_outcome": "No outcome"
+      },
+      "sentiment": {
+        "positive": "Positive",
+        "neutral": "Neutral",
+        "negative": "Negative"
+      },
+      "recorded": "Recorded",
+      "page": "Page {{page}} of {{pages}}",
+      "prev": "Previous",
+      "next": "Next",
+      "none": "No calls yet",
+      "noneBody": "Calls your AI receptionist answers or makes show up here.",
+      "noneFound": "No calls match these filters",
+      "call": "Call",
+      "client": "Client",
+      "unknownCaller": "Not a client yet",
+      "recording": "Recording",
+      "recordingPending": "The recording isn't ready yet.",
+      "summary": "Summary",
+      "noSummary": "No summary for this call.",
+      "transcript": "Transcript",
+      "noTranscript": "No transcript for this call.",
+      "speaker": {
+        "agent": "Receptionist",
+        "caller": "Caller",
+        "system": "System"
+      },
+      "tools": "What the receptionist did"
+    },
+    "agent": {
+      "sub": "How your AI receptionist sounds, what it says and what it may do.",
+      "add": "Add receptionist",
+      "addSub": "Give it a name. It starts as a draft with the standard settings.",
+      "create": "Add",
+      "added": "{{name}} added",
+      "saved": "{{name}} saved",
+      "none": "No AI receptionist yet",
+      "noneBody": "Add one to answer your salon's calls, book appointments and answer questions.",
+      "pick": "Receptionist",
+      "who": "Receptionist",
+      "answers": "Answers {{numbers}}",
+      "noNumbers": "Not answering any number yet",
+      "calls": "Calls and hours",
+      "callsSub": "Where calls are put through, what happens after hours, and how it takes turns talking.",
+      "tools": "What it may do",
+      "toolsSub": "The actions your receptionist may take on a call.",
+      "allTools": "Everything",
+      "allToolsHint": "Book, change and cancel appointments, answer questions, take messages and put callers through.",
+      "delete": "Remove receptionist",
+      "deleteTitle": "Remove {{name}}?",
+      "deleteBody": "It stops answering calls. Its numbers are kept without a receptionist until you pick another.",
+      "deleted": "{{name}} removed",
+      "status": {
+        "draft": "Draft",
+        "live": "Live",
+        "paused": "Paused"
+      },
+      "lang": {
+        "en": "English",
+        "hi": "Hindi",
+        "es": "Spanish",
+        "fr": "French",
+        "pt": "Portuguese",
+        "it": "Italian"
+      },
+      "afterHours": {
+        "default": "Standard",
+        "answer": "Answer as usual",
+        "take_message": "Only take a message"
+      },
+      "turn": {
+        "default": "Standard",
+        "semantic_vad": "Waits for the caller to finish",
+        "server_vad": "Waits for a pause",
+        "auto": "Automatic",
+        "low": "Patient",
+        "medium": "Balanced",
+        "high": "Quick"
+      },
+      "tool": {
+        "list_services": "List services and prices",
+        "check_availability": "Check free times",
+        "book_appointment": "Book appointments",
+        "my_appointments": "Look up the caller's appointments",
+        "reschedule_appointment": "Move appointments",
+        "cancel_appointment": "Cancel appointments",
+        "confirm_appointment": "Confirm appointments",
+        "add_to_waitlist": "Add to the waitlist",
+        "salon_info": "Tell hours and address",
+        "search_knowledge": "Answer from the knowledge base",
+        "find_client": "Recognise the caller",
+        "record_feedback": "Record feedback",
+        "send_whatsapp": "Send a WhatsApp link",
+        "take_message": "Take a message",
+        "transfer_call": "Put the caller through",
+        "end_call": "End the call"
+      },
+      "f": {
+        "name": "Name",
+        "namePlaceholder": "e.g. Maya",
+        "status": "Status",
+        "language": "Language",
+        "voice": "Voice",
+        "greeting": "Greeting",
+        "greetingHint": "The first thing callers hear. Leave empty for a short standard greeting.",
+        "persona": "Instructions",
+        "personaPlaceholder": "e.g. You are Maya, the friendly receptionist of Glow Salon. Keep answers short.",
+        "personaHint": "How it should behave, in your own words. Leave empty for the standard instructions.",
+        "transfer": "Transfer number",
+        "transferHint": "Where callers are put through when they ask for a person, in international format.",
+        "afterHours": "After hours",
+        "turnTaking": "Turn-taking",
+        "eagerness": "How quickly it replies",
+        "silence": "Pause before replying (ms)",
+        "silenceHint": "Between 0 and 5000.",
+        "reminderCall": "Call about an unanswered reminder after (hours)",
+        "reminderCallHint": "When a WhatsApp reminder gets no answer, the receptionist calls the client after this many hours. Leave empty to never call.",
+        "reminderCallWhole": "Enter a whole number of hours, or leave it empty."
+      },
+      "noTools": "Pick at least one tool, or turn on “Everything”.",
+      "inUse_one": "{{name}} still answers {{numbers}}. Pick another receptionist for that number first, or set it to forward only.",
+      "inUse_other": "{{name}} still answers {{numbers}}. Pick another receptionist for those numbers first, or set them to forward only."
+    },
+    "numbers": {
+      "sub": "Your salon's numbers and how each one is answered.",
+      "col": {
+        "number": "Number",
+        "mode": "When the AI answers",
+        "forwardTo": "Salon line",
+        "agent": "Receptionist",
+        "status": "Status"
+      },
+      "provider": {
+        "twilio": "Twilio",
+        "exotel": "Exotel",
+        "browser": "Browser"
+      },
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive"
+      },
+      "mode": {
+        "ai_always": "Every call",
+        "after_hours": "After hours",
+        "overflow": "When the line is busy",
+        "no_answer": "When nobody picks up",
+        "forward_only": "Never (forward only)"
+      },
+      "modeHint": {
+        "ai_always": "Your AI receptionist answers every call.",
+        "after_hours": "Your AI receptionist answers when the salon is closed.",
+        "overflow": "Calls ring your salon line; the AI answers when it's busy.",
+        "no_answer": "Calls ring your salon line; the AI answers when nobody picks up.",
+        "forward_only": "Calls go straight to your salon line; the AI doesn't answer."
+      },
+      "noAgent": "No receptionist",
+      "edit": "Edit",
+      "editFor": "Edit {{number}}",
+      "editSub": "How calls to this number are answered.",
+      "forwardHint": "Your salon's own phone, in international format.",
+      "forwardHintNeeded": "Needed for this choice: your salon's own phone, in international format.",
+      "forwardNeeded": "Enter the salon line to put calls through to",
+      "forwardFormat": "Use international format, e.g. +919876543210",
+      "saved": "{{number}} saved",
+      "none": "No phone numbers yet",
+      "noneBody": "Once a number is connected to your salon, it shows up here and you choose how it's answered.",
+      "agentNeeded": "Pick a receptionist to answer calls on this number.",
+      "agentNotLive": "{{name}} isn't live. Set it live on the AI receptionist page first.",
+      "agentWithStatus": "{{name}} ({{status}})",
+      "agentHintAi": "Only a live receptionist can answer calls.",
+      "agentHintForward": "Calls go straight to the salon line; no receptionist is needed."
+    },
+    "kb": {
+      "sub": "What your AI receptionist knows about your salon.",
+      "title": "Knowledge",
+      "cardSub": "Your services, prices, hours and policies are kept in step by themselves.",
+      "lastSynced": "Last synced {{when}}",
+      "neverSynced": "Not synced yet",
+      "counts": "{{documents}} documents, {{chunks}} passages",
+      "failed": "The last sync didn't work",
+      "failedAi": "The last sync didn't work: the AI is unavailable. It knows what it knew before.",
+      "status": {
+        "never": "Not synced",
+        "queued": "Sync soon",
+        "syncing": "Syncing",
+        "synced": "Up to date",
+        "failed": "Failed"
+      },
+      "syncNow": "Sync now",
+      "syncing": "Syncing…",
+      "synced": "Knowledge is up to date",
+      "syncRunning": "Syncing. It finishes in a moment.",
+      "faqs": "FAQs",
+      "faqsSub": "Answers to questions your clients often ask.",
+      "addFaq": "Add FAQ",
+      "editFaq": "Edit {{question}}",
+      "editFaqTitle": "Edit FAQ",
+      "removeFaq": "Remove {{question}}",
+      "removeTitle": "Remove this FAQ?",
+      "remove": "Remove",
+      "faqHint": "Your receptionist uses the answer word for word when asked this.",
+      "faqAdded": "FAQ added",
+      "faqSaved": "FAQ saved",
+      "question": "Question",
+      "questionPlaceholder": "e.g. Do you have parking?",
+      "answer": "Answer",
+      "active": "Active",
+      "activeHint": "Only active FAQs are known to your receptionist.",
+      "inactive": "Inactive",
+      "noFaqs": "No FAQs yet",
+      "noFaqsBody": "Add the questions clients often ask, like parking or payment methods.",
+      "documents": "What it knows",
+      "documentsSub": "Each passage your receptionist can find, and where it came from.",
+      "source": {
+        "salon": "Salon",
+        "branch": "Branch",
+        "service": "Service",
+        "policies": "Booking policies",
+        "faq": "FAQ",
+        "other": "Other"
+      },
+      "chunks_one": "{{count}} passage",
+      "chunks_other": "{{count}} passages",
+      "show": "Show",
+      "hide": "Hide",
+      "noDocuments": "Nothing yet",
+      "noDocumentsBody": "Press Sync now to fill it from your salon's details."
     }
   }
 }

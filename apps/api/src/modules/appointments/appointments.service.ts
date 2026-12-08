@@ -719,6 +719,8 @@ export class AppointmentsService {
     if (changed && action === "complete") await this.reviews.visitCompleted(a.tenantId, id);
     // …and start the salon's workflows for a finished visit (review log #45).
     if (changed && action === "complete") await this.workflows.visitCompleted(a.tenantId, id);
+    // …and the salon's workflows for a no-show (Phase 13, `appointment.no_show`), once per booking.
+    if (changed && action === "no-show") await this.workflows.noShow(a.tenantId, id);
     // The client hears of a confirmation or a cancellation (PLAN.md review log #43). Nobody signed in means the
     // booking page's own flow (a paid deposit, or a hold run out): its confirmation already went by email, and a booking
     // that was only ever pending isn't cancelled to the client.

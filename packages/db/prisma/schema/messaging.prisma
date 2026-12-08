@@ -247,11 +247,14 @@ model Task {
   createdBy      String?      @map("created_by") @db.Uuid
   createdByRel   User?        @relation("Task_createdBy", fields: [createdBy], references: [id], onDelete: SetNull)
   completedAt    DateTime?    @map("completed_at") @db.Timestamptz(3)
+  /// Phase 13 review item 17: a workflow's task step (wf:<run>:<step>:task) is created once however often it runs.
+  dedupeKey      String?      @map("dedupe_key")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
+  @@unique([tenantId, dedupeKey])
   @@index([tenantId])
   @@map("tasks")
 }

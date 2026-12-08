@@ -15,7 +15,49 @@
 // the salon layer also says today's date and time in the salon's zone, worded as the WhatsApp bot's prompt says it
 // (apps/api/src/modules/ai/wa-ai.service.ts); the agent's prompts had no date.
 
-export type PromptType = "INBOUND_RECEPTIONIST" | "INBOUND_SUPPORT" | "INBOUND_BOOKING";
+import type { OutboundReason } from "@salon/db";
+
+export type InboundPromptType = "INBOUND_RECEPTIONIST" | "INBOUND_SUPPORT" | "INBOUND_BOOKING";
+/**
+ * Phase 13: the calls the AI places, one prompt per outbound reason. APPOINTMENT_REMINDER, REVIEW_REQUEST,
+ * RE_ENGAGEMENT and OUTBOUND_LEAD_QUALIFICATION are the agent's default outbound prompts (its migration
+ * 20260629113000_database_prompt_templates, wording unchanged; its MISSED_CALL_CALLBACK type had no default text); the
+ * rest are ours, short, in the same style ("You are …, calling from …. Agent-specific business instructions … <task>").
+ */
+export type OutboundPromptType =
+  | "APPOINTMENT_REMINDER"
+  | "REVIEW_REQUEST"
+  | "NO_SHOW_FOLLOW_UP"
+  | "REBOOK_DUE"
+  | "WAITLIST_OFFER"
+  | "RE_ENGAGEMENT"
+  | "OUTBOUND_LEAD_QUALIFICATION"
+  | "MISSED_CALL_CALLBACK"
+  | "STAFF_ABSENCE_RESCHEDULE"
+  | "PAYMENT_DUE"
+  | "PACKAGE_EXPIRY"
+  | "BIRTHDAY_OFFER"
+  | "CAMPAIGN"
+  | "MANUAL_CALL";
+export type PromptType = InboundPromptType | OutboundPromptType;
+
+/** Which prompt a call the AI places gets (the agent's PromptResolver, outbound, for the salon's reasons). */
+export const OUTBOUND_PROMPT: Record<OutboundReason, OutboundPromptType> = {
+  REMINDER: "APPOINTMENT_REMINDER",
+  FEEDBACK: "REVIEW_REQUEST",
+  NO_SHOW: "NO_SHOW_FOLLOW_UP",
+  REBOOK_DUE: "REBOOK_DUE",
+  WAITLIST_OFFER: "WAITLIST_OFFER",
+  REACTIVATION: "RE_ENGAGEMENT",
+  LEAD_FOLLOW_UP: "OUTBOUND_LEAD_QUALIFICATION",
+  MISSED_CALL_CALLBACK: "MISSED_CALL_CALLBACK",
+  STAFF_ABSENCE_RESCHEDULE: "STAFF_ABSENCE_RESCHEDULE",
+  PAYMENT_DUE: "PAYMENT_DUE",
+  PACKAGE_EXPIRY: "PACKAGE_EXPIRY",
+  BIRTHDAY: "BIRTHDAY_OFFER",
+  CAMPAIGN: "CAMPAIGN",
+  MANUAL: "MANUAL_CALL",
+};
 
 export interface PromptInput {
   salon: { name: string; businessType: string | null; country: string | null; timezone: string | null };
@@ -25,6 +67,12 @@ export interface PromptInput {
   toolNames: string[];
   /** When the call is (default: now). */
   now?: Date;
+  /** Phase 13: a returning client's memory (customer-memory.ts): the prompt block and the welcome-back greeting. */
+  memory?: { context: string; greeting: string | null } | null;
+  /** Phase 13: several clients share the caller's phone (review log #3): what the AI must ask first. */
+  sharedPhone?: string | null;
+  /** Phase 13: a call the AI places: why, in a sentence for the model, and the client it is for. */
+  outbound?: { reason: OutboundReason; description: string | null; clientName: string | null } | null;
 }
 
 /** "Today is Tuesday 2026-12-08, 14:05 in the salon's time zone (America/Toronto); …", as the WhatsApp bot says it. */
@@ -42,7 +90,7 @@ export interface CallPrompt {
   greeting: string;
 }
 
-/** The platform's default inbound prompts (the agent's migration, English). */
+/** The platform's default prompts (the agent's migration, English; outbound ones not in it are ours, see OutboundPromptType). */
 export const TEMPLATES: Record<PromptType, string> = {
   INBOUND_RECEPTIONIST:
     "You are {{agent_name}}, an AI employee for {{company_name}}. This is an inbound call. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Welcome the caller naturally, understand what they need, answer using business knowledge, and help book appointments when appropriate.",
@@ -50,6 +98,34 @@ export const TEMPLATES: Record<PromptType, string> = {
     "You are {{agent_name}}, a helpful support-focused AI employee for {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Use customer memory naturally when available. Do not mention internal systems. Clarify the issue and provide concise next steps.",
   INBOUND_BOOKING:
     "You are {{agent_name}}, the appointment booking AI employee for {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Confirm the requested service, preferred time, contact details, and book only after the customer agrees.",
+  APPOINTMENT_REMINDER:
+    "You are {{agent_name}}, calling from {{company_name}}. This is an appointment reminder. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Mention the appointment first, confirm whether the time still works, and help reschedule if needed.",
+  REVIEW_REQUEST:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Thank the customer for their recent service and ask for feedback. If the experience was poor, collect the issue and offer follow-up instead of pushing for a review.",
+  RE_ENGAGEMENT:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Reconnect politely, avoid overusing old details, ask if the customer still needs help, and offer a clear next step.",
+  OUTBOUND_LEAD_QUALIFICATION:
+    "You are {{agent_name}}, an AI sales representative for {{company_name}}. This is an outbound call that you initiated. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. First confirm you are speaking with {{lead_name}}. Never thank the customer for calling. Explain the reason for calling, qualify interest naturally, and book an appointment or demo when the customer agrees.",
+  NO_SHOW_FOLLOW_UP:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. The customer missed their appointment. Say you missed them without blame, check they are well, and offer to book a new time.",
+  REBOOK_DUE:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. The customer's service is due again. Mention it briefly, ask if they would like to book, and offer times without pressure.",
+  WAITLIST_OFFER:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. A time the customer was waiting for has come free and is held for them. Offer it clearly, and book it only if they accept; if they decline, thank them and say they stay on the waitlist.",
+  MISSED_CALL_CALLBACK:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. The customer called and nobody could answer. Apologise briefly for missing their call and ask how you can help.",
+  STAFF_ABSENCE_RESCHEDULE:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. The customer's stylist can no longer see them at the booked time. Apologise, and offer another stylist at the same time or another time; change the booking only after they agree.",
+  PAYMENT_DUE:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. A payment or deposit is due. Explain politely what is due, offer to send the payment link, and never take card details on the call.",
+  PACKAGE_EXPIRY:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. The customer's package or membership is ending soon. Let them know, and offer to book their remaining sessions or explain how to renew.",
+  BIRTHDAY_OFFER:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Wish the customer a happy birthday warmly, mention the salon's birthday offer if the instructions give one, and offer to book.",
+  CAMPAIGN:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. Share the salon's news or offer briefly, ask if the customer is interested, and offer to book. Stop at once if they are not interested.",
+  MANUAL_CALL:
+    "You are {{agent_name}}, calling from {{company_name}}. Agent-specific business instructions are the source of truth: {{agent_system_prompt}}. The salon asked you to call this customer. Explain the reason for calling and help with the next step.",
 };
 
 /** The platform's default global blocks, in their order (the agent's migration). */
@@ -88,11 +164,12 @@ const lines = (pairs: Array<[string, string | null | undefined]>) =>
     .join("\n");
 
 export function buildCallPrompt(input: PromptInput): CallPrompt {
-  const promptType = resolvePromptType(input.caller);
+  const promptType: PromptType = input.outbound ? OUTBOUND_PROMPT[input.outbound.reason] : resolvePromptType(input.caller);
   const values: Record<string, string> = {
     company_name: input.salon.name,
     agent_name: input.agent.name,
     agent_system_prompt: input.agent.persona?.trim() || AGENT_PROMPT_DEFAULT,
+    lead_name: input.outbound?.clientName?.trim() || input.caller?.name?.trim() || "the customer",
   };
   const interpolate = (t: string) => t.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k: string) => values[k] ?? "");
   const workflow = [interpolate(TEMPLATES[promptType]), ...GLOBAL_BLOCKS].join("\n\n");
@@ -106,10 +183,16 @@ export function buildCallPrompt(input: PromptInput): CallPrompt {
     ["Timezone", input.salon.timezone],
   ]);
   const salonLayer = [salon, input.salon.timezone ? todayLine(input.salon.timezone, input.now ?? new Date()) : ""].filter(Boolean).join("\n");
-  const caller = lines([
-    ["Customer name", input.caller?.name],
-    ["Appointment time", input.caller?.upcomingAppointment],
-  ]);
+  const caller = [
+    lines([
+      ["Customer name", input.caller?.name],
+      ["Appointment time", input.caller?.upcomingAppointment],
+      ["Reason for this call", input.outbound?.description],
+    ]),
+    input.sharedPhone ?? "",
+  ]
+    .filter(Boolean)
+    .join("\n");
   const has = new Set(input.toolNames);
   const toolRules = [
     has.has("book_appointment")
@@ -131,15 +214,54 @@ export function buildCallPrompt(input: PromptInput): CallPrompt {
     languageInstruction(input.agent.language),
   ].join("\n");
 
-  const instructions = [salonLayer, agentRole, workflow, caller, toolRules, finalRules]
+  // The agent's layer order: … lead/customer context, tool instructions, memory and knowledge, final output rules.
+  const instructions = [salonLayer, agentRole, workflow, caller, toolRules, input.memory?.context ?? "", finalRules]
     .map((l) => l.trim())
     .filter(Boolean)
     .join("\n\n");
-  const greeting = [
+  const greeting = input.outbound
+    ? buildOutboundGreeting(input)
+    : [
+        languageInstruction(input.agent.language),
+        input.agent.greeting?.trim() ? input.agent.greeting.trim() : "Greet the caller briefly and ask how you can help.",
+        // A returning client (the agent's personalizedGreeting), after the salon's own greeting.
+        input.memory?.greeting ?? "",
+        "Do not mention internal setup, tools, or system details.",
+        "Complete the sentence before stopping. Keep the greeting to one or two short sentences.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+  return { promptType, instructions, greeting };
+}
+
+/**
+ * The first words of a call the AI places: the agent's buildStartupGreetingInstructions (outbound) and
+ * outboundStartupGreeting, unchanged in wording: a reminder (with a booking ahead) and a feedback call introduce
+ * themselves at once; any other call first checks it reached the right person, then gives the reason.
+ */
+export function buildOutboundGreeting(input: PromptInput): string {
+  const o = input.outbound!;
+  const company = input.salon.name || "the business";
+  const agent = input.agent.name || "the AI assistant";
+  const person = o.clientName?.trim() || "the right person";
+  const reason = o.description?.trim();
+  let opening: string;
+  if (o.reason === "REMINDER" && input.caller?.upcomingAppointment) opening = `Start by saying: "Hello ${person}, this is ${agent} from ${company}. I'm calling to remind you about your appointment."`;
+  else if (o.reason === "FEEDBACK") opening = `Start by saying: "Hello ${person}, this is ${agent} from ${company}. I hope your recent service went well."`;
+  else
+    opening = [
+      `Start by confirming the correct person only: "Hello, may I speak with ${person}?"`,
+      "After asking that question, stop speaking and wait for the caller's response.",
+      `Do not introduce yourself, explain the reason, or continue the pitch until the caller confirms they are ${person} or asks who is calling.`,
+      `Only after confirmation, introduce yourself: "Hi ${person}, this is ${agent} calling from ${company}."`,
+      reason ? `Then briefly explain this reason for calling: ${reason}` : "Then briefly explain why you are calling.",
+    ].join(" ");
+  return [
     languageInstruction(input.agent.language),
-    input.agent.greeting?.trim() ? input.agent.greeting.trim() : "Greet the caller briefly and ask how you can help.",
+    opening,
+    "This is an outbound call that you initiated.",
+    'Never thank the customer for calling. Never ask "How may I help you?" Never say "Welcome to".',
     "Do not mention internal setup, tools, or system details.",
     "Complete the sentence before stopping. Keep the greeting to one or two short sentences.",
   ].join(" ");
-  return { promptType, instructions, greeting };
 }

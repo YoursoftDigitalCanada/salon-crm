@@ -13,12 +13,30 @@ const ROLES = [
   { name: "app_admin", password: process.env.APP_ADMIN_PASSWORD ?? "app_admin_local", attrs: "LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE" },
 ];
 
+// Several test suites run this at the same moment (turbo runs them in parallel). Roles are shared by the whole server,
+// so two runs can update the same role at once and Postgres refuses one ("tuple concurrently updated", or a duplicate
+// on CREATE): try again a few times; the end state is the same either way.
+const RACE = /tuple concurrently updated|already exists|duplicate key value/;
+async function withRetry(fn) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (attempt >= 5 || !RACE.test(String(e?.message))) throw e;
+      await new Promise((r) => setTimeout(r, 100 * attempt + Math.floor(Math.random() * 100)));
+    }
+  }
+}
+
 const admin = new pg.Client({ connectionString: url });
 await admin.connect();
 for (const r of ROLES) {
-  const exists = (await admin.query("select 1 from pg_roles where rolname = $1", [r.name])).rowCount;
-  const verb = exists ? "ALTER" : "CREATE";
-  await admin.query(`${verb} ROLE ${r.name} WITH ${r.attrs} PASSWORD '${r.password.replace(/'/g, "''")}'`);
+  const verb = await withRetry(async () => {
+    const exists = (await admin.query("select 1 from pg_roles where rolname = $1", [r.name])).rowCount;
+    const v = exists ? "ALTER" : "CREATE";
+    await admin.query(`${v} ROLE ${r.name} WITH ${r.attrs} PASSWORD '${r.password.replace(/'/g, "''")}'`);
+    return v;
+  });
   console.log(`${verb.toLowerCase()}d role ${r.name}`);
 }
 for (const db of DATABASES) {

@@ -29,12 +29,15 @@ export interface SendResult {
 /** Calls a provider; a network failure or a 5xx/429 is retryable, any other 4xx is not. */
 export async function call(fetchImpl: Fetch, provider: string, url: string, init: Parameters<Fetch>[1]): Promise<{ status: number; json: unknown }> {
   let res: Awaited<ReturnType<Fetch>>;
+  let text: string;
   try {
     res = await fetchImpl(url, init);
+    // Reading the body is inside too: a timeout while it arrives is as unknown an outcome as no answer at all.
+    text = await res.text();
   } catch (err) {
-    throw new ChannelError(`${provider} could not be reached: ${(err as Error).message}`, true);
+    // No (whole) answer (a network error or our timeout): the provider may or may not have acted on it.
+    throw new ChannelError(`${provider} could not be reached: ${(err as Error).message}`, true, UNREACHABLE);
   }
-  const text = await res.text();
   let json: unknown = null;
   try {
     json = text ? JSON.parse(text) : null;
@@ -43,5 +46,8 @@ export async function call(fetchImpl: Fetch, provider: string, url: string, init
   }
   return { status: res.status, json };
 }
+
+/** ChannelError.code when the provider never answered (network error, timeout): its outcome is unknown. */
+export const UNREACHABLE = "unreachable";
 
 export const retryableStatus = (status: number) => status >= 500 || status === 429;

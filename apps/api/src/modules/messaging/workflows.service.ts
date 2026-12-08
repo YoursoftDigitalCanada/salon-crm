@@ -16,6 +16,9 @@ import { isMarketingEvent, isNoticeEvent, localDate, localToInstant, messageLoca
 import { type OutboundReason, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import {
   BEFORE_END_TRIGGERS,
+  CALL_REASON_TRIGGERS,
+  callReasonAllowed,
+  callReasonToOutbound,
   WORKFLOW_PRESETS,
   type WorkflowCondition,
   type WorkflowMessage,
@@ -34,6 +37,7 @@ import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { ChannelsService } from "../channels/channels.service";
+import { queueOutboundCallTx } from "../outbound/outbound.service";
 import { clientChannels, visitWhen } from "./events.service";
 import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
@@ -110,18 +114,29 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
 
   /** A visit was finished: start the salon's switched-on workflows for it. Never throws. */
   async visitCompleted(tenantId: string, appointmentId: string, now = Date.now()): Promise<number> {
+    return this.appointmentEvent(tenantId, appointmentId, "appointment.completed", now);
+  }
+
+  /** A booking was marked as a no-show (Phase 13): start the salon's `appointment.no_show` workflows, once per booking. Never throws. */
+  async noShow(tenantId: string, appointmentId: string, now = Date.now()): Promise<number> {
+    return this.appointmentEvent(tenantId, appointmentId, "appointment.no_show", now);
+  }
+
+  private async appointmentEvent(tenantId: string, appointmentId: string, trigger: "appointment.completed" | "appointment.no_show", now: number): Promise<number> {
     try {
+      const status = trigger === "appointment.completed" ? "completed" : "no_show";
       const ids = await withTenant(this.prisma, tenantId, async (tx) => {
         if (!(await this.open(tx, tenantId))) return [];
-        const a = await tx.appointment.findFirst({ where: { tenantId, id: appointmentId, deletedAt: null, status: "completed" }, select: { clientId: true } });
+        const a = await tx.appointment.findFirst({ where: { tenantId, id: appointmentId, deletedAt: null, status }, select: { clientId: true } });
         if (!a?.clientId) return [];
-        const flows = await tx.workflow.findMany({ where: { tenantId, triggerType: "appointment.completed", isActive: true, deletedAt: null }, select: { id: true } });
+        const flows = await tx.workflow.findMany({ where: { tenantId, triggerType: trigger, isActive: true, deletedAt: null }, select: { id: true } });
+        // One run per workflow and booking (the run key; a different workflow per trigger, so the keys can't meet).
         return this.start(tx, tenantId, flows.map((f) => ({ workflowId: f.id, subjectType: "appointment", subjectId: appointmentId, runKey: appointmentId })), now);
       });
       for (const id of ids) await this.advance(tenantId, id, now);
       return ids.length;
     } catch (err) {
-      this.log.warn(`workflows for visit ${appointmentId} not started: ${String(err)}`);
+      this.log.warn(`workflows for ${trigger} ${appointmentId} not started: ${String(err)}`);
       return 0;
     }
   }
@@ -312,20 +327,33 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
                 if (r.id) ids.push(r.id);
                 note(i, r.id ? "sent" : "skipped", r.detail);
               } else if (s.type === "ai_call") {
-                // Queued for the voice agent (Phase 13), which dials what is pending; until then it waits there (MOCKED).
+                // Queued for the voice agent (Phase 13): voice.dial places it (calling hours, DND, consent, retries).
+                // Once per run and step (a step run again after a crash doesn't queue a second call).
                 const c = subject.client;
-                if (!c.phoneE164) note(i, "skipped", "no_contact");
+                // Review item 12: the reason must still suit the trigger when the step runs (a workflow saved before the
+                // rule, or edited around it), not only when it is saved.
+                if (!callReasonAllowed(s.reason, w.triggerType as WorkflowTrigger)) note(i, "skipped", CALL_REASON_TRIGGERS[s.reason].message);
+                else if (!c.phoneE164?.startsWith("+")) note(i, "skipped", "no_contact");
                 else {
-                  await tx.outboundCall.create({
-                    data: { tenantId, clientId: c.id, reason: s.reason.toUpperCase() as OutboundReason, refType: "workflow_run", refId: runId, workflowRunId: runId, scheduledAt: new Date(now) },
+                  await queueOutboundCallTx(tx, tenantId, {
+                    clientId: c.id,
+                    reason: callReasonToOutbound(s.reason) as OutboundReason,
+                    source: "workflow",
+                    refType: "workflow_run",
+                    refId: runId,
+                    workflowRunId: runId,
+                    dedupeKey: `wf:${runId}:${i}:call`,
+                    scheduledAt: new Date(now),
                   });
                   note(i, "call_queued", s.reason);
                 }
               } else if (s.type === "create_task") {
-                await tx.task.create({
-                  data: { tenantId, title: s.title, clientId: subject.client.id, appointmentId: subject.appointment?.id ?? null, dueAt: s.dueInHours === null ? null : new Date(now + s.dueInHours * 3_600_000) },
+                // Review item 17: once per run and step, as the call step (a step run again makes no second task).
+                const made = await tx.task.createMany({
+                  data: [{ tenantId, title: s.title, clientId: subject.client.id, appointmentId: subject.appointment?.id ?? null, dueAt: s.dueInHours === null ? null : new Date(now + s.dueInHours * 3_600_000), dedupeKey: `wf:${runId}:${i}:task` }],
+                  skipDuplicates: true,
                 });
-                note(i, "task", s.title);
+                note(i, made.count ? "task" : "skipped", made.count ? s.title : "task_exists");
               }
             } catch (err) {
               note(i, "failed", err instanceof Error ? err.message.slice(0, 200) : String(err));

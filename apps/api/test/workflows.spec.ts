@@ -350,3 +350,113 @@ describe("the rebooking reminder", () => {
     expect(bad.body.error.fields).toEqual({ "steps.0.event": ["A rebooking reminder can only follow a service being due again"] });
   });
 });
+
+describe("AI call steps for every outbound reason (Phase 13)", () => {
+  it("queues the call for voice.dial with the workflow as its source, once per run and step", async () => {
+    const s = await salonIn(h);
+    const made = await call(h, "POST", "/workflows", {
+      token: s.token,
+      body: { name: "Calls after the visit", triggerType: "appointment.completed", isActive: true, steps: [{ type: "ai_call", reason: "payment_due" }, { type: "ai_call", reason: "manual" }, { type: "ai_call", reason: "lead_follow_up" }] },
+    });
+    expect(made.status).toBe(201);
+    const c = await client(s, { phone: phone() });
+    await complete(s, await visit(s, c));
+    const runs = await runsOf(s, made.body.id);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["call_queued", "payment_due"], ["call_queued", "manual"], ["call_queued", "lead_follow_up"], ["done", undefined]]);
+    const rows = await q("SELECT reason::text, source, ref_type, dedupe_key, status::text FROM outbound_calls WHERE tenant_id = $1 ORDER BY dedupe_key", [s.tenantId]);
+    expect(rows.map((r) => [r.reason, r.source, r.ref_type, r.status])).toEqual([
+      ["PAYMENT_DUE", "workflow", "workflow_run", "pending"],
+      ["MANUAL", "workflow", "workflow_run", "pending"],
+      ["LEAD_FOLLOW_UP", "workflow", "workflow_run", "pending"],
+    ]);
+    expect(rows.map((r) => r.dedupe_key)).toEqual([0, 1, 2].map((i) => expect.stringMatching(new RegExp(`^wf:[0-9a-f-]{36}:${i}:call$`))));
+  });
+
+  it("refuses a reason its trigger can't name, and the ones the system calls by itself", async () => {
+    const s = await salonIn(h);
+    const bad = await call(h, "POST", "/workflows", {
+      token: s.token,
+      body: {
+        name: "Bad",
+        triggerType: "client.birthday",
+        steps: [
+          { type: "ai_call", reason: "birthday" },
+          { type: "ai_call", reason: "rebook_due" },
+          { type: "ai_call", reason: "reminder" },
+          { type: "ai_call", reason: "waitlist_offer" },
+          { type: "ai_call", reason: "missed_call_callback" },
+          { type: "ai_call", reason: "staff_absence_reschedule" },
+          { type: "ai_call", reason: "campaign" },
+        ],
+      },
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fields).toEqual({
+      "steps.1.reason": ["A rebooking call can only follow a service being due again"],
+      "steps.2.reason": ["Reminder calls go out by themselves when a WhatsApp reminder isn't answered"],
+      "steps.3.reason": ["Waitlist offers go from the waitlist, one client at a time"],
+      "steps.4.reason": ["Missed calls are called back by themselves"],
+      "steps.5.reason": ["Clients of an absent stylist are called by themselves"],
+    });
+  });
+});
+
+describe("Phase 13 review: steps checked when they run", () => {
+  it("an AI call step whose reason its trigger doesn't allow is skipped when it runs, with the rule's words (item 12)", async () => {
+    const s = await salonIn(h);
+    // Saved before the rule (or around it): straight into the table.
+    const [w] = await q(
+      `INSERT INTO workflows (tenant_id, name, trigger_type, steps, is_active) VALUES ($1, 'Old', 'appointment.completed', $2::jsonb, true) RETURNING id`,
+      [s.tenantId, JSON.stringify([{ type: "ai_call", reason: "birthday" }, { type: "ai_call", reason: "feedback" }])],
+    );
+    const c = await client(s, { phone: phone() });
+    await complete(s, await visit(s, c));
+    const runs = await runsOf(s, w.id);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["skipped", "A birthday call can only follow a birthday"], ["call_queued", "feedback"], ["done", undefined]]);
+    expect(await q("SELECT reason::text FROM outbound_calls WHERE tenant_id = $1", [s.tenantId])).toEqual([{ reason: "FEEDBACK" }]);
+  });
+
+  it("a task step run again makes no second task (item 17: wf:<run>:<step>:task)", async () => {
+    const s = await salonIn(h);
+    const w = await call(h, "POST", "/workflows", { token: s.token, body: { name: "Task", triggerType: "appointment.completed", isActive: true, steps: [{ type: "create_task", title: "Ring about the colour", dueInHours: null }] } });
+    expect(w.status).toBe(201);
+    const c = await client(s, { phone: phone() });
+    await complete(s, await visit(s, c));
+    const [run] = await q("SELECT id FROM workflow_runs WHERE workflow_id = $1", [w.body.id]);
+    // The run is run again from its task step (as after a crash between the task and the run's own save).
+    await q("UPDATE workflow_runs SET status = 'queued', current_step = 0, next_run_at = now() WHERE id = $1", [run.id]);
+    await wf.advance(s.tenantId, run.id);
+    const tasks = await q("SELECT title, dedupe_key FROM tasks WHERE tenant_id = $1", [s.tenantId]);
+    expect(tasks).toEqual([{ title: "Ring about the colour", dedupe_key: `wf:${run.id}:0:task` }]);
+    const runs = await runsOf(s, w.body.id);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["task", "Ring about the colour"], ["done", undefined], ["skipped", "task_exists"], ["done", undefined]]);
+  });
+});
+
+describe("the no-show trigger (Phase 13)", () => {
+  it("marking a booking a no-show runs the salon's no-show workflow once and queues one NO_SHOW call", async () => {
+    const s = await salonIn(h);
+    const made = await call(h, "POST", "/workflows", { token: s.token, body: { name: "After a no-show", triggerType: "appointment.no_show", isActive: true, steps: [{ type: "ai_call", reason: "no_show" }] } });
+    expect(made.status).toBe(201);
+    // A no-show call can't follow a finished visit.
+    const bad = await call(h, "POST", "/workflows", { token: s.token, body: { name: "Bad", triggerType: "appointment.completed", steps: [{ type: "ai_call", reason: "no_show" }] } });
+    expect(bad.body.error.fields).toEqual({ "steps.0.reason": ["A no-show call can only follow a missed visit"] });
+    const c = await client(s, { phone: phone() });
+    const id = await visit(s, c);
+    await q("UPDATE appointments SET starts_at = starts_at - interval '30 days', ends_at = ends_at - interval '30 days' WHERE id = $1", [id]);
+    await q("UPDATE appointment_items SET starts_at = starts_at - interval '30 days', ends_at = ends_at - interval '30 days' WHERE appointment_id = $1", [id]);
+    expect((await call(h, "POST", `/appointments/${id}/no-show`, { token: s.token, body: {} })).body.status).toBe("no_show");
+    const runs = await runsOf(s, made.body.id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.log.map((l) => [l.outcome, l.detail])).toEqual([["call_queued", "no_show"], ["done", undefined]]);
+    const rows = await q("SELECT client_id, reason::text, source, ref_type, status::text FROM outbound_calls WHERE tenant_id = $1", [s.tenantId]);
+    expect(rows).toEqual([{ client_id: c, reason: "NO_SHOW", source: "workflow", ref_type: "workflow_run", status: "pending" }]);
+    // Once per booking: asked again, nothing new.
+    expect(await wf.noShow(s.tenantId, id)).toBe(0);
+    expect(await q("SELECT count(*)::int AS n FROM outbound_calls WHERE tenant_id = $1", [s.tenantId])).toEqual([{ n: 1 }]);
+    // A finished visit doesn't start it.
+    const other = await visit(s, c, "12:00");
+    await complete(s, other);
+    expect(await runsOf(s, made.body.id)).toHaveLength(1);
+  });
+});

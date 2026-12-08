@@ -7,6 +7,7 @@ import { Avatar, Card, Chip, Empty, Icon, Menu, type MenuEntry, Segmented, Selec
 import { api } from '../../lib/api'
 import { Confirm } from '../settings/common'
 import { type Client, clientKeys, hueOf, useNav, useTags } from './data'
+import { Calls, CallWithAi } from './profile/Calls'
 import { Consent } from './profile/Consent'
 import { Duplicates } from './profile/Duplicates'
 import { EditClient } from './profile/EditClient'
@@ -21,7 +22,7 @@ import { Wallet } from './profile/Wallet'
 import '../../styles/pages/contacts.css'
 import './clients.css'
 
-const TABS = ['timeline', 'notes', 'files', 'consent', 'marketing', 'loyalty', 'wallet', 'packages', 'memberships', 'duplicates'] as const
+const TABS = ['timeline', 'notes', 'files', 'calls', 'consent', 'marketing', 'loyalty', 'wallet', 'packages', 'memberships', 'duplicates'] as const
 type Tab = (typeof TABS)[number]
 
 /** One client: who they are, what they're worth, and everything that happened with them. */
@@ -40,6 +41,7 @@ export default function ClientProfile({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>('timeline')
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [calling, setCalling] = useState(false)
 
   const money = useMemo(
     () =>
@@ -161,6 +163,11 @@ export default function ClientProfile({ id }: { id: string }) {
         </div>
         <div className="cl-head-actions">
           {c.optInMarketing ? <Chip tone="success">{t('clients.profile.marketingOn')}</Chip> : <Chip>{t('clients.profile.marketingOff')}</Chip>}
+          {can('calls.trigger') && c.phone ? (
+            <button type="button" className="btn" onClick={() => setCalling(true)}>
+              <Icon name="phone" size={15} /> {t('clients.calls.callWithAi')}
+            </button>
+          ) : null}
           {canEdit ? (
             <>
               <button type="button" className="btn" onClick={() => setEditing(true)}>
@@ -188,11 +195,12 @@ export default function ClientProfile({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      <Segmented label={t('clients.profile.sections')} items={TABS.filter((v) => !['marketing', 'loyalty', 'wallet', 'packages', 'memberships'].includes(v) || can('clients.view')).map((v) => ({ value: v, label: t(`clients.profile.tab.${v}`) }))} value={tab} onChange={setTab} className="cl-tabs" />
+      <Segmented label={t('clients.profile.sections')} items={TABS.filter((v) => (!['marketing', 'loyalty', 'wallet', 'packages', 'memberships'].includes(v) || can('clients.view')) && (v !== 'calls' || can('calls.listen'))).map((v) => ({ value: v, label: t(`clients.profile.tab.${v}`) }))} value={tab} onChange={setTab} className="cl-tabs" />
       <Card className="cl-tab-body" d={240}>
         {tab === 'timeline' ? <Timeline clientId={id} /> : null}
         {tab === 'notes' ? <Notes clientId={id} canEdit={canEdit} /> : null}
         {tab === 'files' ? <Files clientId={id} canEdit={canEdit} /> : null}
+        {tab === 'calls' ? <Calls clientId={id} /> : null}
         {tab === 'consent' ? <Consent clientId={id} canEdit={canEdit} /> : null}
         {tab === 'marketing' ? <Marketing clientId={id} /> : null}
         {tab === 'loyalty' ? <Loyalty clientId={id} canAdjust={can('settings.manage')} /> : null}
@@ -212,6 +220,7 @@ export default function ClientProfile({ id }: { id: string }) {
       </Card>
 
       {editing ? <EditClient client={c} onClose={() => setEditing(false)} /> : null}
+      {calling ? <CallWithAi clientId={id} name={c.name} onClose={() => setCalling(false)} onQueued={() => can('calls.listen') && setTab('calls')} /> : null}
       {deleting ? (
         <Confirm
           title={t('clients.profile.deleteTitle', { name: c.name })}

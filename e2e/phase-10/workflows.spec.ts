@@ -118,9 +118,16 @@ test("WhatsApp and AI call steps: the call reason follows the trigger; after a v
   await expect(run).toContainText("AI call: ask how the visit went: queued for the AI assistant");
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
 
-  // A birthday workflow can't ask for visit feedback.
+  // A birthday workflow can't ask for visit feedback (nor, since Phase 13's CALL_REASON_TRIGGERS, invite back or rebook:
+  // those follow their own triggers); it calls for the birthday or a general reason.
   await page.getByRole("button", { name: "Create workflow" }).click();
   await dialog.getByRole("radio", { name: "It's the client's birthday" }).click();
   await dialog.getByRole("button", { name: "AI call" }).click();
-  await expect(dialog.getByLabel("Why the AI calls").locator("option")).toHaveText(["AI call: invite them back", "AI call: book the next visit"]);
+  await expect(dialog.getByLabel("Why the AI calls").locator("option")).toHaveText([
+    "AI call: follow up on their enquiry",
+    "AI call: wish them a happy birthday",
+    "AI call: share the salon's news or offer",
+    "AI call: check in with them",
+  ]);
+  await expect(dialog.getByLabel("Why the AI calls").locator("option", { hasText: "ask how the visit went" })).toHaveCount(0);
 });

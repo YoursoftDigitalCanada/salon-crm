@@ -15,6 +15,7 @@ const loaders = {
   calendar: () => import('./calendar/index.tsx'),
   reviews: () => import('./reviews/index.tsx'),
   inbox: () => import('./inbox/InboxPage.tsx'),
+  ai: () => import('./ai/index.tsx'),
   tasks: () => import('./Tasks'),
   messages: () => import('./Messages'),
   workflows: () => import('./workflows/index.tsx'),

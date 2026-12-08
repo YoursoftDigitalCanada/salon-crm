@@ -17,3 +17,4 @@ export * from "./whatsapp";
 export * from "./workflows";
 export * from "./campaigns";
 export * from "./inbox";
+export * from "./voice-jobs";

@@ -64,6 +64,8 @@ import { BusinessController } from "./modules/business/business.controller";
 import { BusinessService } from "./modules/business/business.service";
 import { StorageModule } from "./modules/storage/storage.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
+import { CallsModule } from "./modules/calls/calls.module";
+import { PhoneNumbersModule } from "./modules/phone-numbers/phone-numbers.module";
 import {
   DevPayController,
   PaymentsController,
@@ -156,6 +158,8 @@ export class AppModule {
         SmsModule,
         StorageModule,
         KnowledgeModule,
+        CallsModule,
+        PhoneNumbersModule,
       ],
       controllers: [
         HealthController,

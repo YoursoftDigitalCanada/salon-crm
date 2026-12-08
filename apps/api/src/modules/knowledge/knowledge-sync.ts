@@ -5,7 +5,7 @@
 // categories: CatalogController; branches, hours, closures, booking settings: SetupController; the salon's name and
 // address: BusinessController; who does which service at what price: StaffController; the first-run wizard:
 // OnboardingController; a payment account connected or removed, which decides whether deposits are taken:
-// PaymentsController), a sync of that salon is queued. A new salon (sign-up, POST /auth/register, or another salon,
+// PaymentsController; the salon's FAQs: FaqController, Phase 13), a sync of that salon is queued. A new salon (sign-up, POST /auth/register, or another salon,
 // POST /tenants) gets its first sync too: those answer with a session in the new salon, whose id is read from it. It is caught on the way out of the request (an interceptor)
 // rather than added to each of those services, so the services stay as they are and a new route on those screens is
 // covered without remembering to. The interceptor only queues; the save has already been committed and its answer
@@ -35,6 +35,7 @@ import { PaymentsController } from "../payments/payments.controller";
 import { SetupController } from "../setup/setup.controller";
 import { StaffController } from "../staff/staff.controller";
 import { EmbeddingUnavailableError } from "./embeddings";
+import { FaqController } from "./faq.controller";
 import { KnowledgeService } from "./knowledge.service";
 
 const QUEUE = "knowledge";
@@ -44,12 +45,17 @@ interface Job {
 }
 
 /** The screens whose saves change what the knowledge says. */
-export const KNOWLEDGE_SOURCES: ReadonlySet<Type> = new Set<Type>([CatalogController, SetupController, BusinessController, StaffController, OnboardingController, PaymentsController]);
+export const KNOWLEDGE_SOURCES: ReadonlySet<Type> = new Set<Type>([CatalogController, SetupController, BusinessController, StaffController, OnboardingController, PaymentsController, FaqController]);
 /** The routes that make a salon (class, handler name); each answers with a session whose `tenant.id` is the new salon. */
 const NEW_SALON: ReadonlyArray<[Type, string]> = [
   [AuthController, "register"],
   [MeController, "createTenant"],
 ];
+
+/** How far back `waiting` looks for a job of the salon not finished yet. */
+const SYNC_LOOKBACK_MS = 120_000;
+const MAX_LOOKBACK_WINDOWS = 24;
+const PENDING_STATES = new Set(["delayed", "waiting", "prioritized", "waiting-children", "active"]);
 
 @Injectable()
 export class KnowledgeSyncQueue implements OnModuleInit, OnModuleDestroy {
@@ -84,10 +90,21 @@ export class KnowledgeSyncQueue implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** The salon's syncs waiting to run (for tests and support). */
+  /**
+   * The salon's syncs waiting or running (the Knowledge base page; tests and support). Looked up by job id, which names
+   * the salon and its window (`kick`), so other salons' jobs are never read: the window being filled and the windows
+   * of the last SYNC_LOOKBACK_MS (a job whose delay is over but no worker took yet, or one running). A job older than
+   * that still running shows through KnowledgeService.isRunning instead.
+   */
   async waiting(tenantId: string): Promise<number> {
-    const jobs = (await this.q?.queue.getJobs(["delayed", "waiting"])) ?? [];
-    return jobs.filter((j) => j.data.tenantId === tenantId).length;
+    const q = this.q?.queue;
+    if (!q) return 0;
+    const window = Math.max(1000, this.env.KNOWLEDGE_SYNC_DELAY_MS);
+    const end = Math.ceil((Date.now() + 1) / window) * window;
+    const back = Math.min(MAX_LOOKBACK_WINDOWS, Math.ceil(SYNC_LOOKBACK_MS / window));
+    const ids = Array.from({ length: back + 2 }, (_, k) => `kb-${tenantId}-${end + window - k * window}`);
+    const states = await Promise.all(ids.map(async (id) => (await q.getJob(id))?.getState() ?? null));
+    return states.filter((s) => s !== null && PENDING_STATES.has(s)).length;
   }
 
   private async run(tenantId: string) {

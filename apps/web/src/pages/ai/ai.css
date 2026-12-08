@@ -1,0 +1,73 @@
+/* AI & Calls (Phase 13). The theme has no AI pages: these rules copy the inventory and settings lists' own
+   (inventory.css .inv-tabs / .inv-filters / .inv-table, contacts drawer .dr-*, messages .ms-*). */
+.ai-tabs {
+  margin-bottom: 14px;
+}
+.ai-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.ai-filters > :first-child {
+  flex: 1;
+  min-width: 220px;
+}
+.ai-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.ai-table td small {
+  display: block;
+}
+.ai-name {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.ai-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}
+.ai-transcript {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.ai-audio {
+  width: 100%;
+  margin: 0 0 12px;
+}
+.ai-doc {
+  flex-wrap: wrap;
+}
+.ai-chunks {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-chunks li {
+  white-space: pre-wrap;
+  font-size: 13px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.ai-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}

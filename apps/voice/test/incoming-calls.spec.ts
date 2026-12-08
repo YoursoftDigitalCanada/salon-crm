@@ -209,8 +209,11 @@ describe("a call to a salon's Twilio number", () => {
   });
 
   it("is not answered by the AI on a forward-only number, a number without an agent, an unknown number, from the salon's own number, or for a call the AI makes", async () => {
+    // Phase 13: a forward-only number now rings the salon's own phone (<Dial>), still never the AI (inbound-modes.spec.ts).
+    const fwd = await twilioHook({ CallSid: nextSid(), From: "+14165550103", To: GLOW_FWD });
+    expect(fwd.body).toContain(">+15145550000</Dial>");
+    expect(fwd.body).not.toContain("<Stream");
     const cases: Array<Record<string, string>> = [
-      { From: "+14165550103", To: GLOW_FWD },
       { From: "+14165550103", To: GLOW_NO_AGENT },
       { From: "+14165550103", To: "+15145559999" },
       { From: GLOW_NUMBER, To: GLOW_NUMBER },

@@ -13,12 +13,16 @@
 // The dashboard's browser test call (review log #74, step 6; ours, the agent has none) starts the same way: the API
 // saves the call (provider `browser`) and signs a short-lived ticket for it (@salon/server-kit browser-test-token.ts);
 // `browserSession` checks that ticket and the call, and `begin` is the phone calls' own (in progress, the AI, the end).
-import { type PrismaClient, pgErrorCode, PG, tenantByPhoneNumber, type Tx, withTenant } from "@salon/db";
+import { type OutboundReason, type PrismaClient, pgErrorCode, PG, tenantByPhoneNumber, type Tx, withTenant } from "@salon/db";
+import { type CallSegment, OUTBOUND_RETRY_AFTER_MS } from "@salon/shared";
 import { verifyTwilioSignature } from "@salon/channels";
 import { readBrowserTestTicket } from "@salon/server-kit";
 import type { CallLeg } from "../realtime/call";
 import type { CallProvider, MediaProvider, StreamCall, StreamSession } from "../telephony/media-streams";
-import { connectStreamTwiml, exotelStreamUrl, twilioStreamUrl, unavailableTwiml } from "../telephony/twiml";
+import type { VoiceMessageJob } from "@salon/shared";
+import { connectStreamTwiml, dialForwardTwiml, exotelStreamUrl, hangupTwiml, twilioStreamUrl, unavailableTwiml } from "../telephony/twiml";
+import { salonOpenNow } from "./salon-hours";
+import type { VoiceJobs } from "./voice-jobs";
 import { normalizeE164 } from "./e164";
 import { exotelSignatureHeader, exotelSignatureValid, type Params } from "./signatures";
 import type { StreamTokens } from "./stream-tokens";
@@ -47,14 +51,60 @@ export interface CallContext {
   /** The provider's id for the call (Twilio's CallSid), to change what the call does (transfer). */
   providerCallSid: string | null;
   agent: CallAgent;
-  /** Saves how the call ended (once; later calls do nothing). */
+  /** Saves how the call ended (once; later calls do nothing), then hands the call to the post-call pipeline. */
   finish(reason: string): Promise<void>;
+  /** A finished turn of the caller or the AI, kept for the post-call pipeline (Phase 13). */
+  transcript?(t: { speaker: "caller" | "agent"; text: string; at: Date }): void;
+  /** A call the AI places (Phase 13): why, for the outbound prompt. */
+  outbound?: { id: string; reason: OutboundReason; clientId: string; refType: string | null; refId: string | null } | null;
 }
 
 /** Starts the AI receptionist on a connected call. */
 export type CallStarter = (ctx: CallContext, leg: CallLeg) => Promise<StreamCall>;
 
 export class BadWebhookError extends Error {}
+
+/** Twilio's <Dial> action callback (Phase 13). */
+export const DIAL_RESULT_PATH = "/api/v1/twilio/dial-result";
+/** A missed call's AI callback waits this long (PLAN.md §9 voice.missed_call: "an AI callback after 5 min"). */
+export const MISSED_CALLBACK_DELAY_MS = 5 * 60_000;
+/** What a caller hears when nobody (and no AI) could take the call. */
+/** At most this many turns of a call are kept for the post-call pipeline. */
+const MAX_SEGMENTS = 500;
+export const MISSED_MESSAGE = "Sorry we missed your call. We will get back to you shortly.";
+/**
+ * What a call the AI places says to an answering machine: the agent's outbound-call.service.ts handleVoicemail message
+ * (its "LEAVE_MESSAGE" mode, through twilio-outbound-call.provider.ts leaveVoicemailOrHangUp), verbatim.
+ */
+export const VOICEMAIL_MESSAGE = "Hi, this is a quick follow-up. Please call us back when you have a moment. Thank you.";
+
+/** The agent's isMachineAnswer (outbound-call.types.ts): Twilio's AnsweredBy machine_start / machine_end_* (and fax). */
+export function isMachineAnswer(answeredBy?: string | null): boolean {
+  const a = answeredBy?.toLowerCase().trim() ?? "";
+  return a.startsWith("machine") || a === "fax";
+}
+
+/**
+ * A caller who withheld their number (review item 11). Twilio's TwiML reference (twilio.com/docs/voice/twiml, the
+ * From parameter, read 2026-12-08) says a withheld or unavailable caller ID may come as a string containing words such
+ * as "anonymous" or "unknown"; anything that is not an E.164 number is treated so. Carriers are also known to send
+ * these numbers for withheld callers: +266696687 (ANONYMOUS), +7378742833 (RESTRICTED), +2562533 (BLOCKED) and
+ * +8656696 (UNKNOWN) — to be confirmed: not found in Twilio's documentation.
+ */
+export const WITHHELD_CALLER_IDS = ["+266696687", "+7378742833", "+2562533", "+8656696"] as const;
+export function isWithheldCaller(from: string | null | undefined): boolean {
+  const f = (from ?? "").trim();
+  if (!/^\+[1-9]\d{4,14}$/.test(f)) return true;
+  return (WITHHELD_CALLER_IDS as readonly string[]).includes(f);
+}
+
+/** A client in a household with other (live) members shares the phone (review log #3): calls aren't put on their file. */
+export async function onSharedPhone(tx: Tx, tenantId: string, client: { householdId: string | null }): Promise<boolean> {
+  if (!client.householdId) return false;
+  return (await tx.client.count({ where: { tenantId, householdId: client.householdId, deletedAt: null } })) > 1;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A salon that takes calls: the statuses the API serves its public pages in (PublicService's OPEN), not deleted. */
 const OPEN = ["trial", "active", "past_due", "read_only"];
@@ -75,6 +125,8 @@ export interface IncomingCallsDeps {
   internalToken?: string;
   now?: () => Date;
   routingCacheTtlMs?: number;
+  /** Phase 13: the post-call pipeline and messages about calls (voice-jobs.ts). Without it, nothing is handed on. */
+  jobs?: VoiceJobs;
 }
 
 interface Inbound {
@@ -129,51 +181,278 @@ export class IncomingCalls {
     return exotelSignatureValid(this.d.exotelSecret, { url: this.webhookUrl("exotel"), params: req.params, rawBody: req.rawBody, signature: exotelSignatureHeader(req.headers) });
   }
 
-  /** What to tell the provider: stream the call to us, or sorry and hang up. */
+  /** What to tell the provider: stream the call to us, ring the salon first, or sorry and hang up. */
   async answer(provider: MediaProvider, body: Params): Promise<string> {
     const input = parseIncoming(provider, body);
     if (input.direction?.toLowerCase().startsWith("outbound")) return unavailableTwiml();
     const country = provider === "exotel" ? "IN" : "US";
     const called = normalizeE164(input.to, country);
     const caller = normalizeE164(input.from, country) ?? input.from;
-    if (!called || !this.d.starter) return unavailableTwiml();
+    if (!called) return unavailableTwiml();
     const tenantId = await this.route(called);
     if (!tenantId) return unavailableTwiml();
 
-    const callId = await withTenant(this.d.prisma, tenantId, async (tx) => {
+    const plan = await withTenant(this.d.prisma, tenantId, async (tx) => {
       if (!(await salonOpen(tx, tenantId))) return null;
       const number = await tx.phoneNumber.findFirst({ where: { e164: called, deletedAt: null }, include: { agent: true } });
-      if (!number || number.status !== "active" || number.provider !== provider || number.mode === "forward_only") return null;
-      if (!number.agent || number.agent.deletedAt) return null;
+      if (!number || number.status !== "active" || number.provider !== provider) return null;
       // A call from the number itself, or from another of the salon's own numbers, is a forwarding loop.
       if (caller === called || (await tx.phoneNumber.count({ where: { e164: caller, deletedAt: null } })) > 0) return null;
+      const agent = number.agent && !number.agent.deletedAt ? number.agent : null;
+      const how = await this.routeFor(tx, tenantId, provider, number, Boolean(agent), caller, called);
+      if (!how) return null;
       const existing = await tx.call.findUnique({ where: { providerCallSid: input.callSid } });
-      // The provider asking again about a call we already answered (a retry): the same call, a fresh stream URL.
-      if (existing) return existing.status === "ringing" && existing.toE164 === called ? existing.id : null;
+      // The provider asking again about a call we already answered (a retry): the same call, a fresh stream URL (or the
+      // same ringing of the salon).
+      if (existing) return existing.status === "ringing" && existing.toE164 === called && !existing.answeredAt ? { callId: existing.id, how } : null;
+      // The caller as this salon's client (a number is one client's, clients_tenant_phone_uq), so the call shows on
+      // their timeline. On a family's shared phone (the owner's household has others) nobody: we can't tell who rang,
+      // so the call is no one's (review item 5); the AI asks who it is for (review log #3).
+      const found = caller.startsWith("+") ? await tx.client.findFirst({ where: { tenantId, phoneE164: caller, deletedAt: null }, select: { id: true, householdId: true } }) : null;
+      const owner = found && !(await onSharedPhone(tx, tenantId, found)) ? found : null;
       const call = await tx.call.create({
         data: {
           tenantId,
-          agentId: number.agent.id,
+          agentId: agent?.id ?? null,
           phoneNumberId: number.id,
           direction: "inbound",
           fromE164: caller,
           toE164: called,
+          clientId: owner?.id ?? null,
           provider,
           providerCallSid: input.callSid,
           status: "ringing",
           startedAt: this.now(),
         },
       });
-      return call.id;
+      return { callId: call.id, how };
     }).catch((err: unknown) => {
       // The same CallSid already on another salon's call: never answer for it.
       if (pgErrorCode(err) === PG.uniqueViolation) return null;
       throw err;
     });
-    if (!callId) return unavailableTwiml();
+    if (!plan) return unavailableTwiml();
+    if (plan.how.kind === "dial") return dialForwardTwiml(plan.how.to, this.dialResultUrl(tenantId, plan.callId));
+    return this.streamTwiml(provider, tenantId, plan.callId);
+  }
 
+  private async streamTwiml(provider: MediaProvider, tenantId: string, callId: string): Promise<string> {
     const token = await this.d.tokens.issue({ tenantId, callId, provider });
     return connectStreamTwiml(provider === "twilio" ? twilioStreamUrl(this.d.publicBaseUrl, token) : exotelStreamUrl(this.d.publicBaseUrl, token, this.d.exotelSecret));
+  }
+
+  /**
+   * The number's mode (Phase 13, PLAN.md §2O "Answers 24/7, or only after hours / when busy / on no answer"):
+   * ai_always: the AI. forward_only: the salon's phone (forward_to), never the AI. after_hours: the AI outside the
+   * salon's hours and on closures (salon-hours.ts), else the salon's phone. overflow / no_answer: the salon's phone
+   * first, the AI when it is busy, isn't answered or fails (dialResult). A mode that rings the salon without a
+   * forward_to is answered by the AI. Exotel: only ai_always for now (Exotel later); its other modes are refused politely.
+   */
+  private async routeFor(
+    tx: Tx,
+    tenantId: string,
+    provider: MediaProvider,
+    number: { mode: string; forwardTo: string | null },
+    hasAgent: boolean,
+    caller: string,
+    called: string,
+  ): Promise<{ kind: "ai" } | { kind: "dial"; to: string } | null> {
+    const ai = Boolean(this.d.starter) && hasAgent;
+    if (number.mode === "ai_always") return ai ? { kind: "ai" } : null;
+    if (provider !== "twilio") return null;
+    const fwd = number.forwardTo ? normalizeE164(number.forwardTo, "US") : null;
+    // Review item 7: forwarding to the number called, or to another of this salon's own numbers, would ring us again (a
+    // loop): the forward is dropped. A forward-only number then can't be answered; the other modes go to the AI. Another
+    // salon's number is not a loop (that salon answers its own call).
+    const loop = Boolean(fwd && (fwd === called || (await tx.phoneNumber.count({ where: { tenantId, e164: fwd, deletedAt: null } })) > 0));
+    const to = fwd && !loop && fwd !== caller ? fwd : null;
+    if (number.mode === "forward_only") return to ? { kind: "dial", to } : null;
+    if (number.mode === "after_hours" && !(await salonOpenNow(tx, tenantId, this.now()))) return ai ? { kind: "ai" } : null;
+    if (to) return { kind: "dial", to };
+    return ai ? { kind: "ai" } : null;
+  }
+
+  /** Where Twilio tells us how ringing the salon went: the call and its salon in the (signed) URL. */
+  dialResultUrl(tenantId: string, callId: string): string {
+    return `${this.d.publicBaseUrl.replace(/\/$/, "")}${DIAL_RESULT_PATH}?tenant=${tenantId}&call=${callId}`;
+  }
+
+  /** Is this Twilio callback signed over the URL it was sent to (our public address + the path and query)? */
+  verifyTwilioAt(pathAndQuery: string, params: Params, signature: string | string[] | undefined): boolean {
+    const sig = Array.isArray(signature) ? signature[0] : signature;
+    return Boolean(this.d.twilioAuthToken) && verifyTwilioSignature(this.d.twilioAuthToken, `${this.d.publicBaseUrl.replace(/\/$/, "")}${pathAndQuery}`, params, sig);
+  }
+
+  /**
+   * Ringing the salon ended (Twilio's <Dial> action). Answered: the call is saved as taken by the salon. Busy, not
+   * answered or failed: on an overflow / no-answer number the AI takes the call; otherwise it is a missed call: the
+   * caller hears we'll get back to them, a known client gets an AI callback in 5 minutes (PLAN.md §9 voice.missed_call;
+   * not on a forward-only number, which the salon keeps away from the AI) and a WhatsApp "sorry we missed you" (once
+   * per call; known clients only, never a withheld number: see missed). A callback for another call, or one that comes again after it was handled, just hangs up.
+   */
+  async dialResult(tenantId: string, callId: string, body: Params): Promise<string> {
+    const value = (k: string) => {
+      const v = body[k];
+      return (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+    };
+    const status = value("DialCallStatus").toLowerCase();
+    const callSid = value("CallSid");
+    if (!UUID.test(tenantId) || !UUID.test(callId)) return hangupTwiml();
+    const out = await withTenant(this.d.prisma, tenantId, async (tx) => {
+      const c = await tx.call.findFirst({ where: { id: callId, provider: "twilio", direction: "inbound" }, include: { agent: true, phoneNumber: true } });
+      if (!c || !callSid || c.providerCallSid !== callSid || c.status !== "ringing") return { xml: hangupTwiml() };
+      const now = this.now();
+      if (status === "completed" || status === "answered") {
+        const duration = Number.parseInt(value("DialCallDuration"), 10);
+        await tx.call.updateMany({
+          where: { id: callId, status: "ringing" },
+          data: { status: "completed", answeredBy: "salon", answeredAt: now, endedAt: now, endReason: "forwarded", durationS: Number.isFinite(duration) ? duration : null },
+        });
+        return { xml: hangupTwiml() };
+      }
+      const mode = c.phoneNumber?.mode;
+      const aiTakes = (mode === "overflow" || mode === "no_answer") && status !== "canceled" && Boolean(this.d.starter) && Boolean(c.agent && !c.agent.deletedAt) && (await salonOpen(tx, tenantId));
+      if (aiTakes) return { ai: true as const };
+      const callStatus = status === "busy" ? "busy" : status === "failed" ? "failed" : "no_answer";
+      const won = await tx.call.updateMany({ where: { id: callId, status: "ringing" }, data: { status: callStatus, endReason: `missed: ${status || "unknown"}`, endedAt: now } });
+      if (won.count !== 1) return { xml: hangupTwiml() };
+      const message = await this.missed(tx, tenantId, c, mode === "forward_only");
+      return { xml: unavailableTwiml(MISSED_MESSAGE), message };
+    });
+    if ("ai" in out) return this.streamTwiml("twilio", tenantId, callId);
+    if (out.message) await this.d.jobs?.message(out.message);
+    return out.xml;
+  }
+
+  /**
+   * A missed call: the AI callback for a known client (5 minutes on), and the message to send. Review items 6 and 11:
+   * nothing for a withheld number; only a known client of the salon gets either (a stranger gets nothing); a client
+   * gets one callback at a time (none queued while another is pending or dialing). The message's own limits (once
+   * per number per 30 minutes, 50 an hour per salon) are kept where it is logged (the API's EventsService.callMessage).
+   */
+  private async missed(tx: Tx, tenantId: string, c: { id: string; fromE164: string; clientId: string | null }, forwardOnly: boolean): Promise<VoiceMessageJob | null> {
+    if (isWithheldCaller(c.fromE164)) return null;
+    const clientId =
+      c.clientId ?? (await tx.client.findFirst({ where: { tenantId, phoneE164: c.fromE164, deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true } }))?.id ?? null;
+    if (!clientId) return null;
+    const dedupeKey = `missed_call:${c.id}`;
+    if (!forwardOnly) {
+      // One at a time per client: two missed calls in a row are one callback (the lock keeps two at once to one).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`voice.missed:${tenantId}:${clientId}`}, 0))`;
+      const open = await tx.outboundCall.count({ where: { tenantId, clientId, reason: "MISSED_CALL_CALLBACK", deletedAt: null, status: { in: ["pending", "dialing"] } } });
+      if (open === 0)
+        await tx.outboundCall.createMany({
+          data: [{ tenantId, clientId, reason: "MISSED_CALL_CALLBACK", source: "missed_call", dedupeKey, refType: "call", refId: c.id, scheduledAt: new Date(this.now().getTime() + MISSED_CALLBACK_DELAY_MS) }],
+          skipDuplicates: true,
+        });
+    }
+    return { tenantId, kind: "missed_call", phone: c.fromE164, clientId, callId: c.id, dedupeKey };
+  }
+
+  /**
+   * A call the AI placed was answered (Twilio requests the call's `Url`; with synchronous machine detection it carries
+   * AnsweredBy: human, machine_start, machine_end_beep / _silence / _other, fax or unknown, per Twilio's Answering
+   * Machine Detection reference, twilio.com/docs/voice/answering-machine-detection, read 2026-12-08). A person (or
+   * "unknown", as the agent treats anything not machine): the AI starts on the media stream with the call's outbound
+   * prompt. A machine: the agent's voicemail message, the call saved as voicemail, the outbound call done (outcome
+   * voicemail, no retry) and a WhatsApp follow-up queued, once (the outbound row's conditional update, the job id and
+   * the notification log's dedupe key `call_voicemail:<outbound id>`). Another call's, a repeated or a stale request
+   * (the outbound call was cancelled or already ended) just hangs up.
+   */
+  async outboundAnswer(tenantId: string, callId: string, body: Params): Promise<string> {
+    const value = (k: string) => {
+      const v = body[k];
+      return (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+    };
+    const callSid = value("CallSid");
+    const answeredBy = value("AnsweredBy").toLowerCase();
+    if (!UUID.test(tenantId) || !UUID.test(callId) || !callSid) return hangupTwiml();
+    const out = await withTenant(this.d.prisma, tenantId, async (tx) => {
+      const c = await this.outboundCallRow(tx, callId, callSid);
+      if (!c) return null;
+      const o = c.outboundCalls[0]!;
+      const now = this.now();
+      if (isMachineAnswer(answeredBy)) {
+        // Only from dialing, as a person's answer (review item 15): a late machine answer after a person picked up does nothing.
+        const won = await tx.outboundCall.updateMany({ where: { id: o.id, status: "dialing" }, data: { status: "completed", outcome: "voicemail", statusReason: `voicemail: ${answeredBy}` } });
+        if (won.count !== 1) return null;
+        await tx.call.updateMany({ where: { id: callId, status: "ringing" }, data: { status: "voicemail", answeredBy: "machine", answeredAt: now, endReason: `voicemail: ${answeredBy}` } });
+        const message: VoiceMessageJob = { tenantId, kind: "call_voicemail", phone: c.toE164, clientId: o.clientId, callId, dedupeKey: `call_voicemail:${o.id}` };
+        return { xml: unavailableTwiml(VOICEMAIL_MESSAGE), message };
+      }
+      if (!this.d.starter || !c.agent || c.agent.deletedAt || !(await salonOpen(tx, tenantId))) return null;
+      const won = await tx.outboundCall.updateMany({ where: { id: o.id, status: "dialing" }, data: { status: "in_progress" } });
+      return won.count === 1 ? { stream: true as const } : null;
+    });
+    if (!out) return hangupTwiml();
+    if ("stream" in out) return this.streamTwiml("twilio", tenantId, callId);
+    await this.d.jobs?.message(out.message);
+    return out.xml;
+  }
+
+  /**
+   * Twilio's status callback for a call the AI placed (StatusCallbackEvent initiated ringing answered completed; it
+   * carries CallSid, CallStatus: queued, ringing, in-progress, completed, busy, failed, no-answer or canceled, and
+   * CallDuration once the call ended; twilio.com/docs/voice/api/call-resource, read 2026-12-08). The agent's
+   * handleStatusCallback / mapProviderStatus, on our rows: busy or no-answer is tried again 2 hours on while attempts
+   * remain (PLAN.md §9 voice.dial "+2h, max 3"), then failed; failed / canceled is failed; completed ends the call
+   * (the outbound call is done; its outcome comes from the post-call summary). Every change is a conditional update
+   * from the state it leaves, so a repeated or late callback changes nothing. Another salon's or another call's
+   * callback (the tenant, call and CallSid must all match) is ignored.
+   */
+  async outboundStatus(tenantId: string, callId: string, body: Params): Promise<void> {
+    const value = (k: string) => {
+      const v = body[k];
+      return (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+    };
+    const callSid = value("CallSid");
+    const status = value("CallStatus").toLowerCase();
+    const duration = Number.parseInt(value("CallDuration"), 10);
+    if (!UUID.test(tenantId) || !UUID.test(callId) || !callSid) return;
+    await withTenant(this.d.prisma, tenantId, async (tx) => {
+      const c = await this.outboundCallRow(tx, callId, callSid);
+      if (!c) return;
+      const o = c.outboundCalls[0]!;
+      const now = this.now();
+      const durationS = Number.isFinite(duration) ? duration : null;
+      if (status === "completed") {
+        // The stream's own end (finish) normally saved the call; one never streamed (voicemail, or hung up at once) ends here.
+        await tx.call.updateMany({ where: { id: callId, status: { in: ["ringing", "voicemail"] }, endedAt: null }, data: { ...(c.status === "ringing" ? { status: "completed", endReason: "completed" } : {}), endedAt: now, durationS } });
+        await tx.outboundCall.updateMany({ where: { id: o.id, status: { in: ["dialing", "in_progress"] } }, data: { status: "completed" } });
+        return;
+      }
+      if (status === "busy" || status === "no-answer") {
+        const ended = await tx.call.updateMany({ where: { id: callId, status: "ringing" }, data: { status: status === "busy" ? "busy" : "no_answer", endReason: status, endedAt: now } });
+        if (ended.count !== 1) return;
+        const retry = o.attempts < o.maxAttempts;
+        await tx.outboundCall.updateMany({
+          where: { id: o.id, status: "dialing" },
+          data: retry ? { status: "pending", scheduledAt: new Date(now.getTime() + OUTBOUND_RETRY_AFTER_MS), statusReason: status, claimedAt: null } : { status: "failed", statusReason: `${status} (attempt ${o.attempts} of ${o.maxAttempts})` },
+        });
+        return;
+      }
+      if (status === "failed" || status === "canceled") {
+        await tx.call.updateMany({ where: { id: callId, status: { in: ["ringing", "in_progress"] } }, data: { status: status === "failed" ? "failed" : "cancelled", endReason: status, endedAt: now } });
+        await tx.outboundCall.updateMany({ where: { id: o.id, status: { in: ["dialing", "in_progress"] } }, data: { status: "failed", statusReason: status } });
+      }
+      // queued, initiated, ringing, in-progress: nothing to save (the answer itself comes through outboundAnswer).
+    });
+  }
+
+  /** A call the AI placed, as Twilio names it: outbound, Twilio, ours (RLS), with its outbound row and the same CallSid. */
+  private async outboundCallRow(tx: Tx, callId: string, callSid: string) {
+    const c = await tx.call.findFirst({ where: { id: callId, provider: "twilio", direction: "outbound", deletedAt: null }, include: { agent: true, outboundCalls: { where: { deletedAt: null }, take: 1 } } });
+    if (!c || !c.outboundCalls[0]) return null;
+    if (c.providerCallSid === callSid) return c;
+    // Twilio may ask before the worker saved the CallSid Twilio gave it (the request and the answer cross): take it then.
+    if (c.providerCallSid === null) {
+      const took = await tx.call.updateMany({ where: { id: callId, providerCallSid: null }, data: { providerCallSid: callSid } }).catch((err: unknown) => {
+        if (pgErrorCode(err) === PG.uniqueViolation) return { count: 0 };
+        throw err;
+      });
+      return took.count === 1 ? { ...c, providerCallSid: callSid } : null;
+    }
+    return null;
   }
 
   /** The media stream's side: the call a one-time token names, and how to start it. */
@@ -225,13 +504,20 @@ export class IncomingCalls {
   /** Answered: the ringing call is now in progress, the AI starts on it, and its end is saved once. */
   private async begin(tenantId: string, callId: string, provider: CallProvider, matches: (c: { providerCallSid: string | null }) => boolean, starter: CallStarter, leg: CallLeg): Promise<StreamCall> {
     const call = await withTenant(this.d.prisma, tenantId, async (tx) => {
-      const c = await tx.call.findFirst({ where: { id: callId, provider }, include: { agent: true } });
+      const c = await tx.call.findFirst({ where: { id: callId, provider }, include: { agent: true, outboundCalls: { where: { deletedAt: null }, take: 1 } } });
       if (!c || !c.agent || c.agent.deletedAt || c.status !== "ringing" || !matches(c) || !(await salonOpen(tx, tenantId))) return null;
       // Only a call that is still ringing: of two streams racing for one call, one starts it.
-      const won = await tx.call.updateMany({ where: { id: callId, status: "ringing" }, data: { status: "in_progress", answeredAt: this.now(), answeredBy: "ai" } });
+      const won = await tx.call.updateMany({ where: { id: callId, status: "ringing" }, data: { status: "in_progress", answeredAt: this.now(), answeredBy: c.answeredBy ?? "ai" } });
       return won.count === 1 ? c : null;
     });
     if (!call?.agent) throw new Error("This stream isn't for a call that is ringing.");
+    const startedMs = this.now().getTime();
+    const segments: CallSegment[] = [];
+    const transcript = (t: { speaker: "caller" | "agent"; text: string; at: Date }) => {
+      // The realtime session gives each turn when it ends; its length isn't known, so a turn ends where it was heard.
+      const at = Math.max(0, t.at.getTime() - startedMs);
+      if (segments.length < MAX_SEGMENTS && t.text.trim()) segments.push({ speaker: t.speaker, text: t.text.trim().slice(0, 4000), startMs: segments.at(-1)?.endMs ?? 0, endMs: at });
+    };
     let finished: Promise<void> | undefined;
     const finish = (reason: string) =>
       (finished ??= withTenant(this.d.prisma, tenantId, async (tx) => {
@@ -246,7 +532,7 @@ export class IncomingCalls {
             durationS: answeredAt ? Math.max(0, Math.round((endedAt.getTime() - answeredAt.getTime()) / 1000)) : null,
           },
         });
-      }));
+      }).then(() => this.d.jobs?.postCall({ tenantId, callId, segments: [...segments] })));
     const a = call.agent;
     let running: StreamCall;
     try {
@@ -260,6 +546,8 @@ export class IncomingCalls {
           providerCallSid: call.providerCallSid,
           agent: { id: a.id, name: a.name, voice: a.voice, language: a.language, persona: a.persona, greeting: a.greeting, enabledTools: a.enabledTools, transferNumber: a.transferNumber, vadConfig: a.vadConfig },
           finish,
+          transcript,
+          outbound: call.outboundCalls[0] ? { id: call.outboundCalls[0].id, reason: call.outboundCalls[0].reason, clientId: call.outboundCalls[0].clientId, refType: call.outboundCalls[0].refType, refId: call.outboundCalls[0].refId } : null,
         },
         leg,
       );

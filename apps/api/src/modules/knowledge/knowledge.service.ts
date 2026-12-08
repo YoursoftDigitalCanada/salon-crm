@@ -38,6 +38,13 @@ export const CRM_KNOWLEDGE_BASE = "Services, hours and policies (from the CRM)";
 const EMBEDDING_BATCH_SIZE = 64;
 const TOP_K = 3;
 const SIMILARITY_THRESHOLD = 0.2;
+/** Redis key (+ tenant id) of a salon's last failed sync. */
+export const SYNC_FAILED_KEY = "kb:sync-failed:";
+/** Syncs of a salon running now, on any API server: a counter that expires (SYNCING_TTL_S) if a server dies mid-sync. */
+export const SYNCING_KEY = "kb:syncing:";
+const SYNCING_TTL_S = 90;
+/** Whatever the AI's search hands back per hit, at most (an FAQ answer or a chunk). */
+export const SEARCH_HIT_MAX_CHARS = 2000;
 
 export interface SyncResult {
   knowledgeBaseId: string;
@@ -53,6 +60,8 @@ interface Planned {
   chunks: { text: string; tokenCount: number }[];
 }
 
+const clip = (text: string) => (text.length > SEARCH_HIT_MAX_CHARS ? `${text.slice(0, SEARCH_HIT_MAX_CHARS - 1)}…` : text);
+
 @Injectable()
 export class KnowledgeService {
   private readonly log = new Logger("Knowledge");
@@ -64,13 +73,55 @@ export class KnowledgeService {
   constructor(
     @Inject(ENV) private readonly env: Env,
     @Inject(PRISMA) private readonly prisma: PrismaClient,
-    @Inject(REDIS) redis: Redis,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {
     this.provider = embeddingProvider(env, redis);
   }
 
-  /** Rebuilds the salon's knowledge from its CRM. Throws EmbeddingUnavailableError (nothing changed) when it can't embed. */
+  /** Is a sync of this salon running now, on any server? (Redis; false when Redis can't be asked.) */
+  async isRunning(tenantId: string): Promise<boolean> {
+    const n = await this.redis.get(`${SYNCING_KEY}${tenantId}`).catch(() => null);
+    return Number(n) > 0;
+  }
+
+  /** The salon's last failed sync (when, and why in plain words), or null when the last sync worked. */
+  async lastFailure(tenantId: string): Promise<{ at: string; unavailable: boolean } | null> {
+    const raw = await this.redis.get(`${SYNC_FAILED_KEY}${tenantId}`).catch(() => null);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as { at: string; unavailable: boolean };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Rebuilds the salon's knowledge from its CRM. Throws EmbeddingUnavailableError (nothing changed) when it can't embed.
+   * A failure is remembered (Redis, a month) for the Knowledge base page until a sync works again; a sync that works
+   * touches the knowledge base's updated_at, which the page shows as the last sync.
+   */
   async sync(tenantId: string): Promise<SyncResult> {
+    const key = `${SYNCING_KEY}${tenantId}`;
+    await this.redis.multi().incr(key).expire(key, SYNCING_TTL_S).exec().catch(() => undefined);
+    // Kept alive while this sync runs; a server that dies stops renewing it and it lapses.
+    const renew = setInterval(() => void this.redis.expire(key, SYNCING_TTL_S).catch(() => undefined), (SYNCING_TTL_S * 1000) / 3);
+    renew.unref?.();
+    try {
+      const r = await this.syncNow(tenantId);
+      await this.redis.del(`${SYNC_FAILED_KEY}${tenantId}`).catch(() => undefined);
+      return r;
+    } catch (err) {
+      const failure = { at: new Date().toISOString(), unavailable: err instanceof EmbeddingUnavailableError };
+      await this.redis.set(`${SYNC_FAILED_KEY}${tenantId}`, JSON.stringify(failure), "EX", 30 * 86_400).catch(() => undefined);
+      throw err;
+    } finally {
+      clearInterval(renew);
+      const left = await this.redis.decr(key).catch(() => 0);
+      if (left <= 0) await this.redis.del(key).catch(() => undefined);
+    }
+  }
+
+  private async syncNow(tenantId: string): Promise<SyncResult> {
     const model = embeddingModel(this.env);
     const docs = await crmDocuments(this.prisma, this.env, tenantId);
     const plan: Planned[] = docs.map((doc) => ({
@@ -151,6 +202,8 @@ export class KnowledgeService {
         }
         // Deleted services, branches and FAQs (and any duplicate) go, with their chunks and embeddings (ON DELETE CASCADE).
         if (stale.length) await tx.knowledgeDocument.deleteMany({ where: { tenantId, id: { in: stale } } });
+        // The last sync, for the Knowledge base page (updated_at moves even when nothing else changed).
+        await tx.knowledgeBase.update({ where: { id: kb.id }, data: { updatedAt: new Date() } });
         return { knowledgeBaseId: kb.id, documents: plan.length, chunks, embedded, removed: stale.length };
       },
       { timeout: 60_000 },
@@ -229,7 +282,7 @@ export class KnowledgeService {
           const faq = await tx.faqEntry.findFirst({ where: { tenantId, isActive: true, deletedAt: null, question: { equals: normalized, mode: "insensitive" } }, select: { id: true, question: true, answer: true } });
           if (faq) {
             // The agent's exact FAQ answer (retrieval.service.ts): the FAQ itself, score 1.
-            return { status: "ok", chunks: [{ chunkId: faq.id, sourceId: faq.id, sourceType: "faq", sourceName: faq.question, knowledgeBaseId: head?.kb ?? "", relevanceScore: 1, text: faq.answer }] };
+            return { status: "ok", chunks: [{ chunkId: faq.id, sourceId: faq.id, sourceType: "faq", sourceName: faq.question, knowledgeBaseId: head?.kb ?? "", relevanceScore: 1, text: clip(faq.answer) }] };
           }
           if (!head?.n) return "empty";
           const e = await embedding;
@@ -237,7 +290,7 @@ export class KnowledgeService {
           abort.signal.throwIfAborted();
           if (e.v.length !== EMBEDDING_DIMENSIONS) return { status: "ok", chunks: [] };
           const rows = await tx.$queryRaw<Array<Omit<KnowledgeMatch, "relevanceScore"> & { relevanceScore: number | string }>>(this.vectorQuery(tenantId, model, `[${e.v.join(",")}]`));
-          return { status: "ok", chunks: rows.map((x) => ({ ...x, relevanceScore: Number(x.relevanceScore) })) };
+          return { status: "ok", chunks: rows.map((x) => ({ ...x, relevanceScore: Number(x.relevanceScore), text: clip(x.text) })) };
         },
         { timeout: timeoutMs + 250, maxWait: timeoutMs },
       );

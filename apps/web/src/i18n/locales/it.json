@@ -197,7 +197,8 @@
     "settings": "Impostazioni",
     "reviews": "Recensioni",
     "pos": "Cassa",
-    "inventory": "Magazzino"
+    "inventory": "Magazzino",
+    "ai": "IA e chiamate"
   },
   "app": {
     "noAccess": "Non hai accesso a questa pagina",
@@ -1073,7 +1074,8 @@
         "wallet": "Portafoglio",
         "packages": "Pacchetti",
         "memberships": "Abbonamenti",
-        "marketing": "Marketing"
+        "marketing": "Marketing",
+        "calls": "Chiamate"
       }
     },
     "timeline": {
@@ -1402,6 +1404,31 @@
         "keyword": "Parola chiave (START)",
         "whatsapp_flow": "Prenotazione WhatsApp"
       }
+    },
+    "calls": {
+      "queued": "Chiamate da fare",
+      "queuedChip": "In coda",
+      "from": "Dal {{when}}",
+      "empty": "Ancora nessuna chiamata",
+      "emptyBody": "Qui compaiono le chiamate con questo cliente, con registrazioni e riassunti.",
+      "callWithAi": "Chiama con IA",
+      "callWithAiSub": "La tua receptionist IA chiama {{name}}.",
+      "reasonLabel": "Motivo",
+      "reason": {
+        "REMINDER": "Promemoria appuntamento",
+        "FEEDBACK": "Chiedere un'opinione",
+        "NO_SHOW": "Appuntamento mancato",
+        "REBOOK_DUE": "Ora di riprenotare",
+        "REACTIVATION": "Non viene da un po'",
+        "PAYMENT_DUE": "Pagamento in sospeso",
+        "PACKAGE_EXPIRY": "Pacchetto in scadenza",
+        "BIRTHDAY": "Auguri di compleanno",
+        "MANUAL": "Altro"
+      },
+      "hint": "La chiamata viene fatta negli orari di chiamata, e mai ai clienti che hanno chiesto di non essere chiamati.",
+      "queue": "Metti in coda la chiamata",
+      "queuedToast": "Chiamata a {{name}} in coda",
+      "alreadyQueued": "Una chiamata a {{name}} per questo motivo è già in coda."
     }
   },
   "calendar": {
@@ -2678,6 +2705,9 @@
       "waitlist_offer": "Offerta dalla lista d'attesa",
       "running_late": "Ritardo",
       "call_link": "Link chiesto al telefono",
+      "missed_call": "Chiamata persa",
+      "call_voicemail": "Messaggio vocale lasciato",
+      "call_follow_up": "Seguito della chiamata",
       "payment_receipt": "Ricevuta",
       "new_booking": "Nuovo appuntamento (team)",
       "low_stock": "Scorte basse (team)",
@@ -2807,6 +2837,7 @@
     "when": "Quando succede questo",
     "trigger": {
       "completed": "Una visita è terminata",
+      "noShow": "Un cliente non si è presentato",
       "birthday": "È il compleanno del cliente",
       "noVisit": "Un cliente non viene da un po'",
       "rebookDue": "È ora di ripetere un servizio",
@@ -2906,7 +2937,18 @@
     "callReason": {
       "reactivation": "invitarlo a tornare",
       "feedback": "chiedere com’è andata la visita",
-      "rebook_due": "prenotare la prossima visita"
+      "rebook_due": "prenotare la prossima visita",
+      "reminder": "ricordare l'appuntamento",
+      "no_show": "dare seguito a un appuntamento saltato",
+      "waitlist_offer": "offrire un posto dalla lista d'attesa",
+      "lead_follow_up": "dare seguito alla richiesta",
+      "missed_call_callback": "richiamare dopo una chiamata persa",
+      "staff_absence_reschedule": "spostare un appuntamento quando manca uno stilista",
+      "payment_due": "ricordare un pagamento",
+      "package_expiry": "avvisare che il pacchetto o l'abbonamento sta finendo",
+      "birthday": "fare gli auguri di compleanno",
+      "campaign": "condividere novità o un'offerta del salone",
+      "manual": "sentire come sta"
     },
     "whatsappMessage": "Messaggio WhatsApp",
     "callReasonLabel": "Motivo della chiamata IA"
@@ -3138,6 +3180,285 @@
       "resume": "Ridai al bot",
       "on": "Qui risponde il bot",
       "pause": "Metti in pausa il bot"
+    }
+  },
+  "ai": {
+    "title": "IA e chiamate",
+    "tabs": {
+      "calls": "Chiamate",
+      "agent": "Receptionist IA",
+      "numbers": "Numeri",
+      "knowledge": "Base di conoscenza"
+    },
+    "calls": {
+      "sub": "Tutte le chiamate ricevute o fatte dalla tua receptionist IA, con registrazioni, trascrizioni e riassunti.",
+      "search": "Cerca per numero",
+      "direction": "Direzione",
+      "all": "Tutte",
+      "dir": {
+        "inbound": "In arrivo",
+        "outbound": "In uscita"
+      },
+      "status": "Stato",
+      "anyStatus": "Qualsiasi stato",
+      "st": {
+        "queued": "In coda",
+        "ringing": "Squilla",
+        "in_progress": "In corso",
+        "completed": "Conclusa",
+        "failed": "Non riuscita",
+        "busy": "Occupato",
+        "no_answer": "Nessuna risposta",
+        "voicemail": "Segreteria",
+        "cancelled": "Annullata"
+      },
+      "from": "Dal",
+      "to": "Al",
+      "clear": "Togli filtri",
+      "col": {
+        "who": "Chiamante",
+        "when": "Quando",
+        "agent": "Receptionist",
+        "duration": "Durata",
+        "status": "Stato",
+        "outcome": "Esito"
+      },
+      "outcome": {
+        "booked": "Prenotato",
+        "rescheduled": "Spostato",
+        "cancelled": "Annullato",
+        "feedback": "Opinione",
+        "info": "Informazioni",
+        "transfer": "Trasferita",
+        "voicemail": "Segreteria",
+        "no_outcome": "Nessun esito"
+      },
+      "sentiment": {
+        "positive": "Positivo",
+        "neutral": "Neutro",
+        "negative": "Negativo"
+      },
+      "recorded": "Registrata",
+      "page": "Pagina {{page}} di {{pages}}",
+      "prev": "Precedente",
+      "next": "Successiva",
+      "none": "Ancora nessuna chiamata",
+      "noneBody": "Qui compaiono le chiamate ricevute o fatte dalla tua receptionist IA.",
+      "noneFound": "Nessuna chiamata corrisponde a questi filtri",
+      "call": "Chiamata",
+      "client": "Cliente",
+      "unknownCaller": "Non ancora cliente",
+      "recording": "Registrazione",
+      "recordingPending": "La registrazione non è ancora pronta.",
+      "summary": "Riassunto",
+      "noSummary": "Nessun riassunto per questa chiamata.",
+      "transcript": "Trascrizione",
+      "noTranscript": "Nessuna trascrizione per questa chiamata.",
+      "speaker": {
+        "agent": "Receptionist",
+        "caller": "Chiamante",
+        "system": "Sistema"
+      },
+      "tools": "Cosa ha fatto la receptionist"
+    },
+    "agent": {
+      "sub": "Come suona la tua receptionist IA, cosa dice e cosa può fare.",
+      "add": "Aggiungi receptionist",
+      "addSub": "Dalle un nome. Parte come bozza con le impostazioni standard.",
+      "create": "Aggiungi",
+      "added": "{{name}} aggiunta",
+      "saved": "{{name}} salvata",
+      "none": "Ancora nessuna receptionist IA",
+      "noneBody": "Aggiungine una per rispondere alle chiamate del salone, prenotare e rispondere alle domande.",
+      "pick": "Receptionist",
+      "who": "Receptionist",
+      "answers": "Risponde al {{numbers}}",
+      "noNumbers": "Non risponde ancora a nessun numero",
+      "calls": "Chiamate e orari",
+      "callsSub": "Dove vengono trasferite le chiamate, cosa succede fuori orario e come prende la parola.",
+      "tools": "Cosa può fare",
+      "toolsSub": "Le azioni che la tua receptionist può fare durante una chiamata.",
+      "allTools": "Tutto",
+      "allToolsHint": "Prenotare, spostare e annullare appuntamenti, rispondere alle domande, prendere messaggi e trasferire.",
+      "delete": "Rimuovi receptionist",
+      "deleteTitle": "Rimuovere {{name}}?",
+      "deleteBody": "Smette di rispondere alle chiamate. I suoi numeri restano senza receptionist finché non ne scegli un'altra.",
+      "deleted": "{{name}} rimossa",
+      "status": {
+        "draft": "Bozza",
+        "live": "Attiva",
+        "paused": "In pausa"
+      },
+      "lang": {
+        "en": "Inglese",
+        "hi": "Hindi",
+        "es": "Spagnolo",
+        "fr": "Francese",
+        "pt": "Portoghese",
+        "it": "Italiano"
+      },
+      "afterHours": {
+        "default": "Standard",
+        "answer": "Rispondere come sempre",
+        "take_message": "Prendere solo un messaggio"
+      },
+      "turn": {
+        "default": "Standard",
+        "semantic_vad": "Aspetta che il chiamante finisca",
+        "server_vad": "Aspetta una pausa",
+        "auto": "Automatico",
+        "low": "Paziente",
+        "medium": "Equilibrato",
+        "high": "Rapido"
+      },
+      "tool": {
+        "list_services": "Elencare servizi e prezzi",
+        "check_availability": "Vedere gli orari liberi",
+        "book_appointment": "Prenotare appuntamenti",
+        "my_appointments": "Trovare gli appuntamenti del chiamante",
+        "reschedule_appointment": "Spostare appuntamenti",
+        "cancel_appointment": "Annullare appuntamenti",
+        "confirm_appointment": "Confermare appuntamenti",
+        "add_to_waitlist": "Mettere in lista d'attesa",
+        "salon_info": "Dire orari e indirizzo",
+        "search_knowledge": "Rispondere con la base di conoscenza",
+        "find_client": "Riconoscere il chiamante",
+        "record_feedback": "Annotare un'opinione",
+        "send_whatsapp": "Inviare un link su WhatsApp",
+        "take_message": "Prendere un messaggio",
+        "transfer_call": "Trasferire la chiamata",
+        "end_call": "Chiudere la chiamata"
+      },
+      "f": {
+        "name": "Nome",
+        "namePlaceholder": "es. Maya",
+        "status": "Stato",
+        "language": "Lingua",
+        "voice": "Voce",
+        "greeting": "Saluto",
+        "greetingHint": "La prima cosa che sente chi chiama. Lascia vuoto per un breve saluto standard.",
+        "persona": "Istruzioni",
+        "personaPlaceholder": "es. Sei Maya, la receptionist gentile del salone Glow. Rispondi in breve.",
+        "personaHint": "Come deve comportarsi, con parole tue. Lascia vuoto per le istruzioni standard.",
+        "transfer": "Numero di trasferimento",
+        "transferHint": "Dove viene trasferito chi chiede di parlare con una persona, in formato internazionale.",
+        "afterHours": "Fuori orario",
+        "turnTaking": "Turni di parola",
+        "eagerness": "Rapidità nel rispondere",
+        "silence": "Pausa prima di rispondere (ms)",
+        "silenceHint": "Tra 0 e 5000.",
+        "reminderCall": "Chiamare dopo un promemoria senza risposta (ore)",
+        "reminderCallHint": "Se un promemoria WhatsApp resta senza risposta, la receptionist chiama il cliente dopo queste ore. Lascia vuoto per non chiamare mai.",
+        "reminderCallWhole": "Inserisci un numero intero di ore o lascia vuoto."
+      },
+      "noTools": "Scegli almeno uno strumento o attiva «Tutto».",
+      "inUse_one": "{{name}} risponde ancora al {{numbers}}. Scegli prima un'altra receptionist per quel numero o impostalo solo su inoltro.",
+      "inUse_other": "{{name}} risponde ancora ai {{numbers}}. Scegli prima un'altra receptionist per quei numeri o impostali solo su inoltro."
+    },
+    "numbers": {
+      "sub": "I numeri del salone e come risponde ognuno.",
+      "col": {
+        "number": "Numero",
+        "mode": "Quando risponde l'IA",
+        "forwardTo": "Linea del salone",
+        "agent": "Receptionist",
+        "status": "Stato"
+      },
+      "provider": {
+        "twilio": "Twilio",
+        "exotel": "Exotel",
+        "browser": "Browser"
+      },
+      "status": {
+        "active": "Attivo",
+        "inactive": "Inattivo"
+      },
+      "mode": {
+        "ai_always": "Ogni chiamata",
+        "after_hours": "Fuori orario",
+        "overflow": "Quando la linea è occupata",
+        "no_answer": "Quando nessuno risponde",
+        "forward_only": "Mai (solo inoltro)"
+      },
+      "modeHint": {
+        "ai_always": "La tua receptionist IA risponde a ogni chiamata.",
+        "after_hours": "La tua receptionist IA risponde quando il salone è chiuso.",
+        "overflow": "Le chiamate squillano sulla linea del salone; l'IA risponde quando è occupata.",
+        "no_answer": "Le chiamate squillano sulla linea del salone; l'IA risponde quando nessuno risponde.",
+        "forward_only": "Le chiamate vanno direttamente alla linea del salone; l'IA non risponde."
+      },
+      "noAgent": "Nessuna receptionist",
+      "edit": "Modifica",
+      "editFor": "Modifica {{number}}",
+      "editSub": "Come si risponde alle chiamate a questo numero.",
+      "forwardHint": "Il telefono del salone, in formato internazionale.",
+      "forwardHintNeeded": "Serve per questa scelta: il telefono del salone, in formato internazionale.",
+      "forwardNeeded": "Indica la linea del salone a cui trasferire",
+      "forwardFormat": "Usa il formato internazionale, es. +919876543210",
+      "saved": "{{number}} salvato",
+      "none": "Ancora nessun numero",
+      "noneBody": "Quando un numero sarà collegato al tuo salone, comparirà qui e sceglierai come rispondere.",
+      "agentNeeded": "Scegli una receptionist che risponda alle chiamate di questo numero.",
+      "agentNotLive": "{{name}} non è attiva. Attivala prima nella pagina Receptionist IA.",
+      "agentWithStatus": "{{name}} ({{status}})",
+      "agentHintAi": "Solo una receptionist attiva può rispondere alle chiamate.",
+      "agentHintForward": "Le chiamate vanno direttamente alla linea del salone; non serve una receptionist."
+    },
+    "kb": {
+      "sub": "Cosa sa la tua receptionist IA del tuo salone.",
+      "title": "Conoscenza",
+      "cardSub": "Servizi, prezzi, orari e regole restano aggiornati da soli.",
+      "lastSynced": "Ultima sincronizzazione {{when}}",
+      "neverSynced": "Non ancora sincronizzata",
+      "counts": "{{documents}} documenti, {{chunks}} passaggi",
+      "failed": "L'ultima sincronizzazione non è riuscita",
+      "failedAi": "L'ultima sincronizzazione non è riuscita: l'IA non è disponibile. Sa ciò che sapeva prima.",
+      "status": {
+        "never": "Non sincronizzata",
+        "queued": "A breve",
+        "syncing": "In corso",
+        "synced": "Aggiornata",
+        "failed": "Non riuscita"
+      },
+      "syncNow": "Sincronizza ora",
+      "syncing": "Sincronizzazione…",
+      "synced": "La conoscenza è aggiornata",
+      "syncRunning": "Sincronizzazione in corso. Finisce tra un attimo.",
+      "faqs": "Domande frequenti",
+      "faqsSub": "Risposte a ciò che i clienti chiedono spesso.",
+      "addFaq": "Aggiungi domanda",
+      "editFaq": "Modifica {{question}}",
+      "editFaqTitle": "Modifica domanda",
+      "removeFaq": "Rimuovi {{question}}",
+      "removeTitle": "Rimuovere questa domanda?",
+      "remove": "Rimuovi",
+      "faqHint": "La tua receptionist usa la risposta parola per parola quando le fanno questa domanda.",
+      "faqAdded": "Domanda aggiunta",
+      "faqSaved": "Domanda salvata",
+      "question": "Domanda",
+      "questionPlaceholder": "es. Avete un parcheggio?",
+      "answer": "Risposta",
+      "active": "Attiva",
+      "activeHint": "La tua receptionist conosce solo le domande attive.",
+      "inactive": "Inattiva",
+      "noFaqs": "Ancora nessuna domanda",
+      "noFaqsBody": "Aggiungi ciò che i clienti chiedono spesso, come il parcheggio o i metodi di pagamento.",
+      "documents": "Cosa sa",
+      "documentsSub": "Ogni passaggio che la tua receptionist può trovare, e da dove viene.",
+      "source": {
+        "salon": "Salone",
+        "branch": "Sede",
+        "service": "Servizio",
+        "policies": "Regole di prenotazione",
+        "faq": "Domanda frequente",
+        "other": "Altro"
+      },
+      "chunks_one": "{{count}} passaggio",
+      "chunks_other": "{{count}} passaggi",
+      "show": "Mostra",
+      "hide": "Nascondi",
+      "noDocuments": "Ancora niente",
+      "noDocumentsBody": "Premi Sincronizza ora per riempirla con i dati del salone."
     }
   }
 }
