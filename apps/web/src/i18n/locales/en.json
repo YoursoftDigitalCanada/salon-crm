@@ -837,6 +837,24 @@
           },
           "sync": "Sync now",
           "remove": "Remove"
+        },
+        "app": {
+          "connect": "Connect my WhatsApp Business app number",
+          "how": "Already answer clients in the WhatsApp Business app? Connect that number instead and keep using the app: what you send from it shows in the Inbox, and your contacts and last 6 months of chats can be copied once.",
+          "shared": "Also in the WhatsApp Business app",
+          "title": "Chats and contacts from the WhatsApp Business app",
+          "contactsAsked_one": "Contacts asked of Meta · {{count}} new client added",
+          "contactsAsked_other": "Contacts asked of Meta · {{count}} new clients added",
+          "historyAsked": "Chats asked of Meta: they arrive over the next hours",
+          "historyProgress_one": "Chats {{progress}}% copied · {{count}} message",
+          "historyProgress_other": "Chats {{progress}}% copied · {{count}} messages",
+          "historyDeclined": "Chat sharing was turned off in the WhatsApp Business app: past chats weren't copied",
+          "notAsked": "Not asked yet",
+          "failed": "Meta didn't take the request: {{error}}",
+          "retry": "Ask again",
+          "offboard": "To disconnect this number, open the WhatsApp Business app: Settings → Account → Business Platform → Disconnect.",
+          "ended": "Your number was disconnected in the WhatsApp Business app ({{reason}}). Connect it again to use it here.",
+          "endedNoReason": "Your number was disconnected in the WhatsApp Business app. Connect it again to use it here."
         }
       }
     },
@@ -3079,7 +3097,8 @@
         "contacts": "Contact",
         "interactive": "Button",
         "button": "Button",
-        "other": "Message"
+        "other": "Message",
+        "deleted": "Deleted in the WhatsApp Business app"
       },
       "transcript": "Heard by the assistant:"
     },

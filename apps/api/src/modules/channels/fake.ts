@@ -13,6 +13,8 @@ export interface FakeWaSignup {
   phoneNumberId: string;
   displayNumber: string;
   verifiedName: string;
+  /** A number from the WhatsApp Business app (review log #73): registered already, so not registered again. */
+  coexistence?: boolean;
 }
 
 /** What the stand-in kept: one call that would have gone to a provider. */
@@ -158,6 +160,17 @@ export function fakeChannels(redis: Redis): Fetch {
         }
       }
       if (/^404\d+$/.test(id) && !edge && u.searchParams.get("fields") === "id,name") return err(400, 100, `Unsupported get request. Object with ID '${id}' does not exist, cannot be loaded due to missing permissions, or does not support this operation`);
+      // The one-time copy of the WhatsApp Business app's contacts or chats (review log #73): only a coexistence number,
+      // each kind once, as Meta takes it; answered with Meta's request id.
+      if (edge === "smb_app_data" && id === s.phoneNumberId && init?.method === "POST") {
+        const body = json();
+        const kind = String(body.sync_type ?? "");
+        if (!s.coexistence || !["smb_app_state_sync", "history"].includes(kind)) return err(400, 100, "Invalid parameter");
+        if (!(await redis.set(`${FAKE_WA}appsync:${id}:${kind}`, "1", "EX", 86_400, "NX"))) return err(400, 100, "Invalid parameter");
+        const requestId = `req_${randomUUID()}`;
+        await keep({ provider: "whatsapp", method: "smb_app_data", account: id, body: { messaging_product: body.messaging_product, sync_type: kind, request_id: requestId } });
+        return answer(200, { messaging_product: "whatsapp", request_id: requestId });
+      }
       if (edge === "register" && id === s.phoneNumberId) {
         const body = json();
         await keep({ provider: "whatsapp", method: "register", account: id, body: { messaging_product: body.messaging_product, pinLength: String(body.pin ?? "").length } });

@@ -7,6 +7,7 @@
 //   (sent, delivered, read, failed with errors[]) (…/whatsapp/webhooks/reference/messages).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { type WaOrder, waParseOrder } from "./catalog";
+import { type WaCoexistEvent, waParseCoexist } from "./coexist";
 
 /** The GET handshake: the challenge to echo back, or null when the request isn't Meta's with our verify token. */
 export function waVerifyChallenge(query: Record<string, unknown>, verifyToken: string): string | null {
@@ -123,13 +124,21 @@ function pricingOf(raw: unknown): WaStatus["pricing"] {
   return category && type ? { category, type, model: str(p.pricing_model) } : null;
 }
 
-export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent> {
+export type WaWebhookItem = WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent | WaCoexistEvent;
+
+export function waParseWebhook(body: unknown): WaWebhookItem[] {
   const root = obj(body);
   if (root.object !== "whatsapp_business_account") return [];
-  const out: Array<WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent> = [];
+  const out: WaWebhookItem[] = [];
   for (const entry of arr(root.entry)) {
     for (const change of arr(obj(entry).changes)) {
       const c = obj(change);
+      // Coexistence with the WhatsApp Business app (review log #73).
+      const coexist = waParseCoexist(c.field, entry, c.value);
+      if (coexist) {
+        out.push(...coexist);
+        continue;
+      }
       if (c.field === "phone_number_quality_update") {
         const v = obj(c.value);
         const wabaId = str(obj(entry).id);

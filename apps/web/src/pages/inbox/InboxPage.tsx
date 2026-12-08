@@ -76,7 +76,7 @@ const FOLDERS: { id: Folder; icon: string }[] = [
 ]
 const CHANNEL_ICON: Record<InboxChannel, string> = { sms: 'chat', whatsapp: 'comment', telegram: 'send', viber: 'phone' }
 /** The kinds of WhatsApp message the Inbox names (others read "Message"). */
-const WA_KINDS = ['image', 'sticker', 'video', 'voice', 'audio', 'document', 'location', 'contacts', 'interactive', 'button'] as const
+const WA_KINDS = ['image', 'sticker', 'video', 'voice', 'audio', 'document', 'location', 'contacts', 'interactive', 'button', 'deleted'] as const
 const HOUR = 3_600_000
 
 /** "2026-12-08T14:30" (a datetime-local input's value) for a moment, in this browser's time. */
@@ -539,7 +539,7 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
                     <Icon name={a.kind === 'location' ? 'pin' : a.kind === 'voice' || a.kind === 'audio' ? 'mic' : a.kind === 'image' || a.kind === 'sticker' ? 'image' : 'file'} size={14} />{' '}
                     {t(`inbox.wa.kind.${(WA_KINDS as readonly string[]).includes(a.kind) ? a.kind : 'other'}`)}
                     {a.filename ? ` · ${a.filename}` : ''}
-                    {a.kind !== 'location' ? <small> · {t('inbox.wa.notShown')}</small> : null}
+                    {a.kind !== 'location' && a.kind !== 'deleted' ? <small> · {t('inbox.wa.notShown')}</small> : null}
                   </p>
                 ))}
                 {m.attachments?.[0]?.transcript ? (

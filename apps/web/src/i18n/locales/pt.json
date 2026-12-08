@@ -837,6 +837,24 @@
           },
           "sync": "Sincronizar",
           "remove": "Remover"
+        },
+        "app": {
+          "connect": "Ligar o meu número da app WhatsApp Business",
+          "how": "Já responde aos clientes na app WhatsApp Business? Ligue esse número e continue a usar a app: o que enviar a partir dela aparece na caixa de entrada, e os seus contactos e as conversas dos últimos 6 meses podem ser copiados uma vez.",
+          "shared": "Também na app WhatsApp Business",
+          "title": "Conversas e contactos da app WhatsApp Business",
+          "contactsAsked_one": "Contactos pedidos à Meta · {{count}} novo cliente adicionado",
+          "contactsAsked_other": "Contactos pedidos à Meta · {{count}} novos clientes adicionados",
+          "historyAsked": "Conversas pedidas à Meta: chegam nas próximas horas",
+          "historyProgress_one": "Conversas {{progress}}% copiadas · {{count}} mensagem",
+          "historyProgress_other": "Conversas {{progress}}% copiadas · {{count}} mensagens",
+          "historyDeclined": "A partilha de conversas foi desativada na app WhatsApp Business: as conversas anteriores não foram copiadas",
+          "notAsked": "Ainda não pedido",
+          "failed": "A Meta não aceitou o pedido: {{error}}",
+          "retry": "Pedir novamente",
+          "offboard": "Para desligar este número, abra a app WhatsApp Business: Definições → Conta → Business Platform → Desligar.",
+          "ended": "O seu número foi desligado na app WhatsApp Business ({{reason}}). Ligue-o novamente para o usar aqui.",
+          "endedNoReason": "O seu número foi desligado na app WhatsApp Business. Ligue-o novamente para o usar aqui."
         }
       }
     },
@@ -3079,7 +3097,8 @@
         "contacts": "Contato",
         "interactive": "Botão",
         "button": "Botão",
-        "other": "Mensagem"
+        "other": "Mensagem",
+        "deleted": "Apagada na app WhatsApp Business"
       },
       "transcript": "Transcrito pelo assistente:"
     },

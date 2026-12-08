@@ -837,6 +837,24 @@
           },
           "sync": "Sincronizza",
           "remove": "Rimuovi"
+        },
+        "app": {
+          "connect": "Collega il mio numero dell'app WhatsApp Business",
+          "how": "Rispondi già ai clienti nell'app WhatsApp Business? Collega quel numero e continua a usare l'app: ciò che invii da lì compare nella posta in arrivo, e i tuoi contatti e le chat degli ultimi 6 mesi possono essere copiati una volta.",
+          "shared": "Anche nell'app WhatsApp Business",
+          "title": "Chat e contatti dall'app WhatsApp Business",
+          "contactsAsked_one": "Contatti richiesti a Meta · {{count}} nuovo cliente aggiunto",
+          "contactsAsked_other": "Contatti richiesti a Meta · {{count}} nuovi clienti aggiunti",
+          "historyAsked": "Chat richieste a Meta: arriveranno nelle prossime ore",
+          "historyProgress_one": "Chat copiate al {{progress}}% · {{count}} messaggio",
+          "historyProgress_other": "Chat copiate al {{progress}}% · {{count}} messaggi",
+          "historyDeclined": "La condivisione delle chat è stata disattivata nell'app WhatsApp Business: le chat passate non sono state copiate",
+          "notAsked": "Non ancora richiesto",
+          "failed": "Meta non ha accettato la richiesta: {{error}}",
+          "retry": "Richiedi di nuovo",
+          "offboard": "Per scollegare questo numero, apri l'app WhatsApp Business: Impostazioni → Account → Business Platform → Disconnetti.",
+          "ended": "Il tuo numero è stato scollegato nell'app WhatsApp Business ({{reason}}). Collegalo di nuovo per usarlo qui.",
+          "endedNoReason": "Il tuo numero è stato scollegato nell'app WhatsApp Business. Collegalo di nuovo per usarlo qui."
         }
       }
     },
@@ -3079,7 +3097,8 @@
         "contacts": "Contatto",
         "interactive": "Pulsante",
         "button": "Pulsante",
-        "other": "Messaggio"
+        "other": "Messaggio",
+        "deleted": "Eliminato nell'app WhatsApp Business"
       },
       "transcript": "Trascritto dall'assistente:"
     },

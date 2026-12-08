@@ -45,7 +45,7 @@ import { WaFlowService } from "./wa-flow.service";
 
 const ORDER = { queued: 0, sent: 1, delivered: 2, read: 3 } as const;
 /** Meta's message types, as the Inbox keeps them (the rest are kept as text, with Meta's name in the attachment). */
-const INBOX_TYPE: Record<string, "image" | "audio" | "document" | "location" | "interactive"> = {
+export const INBOX_TYPE: Record<string, "image" | "audio" | "document" | "location" | "interactive"> = {
   image: "image",
   sticker: "image",
   video: "document",

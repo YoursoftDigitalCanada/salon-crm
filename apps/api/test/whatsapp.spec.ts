@@ -37,7 +37,7 @@ describe("WhatsApp Embedded Signup", () => {
   it("connects a salon's number: code exchanged, app subscribed, number registered, token and PIN kept encrypted", async () => {
     const o = await register(h);
     const before = await call(h, "GET", "/whatsapp/account", { token: o.token });
-    expect(before.body).toEqual({ available: true, fake: true, signup: { appId: "100000000000001", configId: "200000000000002", graphVersion: "v25.0" }, account: null });
+    expect(before.body).toEqual({ available: true, fake: true, signup: { appId: "100000000000001", configId: "200000000000002", graphVersion: "v25.0" }, account: null, appDisconnected: null });
 
     const s = await popup("+1 416-555-0142");
     const r = await call(h, "POST", "/whatsapp/embedded-signup", { token: o.token, body: { code: s.code, wabaId: s.wabaId, phoneNumberId: s.phoneNumberId } });

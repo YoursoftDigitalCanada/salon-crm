@@ -4,12 +4,18 @@
 // salon's business token, subscribe our app to the account's webhooks, register the number (with a new 6-digit
 // two-step PIN) and read its display number. The token and PIN are kept encrypted, never shown or audited.
 // Meta's webhooks come to one URL for every salon; the salon is found by the number's id (`wa_accounts`).
+//
+// Coexistence (review log #73): a salon that uses the WhatsApp Business app on its number connects that same number
+// (Meta's popup with featureType "whatsapp_business_app_onboarding"). The number is already registered, so it isn't
+// registered again (no PIN); the salon keeps using the app. We then ask Meta, once each and within 24 hours, to copy
+// the app's contacts and then its chats (smb_app_data); they come by webhook. The salon can only disconnect such a
+// number in the app: Meta then sends account_update PARTNER_REMOVED, and the number is let go here as on "Disconnect".
 import { randomInt } from "node:crypto";
 import { waDailyLimit } from "@salon/domain";
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ChannelError } from "@salon/channels";
 import { type PrismaClient, tenantByWaPhoneId, tenantsByWabaId, withTenant } from "@salon/db";
-import type { WaAccountView, WaSignupInput } from "@salon/shared";
+import type { WaAccountView, WaAppSync, WaSignupInput } from "@salon/shared";
 import {
   GRAPH_VERSION,
   type MetaApp,
@@ -27,6 +33,11 @@ import {
   type WaStatus,
   type WaTemplateEvent,
   waDownloadMedia,
+  type WaAccountEvent,
+  type WaEcho,
+  type WaHistory,
+  type WaContactSync,
+  waSyncAppData,
 } from "@salon/whatsapp";
 import type { Redis } from "ioredis";
 import { AuditService } from "../../common/audit.service";
@@ -46,6 +57,34 @@ export interface WaSecrets {
 
 /** The stand-in's Meta app (CHANNELS_MODE=fake): no account needed. */
 const FAKE_APP = { appId: "100000000000001", appSecret: "fake-meta-app-secret-for-tests", configId: "200000000000002", verifyToken: "fake-whatsapp-verify-token" };
+
+/** Meta takes the requests to copy the app's contacts and chats within 24 hours of connecting (review log #73). */
+const APP_SYNC_MS = 24 * 60 * 60_000;
+/** account_update events that end the connection from the WhatsApp Business app. */
+const APP_OFFBOARD = new Set(["PARTNER_REMOVED", "ACCOUNT_OFFBOARDED"]);
+
+/** What `wa_accounts.app_sync` holds. */
+export interface AppSyncState {
+  connectedAt?: string;
+  contacts?: { requestId: string | null; at: string | null; error: string | null };
+  history?: { requestId: string | null; at: string | null; error: string | null; progress?: number | null; declined?: boolean };
+  copied?: { contacts?: number; messages?: number };
+}
+
+const step = (x?: { requestId: string | null; at: string | null; error: string | null }) => ({ requestId: x?.requestId ?? null, at: x?.at ?? null, error: x?.error ?? null });
+
+/** The account view's copy from the app. */
+export function appSyncView(raw: unknown, coexistence: boolean): WaAppSync | null {
+  if (!coexistence) return null;
+  const a = (raw ?? {}) as AppSyncState;
+  const from = a.connectedAt ? new Date(a.connectedAt).getTime() : Date.now();
+  return {
+    contacts: step(a.contacts),
+    history: { ...step(a.history), progress: a.history?.progress ?? null, declined: a.history?.declined ?? false },
+    until: new Date(from + APP_SYNC_MS).toISOString(),
+    copied: { contacts: a.copied?.contacts ?? 0, messages: a.copied?.messages ?? 0 },
+  };
+}
 
 /** A limit as a number of people a day; null: no limit. */
 const limitOf = (tier: string | null) => (Number.isFinite(waDailyLimit(tier)) ? waDailyLimit(tier) : null);
@@ -73,9 +112,16 @@ export class WhatsAppService {
   /** GET /whatsapp/account */
   async view(a: TenantAuth): Promise<WaAccountView> {
     const app = this.app;
-    const row = await withTenant(this.prisma, a.tenantId, (tx) => tx.waAccount.findFirst({ where: { tenantId: a.tenantId, status: "connected", deletedAt: null } }), {
-      userId: a.userId,
-    });
+    const { row, ended } = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => ({
+        row: await tx.waAccount.findFirst({ where: { tenantId: a.tenantId, status: "connected", deletedAt: null } }),
+        // The last number the salon disconnected in the WhatsApp Business app, to say so (review log #73).
+        ended: await tx.waAccount.findFirst({ where: { tenantId: a.tenantId, deletedAt: { not: null }, disconnectReason: { not: null } }, orderBy: { deletedAt: "desc" }, select: { deletedAt: true, disconnectReason: true } }),
+      }),
+      { userId: a.userId },
+    );
     return {
       available: Boolean(app),
       fake: this.channels.fake,
@@ -89,8 +135,11 @@ export class WhatsAppService {
             messagingLimit: row.messagingTier,
             dailyLimit: limitOf(row.messagingTier),
             connectedAt: row.updatedAt.toISOString(),
+            coexistence: row.coexistence,
+            appSync: appSyncView(row.appSync, row.coexistence),
           }
         : null,
+      appDisconnected: !row && ended?.deletedAt ? { at: ended.deletedAt.toISOString(), reason: ended.disconnectReason === "-" ? null : ended.disconnectReason } : null,
     };
   }
 
@@ -116,17 +165,22 @@ export class WhatsAppService {
     } catch (err) {
       this.refused("exchange", err);
     }
-    const pin = waNewPin();
+    const coexistence = d.coexistence === true;
+    // A number from the WhatsApp Business app is registered already, and keeps its own PIN (review log #73).
+    const pin = coexistence ? "" : waNewPin();
     let number;
     try {
       await waSubscribeApp(f, token, d.wabaId);
-      number = (await waPhoneNumbers(f, token, d.wabaId)).find((n) => n.id === d.phoneNumberId);
+      const numbers = await waPhoneNumbers(f, token, d.wabaId);
+      // Meta's coexistence event names the account only: its number is the one in it.
+      number = d.phoneNumberId ? numbers.find((n) => n.id === d.phoneNumberId) : numbers.length === 1 ? numbers[0] : undefined;
       if (!number) throw new BadRequestException({ code: "WA_NUMBER_NOT_FOUND", message: "That WhatsApp number isn't in the account you connected. Connect again." });
-      await waRegisterNumber(f, token, d.phoneNumberId, pin);
+      if (!coexistence) await waRegisterNumber(f, token, number.id, pin);
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       this.refused("setup", err);
     }
+    const phoneNumberId = number.id;
     const secrets = encrypt(this.env.ENCRYPTION_KEY, JSON.stringify({ token, pin } satisfies WaSecrets));
     try {
       await withTenant(
@@ -136,7 +190,7 @@ export class WhatsAppService {
           const now = new Date();
           // One WhatsApp number per salon: any other one is let go (kept, soft-deleted, so its messages still name it).
           await tx.waAccount.updateMany({
-            where: { tenantId: a.tenantId, deletedAt: null, NOT: { phoneNumberId: d.phoneNumberId } },
+            where: { tenantId: a.tenantId, deletedAt: null, NOT: { phoneNumberId } },
             data: { status: "disconnected", accessTokenEnc: null, deletedAt: now },
           });
           // A number id is Meta's, unique everywhere: reconnecting the same number brings its row back.
@@ -147,11 +201,15 @@ export class WhatsAppService {
             qualityRating: number.qualityRating,
             status: "connected",
             connectedVia: "embedded_signup" as const,
+            coexistence,
+            // A new connection: a new 24 hours to copy from the app, and no old disconnection to show.
+            appSync: (coexistence ? { connectedAt: now.toISOString() } : {}) as object,
+            disconnectReason: null,
             deletedAt: null,
           };
-          const same = await tx.waAccount.findFirst({ where: { tenantId: a.tenantId, phoneNumberId: d.phoneNumberId } });
+          const same = await tx.waAccount.findFirst({ where: { tenantId: a.tenantId, phoneNumberId } });
           if (same) await tx.waAccount.update({ where: { id: same.id }, data });
-          else await tx.waAccount.create({ data: { tenantId: a.tenantId, phoneNumberId: d.phoneNumberId, ...data } });
+          else await tx.waAccount.create({ data: { tenantId: a.tenantId, phoneNumberId, ...data } });
           await this.audit.write(tx, {
             tenantId: a.tenantId,
             userId: a.userId,
@@ -159,7 +217,7 @@ export class WhatsAppService {
             entity: "wa_account",
             ip: a.ip,
             // Never the token or PIN.
-            diff: { wabaId: d.wabaId, phoneNumberId: d.phoneNumberId, number: number.displayPhoneNumber },
+            diff: { wabaId: d.wabaId, phoneNumberId, number: number.displayPhoneNumber, ...(coexistence ? { coexistence } : {}) },
           });
         },
         { userId: a.userId },
@@ -173,7 +231,92 @@ export class WhatsAppService {
     this.realtime.toTenant(a.tenantId, "settings.changed", { area: "channels" });
     // Its quality and messaging limit, as Meta has them now (review log #70); not answering: read again later.
     await this.health(a.tenantId);
+    // The app's contacts, then its chats (review log #73); a refusal is kept and can be asked again within 24 hours.
+    if (coexistence) await this.appSync(a.tenantId);
     return this.view(a);
+  }
+
+  /**
+   * Asks Meta to copy the WhatsApp Business app's contacts, then its chats (smb_app_data), each once: a kind already
+   * asked is not asked again. Past 24 hours from connecting Meta no longer takes it. Returns the copy's state.
+   */
+  async appSync(tenantId: string, now = Date.now()): Promise<WaAppSync | null> {
+    const acct = await this.account(tenantId);
+    const row = acct ? await withTenant(this.prisma, tenantId, (tx) => tx.waAccount.findUniqueOrThrow({ where: { id: acct.id }, select: { coexistence: true, appSync: true } })) : null;
+    if (!acct || !row?.coexistence) throw new BadRequestException({ code: "WA_NOT_COEXISTENCE", message: "This WhatsApp number isn't shared with the WhatsApp Business app." });
+    const state = (row.appSync ?? {}) as AppSyncState;
+    const from = state.connectedAt ? new Date(state.connectedAt).getTime() : now;
+    if (now - from > APP_SYNC_MS && !(state.contacts?.requestId && state.history?.requestId))
+      throw new BadRequestException({ code: "WA_APP_SYNC_EXPIRED", message: "Chats and contacts can only be copied within 24 hours of connecting. Connect again from the WhatsApp Business app to copy them." });
+    // Contacts first, as Meta asks; chats only once contacts were asked.
+    for (const kind of ["contacts", "history"] as const) {
+      if (state[kind]?.requestId) continue;
+      try {
+        const requestId = await waSyncAppData(this.channels.fetch, acct.accessToken, acct.phoneNumberId, kind === "contacts" ? "smb_app_state_sync" : "history");
+        state[kind] = { ...state[kind], requestId, at: new Date(now).toISOString(), error: null };
+      } catch (err) {
+        this.log.warn(`WhatsApp app ${kind} copy not asked for ${tenantId}: ${String(err)}`);
+        state[kind] = { ...state[kind], requestId: null, at: new Date(now).toISOString(), error: (err instanceof Error ? err.message : String(err)).slice(0, 300) };
+        break;
+      }
+    }
+    await this.saveAppSync(tenantId, acct.id, () => state);
+    return appSyncView(state, true);
+  }
+
+  /** Changes the account's copy state in one go (a webhook's chunk and a request may meet). */
+  private async saveAppSync(tenantId: string, accountId: string, change: (s: AppSyncState) => AppSyncState) {
+    await withTenant(this.prisma, tenantId, async (tx) => {
+      const rows = await tx.$queryRaw<{ app_sync: AppSyncState }[]>`SELECT app_sync FROM wa_accounts WHERE id = ${accountId}::uuid FOR UPDATE`;
+      const before = rows[0]?.app_sync ?? {};
+      const after = change(structuredClone(before));
+      // Keep what a webhook set meanwhile (progress, counts) when the change is a request's.
+      const merged: AppSyncState = { ...before, ...after, history: after.history ? { ...before.history, ...after.history } : before.history, copied: { ...before.copied, ...after.copied } };
+      await tx.waAccount.update({ where: { id: accountId }, data: { appSync: merged as object } });
+    });
+    this.realtime.toTenant(tenantId, "settings.changed", { area: "channels" });
+  }
+
+  /** A chunk of the app's chats came, or the salon turned chat sharing off: how far the copy got. */
+  async onHistoryProgress(tenantId: string, h: WaHistory, messages: number) {
+    const acct = await this.account(tenantId);
+    if (!acct) return;
+    await this.saveAppSync(tenantId, acct.id, (s) => ({
+      ...s,
+      history: { requestId: s.history?.requestId ?? null, at: s.history?.at ?? null, error: s.history?.error ?? null, progress: h.declined ? (s.history?.progress ?? null) : (h.progress ?? s.history?.progress ?? null), declined: h.declined || (s.history?.declined ?? false) },
+      copied: { ...s.copied, messages: (s.copied?.messages ?? 0) + messages },
+    }));
+  }
+
+  /** Contacts the app's copy added as clients. */
+  async onContactsCopied(tenantId: string, added: number) {
+    const acct = await this.account(tenantId);
+    if (!acct || !added) return;
+    await this.saveAppSync(tenantId, acct.id, (s) => ({ ...s, copied: { ...s.copied, contacts: (s.copied?.contacts ?? 0) + added } }));
+  }
+
+  /**
+   * Meta's account_update for an account (review log #73): the salon disconnected its number in the WhatsApp Business
+   * app (PARTNER_REMOVED, with Meta's reason) or Meta offboarded it. The number is let go as on "Disconnect", with the
+   * reason kept to show. Other events change nothing. Returns how many salons it ended.
+   */
+  async onAccount(e: WaAccountEvent) {
+    if (!APP_OFFBOARD.has(e.event)) return 0;
+    let n = 0;
+    for (const tenantId of await tenantsByWabaId(this.prisma, e.wabaId)) {
+      const r = await withTenant(this.prisma, tenantId, async (tx) => {
+        const { count } = await tx.waAccount.updateMany({
+          where: { tenantId, wabaId: e.wabaId, deletedAt: null },
+          // "-": ended in the app, Meta gave no reason.
+          data: { status: "disconnected", accessTokenEnc: null, deletedAt: new Date(), disconnectReason: (e.reason ?? "-").slice(0, 100) },
+        });
+        if (count) await this.audit.write(tx, { tenantId, userId: null, action: "whatsapp.disconnect", entity: "wa_account", diff: { source: "whatsapp_business_app", event: e.event, reason: e.reason } });
+        return count;
+      });
+      if (r) this.realtime.toTenant(tenantId, "settings.changed", { area: "channels" });
+      n += r;
+    }
+    return n;
   }
 
   /** DELETE /whatsapp/account: the keys are dropped; the number stays registered with Meta (the salon can come back). */
@@ -273,6 +416,9 @@ export class WhatsAppService {
     const routed: Array<{ tenantId: string; item: WaIncoming | WaStatus }> = [];
     const templates: WaTemplateEvent[] = [];
     const quality: WaQualityEvent[] = [];
+    // Coexistence (review log #73): the app's messages, chats and contacts by number; account changes by account.
+    const fromApp: Array<{ tenantId: string; item: WaEcho | WaHistory | WaContactSync }> = [];
+    const accounts: WaAccountEvent[] = [];
     const tenants = new Map<string, string | null>();
     for (const item of waParseWebhook(body)) {
       if (item.kind === "template") {
@@ -283,17 +429,23 @@ export class WhatsAppService {
         quality.push(item);
         continue;
       }
+      if (item.kind === "account") {
+        accounts.push(item);
+        continue;
+      }
       if (!tenants.has(item.phoneNumberId)) tenants.set(item.phoneNumberId, await tenantByWaPhoneId(this.prisma, item.phoneNumberId));
       const tenantId = tenants.get(item.phoneNumberId);
-      if (tenantId) routed.push({ tenantId, item });
+      if (!tenantId) continue;
+      if (item.kind === "echo" || item.kind === "history" || item.kind === "contacts") fromApp.push({ tenantId, item });
+      else routed.push({ tenantId, item });
     }
-    return { routed, templates, quality };
+    return { routed, templates, quality, fromApp, accounts };
   }
 
   /* ---------------- the local stand-in's popup (CHANNELS_MODE=fake) ---------------- */
 
   /** POST /dev/whatsapp/signup: what Meta's popup would hand back, for a new test number. */
-  async devSignup(displayNumber?: string, verifiedName?: string) {
+  async devSignup(displayNumber?: string, verifiedName?: string, coexistence?: boolean) {
     const n = randomInt(100_000_000, 999_999_999);
     const s: FakeWaSignup = {
       code: `AQBfake${randomInt(1e9, 9e9)}${randomInt(1e9, 9e9)}`,
@@ -301,6 +453,7 @@ export class WhatsAppService {
       phoneNumberId: `20${n}`,
       displayNumber: displayNumber ?? `+1 555-${String(n).slice(0, 3)}-${String(n).slice(3, 7)}`,
       verifiedName: verifiedName ?? "Test salon",
+      ...(coexistence ? { coexistence: true } : {}),
     };
     await this.redis.set(FAKE_WA + s.code, JSON.stringify(s), "EX", 300);
     return s;

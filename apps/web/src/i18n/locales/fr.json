@@ -837,6 +837,24 @@
           },
           "sync": "Synchroniser",
           "remove": "Retirer"
+        },
+        "app": {
+          "connect": "Connecter mon numéro de l'application WhatsApp Business",
+          "how": "Vous répondez déjà aux clients dans l'application WhatsApp Business ? Connectez plutôt ce numéro et continuez d'utiliser l'application : ce que vous y envoyez apparaît dans la boîte de réception, et vos contacts et les 6 derniers mois de discussions peuvent être copiés une fois.",
+          "shared": "Aussi dans l'application WhatsApp Business",
+          "title": "Discussions et contacts de l'application WhatsApp Business",
+          "contactsAsked_one": "Contacts demandés à Meta · {{count}} nouveau client ajouté",
+          "contactsAsked_other": "Contacts demandés à Meta · {{count}} nouveaux clients ajoutés",
+          "historyAsked": "Discussions demandées à Meta : elles arrivent dans les prochaines heures",
+          "historyProgress_one": "Discussions copiées à {{progress}} % · {{count}} message",
+          "historyProgress_other": "Discussions copiées à {{progress}} % · {{count}} messages",
+          "historyDeclined": "Le partage des discussions a été désactivé dans l'application WhatsApp Business : les anciennes discussions n'ont pas été copiées",
+          "notAsked": "Pas encore demandé",
+          "failed": "Meta n'a pas accepté la demande : {{error}}",
+          "retry": "Redemander",
+          "offboard": "Pour déconnecter ce numéro, ouvrez l'application WhatsApp Business : Paramètres → Compte → Business Platform → Déconnecter.",
+          "ended": "Votre numéro a été déconnecté dans l'application WhatsApp Business ({{reason}}). Connectez-le à nouveau pour l'utiliser ici.",
+          "endedNoReason": "Votre numéro a été déconnecté dans l'application WhatsApp Business. Connectez-le à nouveau pour l'utiliser ici."
         }
       }
     },
@@ -3079,7 +3097,8 @@
         "contacts": "Contact",
         "interactive": "Bouton",
         "button": "Bouton",
-        "other": "Message"
+        "other": "Message",
+        "deleted": "Supprimé dans l'application WhatsApp Business"
       },
       "transcript": "Compris par l'assistant :"
     },

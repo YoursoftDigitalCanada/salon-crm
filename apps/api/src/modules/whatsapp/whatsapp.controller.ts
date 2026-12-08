@@ -16,6 +16,7 @@ import { WaFlowError } from "@salon/whatsapp";
 import { WaFlowService } from "./wa-flow.service";
 import { TeamBotService } from "./team-bot.service";
 import { WaCatalogService } from "./wa-catalog.service";
+import { WaCoexistService } from "./wa-coexist.service";
 import { WaCostsService } from "./wa-costs.service";
 import { WaInboundService } from "./wa-inbound.service";
 import { WaTemplatesService } from "./wa-templates.service";
@@ -63,6 +64,15 @@ export class WhatsAppController {
   @HttpCode(200)
   check(@Auth() a: AuthContext) {
     return this.wa.check(a as TenantAuth);
+  }
+
+  /** A number shared with the WhatsApp Business app: ask Meta again to copy its contacts and chats (review log #73). */
+  @RequirePerm("settings.manage")
+  @Post("account/app-sync")
+  @HttpCode(200)
+  async appSync(@Auth() a: AuthContext) {
+    await this.wa.appSync((a as TenantAuth).tenantId);
+    return this.wa.view(a as TenantAuth);
   }
 }
 
@@ -246,6 +256,7 @@ export class WhatsAppHooksController {
     private readonly wa: WhatsAppService,
     private readonly templates: WaTemplatesService,
     private readonly inbound: WaInboundService,
+    private readonly coexist: WaCoexistService,
   ) {}
 
   /** Meta wants the challenge back as the whole body. */
@@ -261,9 +272,13 @@ export class WhatsAppHooksController {
   async hook(@Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature?: string) {
     // Let in (or refused), then handled: template reviews, delivery statuses and reminder buttons (review log #55-56).
     // Other messages reach the Inbox with its WhatsApp step. Acknowledged either way, so Meta doesn't retry.
-    const { routed, templates, quality } = await this.wa.hook(req.rawBody, signature, body);
+    const { routed, templates, quality, fromApp, accounts } = await this.wa.hook(req.rawBody, signature, body);
     for (const e of templates) await this.templates.onStatus(e);
     for (const e of quality) await this.wa.onQuality(e);
+    // The WhatsApp Business app on a coexistence number (review log #73): its messages, past chats and contacts, and
+    // the salon disconnecting there.
+    for (const e of accounts) await this.wa.onAccount(e);
+    await this.coexist.handle(fromApp);
     await this.inbound.handle(routed);
     return { ok: true, routed: routed.length };
   }
@@ -311,7 +326,7 @@ const devLimitSchema = z.object({
   quality: z.string().max(20).optional(),
   webhook: z.boolean().optional(),
 });
-const devSignupSchema = z.object({ displayNumber: z.string().max(40).optional(), verifiedName: z.string().max(80).optional() }).default({});
+const devSignupSchema = z.object({ displayNumber: z.string().max(40).optional(), verifiedName: z.string().max(80).optional(), coexistence: z.boolean().optional() }).default({});
 
 /** The stand-in for Meta's popup. Answers only with CHANNELS_MODE=fake outside production. */
 @Public()
@@ -409,9 +424,9 @@ export class DevWhatsAppController {
 
   @Post("signup")
   @HttpCode(200)
-  signup(@Body(new ZodPipe(devSignupSchema)) d: { displayNumber?: string; verifiedName?: string }) {
+  signup(@Body(new ZodPipe(devSignupSchema)) d: { displayNumber?: string; verifiedName?: string; coexistence?: boolean }) {
     if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
-    return this.wa.devSignup(d.displayNumber, d.verifiedName);
+    return this.wa.devSignup(d.displayNumber, d.verifiedName, d.coexistence);
   }
 
   /** A file a client "sends" (a voice note): the stand-in keeps it for an hour under a new media id, as Meta would. */

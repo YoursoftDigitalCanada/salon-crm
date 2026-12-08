@@ -71,6 +71,9 @@ export interface Incoming {
   attachments?: Prisma.InputJsonValue[];
 }
 
+/** A message's type in the Inbox, for one copied from the WhatsApp Business app. */
+export type InboxCopyType = NonNullable<Incoming["type"]>;
+
 
 /** What the bot answers to STOP and START, in the salon's language. */
 const KEYWORD_REPLY: Record<string, { stop: string; start: string }> = {
@@ -172,6 +175,52 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     // Telegram and Viber: the bot says what happened. A Twilio number answers STOP and START itself.
     if (out.kw && channel !== "sms") await this.answerKeyword(tenantId, out.id, out.kw);
     return out.id;
+  }
+
+  /**
+   * Messages copied from the WhatsApp Business app on a coexistence number (review log #73): what the salon sent from
+   * the app (Meta's smb_message_echoes) and the app's past chats (history). Kept once by Meta's id, at their own times,
+   * in the chat with that address. Not unread and not answered: the salon has seen them in the app. Returns the
+   * conversation and how many were new.
+   */
+  async copyWa(
+    tenantId: string,
+    address: string,
+    msgs: Array<{ id: string; outbound: boolean; at: Date; type: InboxCopyType; text: string | null; attachments: unknown[]; status: "sent" | "delivered" | "read" | "failed" | "received" }>,
+  ): Promise<{ conversationId: string; added: number }> {
+    const out = await withTenant(this.prisma, tenantId, async (tx) => {
+      const client = await this.findClient(tx, tenantId, "whatsapp", address);
+      const id = await this.conversationFor(tx, tenantId, "whatsapp", address, null, client?.id ?? null);
+      let added = 0;
+      let last: Date | null = null;
+      for (const m of msgs) {
+        const rows = await tx.$queryRaw<{ id: string }[]>`
+          INSERT INTO messages (tenant_id, conversation_id, direction, type, body, attachments, status, provider_message_id, created_at, updated_at)
+          VALUES (${tenantId}::uuid, ${id}::uuid, ${m.outbound ? "outbound" : "inbound"}::"Direction", ${m.type}::"MessageType", ${m.text ? m.text.slice(0, 4096) : null},
+                  ${JSON.stringify(m.attachments)}::jsonb, ${m.status}::"MessageStatus", ${m.id}, ${m.at}, now())
+          ON CONFLICT (conversation_id, direction, provider_message_id) WHERE provider_message_id IS NOT NULL AND provider_message_id <> '' DO NOTHING
+          RETURNING id`;
+        if (!rows.length) continue;
+        added++;
+        if (!last || m.at > last) last = m.at;
+      }
+      if (last) await tx.$executeRaw`UPDATE conversations SET last_message_at = GREATEST(coalesce(last_message_at, ${last}), ${last}), updated_at = now() WHERE id = ${id}::uuid`;
+      return { conversationId: id, added };
+    });
+    if (out.added) this.realtime.toTenant(tenantId, "inbox.message", { conversationId: out.conversationId });
+    return out;
+  }
+
+  /** The salon edited (new words) or deleted (null) in the WhatsApp Business app a message it sent from there. */
+  async changeWa(tenantId: string, providerMessageId: string, text: string | null) {
+    const r = await withTenant(this.prisma, tenantId, async (tx) => {
+      const m = await tx.message.findFirst({ where: { tenantId, direction: "outbound", providerMessageId, conversation: { channel: "whatsapp" } }, select: { id: true, conversationId: true } });
+      if (!m) return null;
+      await tx.message.update({ where: { id: m.id }, data: text === null ? { body: null, attachments: [{ kind: "deleted" }] } : { body: text.slice(0, 4096) } });
+      return m.conversationId;
+    });
+    if (r) this.realtime.toTenant(tenantId, "inbox.message", { conversationId: r });
+    return Boolean(r);
   }
 
   /** STOP or START from a known client: their consent changes, recorded as theirs. Returns whether anything changed. */

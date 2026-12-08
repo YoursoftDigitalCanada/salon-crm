@@ -837,6 +837,24 @@
           },
           "sync": "Sincronizar",
           "remove": "Quitar"
+        },
+        "app": {
+          "connect": "Conectar mi número de la app WhatsApp Business",
+          "how": "¿Ya respondes a tus clientes en la app WhatsApp Business? Conecta ese número y sigue usando la app: lo que envíes desde ella aparece en la bandeja de entrada, y tus contactos y los chats de los últimos 6 meses se pueden copiar una vez.",
+          "shared": "También en la app WhatsApp Business",
+          "title": "Chats y contactos de la app WhatsApp Business",
+          "contactsAsked_one": "Contactos pedidos a Meta · {{count}} cliente nuevo añadido",
+          "contactsAsked_other": "Contactos pedidos a Meta · {{count}} clientes nuevos añadidos",
+          "historyAsked": "Chats pedidos a Meta: llegarán en las próximas horas",
+          "historyProgress_one": "Chats copiados al {{progress}} % · {{count}} mensaje",
+          "historyProgress_other": "Chats copiados al {{progress}} % · {{count}} mensajes",
+          "historyDeclined": "Se desactivó compartir chats en la app WhatsApp Business: no se copiaron los chats anteriores",
+          "notAsked": "Aún no se ha pedido",
+          "failed": "Meta no aceptó la solicitud: {{error}}",
+          "retry": "Volver a pedir",
+          "offboard": "Para desconectar este número, abre la app WhatsApp Business: Ajustes → Cuenta → Business Platform → Desconectar.",
+          "ended": "Tu número se desconectó en la app WhatsApp Business ({{reason}}). Vuelve a conectarlo para usarlo aquí.",
+          "endedNoReason": "Tu número se desconectó en la app WhatsApp Business. Vuelve a conectarlo para usarlo aquí."
         }
       }
     },
@@ -3079,7 +3097,8 @@
         "contacts": "Contacto",
         "interactive": "Botón",
         "button": "Botón",
-        "other": "Mensaje"
+        "other": "Mensaje",
+        "deleted": "Eliminado en la app WhatsApp Business"
       },
       "transcript": "Transcrito por el asistente:"
     },

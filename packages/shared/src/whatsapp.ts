@@ -7,12 +7,17 @@ const metaId = z.string().trim().regex(/^\d{5,32}$/, "Not a Meta id");
 /**
  * What the salon's browser sends after Meta's Embedded Signup popup (PLAN.md review log #54): the exchangeable code
  * from the login callback (valid 5 minutes) and the new account's ids from the WA_EMBEDDED_SIGNUP message.
+ * `coexistence` (review log #73): the salon connected the number it uses in the WhatsApp Business app (Meta's event
+ * FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING, which gives the account's id; the number is read from the account).
  */
-export const waSignupSchema = z.object({
-  code: z.string().trim().min(10, "Missing code").max(2048),
-  wabaId: metaId,
-  phoneNumberId: metaId,
-});
+export const waSignupSchema = z
+  .object({
+    code: z.string().trim().min(10, "Missing code").max(2048),
+    wabaId: metaId,
+    phoneNumberId: metaId.optional(),
+    coexistence: z.boolean().optional(),
+  })
+  .refine((d) => d.coexistence || d.phoneNumberId, { message: "Missing number", path: ["phoneNumberId"] });
 export type WaSignupInput = z.infer<typeof waSignupSchema>;
 
 export interface WaAccountView {
@@ -30,7 +35,29 @@ export interface WaAccountView {
     messagingLimit: string | null;
     dailyLimit: number | null;
     connectedAt: string;
+    /** The number is also used in the WhatsApp Business app (review log #73). */
+    coexistence: boolean;
+    /** The one-time copy of the app's contacts and chats; null when not coexistence. */
+    appSync: WaAppSync | null;
   } | null;
+  /** The salon disconnected the number in the WhatsApp Business app (Meta's reason, e.g. ACCOUNT_DISCONNECTED). */
+  appDisconnected: { at: string; reason: string | null } | null;
+}
+
+/** One kind of copy from the WhatsApp Business app: asked of Meta (its request id), failed to ask, or not yet. */
+export interface WaAppSyncStep {
+  requestId: string | null;
+  at: string | null;
+  error: string | null;
+}
+
+export interface WaAppSync {
+  contacts: WaAppSyncStep;
+  history: WaAppSyncStep & { progress: number | null; declined: boolean };
+  /** Meta takes the requests only within 24 hours of connecting. */
+  until: string;
+  /** Contacts and messages copied so far. */
+  copied: { contacts: number; messages: number };
 }
 
 /** Automations → Templates → WhatsApp: which language (PLAN.md review log #55). */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { WaAccountView, WaAiView, WaFlowView, WaSignupInput } from '@salon/shared'
+import type { WaAccountView, WaAiView, WaAppSync, WaFlowView, WaSignupInput } from '@salon/shared'
 import { Alert, apiFields, TextField, useErrorText } from '../../auth/kit'
 import { Card, CardHead, Chip, Icon, Toggle } from '../../components/typed'
 import { api } from '../../lib/api'
@@ -243,6 +243,48 @@ declare global {
   }
 }
 
+/**
+ * A number shared with the WhatsApp Business app (review log #73): how far Meta's one-time copy of the app's contacts
+ * and chats got, and asking again (within 24 hours) when Meta didn't take it. Disconnecting is done in the app.
+ */
+function AppSyncRow({ sync, onView }: { sync: WaAppSync; onView: (v: WaAccountView) => void }) {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const retry = useMutation({ mutationFn: () => api<WaAccountView>('/whatsapp/account/app-sync', { method: 'POST' }), onSuccess: onView })
+  const failed = sync.contacts.error ?? sync.history.error
+  // When the card was opened: whether Meta still takes the request (24 hours from connecting).
+  const [now] = useState(() => Date.now())
+  const open = Date.parse(sync.until) > now
+  const chats = sync.history.declined
+    ? t('settings.channels.whatsapp.app.historyDeclined')
+    : sync.history.progress !== null
+      ? t('settings.channels.whatsapp.app.historyProgress', { progress: sync.history.progress, count: sync.copied.messages })
+      : sync.history.requestId
+        ? t('settings.channels.whatsapp.app.historyAsked')
+        : t('settings.channels.whatsapp.app.notAsked')
+  return (
+    <li className="st-row" data-testid="wa-app-sync">
+      <div>
+        <strong>{t('settings.channels.whatsapp.app.title')}</strong>
+        <small data-testid="wa-app-contacts">
+          {sync.contacts.requestId ? t('settings.channels.whatsapp.app.contactsAsked', { count: sync.copied.contacts }) : t('settings.channels.whatsapp.app.notAsked')}
+        </small>
+        <small data-testid="wa-app-history">{chats}</small>
+        {failed ? <small className="bad">{t('settings.channels.whatsapp.app.failed', { error: failed })}</small> : null}
+        {retry.isError ? <Alert tone="error">{errorText(retry.error)}</Alert> : null}
+        <small>{t('settings.channels.whatsapp.app.offboard')}</small>
+      </div>
+      {failed && open ? (
+        <div className="st-actions">
+          <button type="button" className="btn ghost sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
+            {t('settings.channels.whatsapp.app.retry')}
+          </button>
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
 let sdk: Promise<FB> | null = null
 function loadSdk(appId: string, version: string): Promise<FB> {
   sdk ??= new Promise<FB>((resolve, reject) => {
@@ -266,12 +308,14 @@ function loadSdk(appId: string, version: string): Promise<FB> {
 
 /**
  * Meta's popup: resolves with the code (login callback) and the new account's ids (the WA_EMBEDDED_SIGNUP message),
- * which arrive separately; null when the salon closes it before the end.
+ * which arrive separately; null when the salon closes it before the end. `coexistence` (review log #73): the salon
+ * connects the number it uses in the WhatsApp Business app (Meta's featureType "whatsapp_business_app_onboarding"); that
+ * flow ends with FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING and the account's id only.
  */
-function metaSignup(fb: FB, configId: string): Promise<WaSignupInput | null> {
+function metaSignup(fb: FB, configId: string, coexistence: boolean): Promise<WaSignupInput | null> {
   return new Promise((resolve) => {
     let code: string | null | undefined
-    let ids: { wabaId: string; phoneNumberId: string } | null | undefined
+    let ids: { wabaId: string; phoneNumberId?: string; coexistence?: boolean } | null | undefined
     const done = () => {
       if (code === undefined || ids === undefined) return
       window.removeEventListener('message', onMessage)
@@ -282,7 +326,8 @@ function metaSignup(fb: FB, configId: string): Promise<WaSignupInput | null> {
       try {
         const data = JSON.parse(String(event.data)) as { type?: string; event?: string; data?: { waba_id?: string; phone_number_id?: string } }
         if (data.type !== 'WA_EMBEDDED_SIGNUP') return
-        ids = data.event?.startsWith('FINISH') && data.data?.waba_id && data.data.phone_number_id ? { wabaId: data.data.waba_id, phoneNumberId: data.data.phone_number_id } : null
+        if (data.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') ids = data.data?.waba_id ? { wabaId: data.data.waba_id, coexistence: true } : null
+        else ids = data.event?.startsWith('FINISH') && data.data?.waba_id && data.data.phone_number_id ? { wabaId: data.data.waba_id, phoneNumberId: data.data.phone_number_id } : null
         done()
       } catch {
         /* not Meta's signup message */
@@ -296,7 +341,12 @@ function metaSignup(fb: FB, configId: string): Promise<WaSignupInput | null> {
         if (!code) ids ??= null
         done()
       },
-      { config_id: configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } },
+      {
+        config_id: configId,
+        response_type: 'code',
+        override_default_response_type: true,
+        extras: coexistence ? { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' } : { setup: {} },
+      },
     )
   })
 }
@@ -317,17 +367,23 @@ export default function WhatsAppCard() {
   const mounted = useRef(true)
   useEffect(() => () => void (mounted.current = false), [])
   const connect = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (coexistence: boolean) => {
       setCancelled(false)
       const v = q.data!
       let body: WaSignupInput | null
-      if (v.fake) body = await api<WaSignupInput>('/dev/whatsapp/signup', { method: 'POST', body: {} })
-      else body = await metaSignup(await loadSdk(v.signup!.appId, v.signup!.graphVersion), v.signup!.configId)
+      if (v.fake) {
+        // The stand-in's popup: Meta's coexistence event names the account only.
+        const s = await api<WaSignupInput>('/dev/whatsapp/signup', { method: 'POST', body: coexistence ? { coexistence } : {} })
+        body = coexistence ? { code: s.code, wabaId: s.wabaId, coexistence } : s
+      } else body = await metaSignup(await loadSdk(v.signup!.appId, v.signup!.graphVersion), v.signup!.configId, coexistence)
       if (!body) {
         if (mounted.current) setCancelled(true)
         return null
       }
-      return api<WaAccountView>('/whatsapp/embedded-signup', { method: 'POST', body: { code: body.code, wabaId: body.wabaId, phoneNumberId: body.phoneNumberId } })
+      return api<WaAccountView>('/whatsapp/embedded-signup', {
+        method: 'POST',
+        body: body.coexistence ? { code: body.code, wabaId: body.wabaId, coexistence: true, ...(body.phoneNumberId ? { phoneNumberId: body.phoneNumberId } : {}) } : { code: body.code, wabaId: body.wabaId, phoneNumberId: body.phoneNumberId },
+      })
     },
     onSuccess: (saved) => {
       if (saved) qc.setQueryData(KEY, saved)
@@ -350,6 +406,7 @@ export default function WhatsAppCard() {
               <strong>{acct.displayNumber}</strong>
               <small>{t('settings.channels.connectedOn', { date: new Date(acct.connectedAt).toLocaleDateString() })}</small>
             </div>
+            {acct.coexistence ? <Chip>{t('settings.channels.whatsapp.app.shared')}</Chip> : null}
             <Chip tone="green">{t('settings.channels.connected')}</Chip>
             <div className="st-actions">
               <button type="button" className="btn ghost sm" disabled={check.isPending} onClick={() => check.mutate()}>
@@ -371,11 +428,17 @@ export default function WhatsAppCard() {
               </Chip>
             ) : null}
           </li>
+          {acct.appSync ? <AppSyncRow sync={acct.appSync} onView={(v2) => qc.setQueryData(KEY, v2)} /> : null}
           <CostsRow />
           <CatalogRow />
           <BookingFlowRow />
           <AiRepliesRow />
         </ul>
+      ) : null}
+      {v && !acct && v.appDisconnected ? (
+        <Alert tone="error">
+          {v.appDisconnected.reason ? t('settings.channels.whatsapp.app.ended', { reason: v.appDisconnected.reason }) : t('settings.channels.whatsapp.app.endedNoReason')}
+        </Alert>
       ) : null}
       {v && !v.available ? <Alert>{t('settings.channels.whatsapp.notSetUp')}</Alert> : null}
       {v?.available ? (
@@ -384,9 +447,13 @@ export default function WhatsAppCard() {
           {cancelled ? <Alert>{t('settings.channels.whatsapp.cancelled')}</Alert> : null}
           {connect.isSuccess && connect.data ? <Alert tone="success">{t('settings.channels.saved')}</Alert> : null}
           <small className="field-hint">{t('settings.channels.whatsapp.how')}</small>
+          <small className="field-hint">{t('settings.channels.whatsapp.app.how')}</small>
           <div className="st-actions">
-            <button type="button" className="btn accent" disabled={connect.isPending} onClick={() => connect.mutate()}>
+            <button type="button" className="btn accent" disabled={connect.isPending} onClick={() => connect.mutate(false)}>
               <Icon name="chat" size={16} /> {t(acct ? 'settings.channels.whatsapp.replace' : 'settings.channels.whatsapp.connect')}
+            </button>
+            <button type="button" className="btn ghost" disabled={connect.isPending} onClick={() => connect.mutate(true)} data-testid="wa-connect-app">
+              <Icon name="chat" size={16} /> {t('settings.channels.whatsapp.app.connect')}
             </button>
           </div>
         </div>
