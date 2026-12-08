@@ -1,7 +1,9 @@
 // Phase 11 e-bill (PLAN.md §2I "e-bill PDF on every sale", review log #58): the receipt template goes to Meta with an
 // example PDF at the top (a sample bill, uploaded with Meta's Resumable Upload API); once approved, every paid sale
 // sends it to a client who said yes to WhatsApp, the bill's PDF attached by its signed link. Once per sale; nothing
-// without the opt-in or the approved template. CHANNELS_MODE=fake plays Meta.
+// without the opt-in or the approved template. When WhatsApp fails, the bill goes by email (acceptance #17).
+// CHANNELS_MODE=fake plays Meta.
+import { createHmac } from "node:crypto";
 import { type Salon, salonIn } from "./booking-fixtures";
 import { call, type Harness, openHarness } from "./support";
 
@@ -110,5 +112,52 @@ describe("WhatsApp e-bill", () => {
     expect((await paidSale(pending, c3)).status).toBe(201);
     await new Promise((r) => setTimeout(r, 200));
     for (const [salon, c] of [[s, noOptIn], [s, noPhone], [pending, c3]] as const) expect(await logOf(salon, c)).toEqual([]);
+  });
+
+  /** Meta reports a message it couldn't deliver, signed as Meta signs its webhook. */
+  async function undelivered(s: WaSalon, wamid: string) {
+    const payload = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ id: s.wabaId, changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { display_phone_number: "15550000000", phone_number_id: s.phoneNumberId }, statuses: [{ id: wamid, status: "failed", timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: "1", errors: [{ code: 131026, title: "Message undeliverable" }] }] } }] }],
+    });
+    const r = await h.app.inject({ method: "POST", url: "/api/v1/hooks/whatsapp", headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${createHmac("sha256", "fake-meta-app-secret-for-tests").update(payload).digest("hex")}` }, payload });
+    expect(r.statusCode).toBe(200);
+  }
+
+  it("Meta can't deliver the e-bill: it goes by email with the PDF link, once, in the salon's email text", async () => {
+    const s = await waSalon();
+    const email = `bill${Date.now()}@example.com`;
+    const c = await client(s, { phone: phone(), optInWhatsapp: true, email });
+    const sale = await paidSale(s, c);
+    const [wa] = await settled(s, c);
+    expect(wa!.status).toBe("sent");
+    const [{ provider_id: wamid }] = await q("SELECT provider_id FROM notification_log WHERE tenant_id = $1 AND dedupe_key = $2", [s.tenantId, `payment_receipt:${sale.body.id}:whatsapp`]);
+    await undelivered(s, wamid);
+    await undelivered(s, wamid); // Meta may say it twice: one email.
+    const logs = await settled(s, c);
+    expect(logs.map((l) => [l.channel, l.status])).toEqual([["whatsapp", "failed"], ["email", "sent"]]);
+    expect(logs[1]).toMatchObject({ recipient: email, dedupe_key: `payment_receipt:${sale.body.id}:email` });
+    const mail = (await call(h, "GET", `/dev/mail?to=${encodeURIComponent(email)}`)).body.data as { subject: string; text: string; link?: string }[];
+    expect(mail).toHaveLength(1);
+    expect(mail[0]!.subject).toBe(`Your receipt from ${(await q("SELECT name FROM tenants WHERE id = $1", [s.tenantId]))[0].name} — ${sale.body.invoiceNo as string}`);
+    const link = /https?:\/\/\S+\/receipts\/\S+\.pdf\?key=\S+/.exec(JSON.stringify(mail[0]))![0].replace(/["\\].*$/, "");
+    const pdf = await h.app.inject({ method: "GET", url: new URL(link).pathname + new URL(link).search });
+    expect(pdf.statusCode).toBe(200);
+  });
+
+  it("Meta refuses the send (the salon's token was revoked): email at once; a client with no email keeps the failed row", async () => {
+    const s = await waSalon();
+    const email = `nowa${Date.now()}@example.com`;
+    const withEmail = await client(s, { phone: phone(), optInWhatsapp: true, email });
+    const without = await client(s, { phone: phone(), optInWhatsapp: true });
+    // The stand-in forgets the token, so Meta answers error 190 (not retried).
+    await h.redis.del(`dev:wa:signup:token:EAAfake${s.wabaId}`);
+    await paidSale(s, withEmail);
+    await paidSale(s, without);
+    const a = await settled(s, withEmail);
+    expect(a.map((l) => [l.channel, l.status])).toEqual([["whatsapp", "failed"], ["email", "sent"]]);
+    expect((await call(h, "GET", `/dev/mail?to=${encodeURIComponent(email)}`)).body.data).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await settled(s, without)).map((l) => [l.channel, l.status])).toEqual([["whatsapp", "failed"]]);
   });
 });

@@ -3,18 +3,22 @@
 // downloads it from the signed receipt link (the one texts carry), so the API must be reachable on the internet in
 // production (API_PUBLIC_URL). Once per sale (the log's dedupe key); nothing without an opt-in or an approved template:
 // the till's Email / Text / WhatsApp buttons stay for those.
-import { Inject, Injectable, Logger } from "@nestjs/common";
+// When WhatsApp fails (every try failed, or Meta later reports it undelivered), the bill goes by email instead
+// (acceptance #17): the salon's email text for receipts with the same signed PDF link, once per sale, when the client
+// has an email address. A client with none keeps the failed WhatsApp row in the log, which can be sent again by hand.
+import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { type PrismaClient, withTenant } from "@salon/db";
 import { messageLocale, renderTemplate, waParams } from "@salon/domain";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { emailMoney } from "../mail/templates";
-import { NotifyService } from "../messaging/notify.service";
+import { type FailedMessage, NotifyService } from "../messaging/notify.service";
+import { TemplatesService } from "../messaging/templates.service";
 import { receiptFileName, receiptLink } from "../sales/receipt";
 import { WaTemplatesService } from "./wa-templates.service";
 
 @Injectable()
-export class EbillService {
+export class EbillService implements OnModuleInit {
   private readonly log = new Logger("Ebill");
 
   constructor(
@@ -22,7 +26,48 @@ export class EbillService {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly notify: NotifyService,
     private readonly waTemplates: WaTemplatesService,
+    private readonly templates: TemplatesService,
   ) {}
+
+  onModuleInit() {
+    this.notify.onFailed((m) => this.fallback(m));
+  }
+
+  /** The WhatsApp e-bill failed: the same bill by email. True when an email was queued. */
+  async fallback(m: FailedMessage): Promise<boolean> {
+    const saleId = m.event === "payment_receipt" && m.channel === "whatsapp" ? /^payment_receipt:([0-9a-f-]{36}):whatsapp$/.exec(m.dedupeKey)?.[1] : undefined;
+    if (!saleId) return false;
+    const tenantId = m.tenantId;
+    const id = await withTenant(this.prisma, tenantId, async (tx) => {
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, slug: true, locale: true, currency: true } });
+      const sale = await tx.sale.findFirst({
+        where: { tenantId, id: saleId },
+        select: { invoiceNo: true, total: true, client: { select: { id: true, firstName: true, lastName: true, email: true, locale: true, deletedAt: true } } },
+      });
+      const c = sale?.client;
+      if (!sale || !c || c.deletedAt || !c.email) return null;
+      const locale = messageLocale(c.locale, t.locale);
+      const text = await this.templates.compose(tx, tenantId, "payment_receipt", "email", locale, {
+        first_name: c.firstName,
+        client_name: [c.firstName, c.lastName].filter(Boolean).join(" "),
+        salon: t.name,
+        invoice: sale.invoiceNo,
+        amount: emailMoney(sale.total.toString(), t.currency),
+      });
+      return this.notify.add(tx, tenantId, {
+        event: "payment_receipt",
+        channel: "email",
+        recipient: c.email,
+        dedupeKey: `payment_receipt:${saleId}:email`,
+        subject: text.subject,
+        body: text.body,
+        link: receiptLink(this.env.API_PUBLIC_URL, this.env.REFRESH_TOKEN_PEPPER, t.slug, tenantId, saleId),
+        clientId: c.id,
+      });
+    });
+    if (id) await this.notify.kick(tenantId, id);
+    return Boolean(id);
+  }
 
   /** After a sale is paid (and committed). Never throws: a message must never undo a sale. True when one was queued. */
   async onPaid(tenantId: string, saleId: string): Promise<boolean> {

@@ -81,14 +81,17 @@ export class WaInboundService {
       /** Forward only: Meta may send "delivered" after "read"; failed always counts. */
       const moves = (now: string) => s.status === "failed" || (ORDER[now as keyof typeof ORDER] !== undefined && ORDER[s.status] > ORDER[now as keyof typeof ORDER]);
       const data = s.status === "failed" ? { status: "failed" as const, error: failed } : { status: s.status };
-      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true } });
+      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true, event: true, dedupeKey: true } });
       if (m && moves(m.status)) await tx.notificationLog.update({ where: { id: m.id }, data });
       // An Inbox reply shows the same ticks.
       const r = await tx.message.findFirst({ where: { tenantId, direction: "outbound", providerMessageId: s.id, conversation: { channel: "whatsapp" } }, select: { id: true, status: true, conversationId: true } });
       if (r && moves(r.status)) await tx.message.update({ where: { id: r.id }, data });
-      return { log: m && moves(m.status) ? m.id : null, conversationId: r && moves(r.status) ? r.conversationId : null };
+      const failedNow = m && moves(m.status) && s.status === "failed" && m.status !== "failed" ? m : null;
+      return { log: m && moves(m.status) ? m.id : null, conversationId: r && moves(r.status) ? r.conversationId : null, failedNow };
     });
     if (out.log) this.realtime.toTenant(tenantId, "notifications.log", { id: out.log, status: s.status });
+    // Meta couldn't deliver it after all: whoever falls back (the e-bill by email) hears of it.
+    if (out.failedNow) await this.notify.failed({ tenantId, id: out.failedNow.id, event: out.failedNow.event, channel: "whatsapp", dedupeKey: out.failedNow.dedupeKey });
     if (out.conversationId) this.realtime.toTenant(tenantId, "inbox.message", { conversationId: out.conversationId });
   }
 

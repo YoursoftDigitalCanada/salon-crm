@@ -50,6 +50,9 @@ export interface Notice {
   payload?: WaPayload | WaInteractivePayload | null;
 }
 type Job = { tenantId: string; id: string };
+/** A message that ended failed (after its last try, or when the provider later says so): who wants to know. */
+export type FailedMessage = { tenantId: string; id: string; event: string; channel: string; dedupeKey: string };
+type FailedListener = (m: FailedMessage) => Promise<unknown>;
 type Outcome = { status: MessageStatus; error: string | null; providerId: string | null };
 
 /** Why a send failed, in words for the log; and whether trying again can help. */
@@ -66,6 +69,7 @@ class SendFailure extends Error {
 export class NotifyService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("Notify");
   private q?: OpenQueue<Job>;
+  private readonly failedListeners: FailedListener[] = [];
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -241,7 +245,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         const replyId = replyOfKey(m.dedupeKey);
         const reply = replyId ? await tx.message.findFirst({ where: { tenantId, id: replyId }, select: { conversationId: true } }) : null;
         if (reply) await tx.message.update({ where: { id: replyId! }, data: { status: o.status, error: o.error, providerMessageId: o.providerId } });
-        return { o, retryIn, campaignId: c?.campaignId ?? null, conversationId: reply?.conversationId ?? null };
+        return { o, retryIn, campaignId: c?.campaignId ?? null, conversationId: reply?.conversationId ?? null, m };
       },
       { timeout: 30_000 },
     );
@@ -250,7 +254,18 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     this.realtime.toTenant(tenantId, "notifications.log", { id, status: out.o.status });
     if (out.campaignId) this.realtime.toTenant(tenantId, "campaigns.changed", { id: out.campaignId });
     if (out.conversationId) this.realtime.toTenant(tenantId, "inbox.message", { conversationId: out.conversationId });
+    if (out.o.status === "failed") await this.failed({ tenantId, id, event: out.m.event, channel: out.m.channel, dedupeKey: out.m.dedupeKey });
     return out.o;
+  }
+
+  /** Called back (once committed) for every message that ends failed, e.g. the e-bill's email fallback (acceptance #17). */
+  onFailed(fn: FailedListener) {
+    this.failedListeners.push(fn);
+  }
+
+  /** A message ended failed: here after its last try, or from the provider's later status (WhatsApp's webhook). */
+  async failed(m: FailedMessage) {
+    for (const fn of this.failedListeners) await fn(m).catch((err: unknown) => this.log.warn(`after failed message ${m.id}: ${String(err)}`));
   }
 
   /**
