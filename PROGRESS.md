@@ -1,11 +1,11 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot), 12 (Voice agent port), 13 (Voice use cases + UI)**
-- Current phase: **14 — Leads, tasks, chat, activity**, started 2026-12-08 16:17 (0 of its deliverables done). Phase 13 (Voice use cases + UI) was approved at 16:17; see `## Phase 13 — APPROVED` below.
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot), 12 (Voice agent port), 13 (Voice use cases + UI), 14 (Leads, tasks, chat, activity)**
+- Current phase: **15 — Dashboard & analytics**, started 2026-12-08 17:45 (0 of its deliverables done). Phase 14 (Leads, tasks, chat, activity) was approved at 17:45; see `## Phase 14 — APPROVED` below.
 - **WhatsApp is in the Canada launch (your decision, 2026-12-08)**: Phase 11 joined the Canada launch gate. Start Meta Business Verification and the WhatsApp Tech Provider application soon; they take days to weeks.
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
-- Tests (last full `pnpm verify`, end of Phase 13): 869 API, 92 database on real Postgres, 225 shared, 125 domain, 208 voice, 119 worker, 91 web, 10 booking site, 145 other packages + 284 E2E, all green
+- Tests (last full `pnpm verify`, end of Phase 14): 1082 API, 92 database on real Postgres, 231 shared, 125 domain, 208 voice, 178 worker, 125 web, 10 booking site, 145 other packages + 313 E2E, all green
 - Mocked until go-live (each switches to the real service by `.env` alone; see GO_LIVE.md):
   - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
   - **Sign in with Google**: tested against a fake Google server. Needs a Google OAuth client id/secret (redirect URI in README).
@@ -21,6 +21,8 @@
   - **Online deposits (Stripe / Razorpay)**: a local test checkout (`PAYMENTS_MODE=fake`). Each salon connects its own account in Settings → Payments; for the live check you need a Stripe test-mode key (and Razorpay test keys for India) in `.env`.
   - **AI receptionist phone calls (Phase 12)**: answered against local stand-ins for Twilio/Exotel and OpenAI Realtime (`AI_MODE=fake`). Needs Twilio numbers (+ `TWILIO_ACCOUNT_SID` for transfers), `OPENAI_API_KEY`, `VOICE_INTERNAL_TOKEN` and a public HTTPS `VOICE_PUBLIC_URL`; Exotel for India later (its transfer is to be confirmed).
   - **Knowledge-base embeddings (Phase 12)**: a local stand-in. Needs `OPENAI_API_KEY` (model text-embedding-3-small).
+  - **Meta Lead Ads (Phase 14)**: leads from Facebook/Instagram forms, checked against a local stand-in for Meta (`CHANNELS_MODE=fake`). Needs the Meta app (row 16) with `leads_retrieval`, `META_LEADS_VERIFY_TOKEN` and the Page webhook (GO_LIVE.md row 21); each salon connects its Page in Integrations.
+  - **Web push (Phase 14)**: notifications on staff devices, sent to a local stand-in. Needs a VAPID key pair (`npx web-push generate-vapid-keys`, no account) on the API and the worker (GO_LIVE.md row 22).
   - **Salon subdomains and custom domains**: DNS checks read records set locally (`DNS_MODE=fake`); certificates come from Caddy on the server. Needs the domain on Cloudflare with a `*` record, `CUSTOM_DOMAIN_TARGET` / `CUSTOM_DOMAIN_IPV4`, and Caddy's `DOMAIN` + `ACME_EMAIL` (GO_LIVE.md). No account to buy beyond the domain.
 - **Canada's rules for AI marketing calls (Phase 13), your call:** I couldn't read the CRTC's rules (their site refuses
   automated readers), so salons in Canada get the stricter reading: AI marketing calls only to clients who said yes in so
@@ -211,6 +213,7 @@
     the now-required userId/tenantId, and expects the stricter PushBuildError for bad keys.
 - `.env.example` and GO_LIVE.md (rows 21–22 and the Meta Page webhook URL) gained Meta Lead Ads and web push settings;
   THIRD_PARTY_NOTICES.md gained web-push (MPL-2.0, used unmodified).
+- 2026-12-08 17:45 IST: **Phase 14 approved; Phase 15 (Dashboard & analytics) started.** Deliverables: home widgets on real data; all reports (§2K) plus call analytics and WhatsApp analytics via SQL views; CSV/XLSX export. First step: mapping each to the theme's dashboard and report pages and the data already stored, so the developers copy rather than guess.
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
@@ -224,6 +227,30 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 14 — APPROVED 2026-12-08 17:45
+- Commit `phase 14: Leads, tasks, chat, activity` with annotated tag `phase-14-done`; tracker ticked (`tracker: phase 14 done`).
+- Built: the leads pipeline on Deals (stages incl. the new "Interested", owners, convert to a client by phone then email) with
+  Meta Lead Ads (connect a Facebook Page, signed webhook, leads land in the right salon, errors shown on the card); tasks
+  (assignee, due times in the salon's zone, due reminders); team chat (General, DMs, channels, unread, edit/delete); the
+  activity feed for owners and managers; one notifier for the bell and web push on phones and computers; the ⌘K command
+  palette on real search (clients, appointments, leads, tasks, products, each by permission). Decisions: PLAN.md review log #77.
+- `pnpm verify` green on the final tree: API 1082, db 92, shared 231, domain 125, voice 208, worker 178, web 125, ai-tools 49,
+  channels 28, server-kit 30, whatsapp 38, booking 10 (2196 unit/integration) and 313 E2E (every phase so far). Built by two
+  developer agents, checked by two code reviewers and two QA agents (about 100 edge-case tests added by QA).
+- MOCKED: Meta Lead Ads runs against a local stand-in for Meta (`CHANNELS_MODE=fake`) (needs the Meta app with
+  `leads_retrieval` and `pages_manage_metadata`, `META_LEADS_VERIFY_TOKEN`, the Page webhook URL; GO_LIVE.md row 21).
+- MOCKED: web push sends go to a local stand-in (`CHANNELS_MODE=fake`) (needs `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/
+  `VAPID_SUBJECT`, generated locally, no account; GO_LIVE.md row 22).
+- To be confirmed: lead permissions (read clients.view, change clients.edit); task visibility (staff see tasks assigned to or
+  made by them); Activity only for settings.manage; Meta's exact debug_token answer and the Facebook Login scope list;
+  disconnect's DELETE subscribed_apps; two older push hosts not allowed (android.googleapis.com, updates-push.services.mozaws.net).
+- Known limits: chat has no replies, attachments, reactions or typing; channels can't be renamed or deleted; per-type
+  notification preferences and quiet hours in Settings → Notifications are still the theme's demo; Deals and Tasks read up to
+  5000 rows.
+- Push check: `git diff origin/main --stat` reviewed (137 files, all Phase 13 progress and Phase 14 work). The secret scan
+  found only known false positives ("task-" ids, "mask-image", the rulebook's own pattern, a 1-pixel GIF) and PROGRESS text.
+  Pushed `main` and `phase-14-done`.
 
 ## Phase 13 — APPROVED 2026-12-08 16:17
 - Commit `phase 13: Voice use cases + UI` with annotated tag `phase-13-done`; tracker ticked (`tracker: phase 13 done`).
