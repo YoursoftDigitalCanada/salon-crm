@@ -7,7 +7,7 @@
 // been idle for 24 hours. Each tool run is kept in tool_executions. The model is OpenAI's Responses API, as
 // ai-agent-platform uses it; AI_MODE=fake plays it locally.
 import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
-import { AiUnavailableError, type ChatTurn, generate, type PortBooking, type SalonPort, salonTools, ToolRegistry, transcribe } from "@salon/ai-tools";
+import { AiUnavailableError, type ChatTurn, generate, type SalonPort, salonTools, ToolRegistry, transcribe } from "@salon/ai-tools";
 import { type PrismaClient, withTenant } from "@salon/db";
 import { type MessageLocale, messageLocale } from "@salon/domain";
 import type { WaAiView } from "@salon/shared";
@@ -18,12 +18,10 @@ import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA, REDIS } from "../../infra/infra.module";
-import { AvailabilityService } from "../appointments/availability.service";
-import { emailMoney } from "../mail/templates";
-import { visitWhen } from "../messaging/events.service";
 import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
+import { type Page, SalonPorts } from "./salon-port";
 import { fakeOpenAi, fakeTranscribe, liveAiFetch, liveTranscribeFetch } from "./fake";
 import { BOT_PAUSE_MS, setPause } from "./pause";
 
@@ -32,9 +30,7 @@ const LANGUAGE: Record<MessageLocale, string> = { en: "English", fr: "French", e
 /** Voice notes OpenAI's transcription takes (it lists flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm; WhatsApp also
  * allows AAC and AMR, which stay for the team), with the file name ending it expects. */
 const AUDIO_EXT: Record<string, string> = { "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/wav": "wav", "audio/webm": "webm" };
-const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-type Page = Awaited<ReturnType<PublicService["page"]>>;
 
 @Injectable()
 export class WaAiService {
@@ -45,7 +41,7 @@ export class WaAiService {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly pub: PublicService,
-    private readonly slots: AvailabilityService,
+    private readonly ports: SalonPorts,
     private readonly inbox: InboxService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
@@ -246,83 +242,11 @@ export class WaAiService {
     ].join("\n");
   }
 
-  /** The tools' view of the salon: this salon, this client's number, nothing else. */
+  /** The tools' view of the salon: this salon, this client's number, nothing else (shared with calls, salon-port.ts). */
   private port(tenantId: string, conversationId: string, page: Page, address: string, name: string | null, locale: MessageLocale, onHandoff: () => void): SalonPort {
-    const tz = page.branches[0]?.timezone ?? page.salon.timezone;
-    const staffName = (id: string) => page.staff.find((s) => s.id === id)?.name ?? null;
-    const when = (at: Date, zone = tz) => {
-      const w = visitWhen(at, zone, locale, page.salon.country);
-      return `${w.date}, ${w.time}`;
-    };
-    const phone = address.startsWith("+") ? address : null;
-    const mine = (refCode?: string) =>
-      withTenant(this.prisma, tenantId, async (tx) => {
-        const c = phone ? await tx.client.findFirst({ where: { tenantId, phoneE164: phone, deletedAt: null }, select: { id: true } }) : null;
-        if (!c) return [];
-        return tx.appointment.findMany({
-          where: { tenantId, clientId: c.id, deletedAt: null, status: { in: ["pending", "confirmed"] }, startsAt: { gt: new Date() }, ...(refCode ? { refCode } : {}) },
-          orderBy: { startsAt: "asc" },
-          take: 5,
-          select: { id: true, refCode: true, startsAt: true, status: true, branch: { select: { timezone: true } }, appointmentItems: { where: { deletedAt: null }, select: { staffId: true, service: { select: { name: true } } } } },
-        });
-      });
-    const view = (a: Awaited<ReturnType<typeof mine>>[number]): PortBooking => ({
-      ref: a.refCode,
-      when: when(a.startsAt, a.branch.timezone),
-      services: a.appointmentItems.map((i) => i.service.name).join(", "),
-      staff: [...new Set(a.appointmentItems.map((i) => (i.staffId ? staffName(i.staffId) : null)).filter(Boolean))].join(", ") || null,
-      manageUrl: this.pub.manageLinkFor(tenantId, a),
-    });
-    const known = (ids: string[]) => {
-      const bad = ids.filter((id) => !page.services.some((s) => s.id === id));
-      if (bad.length) throw new Error("Unknown service: use the ids from list_services");
-    };
+    const { port } = this.ports.forClient(tenantId, page, { source: "whatsapp", phone: address, name, fallbackName: "WhatsApp", locale });
     return {
-      services: async () => ({
-        currency: page.salon.currency,
-        allowAnyStaff: page.booking.allowAnyStaff,
-        services: page.services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, price: emailMoney(s.price, page.salon.currency), staff: s.staff.map((o) => ({ id: o.id, name: staffName(o.id) ?? "" })) })),
-      }),
-      times: async (d) => {
-        known(d.serviceIds);
-        if (d.staffId === "any" && !page.booking.allowAnyStaff) throw new Error("This salon asks clients to pick a person");
-        const r = await this.slots.findFor(tenantId, { serviceIds: d.serviceIds, staffId: d.staffId, date: d.date } as never, d.staffId, "online");
-        return { date: d.date, times: r.slots.map((s) => ({ startsAt: s.startsAt, time: s.time })) };
-      },
-      book: async (d) => {
-        known(d.serviceIds);
-        if (!phone) throw new Error("This chat has no phone number to book with: give the booking page link from salon_info instead");
-        const r = await this.pub.bookFromWhatsApp(tenantId, { phone, name: d.name ?? name ?? "WhatsApp", serviceIds: d.serviceIds, staffId: d.staffId, startsAt: d.startsAt, optInWhatsapp: false, optInWording: "" });
-        const [a] = await mine(r.ref);
-        return {
-          ...(a ? view(a) : { ref: r.ref, when: when(new Date(r.startsAt)), services: "", staff: null, manageUrl: r.manageUrl }),
-          manageUrl: r.manageUrl,
-          status: a?.status ?? "pending",
-          depositUrl: r.deposit?.payUrl ?? null,
-          depositAmount: r.deposit ? emailMoney(r.deposit.amount, r.deposit.currency) : null,
-        };
-      },
-      bookings: async () => (await mine()).map(view),
-      cancel: async (ref) => {
-        const [a] = await mine(ref);
-        if (!a) return { result: "not_found" };
-        const r = await this.pub.byMessage(tenantId, a.id, "cancel");
-        return { result: r.kind === "cancelled" ? "cancelled" : r.kind === "alreadyCancelled" ? "already_cancelled" : r.kind === "tooLateCancel" ? "too_late" : "not_found" };
-      },
-      info: async () => {
-        const b = page.branches[0];
-        const where = [b?.address, b?.city].filter(Boolean).join(", ");
-        return {
-          name: page.salon.name,
-          address: where || null,
-          map: b?.lat != null && b?.lng != null ? `https://maps.google.com/?q=${String(b.lat)},${String(b.lng)}` : where ? `https://maps.google.com/?q=${encodeURIComponent(where)}` : null,
-          phone: b?.phone ?? null,
-          opening_hours: (b?.hours ?? []).map((h) => ({ day: WEEKDAY[h.weekday] ?? String(h.weekday), open: h.isClosed ? "closed" : `${h.openTime}–${h.closeTime}`, break: h.breakStart && h.breakEnd ? `${h.breakStart}–${h.breakEnd}` : null })),
-          booking_page: `${this.env.BOOKING_URL.replace(/\/$/, "")}/${page.salon.slug}`,
-          cancel_or_move_up_to_hours_before: page.booking.cancelWindowH,
-          deposits: page.booking.deposits && page.booking.depositMode !== "none" ? { mode: page.booking.depositMode, value: page.booking.depositValue } : null,
-        };
-      },
+      ...port,
       handoff: async (reason) => {
         onHandoff();
         await this.pause(tenantId, conversationId, { reason, by: null });

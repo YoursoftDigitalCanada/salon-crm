@@ -442,17 +442,18 @@ export class PublicService {
    * never changed; a new client is added under the name typed in the Flow (or their WhatsApp name). Ticking the Flow's
    * opt-in turns on WhatsApp updates, recorded as `whatsapp_flow` with the words shown. The same online rules and
    * deposit as the booking page; a deposit's checkout link comes back for the answer message.
+   * The phone receptionist books the same way (`source: "voice"`, the caller's number from caller ID; review log #75).
    */
   async bookFromWhatsApp(
     tenantId: string,
-    d: { phone: string; name: string; serviceIds: string[]; staffId: string; startsAt: string; optInWhatsapp: boolean; optInWording: string },
+    d: { phone: string; name: string; serviceIds: string[]; staffId: string; startsAt: string; optInWhatsapp: boolean; optInWording: string; source?: "whatsapp" | "voice" },
   ) {
     const t0 = await withTenant(this.prisma, tenantId, (tx) =>
       tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true, enabledModules: true, slug: true } }),
     );
     if (!t0 || !OPEN.includes(t0.status) || t0.status === "read_only" || !t0.enabledModules.includes("bookings"))
       throw new ForbiddenException({ code: "BOOKINGS_CLOSED", message: "This salon isn't taking online bookings right now" });
-    await this.bf.consume("wa-book", d.phone, { max: 20, windowS: 600 });
+    await this.bf.consume(d.source === "voice" ? "voice-book" : "wa-book", d.phone, { max: 20, windowS: 600 });
     const { t, settings } = await this.salon(tenantId);
     await withTenant(this.prisma, tenantId, (tx) => this.checkChoice(tx, tenantId, d));
     const [firstName, ...rest] = d.name.trim().split(/\s+/);
@@ -466,7 +467,7 @@ export class PublicService {
     const token = randomToken(32);
     const appt = await this.appointments.create(
       { ...publicCaller(tenantId, ""), perms: [] } as TenantAuth,
-      { clientId, serviceIds: d.serviceIds, staffId: d.staffId, startsAt: d.startsAt, source: "whatsapp" },
+      { clientId, serviceIds: d.serviceIds, staffId: d.staffId, startsAt: d.startsAt, source: d.source ?? "whatsapp" },
       { mode: "online", status: needsDeposit || (settings && !settings.autoConfirm) ? "pending" : "confirmed", manageTokenHash: sha256Hex(token) },
     );
     const manageBase = this.env.BOOKING_URL.replace(/\/$/, "");

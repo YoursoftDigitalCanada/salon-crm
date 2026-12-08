@@ -107,6 +107,9 @@ import { ChannelHooksController, ChannelsController, DevChannelsController } fro
 import { ChannelsService } from "./modules/channels/channels.service";
 import { DevAiController, DevTeamBotController, DevWhatsAppController, TeamWhatsAppController, WaAiController, WaCatalogController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
+import { SalonPorts } from "./modules/ai/salon-port";
+import { VoiceToolsController } from "./modules/ai/voice-tools.controller";
+import { VoiceToolsService } from "./modules/ai/voice-tools.service";
 import { WaAiService } from "./modules/ai/wa-ai.service";
 import { PayLinksService } from "./modules/payments/pay-links.service";
 import { EbillService } from "./modules/whatsapp/ebill.service";
@@ -218,6 +221,7 @@ export class AppModule {
         MembershipsController,
         GiftCardsController,
         TlsAskController,
+        VoiceToolsController,
         DevDnsController,
       ],
       providers: [
@@ -295,6 +299,8 @@ export class AppModule {
         WaCoexistService,
         WaFlowService,
         WaAiService,
+        SalonPorts,
+        VoiceToolsService,
         PayLinksService,
         EbillService,
         NotifyService,
