@@ -278,6 +278,7 @@
   - Disk fell to 730 MB at 03:08 (swap from parallel test runs, including a test run in your other project, Sales-Zodo-CRM, which I left alone). I dropped 23 idle Phase 17 test databases and cleared stale jest cache: back to 2.5 GB.
   - Follow-up noted: test harnesses opened in `CHANNELS_MODE=live` still start the hourly WhatsApp cost sync, which sends requests with fake tokens to graph.facebook.com until shutdown cancels it; pointing those harnesses at a local address would stop it.
   - To be confirmed (owner): rate-limit numbers (webhooks 6000/min per route and 12000/min per address, test calls 10/hour, exports 3/day, voice 600/min); export kept 7 days; invoices kept 6 years (CRA); Sentry's data region; container memory limits; the hCaptcha/Turnstile plan allowing any hostname; Meta "resume" as consent; 10 people per household number; translations (es, pt, it, hi) by a native speaker; every Docker, Caddy and deploy command on the real server.
+- 2026-12-09 04:02 IST: **Phase 17 approved. All 18 phases (0–17) of PLAN.md are approved; there is no Phase 18.** Next is going live with GO_LIVE.md: accounts and keys (each mocked service switches on by `.env` alone), then §5 on your Canadian server (first deploy, backups and a restore drill, monitoring, the load test and the live voice soak).
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
@@ -291,6 +292,12 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 17 — APPROVED 2026-12-09 04:02
+- Commit `phase 17: Hardening & launch` with annotated tag `phase-17-done`; tracker ticked (`tracker: phase 17 done`).
+- Built: security pass (atomic per-route rate limits, trusted proxies, CSP and framing, Origin checks, Google OAuth nonce, `CAPTCHA_PROVIDER`, secrets encrypted or hashed, `app_worker` role, generic S3 storage with no Cloudflare dependency; `SECURITY.md`), the full tenant-isolation suite (every API route, voice tools, WhatsApp bot), Playwright E2E of the §13 scenarios, the availability and booking load test, the 50-call voice soak harness and per-language VAD presets, encrypted backups with a restore check, Sentry/Prometheus/Grafana/Alertmanager, production compose and deploy with rollback, data export and delete with a 30-day restore, and the WhatsApp-for-Canada rules. Decisions: PLAN.md review log #82.
+- `pnpm verify` green on the final tree with the build cache off (TURBO_FORCE): API 1782, db 152, shared 233, domain 133, voice 276, worker 233, web 207, server-kit 70, ai-tools 49, whatsapp 39, channels 28, booking 14 (3216 unit/integration) and 378 E2E (every phase). Built by three developer agents, checked by three code reviewers and three QA agents.
+- MOCKED or not run here: Docker, Caddy and every server step (no Docker on this Mac; GO_LIVE.md §5); the live voice soak and VAD tuning on real calls; real S3, bot-check and Sentry accounts.
 
 ## Phase 16 — APPROVED 2026-12-08 23:29
 - Commit `phase 16: SaaS billing & super-admin` with annotated tag `phase-16-done`; tracker ticked (`tracker: phase 16 done`).
