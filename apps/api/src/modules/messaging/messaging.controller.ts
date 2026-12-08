@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import type { FastifyReply } from "fastify";
 import {
@@ -40,6 +40,9 @@ import { InboxService } from "./inbox.service";
 import { NotifyService } from "./notify.service";
 import { isMessageEvent, TemplatesService } from "./templates.service";
 import { WorkflowsService } from "./workflows.service";
+import { z } from "zod";
+import type { Env } from "../../env";
+import { ENV } from "../../infra/infra.module";
 
 const eventOf = (e: string) => {
   if (!isMessageEvent(e)) throw new NotFoundException({ code: "NOT_FOUND", message: "No such message" });
@@ -274,5 +277,25 @@ export class InboxController {
   @Post(":id/messages")
   reply(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodPipe(inboxReplySchema)) d: InboxReply) {
     return this.inbox.reply(a as TenantAuth, id, d.body);
+  }
+}
+
+/**
+ * Outside production only: run the daily workflow scan now, or as at a given time (birthdays, lapses and rebooking
+ * reminders start from 09:00 in each salon's time zone), so a browser test needn't wait for the 15-minute schedule.
+ */
+@Public()
+@Controller("dev/workflows")
+export class DevWorkflowsController {
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    private readonly wf: WorkflowsService,
+  ) {}
+
+  @Post("daily")
+  @HttpCode(200)
+  daily(@Body(new ZodPipe(z.object({ at: z.string().datetime({ offset: true }).optional() }))) d: { at?: string }) {
+    if (this.env.NODE_ENV === "production") throw new NotFoundException();
+    return this.wf.daily(d.at ? Date.parse(d.at) : Date.now());
   }
 }

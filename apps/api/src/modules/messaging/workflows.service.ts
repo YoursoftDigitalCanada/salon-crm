@@ -61,6 +61,7 @@ export interface RunLog {
 const PRESET_NAMES: Record<WorkflowPreset, Record<MessageLocale, string>> = {
   thank_you: { en: "Thank you after a visit", fr: "Merci après une visite", es: "Agradecimiento tras la visita", pt: "Agradecimento após a visita", it: "Ringraziamento dopo la visita", hi: "विज़िट के बाद धन्यवाद" },
   birthday: { en: "Birthday wishes", fr: "Vœux d'anniversaire", es: "Felicitación de cumpleaños", pt: "Parabéns de aniversário", it: "Auguri di compleanno", hi: "जन्मदिन की शुभकामनाएँ" },
+  rebook: { en: "Time to rebook", fr: "Le moment de reprendre rendez-vous", es: "Hora de volver a reservar", pt: "Hora de reagendar", it: "È ora di riprenotare", hi: "फिर से बुक करने का समय" },
   reactivation: { en: "We miss you (60 days)", fr: "Vous nous manquez (60 jours)", es: "Te echamos de menos (60 días)", pt: "Sentimos sua falta (60 dias)", it: "Ci manchi (60 giorni)", hi: "आपकी याद आती है (60 दिन)" },
 };
 
@@ -191,6 +192,25 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
                              AND a.status IN ('pending', 'confirmed') AND a.starts_at > ${new Date(now)})
          ORDER BY c.id LIMIT ${PER_SCAN}`;
       return this.start(tx, tenantId, rows.map((r) => ({ workflowId, subjectType: "client", subjectId: r.id, runKey: `lapse:${r.last.toISOString()}:${r.id}` })), now);
+    }
+    if (w.triggerType === "client.rebook_due") {
+      // Review log #66: a finished visit with a service that has a rebooking interval, that many days ago (local days,
+      // within a week, as for a lapse), the client hasn't had that service since and has nothing booked ahead. One run
+      // per visit, whatever number of its services are due.
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT DISTINCT a.id FROM appointments a
+          JOIN appointment_items i ON i.tenant_id = a.tenant_id AND i.appointment_id = a.id AND i.deleted_at IS NULL
+          JOIN services sv ON sv.tenant_id = a.tenant_id AND sv.id = i.service_id AND sv.rebook_interval_days IS NOT NULL
+          JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id AND c.deleted_at IS NULL
+         WHERE a.tenant_id = ${tenantId}::uuid AND a.deleted_at IS NULL AND a.status = 'completed'
+           AND (a.starts_at AT TIME ZONE ${tz})::date + sv.rebook_interval_days BETWEEN ${shiftDay(today, -LAPSE_GRACE_DAYS)}::date AND ${today}::date
+           AND NOT EXISTS (SELECT 1 FROM appointments a2 JOIN appointment_items i2 ON i2.tenant_id = a2.tenant_id AND i2.appointment_id = a2.id AND i2.deleted_at IS NULL
+                            WHERE a2.tenant_id = a.tenant_id AND a2.client_id = a.client_id AND a2.deleted_at IS NULL AND a2.id <> a.id
+                              AND a2.status = 'completed' AND a2.starts_at > a.starts_at AND i2.service_id = i.service_id)
+           AND NOT EXISTS (SELECT 1 FROM appointments f WHERE f.tenant_id = a.tenant_id AND f.client_id = a.client_id AND f.deleted_at IS NULL
+                              AND f.status IN ('pending', 'confirmed') AND f.starts_at > ${new Date(now)})
+         ORDER BY a.id LIMIT ${PER_SCAN}`;
+      return this.start(tx, tenantId, rows.map((r) => ({ workflowId, subjectType: "appointment", subjectId: r.id, runKey: `rebook:${r.id}` })), now);
     }
     return [];
   }
@@ -334,7 +354,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
 
   /** The words a workflow message can use, for this client (and visit). */
   private async vars(tx: Tx, tenantId: string, s: NonNullable<Awaited<ReturnType<WorkflowsService["subject"]>>>, locale: MessageLocale, now: number) {
-    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, country: true } });
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, country: true, timezone: true } });
     const c = s.client;
     const vars: Record<string, string> = {
       first_name: c.firstName,
@@ -349,7 +369,13 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
         address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
       });
     }
-    if (c.lastVisitAt) vars.days = String(Math.floor((now - c.lastVisitAt.getTime()) / 86_400_000));
+    // Days since the visit the run is about (a rebooking reminder), else since the last visit (we miss you).
+    const since = s.appointment && s.appointment.startsAt.getTime() <= now ? s.appointment.startsAt : c.lastVisitAt;
+    // Counted in calendar days where the salon is, as a client counts them ("28 days" on the 28th day).
+    if (since) {
+      const tz = s.appointment?.branch.timezone ?? tenant.timezone;
+      vars.days = String(Math.round((Date.parse(`${localDate(now, tz)}T00:00:00Z`) - Date.parse(`${localDate(since.getTime(), tz)}T00:00:00Z`)) / 86_400_000));
+    }
     return vars;
   }
 
@@ -359,7 +385,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     tenantId: string,
     runId: string,
     step: number,
-    event: "thank_you" | "reactivation" | "birthday",
+    event: WorkflowMessage,
     s: NonNullable<Awaited<ReturnType<WorkflowsService["subject"]>>>,
     now: number,
   ): Promise<{ ids: string[]; detail: string }> {

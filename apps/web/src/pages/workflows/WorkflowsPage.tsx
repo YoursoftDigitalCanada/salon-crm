@@ -50,7 +50,9 @@ interface Run {
 }
 
 const KEY = ['workflows'] as const
-const TRIGGER_ICON: Record<WorkflowTrigger, string> = { 'appointment.completed': 'checkCircle', 'client.birthday': 'gift', 'client.no_visit': 'clock' }
+const TRIGGER_ICON: Record<WorkflowTrigger, string> = { 'appointment.completed': 'checkCircle', 'client.birthday': 'gift', 'client.no_visit': 'clock', 'client.rebook_due': 'calendar' }
+/** The trigger's words: workflows.trigger.<key>. */
+const TRIGGER_KEY: Record<WorkflowTrigger, string> = { 'appointment.completed': 'completed', 'client.birthday': 'birthday', 'client.no_visit': 'noVisit', 'client.rebook_due': 'rebookDue' }
 const STEP_ICON: Record<WorkflowStep['type'], string> = { send_message: 'send', send_whatsapp: 'chat', ai_call: 'phone', wait: 'clock', add_tag: 'tag', create_task: 'check' }
 const STATUS_TONE: Record<Run['status'], string> = { queued: 'amber', running: 'accent', completed: 'green', failed: 'red' }
 
@@ -69,7 +71,7 @@ function useWords() {
   const tags = useTags(true)
   const tagName = (id: string) => (tags.data ?? []).find((x) => x.id === id)?.name ?? t('workflows.tagGone')
   const trigger = (w: Pick<Workflow, 'triggerType' | 'triggerConfig'>) =>
-    w.triggerType === 'client.no_visit' ? t('workflows.trigger.noVisitDays', { count: w.triggerConfig.days ?? 0 }) : t(`workflows.trigger.${w.triggerType === 'appointment.completed' ? 'completed' : 'birthday'}`)
+    w.triggerType === 'client.no_visit' ? t('workflows.trigger.noVisitDays', { count: w.triggerConfig.days ?? 0 }) : t(`workflows.trigger.${TRIGGER_KEY[w.triggerType]}`)
   const step = (s: WorkflowStep) =>
     s.type === 'send_message'
       ? t('workflows.step.sendThe', { message: t(`messaging.events.${s.event}`) })
@@ -292,7 +294,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
   const setStep = (i: number, s: WorkflowStep) => setSteps((l) => l.map((x, j) => (j === i ? { ...s, key: x.key } : x)))
   const setCondition = (i: number, c: WorkflowCondition) => setConditions((l) => l.map((x, j) => (j === i ? { ...c, key: x.key } : x)))
   const err = (k: string) => errors[k]
-  const messages = WORKFLOW_MESSAGES.filter((m) => m !== 'thank_you' || trigger === 'appointment.completed')
+  const messages = WORKFLOW_MESSAGES.filter((m) => (m !== 'thank_you' || trigger === 'appointment.completed') && (m !== 'rebook_due' || trigger === 'client.rebook_due'))
   const reasons = WORKFLOW_CALL_REASONS.filter((r) => r !== 'feedback' || trigger === 'appointment.completed')
 
   const tagSelect = (value: string, onChange: (v: string) => void, label: string, error?: string) => (
@@ -349,14 +351,15 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
                 className={`wb-trigger${trigger === tr ? ' on' : ''}`}
                 onClick={() => {
                   setTrigger(tr)
-                  // A thank-you needs a visit: another trigger swaps it for the we-miss-you or birthday message.
-                  if (tr !== 'appointment.completed')
-                    setSteps((l) =>
+                  // A thank-you needs a visit and a rebooking reminder its service: another trigger swaps them for its
+                  // own message.
+                  const own = tr === 'client.birthday' ? 'birthday' : tr === 'client.rebook_due' ? 'rebook_due' : tr === 'client.no_visit' ? 'reactivation' : 'thank_you'
+                  setSteps((l) =>
                       l.map((s) =>
-                        (s.type === 'send_message' || s.type === 'send_whatsapp') && s.event === 'thank_you'
-                          ? { ...s, event: tr === 'client.birthday' ? 'birthday' : 'reactivation' }
-                          : s.type === 'ai_call' && s.reason === 'feedback'
-                            ? { ...s, reason: 'reactivation' }
+                        (s.type === 'send_message' || s.type === 'send_whatsapp') && ((s.event === 'thank_you' && tr !== 'appointment.completed') || (s.event === 'rebook_due' && tr !== 'client.rebook_due'))
+                          ? { ...s, event: own }
+                          : s.type === 'ai_call' && s.reason === 'feedback' && tr !== 'appointment.completed'
+                            ? { ...s, reason: tr === 'client.rebook_due' ? 'rebook_due' : 'reactivation' }
                             : s,
                       ),
                     )
@@ -365,7 +368,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
                 <span>
                   <Icon name={TRIGGER_ICON[tr]} size={17} />
                 </span>
-                {t(`workflows.trigger.${tr === 'appointment.completed' ? 'completed' : tr === 'client.birthday' ? 'birthday' : 'noVisit'}`)}
+                {t(`workflows.trigger.${TRIGGER_KEY[tr]}`)}
               </button>
             ))}
           </div>
@@ -376,7 +379,7 @@ function Builder({ init, onClose }: { init: Workflow | null; onClose: () => void
               <small className={err('triggerConfig.days') ? 'field-error' : 'field-hint'}>{err('triggerConfig.days') ?? t('workflows.daysHint', NO_VISIT_DAYS)}</small>
             </div>
           ) : (
-            <small className="field-hint">{t(trigger === 'client.birthday' ? 'workflows.birthdayHint' : 'workflows.completedHint')}</small>
+            <small className="field-hint">{t(trigger === 'client.birthday' ? 'workflows.birthdayHint' : trigger === 'client.rebook_due' ? 'workflows.rebookHint' : 'workflows.completedHint')}</small>
           )}
         </div>
 

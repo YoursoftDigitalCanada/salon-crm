@@ -27,6 +27,8 @@ export const MESSAGE_EVENTS = {
   review_request: { audience: "client", marketing: false, vars: VISIT },
   reactivation: { audience: "client", marketing: true, vars: [...CLIENT, "days"] },
   birthday: { audience: "client", marketing: true, vars: CLIENT },
+  /** Phase 11 (review log #66): a service's rebooking interval has passed since the client had it. */
+  rebook_due: { audience: "client", marketing: true, vars: [...CLIENT, "service", "staff", "days"] },
   payment_receipt: { audience: "client", marketing: false, vars: [...CLIENT, "invoice", "amount"] },
   new_booking: { audience: "team", marketing: false, vars: ["client_name", "salon", "service", "staff", "date", "time"] },
   low_stock: { audience: "team", marketing: false, vars: ["salon", "items"] },
@@ -74,6 +76,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     reactivation: {
       subject: "{{salon}} misses you — book your next visit",
       body: "Hi {{first_name}}, it's been a while since your last visit to {{salon}}. We'd love to see you again. Book your next appointment anytime — it only takes a minute.",
+    },
+    rebook_due: {
+      subject: "Time for your next {{service}} at {{salon}}?",
+      body: "Hi {{first_name}}, it's been {{days}} days since your {{service}} with {{staff}}. Ready for the next one? Book anytime — it only takes a minute.",
     },
     birthday: {
       subject: "Happy Birthday from {{salon}}! 🎂",
@@ -125,6 +131,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Vous manquez à {{salon}} — réservez votre prochaine visite",
       body: "Bonjour {{first_name}}, cela fait un moment depuis votre dernière visite chez {{salon}}. Nous serions ravis de vous revoir. Réservez quand vous voulez, cela ne prend qu'une minute.",
     },
+    rebook_due: {
+      subject: "Le moment de votre prochain rendez-vous {{service}} chez {{salon}} ?",
+      body: "Bonjour {{first_name}}, cela fait {{days}} jours depuis votre {{service}} avec {{staff}}. Prêt pour le prochain ? Réservez quand vous voulez, cela ne prend qu'une minute.",
+    },
     birthday: {
       subject: "Joyeux anniversaire de la part de {{salon}} ! 🎂",
       body: "Bonjour {{first_name}}, toute l'équipe de {{salon}} vous souhaite un merveilleux anniversaire ! Pour fêter ça, venez vous faire plaisir.",
@@ -174,6 +184,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     reactivation: {
       subject: "{{salon}} te echa de menos — reserva tu próxima visita",
       body: "Hola {{first_name}}, ha pasado un tiempo desde tu última visita a {{salon}}. Nos encantaría volver a verte. Reserva tu próxima cita cuando quieras, solo lleva un minuto.",
+    },
+    rebook_due: {
+      subject: "¿Hora de tu próximo {{service}} en {{salon}}?",
+      body: "Hola {{first_name}}, han pasado {{days}} días desde tu {{service}} con {{staff}}. ¿Lista para el siguiente? Reserva cuando quieras, solo lleva un minuto.",
     },
     birthday: {
       subject: "¡Feliz cumpleaños de parte de {{salon}}! 🎂",
@@ -225,6 +239,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "{{salon}} sente sua falta — agende sua próxima visita",
       body: "Olá {{first_name}}, faz tempo desde sua última visita a {{salon}}. Adoraríamos vê-lo novamente. Agende seu próximo horário quando quiser, leva só um minuto.",
     },
+    rebook_due: {
+      subject: "Hora do seu próximo {{service}} no {{salon}}?",
+      body: "Olá {{first_name}}, já se passaram {{days}} dias desde seu {{service}} com {{staff}}. Pronto para o próximo? Agende quando quiser, leva só um minuto.",
+    },
     birthday: {
       subject: "Feliz aniversário de {{salon}}! 🎂",
       body: "Olá {{first_name}}, toda a equipe de {{salon}} deseja a você um feliz aniversário! Para comemorar, venha se presentear.",
@@ -275,6 +293,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "{{salon}} sente la tua mancanza — prenota la prossima visita",
       body: "Ciao {{first_name}}, è passato un po' di tempo dalla tua ultima visita da {{salon}}. Ci farebbe piacere rivederti. Prenota il prossimo appuntamento quando vuoi, ci vuole solo un minuto.",
     },
+    rebook_due: {
+      subject: "È ora del prossimo {{service}} da {{salon}}?",
+      body: "Ciao {{first_name}}, sono passati {{days}} giorni dal tuo {{service}} con {{staff}}. Pronta per il prossimo? Prenota quando vuoi, ci vuole solo un minuto.",
+    },
     birthday: {
       subject: "Buon compleanno da {{salon}}! 🎂",
       body: "Ciao {{first_name}}, tutto il team di {{salon}} ti augura un felice compleanno! Per festeggiare, vieni a concederti una coccola.",
@@ -324,6 +346,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     reactivation: {
       subject: "{{salon}} को आपकी याद आ रही है — अगली बुकिंग करें",
       body: "नमस्ते {{first_name}}, {{salon}} में आपको आए काफ़ी समय हो गया है। हमें आपसे फिर मिलकर खुशी होगी। अपनी अगली बुकिंग कभी भी करें, बस एक मिनट लगता है।",
+    },
+    rebook_due: {
+      subject: "{{salon}} में अगला {{service}} करवाने का समय?",
+      body: "नमस्ते {{first_name}}, {{staff}} के साथ आपके {{service}} को {{days}} दिन हो गए हैं। अगली बार के लिए तैयार हैं? कभी भी बुक करें, बस एक मिनट लगता है।",
     },
     birthday: {
       subject: "{{salon}} की ओर से जन्मदिन की शुभकामनाएँ! 🎂",

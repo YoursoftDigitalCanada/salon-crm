@@ -22,7 +22,7 @@ type Row = { event: string; subject: string; body: string; custom: boolean; word
 const list = async (token: string, q = "channel=sms&locale=en") => (await call(h, "GET", `/messaging/templates?${q}`, { token })).body.data as Row[];
 
 describe("message templates", () => {
-  it("lists the twelve events with their defaults in the language asked", async () => {
+  it("lists the twelve events and the rebooking reminder with their defaults in the language asked", async () => {
     const o = await register();
     const en = await list(o.token);
     expect(en.map((r) => r.event)).toEqual([
@@ -35,6 +35,7 @@ describe("message templates", () => {
       "review_request",
       "reactivation",
       "birthday",
+      "rebook_due",
       "payment_receipt",
       "new_booking",
       "low_stock",

@@ -11,8 +11,8 @@ import {
 } from "../src/message-templates";
 
 describe("message templates", () => {
-  it("has the twelve events PLAN.md lists, a default for each in every language, using only the event's words", () => {
-    expect(MESSAGE_EVENT_KEYS).toHaveLength(12);
+  it("has the twelve events PLAN.md lists plus rebook_due (review log #66), a default for each in every language, using only the event's words", () => {
+    expect(MESSAGE_EVENT_KEYS).toHaveLength(13);
     for (const l of MESSAGE_LOCALES)
       for (const e of MESSAGE_EVENT_KEYS) {
         const t = DEFAULT_TEMPLATES[l][e];
@@ -65,7 +65,7 @@ describe("marketing footer", () => {
     for (const l of MESSAGE_LOCALES) expect(marketingFooter(l, { name: "S" }, "u")).toMatch(/S/);
   });
   it("knows which events are marketing", () => {
-    expect(MESSAGE_EVENT_KEYS.filter(isMarketingEvent)).toEqual(["reactivation", "birthday"]);
+    expect(MESSAGE_EVENT_KEYS.filter(isMarketingEvent)).toEqual(["reactivation", "birthday", "rebook_due"]);
     expect(isMarketingEvent("channel_test")).toBe(false);
     // A campaign is the salon's own words, always marketing (review log #47).
     expect(isMarketingEvent("campaign")).toBe(true);

@@ -18,7 +18,7 @@ test("ready-made workflows, switching one on, building one, and the run log afte
 
   await page.goto(`${WEB}/workflows`);
   const cards = page.locator(".wf-grid > *");
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(4);
   await expect(page.getByTestId("wf-active")).toContainText("0");
   await expect(page.getByRole("region", { name: "Thank you after a visit" })).toContainText("A visit is finished");
   await expect(page.getByRole("region", { name: "We miss you (60 days)" })).toContainText("No visit for 60 days");
@@ -46,7 +46,7 @@ test("ready-made workflows, switching one on, building one, and the run log afte
   await expect(dialog.getByTestId("wf-step")).toHaveCount(3);
   await dialog.getByRole("button", { name: "Save workflow" }).click();
   await expect(dialog).toBeHidden();
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   const mine = page.getByRole("region", { name: "Colour check-in" });
   await expect(mine).toContainText("Wait 24 hours");
   await expect(mine).toContainText("Tag: Colour client");

@@ -113,7 +113,7 @@ import { EbillService } from "./modules/whatsapp/ebill.service";
 import { WaInboundService } from "./modules/whatsapp/wa-inbound.service";
 import { WaTemplatesService } from "./modules/whatsapp/wa-templates.service";
 import { WhatsAppService } from "./modules/whatsapp/whatsapp.service";
-import { CampaignsController, CampaignTrackingController, InboxController, MessagingController, TemplatesController, WorkflowsController } from "./modules/messaging/messaging.controller";
+import { CampaignsController, CampaignTrackingController, DevWorkflowsController, InboxController, MessagingController, TemplatesController, WorkflowsController } from "./modules/messaging/messaging.controller";
 import { CampaignsService } from "./modules/messaging/campaigns.service";
 import { InboxService } from "./modules/messaging/inbox.service";
 import { WorkflowsService } from "./modules/messaging/workflows.service";
@@ -192,6 +192,7 @@ export class AppModule {
         MessagingController,
         TemplatesController,
         WorkflowsController,
+        DevWorkflowsController,
         CampaignsController,
         CampaignTrackingController,
         InboxController,

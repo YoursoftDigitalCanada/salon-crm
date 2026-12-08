@@ -4,11 +4,15 @@ import { z } from "zod";
  * Workflows (PLAN.md §2I "Workflow builder: trigger → conditions → actions … on/off, run log", review log #45): when
  * something happens to a client, do a few steps for them. Kept to what a salon needs and what we can run safely.
  */
-export const WORKFLOW_TRIGGERS = ["appointment.completed", "client.birthday", "client.no_visit"] as const;
+/**
+ * `client.rebook_due` (review log #66): a visit had a service with a rebooking interval (Catalog → service → "Remind to
+ * rebook after"), and that many days have passed with nothing booked since.
+ */
+export const WORKFLOW_TRIGGERS = ["appointment.completed", "client.birthday", "client.no_visit", "client.rebook_due"] as const;
 export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
 
 /** The messages a workflow can send: its own events (booking messages go out by themselves). */
-export const WORKFLOW_MESSAGES = ["thank_you", "reactivation", "birthday"] as const;
+export const WORKFLOW_MESSAGES = ["thank_you", "reactivation", "birthday", "rebook_due"] as const;
 export type WorkflowMessage = (typeof WORKFLOW_MESSAGES)[number];
 
 /**
@@ -64,6 +68,9 @@ export const workflowSaveSchema = z
       // A thank-you talks about the visit: only a finished visit has one.
       if ((s.type === "send_message" || s.type === "send_whatsapp") && s.event === "thank_you" && w.triggerType !== "appointment.completed")
         ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: "A thank-you can only follow a finished visit" });
+      // "Time for your next cut" names the service: only the rebooking trigger knows it.
+      if ((s.type === "send_message" || s.type === "send_whatsapp") && s.event === "rebook_due" && w.triggerType !== "client.rebook_due")
+        ctx.addIssue({ code: "custom", path: ["steps", i, "event"], message: "A rebooking reminder can only follow a service being due again" });
       if (s.type === "ai_call" && s.reason === "feedback" && w.triggerType !== "appointment.completed")
         ctx.addIssue({ code: "custom", path: ["steps", i, "reason"], message: "A feedback call can only follow a finished visit" });
     });
@@ -87,5 +94,7 @@ export const WORKFLOW_PRESETS = {
   birthday: { triggerType: "client.birthday", triggerConfig: {}, steps: [{ type: "send_message", event: "birthday" }] },
   // PLAN.md acceptance #9: "the 60-day reactivation workflow".
   reactivation: { triggerType: "client.no_visit", triggerConfig: { days: 60 }, steps: [{ type: "send_message", event: "reactivation" }] },
+  // PLAN.md §2I "Rebooking nudges" (review log #66).
+  rebook: { triggerType: "client.rebook_due", triggerConfig: {}, steps: [{ type: "send_message", event: "rebook_due" }] },
 } as const satisfies Record<string, { triggerType: WorkflowTrigger; triggerConfig: { days?: number }; steps: WorkflowStep[] }>;
 export type WorkflowPreset = keyof typeof WORKFLOW_PRESETS;

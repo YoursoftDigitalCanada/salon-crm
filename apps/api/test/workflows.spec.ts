@@ -45,18 +45,19 @@ const sent = (s: Salon, event: string, clientId: string) =>
   q("SELECT channel, recipient, subject, body FROM notification_log WHERE tenant_id = $1 AND event = $2 AND client_id = $3 ORDER BY channel", [s.tenantId, event, clientId]) as Promise<{ channel: string; recipient: string; subject: string | null; body: string }[]>;
 
 describe("workflows", () => {
-  it("every salon gets the three ready-made workflows, switched off, once; a deleted one stays deleted; owners and managers only", async () => {
+  it("every salon gets the four ready-made workflows, switched off, once; a deleted one stays deleted; owners and managers only", async () => {
     const s = await salonIn(h);
     const list = await flows(s);
     expect(list.map((f) => [f.presetKey, f.name, f.isActive, f.triggerType])).toEqual([
       ["thank_you", "Thank you after a visit", false, "appointment.completed"],
       ["birthday", "Birthday wishes", false, "client.birthday"],
       ["reactivation", "We miss you (60 days)", false, "client.no_visit"],
+      ["rebook", "Time to rebook", false, "client.rebook_due"],
     ]);
     expect(list[2]!.triggerConfig).toEqual({ days: 60 });
-    expect(await flows(s)).toHaveLength(3);
+    expect(await flows(s)).toHaveLength(4);
     expect((await call(h, "DELETE", `/workflows/${list[1]!.id}`, { token: s.token })).status).toBe(200);
-    expect((await flows(s)).map((f) => f.presetKey)).toEqual(["thank_you", "reactivation"]);
+    expect((await flows(s)).map((f) => f.presetKey)).toEqual(["thank_you", "reactivation", "rebook"]);
 
     const desk = await joinAs(h, s.token, "receptionist");
     expect((await call(h, "GET", "/workflows", { token: desk.token })).status).toBe(403);
@@ -279,5 +280,70 @@ describe("workflows", () => {
     await q("UPDATE tenants SET enabled_modules = array_remove(enabled_modules, 'notifications') WHERE id = $1", [s.tenantId]);
     await wf.daily(ist("2027-06-13", "11:00"));
     expect(await sent(s, "reactivation", late)).toEqual([]);
+  });
+});
+
+// Phase 11 (review log #66): "Time for your next cut?" when a service's rebooking interval has passed.
+describe("the rebooking reminder", () => {
+  it("the service's interval after a finished visit (within a week), not if had again or booked ahead; once per visit", async () => {
+    const s = await salonIn(h);
+    await q("UPDATE services SET rebook_interval_days = 28 WHERE id = $1", [s.svc.cut]);
+    const rb = await preset(s, "rebook");
+    await turnOn(s, rb.id);
+    const today = "2027-06-10";
+    const now = ist(today, "11:00");
+    /** A finished Cut for this client on `day` at 18:00 IST. */
+    let slot = 0;
+    const had = async (clientId: string, day: string) => {
+      // Booked on a free half-hour of the test Tuesday, finished, then moved back to `day`.
+      const id = await visit(s, clientId, `${String(10 + Math.floor(slot / 2)).padStart(2, "0")}:${slot++ % 2 ? "30" : "00"}`);
+      expect((await complete(s, id)).status).toBe(200);
+      const at = ist(day, "18:00");
+      await q("UPDATE appointments SET starts_at = $2, ends_at = $3 WHERE id = $1", [id, new Date(at), new Date(at + 1_800_000)]);
+      await q("UPDATE clients SET last_visit_at = $2 WHERE id = $1", [clientId, new Date(at)]);
+      return id;
+    };
+    const due = await client(s, { phone: phone() });
+    await had(due, "2027-05-13"); // 28 days
+    const early = await client(s, { phone: phone() });
+    await had(early, "2027-05-20"); // 21 days
+    const grace = await client(s, { phone: phone() });
+    await had(grace, "2027-05-08"); // 33 days: within the week after
+    const long = await client(s, { phone: phone() });
+    await had(long, "2027-05-01"); // 40 days: past the week
+    const again = await client(s, { phone: phone() });
+    await had(again, "2027-05-13");
+    await had(again, "2027-06-01"); // had a cut since
+    const booked = await client(s, { phone: phone() });
+    await had(booked, "2027-05-13");
+    const ahead = await visit(s, booked, "16:00");
+    await q("UPDATE appointments SET starts_at = $2, ends_at = $3 WHERE id = $1", [ahead, new Date(now + 86_400_000), new Date(now + 86_400_000 + 1_800_000)]);
+
+    // Before 09:00 local: nothing yet.
+    await wf.daily(ist(today, "08:30"));
+    expect(await sent(s, "rebook_due", due)).toEqual([]);
+    await wf.daily(now);
+    const m = await sent(s, "rebook_due", due);
+    expect(m.map((x) => x.channel)).toEqual(["sms"]);
+    expect(m[0]!.body).toMatch(/^Hi Maya, it's been 28 days since your Cut with Asha\. Ready for the next one\?/);
+    expect(m[0]!.body).toMatch(/\nUnsubscribe: /);
+    expect(await sent(s, "rebook_due", grace)).toHaveLength(1);
+    for (const c of [early, long, again, booked]) expect(await sent(s, "rebook_due", c)).toEqual([]);
+    // The next day: still once for that visit.
+    await wf.daily(ist("2027-06-11", "11:00"));
+    expect(await sent(s, "rebook_due", due)).toHaveLength(1);
+    // A service without an interval reminds nobody.
+    await q("UPDATE services SET rebook_interval_days = NULL WHERE id = $1", [s.svc.cut]);
+    const none = await client(s, { phone: phone() });
+    await had(none, "2027-05-15");
+    await wf.daily(ist("2027-06-12", "11:00"));
+    expect(await sent(s, "rebook_due", none)).toEqual([]);
+  });
+
+  it("the reminder names the service, so only this trigger can send it", async () => {
+    const s = await salonIn(h);
+    const bad = await call(h, "POST", "/workflows", { token: s.token, body: { name: "Bad", triggerType: "client.birthday", steps: [{ type: "send_message", event: "rebook_due" }] } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fields).toEqual({ "steps.0.event": ["A rebooking reminder can only follow a service being due again"] });
   });
 });
