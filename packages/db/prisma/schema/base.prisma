@@ -8,7 +8,7 @@ generator client {
 
 datasource db {
   provider   = "postgresql"
-  extensions = [citext, btree_gist, pg_trgm]
+  extensions = [citext, btree_gist, pg_trgm, vector]
 }
 
 enum TenantStatus {
@@ -278,6 +278,7 @@ enum AgentKind {
 enum PhoneProvider {
   twilio
   exotel
+  browser
 }
 
 enum NumberMode {

@@ -237,11 +237,28 @@ model KnowledgeChunk {
   tokenCount Int?              @map("token_count")
   createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  embedding  KnowledgeEmbedding? @relation("KnowledgeEmbedding_chunkId")
 
   @@unique([tenantId, id])
   @@index([tenantId])
   @@index([documentId, ordinal])
   @@map("knowledge_chunks")
+}
+
+/// One embedding per chunk (pgvector, 1536 dimensions, as the AI calling agent). Read and written with raw SQL.
+model KnowledgeEmbedding {
+  id         String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String                     @map("tenant_id") @db.Uuid
+  chunkId    String                     @unique @map("chunk_id") @db.Uuid
+  chunk      KnowledgeChunk             @relation("KnowledgeEmbedding_chunkId", fields: [chunkId], references: [id], onDelete: Cascade)
+  model      String
+  dimensions Int
+  embedding  Unsupported("vector(1536)")
+  createdAt  DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, model])
+  @@map("knowledge_embeddings")
 }
 
 model FaqEntry {
