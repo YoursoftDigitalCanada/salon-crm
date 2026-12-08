@@ -85,6 +85,20 @@ export interface WaTemplateEvent {
   reason: string | null;
 }
 
+/**
+ * The number's messaging limit or throughput changed (field phone_number_quality_update, review log #70). Meta's shape:
+ * display_phone_number, event (ONBOARDING, THROUGHPUT_UPGRADE…), current_limit / old_limit (to be removed) and
+ * max_daily_conversations_per_business, each TIER_50 … TIER_UNLIMITED.
+ */
+export interface WaQualityEvent {
+  kind: "quality";
+  wabaId: string;
+  displayNumber: string | null;
+  event: string | null;
+  /** The new limit: max_daily_conversations_per_business, else current_limit. */
+  limit: string | null;
+}
+
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -92,13 +106,20 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 const when = (v: unknown) => new Date(Number(v) * 1000 || Date.now());
 
 /** Reads a webhook body into incoming messages and statuses; anything else (other fields, unknown shapes) is skipped. */
-export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaTemplateEvent> {
+export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent> {
   const root = obj(body);
   if (root.object !== "whatsapp_business_account") return [];
-  const out: Array<WaIncoming | WaStatus | WaTemplateEvent> = [];
+  const out: Array<WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent> = [];
   for (const entry of arr(root.entry)) {
     for (const change of arr(obj(entry).changes)) {
       const c = obj(change);
+      if (c.field === "phone_number_quality_update") {
+        const v = obj(c.value);
+        const wabaId = str(obj(entry).id);
+        const limit = str(v.max_daily_conversations_per_business) ?? str(v.current_limit);
+        if (wabaId && limit) out.push({ kind: "quality", wabaId, displayNumber: str(v.display_phone_number), event: str(v.event), limit });
+        continue;
+      }
       if (c.field === "message_template_status_update") {
         const v = obj(c.value);
         const wabaId = str(obj(entry).id);

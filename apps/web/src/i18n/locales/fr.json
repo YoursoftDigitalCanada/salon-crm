@@ -801,7 +801,13 @@
           "unavailable": "Pas encore configuré sur ce serveur (il faut une clé OpenAI).",
           "on": "Activé",
           "off": "Désactivé"
-        }
+        },
+        "check": "Vérifier auprès de Meta",
+        "limit_one": "Jusqu'à {{count}} nouvelle conversation par jour",
+        "limit_other": "Jusqu'à {{count}} nouvelles conversations par jour",
+        "noLimit": "Pas de limite quotidienne",
+        "limitHint": "La limite de Meta sur le nombre de personnes à qui ce numéro peut écrire en premier en 24 heures. Elle augmente si vos messages sont appréciés.",
+        "quality": "Qualité : {{quality}}"
       }
     },
     "waAlerts": {
@@ -2874,7 +2880,8 @@
     },
     "error": {
       "segment_deleted": "Non envoyée : son segment a été supprimé. Choisissez-en un autre et renvoyez-la.",
-      "channel_off": "Non envoyée : le canal a été déconnecté. Reconnectez-le et renvoyez-la."
+      "channel_off": "Non envoyée : le canal a été déconnecté. Reconnectez-le et renvoyez-la.",
+      "template_off": "Non envoyée : Meta a suspendu le message WhatsApp de cette campagne. Renvoyez-le à Meta."
     },
     "kpi": {
       "sent": "Messages envoyés",
@@ -2903,7 +2910,21 @@
     "deleteBody": "Elle ne sera pas envoyée.",
     "deleteSentBody": "Ses messages restent dans le journal des messages.",
     "empty": "Aucune campagne",
-    "emptyBody": "Écrivez un message pour un segment de clients, envoyez-le ou programmez-le, et voyez qui l'a ouvert."
+    "emptyBody": "Écrivez un message pour un segment de clients, envoyez-le ou programmez-le, et voyez qui l'a ouvert.",
+    "wa": {
+      "waiting_one": "1 autre attend la limite quotidienne de WhatsApp ; il partira dès qu'il y aura de la place.",
+      "waiting_other": "{{count}} autres attendent la limite quotidienne de WhatsApp ; ils partiront dès qu'il y aura de la place.",
+      "limit": "WhatsApp permet à ce numéro d'écrire en premier à {{limit}} personnes par jour ; {{used}} déjà aujourd'hui.",
+      "noLimit": "Pas de limite quotidienne sur WhatsApp ; {{used}} personnes contactées aujourd'hui.",
+      "quality": "Qualité : {{quality}}.",
+      "submit": "Envoyer à Meta",
+      "rejected": "Meta a refusé : {{reason}}. Modifiez le message et renvoyez-le.",
+      "hint": {
+        "none": "WhatsApp exige que Meta approuve ce message avant son envoi.",
+        "pending": "Meta examine le message, en général en quelques minutes.",
+        "approved": "Meta a approuvé ce message : il est prêt à partir."
+      }
+    }
   },
   "inbox": {
     "title": "Boîte de réception",

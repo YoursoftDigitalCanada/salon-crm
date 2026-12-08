@@ -801,7 +801,13 @@
           "unavailable": "Not set up on this server yet (needs an OpenAI key).",
           "on": "On",
           "off": "Off"
-        }
+        },
+        "check": "Check with Meta",
+        "limit_one": "Up to {{count}} new conversation a day",
+        "limit_other": "Up to {{count}} new conversations a day",
+        "noLimit": "No daily limit",
+        "limitHint": "Meta's limit on how many people this number can start a conversation with in 24 hours. It rises as you send messages people value.",
+        "quality": "Quality: {{quality}}"
       }
     },
     "waAlerts": {
@@ -2874,7 +2880,8 @@
     },
     "error": {
       "segment_deleted": "Not sent: its segment was deleted. Choose another and send it again.",
-      "channel_off": "Not sent: the channel was disconnected. Connect it and send it again."
+      "channel_off": "Not sent: the channel was disconnected. Connect it and send it again.",
+      "template_off": "Not sent: Meta has stopped this campaign's WhatsApp message. Send it to Meta again."
     },
     "kpi": {
       "sent": "Messages sent",
@@ -2903,7 +2910,21 @@
     "deleteBody": "It won't be sent.",
     "deleteSentBody": "Its messages stay in the message log.",
     "empty": "No campaigns yet",
-    "emptyBody": "Write one message for a segment of your clients, send it now or schedule it, and see who opened it."
+    "emptyBody": "Write one message for a segment of your clients, send it now or schedule it, and see who opened it.",
+    "wa": {
+      "waiting_one": "1 more is waiting for WhatsApp's daily limit; it goes out as room frees up.",
+      "waiting_other": "{{count}} more are waiting for WhatsApp's daily limit; they go out as room frees up.",
+      "limit": "WhatsApp lets this number start conversations with {{limit}} people a day; {{used}} used today.",
+      "noLimit": "No daily limit on WhatsApp; {{used}} people messaged today.",
+      "quality": "Quality: {{quality}}.",
+      "submit": "Send to Meta",
+      "rejected": "Meta said no: {{reason}}. Change the message and send it again.",
+      "hint": {
+        "none": "WhatsApp needs Meta to approve this message before it can go out.",
+        "pending": "Meta is reviewing the message, usually within minutes.",
+        "approved": "Meta approved this message: it's ready to send."
+      }
+    }
   },
   "inbox": {
     "title": "Inbox",

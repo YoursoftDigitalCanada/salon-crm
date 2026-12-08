@@ -160,6 +160,8 @@ export default function WhatsAppCard() {
   const q = useQuery({ queryKey: KEY, queryFn: () => api<WaAccountView>('/whatsapp/account') })
   const [removing, setRemoving] = useState(false)
   const [cancelled, setCancelled] = useState(false)
+  // The number's quality and Meta's messaging limit, read again now (review log #70).
+  const check = useMutation({ mutationFn: () => api<WaAccountView>('/whatsapp/account/check', { method: 'POST' }), onSuccess: (v) => qc.setQueryData(KEY, v) })
   const mounted = useRef(true)
   useEffect(() => () => void (mounted.current = false), [])
   const connect = useMutation({
@@ -198,10 +200,24 @@ export default function WhatsAppCard() {
             </div>
             <Chip tone="green">{t('settings.channels.connected')}</Chip>
             <div className="st-actions">
+              <button type="button" className="btn ghost sm" disabled={check.isPending} onClick={() => check.mutate()}>
+                {t('settings.channels.whatsapp.check')}
+              </button>
               <button type="button" className="btn ghost sm" onClick={() => setRemoving(true)}>
                 {t('settings.channels.disconnect')}
               </button>
             </div>
+          </li>
+          <li className="st-row slim" data-testid="wa-health">
+            <div>
+              <strong>{acct.dailyLimit === null ? t('settings.channels.whatsapp.noLimit') : t('settings.channels.whatsapp.limit', { count: acct.dailyLimit })}</strong>
+              <small>{t('settings.channels.whatsapp.limitHint')}</small>
+            </div>
+            {acct.qualityRating ? (
+              <Chip tone={acct.qualityRating === 'GREEN' ? 'green' : acct.qualityRating === 'YELLOW' ? 'amber' : acct.qualityRating === 'RED' ? 'red' : undefined}>
+                {t('settings.channels.whatsapp.quality', { quality: acct.qualityRating })}
+              </Chip>
+            ) : null}
           </li>
           <BookingFlowRow />
           <AiRepliesRow />

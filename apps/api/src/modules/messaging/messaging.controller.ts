@@ -180,6 +180,13 @@ export class CampaignsController {
     return this.campaigns.send(a as TenantAuth, id, d);
   }
 
+  /** A WhatsApp campaign's message to Meta for review, as its own marketing template (review log #70). */
+  @Post(":id/whatsapp")
+  @HttpCode(200)
+  submitWhatsApp(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.campaigns.submitWhatsApp(a as TenantAuth, id);
+  }
+
   @Post(":id/unschedule")
   @HttpCode(200)
   unschedule(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {

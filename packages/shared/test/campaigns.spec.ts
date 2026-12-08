@@ -22,7 +22,7 @@ describe("campaigns", () => {
     expect(paths({ ...base, channel: "sms", body: "x".repeat(641) })).toEqual(["body"]);
     expect(paths({ ...base, body: "x".repeat(5000) })).toEqual([]);
     expect(paths({ ...base, body: "x".repeat(5001) })).toEqual(["body"]);
-    expect(paths({ ...base, channel: "whatsapp" })).toEqual(["channel"]);
+    expect(paths({ ...base, channel: "voice" })).toEqual(["channel"]);
   });
 
   it("send: now, or a time with its offset", () => {

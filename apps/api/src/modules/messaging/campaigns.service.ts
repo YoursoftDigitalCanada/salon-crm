@@ -16,7 +16,7 @@
 // Stats: the audience, those skipped (no contact, no consent), and of those sent to: queued, sent, failed, opened (an
 // email's pixel loaded, which mail apps that load images ahead count too), clicked (the booking link in it).
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { CAMPAIGN_EVENT, marketingFooter, messageLocale, renderTemplate } from "@salon/domain";
+import { CAMPAIGN_EVENT, marketingFooter, messageLocale, renderTemplate, toWaCampaignBody, waDailyLimit, waParams } from "@salon/domain";
 import { Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { CAMPAIGN_MAX_AHEAD_DAYS, type CampaignAudienceQuery, type CampaignChannel, type CampaignRecipientsQuery, type CampaignSave, type CampaignSend, type CampaignStatus } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
@@ -27,6 +27,8 @@ import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { ChannelsService } from "../channels/channels.service";
 import { ClientsService } from "../clients/clients.service";
+import { WaTemplatesService } from "../whatsapp/wa-templates.service";
+import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { campaignDedupeKey, CampaignLinks } from "./campaign-links";
 import { CONSENT_FIELDS, consentOf, MarketingConsentService } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
@@ -49,8 +51,10 @@ export interface CampaignStats {
   queued?: number;
   startedAt?: string;
   finishedAt?: string;
-  /** Why it went back to draft without sending. */
-  error?: "segment_deleted" | "channel_off" | null;
+  /** WhatsApp (review log #70): how many wait for room under Meta's messaging limit (sent as it frees up). */
+  waiting?: number;
+  /** Why it went back to draft without sending (template_off: its WhatsApp template isn't approved any more). */
+  error?: "segment_deleted" | "channel_off" | "template_off" | null;
 }
 
 /** A pixel: 1×1, transparent. */
@@ -77,6 +81,8 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
     private readonly consent: MarketingConsentService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly waTemplates: WaTemplatesService,
+    private readonly wa: WhatsAppService,
   ) {
     this.links = new CampaignLinks(env.ENCRYPTION_KEY, env.API_PUBLIC_URL);
   }
@@ -118,7 +124,7 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
     return new Map(rows.map((r) => [r.campaign_id, { total: Number(r.total), queued: Number(r.queued), sent: Number(r.sent), failed: Number(r.failed), opened: Number(r.opened), clicked: Number(r.clicked) }]));
   }
 
-  private view(c: Row, n?: Counts) {
+  private view(c: Row, n?: Counts, whatsapp?: Awaited<ReturnType<WaTemplatesService["campaignStatus"]>>) {
     const s = (c.stats ?? {}) as CampaignStats;
     return {
       id: c.id,
@@ -144,8 +150,11 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
         clicked: n?.clicked ?? 0,
         startedAt: s.startedAt ?? null,
         finishedAt: s.finishedAt ?? null,
+        waiting: s.waiting ?? 0,
         error: s.error ?? null,
       },
+      // A WhatsApp campaign's own template at Meta (review log #70): null until sent for review.
+      whatsapp: c.channel === "whatsapp" ? (whatsapp ? { name: whatsapp.name, status: whatsapp.status, rejectedReason: whatsapp.rejectedReason, current: whatsapp.text === c.body.trim() } : null) : undefined,
     };
   }
 
@@ -165,20 +174,47 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
         take: 200,
       });
       const n = await this.counts(tx, a.tenantId, rows.map((r) => r.id));
-      return { data: rows.map((r) => this.view(r, n.get(r.id))) };
+      const wa = new Map<string, Awaited<ReturnType<WaTemplatesService["campaignStatus"]>>>();
+      for (const r of rows) if (r.channel === "whatsapp") wa.set(r.id, await this.waTemplates.campaignStatus(tx, a.tenantId, r.id));
+      return { data: rows.map((r) => this.view(r, n.get(r.id), wa.get(r.id))) };
     });
   }
 
   get(a: TenantAuth, id: string) {
     return this.tx(a, async (tx) => {
       const c = await this.find(tx, a.tenantId, id);
-      return this.view(c, (await this.counts(tx, a.tenantId, [id])).get(id));
+      return this.view(c, (await this.counts(tx, a.tenantId, [id])).get(id), c.channel === "whatsapp" ? await this.waTemplates.campaignStatus(tx, a.tenantId, id) : null);
     });
   }
 
   /** A client's address for a channel, or null. */
   private address(c: { email: string | null; phoneE164: string | null; telegramChatId: string | null; viberUserId: string | null }, channel: CampaignChannel) {
-    return channel === "email" ? c.email : channel === "sms" ? c.phoneE164 : channel === "telegram" ? c.telegramChatId : c.viberUserId;
+    return channel === "email" ? c.email : channel === "sms" || channel === "whatsapp" ? c.phoneE164 : channel === "telegram" ? c.telegramChatId : c.viberUserId;
+  }
+
+  /** May this client get marketing by this channel now? WhatsApp also needs their WhatsApp opt-in (Meta's rule). */
+  private may(p: Parameters<typeof consentOf>[0], channel: CampaignChannel, now: number) {
+    if (channel === "whatsapp" && !p.optInWhatsapp) return false;
+    return consentOf(p, channel, now).ok;
+  }
+
+  /**
+   * Meta's messaging limit, as it stands (review log #70): the different people the salon may start a WhatsApp message
+   * to in a moving 24 hours, outside a customer service window. `recent`: those already sent a template in the last 24
+   * hours (counted once, even if they had written; so the count errs on the safe side); `open`: those who wrote in the
+   * last 24 hours (inside their window, they don't count).
+   */
+  private async waRoom(tx: Tx, tenantId: string, now: number) {
+    const acct = await tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { messagingTier: true, qualityRating: true } });
+    const since = new Date(now - DAY);
+    const recent = await tx.$queryRaw<{ recipient: string }[]>`
+      SELECT DISTINCT recipient FROM notification_log
+       WHERE tenant_id = ${tenantId}::uuid AND channel = 'whatsapp' AND payload ? 'template' AND status <> 'failed' AND created_at >= ${since}`;
+    const open = await tx.$queryRaw<{ external_id: string }[]>`
+      SELECT DISTINCT c.external_id FROM conversations c JOIN messages m ON m.conversation_id = c.id
+       WHERE c.tenant_id = ${tenantId}::uuid AND c.channel = 'whatsapp' AND m.direction = 'inbound' AND m.created_at >= ${since} AND c.external_id IS NOT NULL`;
+    const limit = waDailyLimit(acct?.messagingTier);
+    return { limit, tier: acct?.messagingTier ?? null, quality: acct?.qualityRating ?? null, recent: new Set(recent.map((r) => r.recipient)), open: new Set(open.map((r) => r.external_id)) };
   }
 
   /** The clients a campaign goes to (null: its segment is gone). */
@@ -203,14 +239,19 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       for (const r of rows) {
         if (!this.address(r, q.channel)) continue;
         reachable++;
-        if (consentOf(r, q.channel, now).ok) consenting++;
+        if (this.may(r, q.channel, now)) consenting++;
       }
-      return { total: rows.length, reachable, consenting, connected: await this.channelOn(tx, a.tenantId, q.channel) };
+      const out = { total: rows.length, reachable, consenting, connected: await this.channelOn(tx, a.tenantId, q.channel) };
+      if (q.channel !== "whatsapp" || !out.connected) return out;
+      // Meta's daily limit: how many more people the number may start a message to today.
+      const room = await this.waRoom(tx, a.tenantId, now);
+      return { ...out, whatsapp: { tier: room.tier, quality: room.quality, dailyLimit: Number.isFinite(room.limit) ? room.limit : null, usedToday: room.recent.size } };
     });
   }
 
   /** Telegram and Viber need the salon's own bot; email and texts have the platform's sender. */
   private async channelOn(tx: Tx, tenantId: string, channel: CampaignChannel) {
+    if (channel === "whatsapp") return Boolean(await tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { id: true } }));
     return channel === "email" || channel === "sms" ? true : Boolean(await this.channels.account(tx, tenantId, channel));
   }
 
@@ -260,6 +301,10 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
 
   private async checkRefs(tx: Tx, tenantId: string, d: CampaignSave) {
     const templateId = d.templateId;
+    if (d.channel === "whatsapp") {
+      const b = toWaCampaignBody(d.body);
+      if (!b.ok) throw invalid("body", b.error);
+    }
     if (d.segmentId && !(await tx.segment.findFirst({ where: { tenantId, id: d.segmentId, deletedAt: null }, select: { id: true } }))) throw invalid("segmentId", "Segment not found");
     if (templateId && !(await tx.messageTemplate.findFirst({ where: { tenantId, id: templateId, deletedAt: null }, select: { id: true } }))) throw invalid("templateId", "Template not found");
   }
@@ -283,6 +328,8 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       const c = await this.lock(tx, a.tenantId, id);
       if (c.status !== "draft" && c.status !== "scheduled") throw new ConflictException({ code: "CAMPAIGN_SENT", message: "A campaign that has gone out can't be changed" });
       await this.checkRefs(tx, a.tenantId, d);
+      // A new text (or another channel) for a WhatsApp campaign: its template no longer says it (review log #70).
+      if (c.channel === "whatsapp") await this.waTemplates.forgetCampaign(tx, a.tenantId, id, d.channel === "whatsapp" ? d.body : "");
       const out = await tx.campaign.update({
         where: { id },
         data: { ...this.data(d), ...(d.templateId !== undefined ? { templateId: d.templateId } : {}), stats: {} },
@@ -319,7 +366,10 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       if (c.status !== "draft" && c.status !== "scheduled") throw new ConflictException({ code: "CAMPAIGN_SENT", message: "This campaign has gone out already" });
       if (!c.body.trim()) throw invalid("body", "Write the message");
       if (!(await this.audienceWhere(tx, a.tenantId, c))) throw invalid("segmentId", "Its segment was deleted: choose another");
-      if (!(await this.channelOn(tx, a.tenantId, c.channel as CampaignChannel))) throw invalid("channel", `Connect ${c.channel === "telegram" ? "Telegram" : "Viber"} first (Settings → Channels)`);
+      if (!(await this.channelOn(tx, a.tenantId, c.channel as CampaignChannel))) throw invalid("channel", `Connect ${c.channel === "telegram" ? "Telegram" : c.channel === "whatsapp" ? "WhatsApp" : "Viber"} first (Settings → Channels)`);
+      // WhatsApp starts a conversation only with a template Meta approved (review log #70).
+      if (c.channel === "whatsapp" && !(await this.waTemplates.campaignApproved(tx, a.tenantId, id)))
+        throw new ConflictException({ code: "WA_TEMPLATE_NOT_APPROVED", message: "Meta hasn't approved this campaign's message yet. Send it to Meta and wait for the approval." });
       const u = await tx.campaign.update({
         where: { id },
         data: { status: "scheduled", scheduledAt: new Date(at ?? now), stats: {} },
@@ -329,6 +379,15 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
     });
     if (at === null) await this.queueSend(a.tenantId, id);
     return out;
+  }
+
+  /** POST /campaigns/:id/whatsapp: its message to Meta for review (a WhatsApp campaign that hasn't gone out). */
+  async submitWhatsApp(a: TenantAuth, id: string) {
+    const c = await this.tx(a, (tx) => this.find(tx, a.tenantId, id));
+    if (c.channel !== "whatsapp") throw invalid("channel", "Only a WhatsApp campaign has a template for Meta");
+    if (c.status !== "draft" && c.status !== "scheduled") throw new ConflictException({ code: "CAMPAIGN_SENT", message: "This campaign has gone out already" });
+    await this.waTemplates.submitCampaign(a, { id, body: c.body });
+    return this.get(a, id);
   }
 
   /** POST /campaigns/:id/unschedule: back to draft, before its time. */
@@ -388,16 +447,23 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       };
       if (!where) return back("segment_deleted");
       if (!(await this.channelOn(tx, tenantId, c.channel as CampaignChannel))) return back("channel_off");
+      const wa = c.channel === "whatsapp" ? await this.waTemplates.campaignApproved(tx, tenantId, id) : null;
+      if (c.channel === "whatsapp" && !wa) return back("template_off");
+      const done = new Set((await tx.campaignRecipient.findMany({ where: { tenantId, campaignId: id }, select: { clientId: true } })).map((r) => r.clientId));
       const prev = (c.stats ?? {}) as CampaignStats;
       await tx.campaign.update({ where: { id }, data: { status: "sending", stats: { ...prev, startedAt: prev.startedAt ?? new Date(now).toISOString() } } });
       const ids = (await tx.client.findMany({ where, select: { id: true }, orderBy: { id: "asc" }, take: MAX_AUDIENCE })).map((r) => r.id);
-      return { c, ids, locale: messageLocale(t.locale) };
+      return { c, ids, locale: messageLocale(t.locale), wa, done };
     });
     this.realtime.toTenant(tenantId, "campaigns.changed", { id });
     if (!claim) return;
-    const { c, ids, locale } = claim;
+    const { c, ids, locale, wa, done } = claim;
     const channel = c.channel as CampaignChannel;
-    const tally = { audience: ids.length, noContact: 0, noConsent: 0, queued: 0 };
+    const tally = { audience: ids.length, noContact: 0, noConsent: 0, queued: 0, waiting: 0 };
+    // WhatsApp: the number's limit as Meta has it now, and who may be started a message today (review log #70).
+    if (wa) await this.wa.health(tenantId);
+    const room = wa ? await withTenant(this.prisma, tenantId, (tx) => this.waRoom(tx, tenantId, now)) : null;
+    let left = room ? room.limit - room.recent.size : 0;
 
     for (let b = 0; b * BATCH < ids.length; b++) {
       const chunk = ids.slice(b * BATCH, (b + 1) * BATCH);
@@ -417,15 +483,39 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
               tally.noContact++;
               continue;
             }
-            if (!consentOf(p, channel, now).ok) {
+            if (!this.may(p, channel, now)) {
               tally.noConsent++;
               continue;
+            }
+            // Under Meta's limit: someone new to message outside their 24-hour window takes room; with none left they
+            // wait for the next pass (each 10 minutes, as room frees up over the moving 24 hours).
+            if (room && !done.has(p.id) && !room.open.has(to) && !room.recent.has(to)) {
+              if (left <= 0) {
+                tally.waiting++;
+                continue;
+              }
+              left--;
+              room.recent.add(to);
             }
             await tx.campaignRecipient.createMany({ data: [{ tenantId, campaignId: id, clientId: p.id }], skipDuplicates: true });
             const r = await tx.campaignRecipient.findUniqueOrThrow({ where: { campaignId_clientId: { campaignId: id, clientId: p.id } }, select: { id: true } });
             tally.queued++;
             const vars = { first_name: p.firstName, client_name: [p.firstName, p.lastName].filter(Boolean).join(" "), salon: salon.name };
             const footer = marketingFooter(locale, salon, this.consent.unsubscribeUrl(tenantId, p.id));
+            if (wa) {
+              // The approved template, with the client's words and their own unsubscribe link (as workflows send it).
+              const logId = await this.notify.add(tx, tenantId, {
+                event: CAMPAIGN_EVENT,
+                channel,
+                recipient: to,
+                dedupeKey: campaignDedupeKey(id, p.id),
+                body: renderTemplate(wa.text, vars),
+                clientId: p.id,
+                payload: { template: wa.name, language: wa.language, params: waParams(wa.params, vars), buttons: [], ...(wa.link ? { link: this.consent.unsubscribeUrl(tenantId, p.id).split("/unsubscribe/")[1]! } : {}) },
+              });
+              if (logId) out.push(logId);
+              continue;
+            }
             const logId = await this.notify.add(tx, tenantId, {
               event: CAMPAIGN_EVENT,
               channel,
@@ -448,7 +538,9 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
 
     await withTenant(this.prisma, tenantId, async (tx) => {
       const cur = await tx.campaign.findUniqueOrThrow({ where: { id }, select: { stats: true } });
-      await tx.campaign.update({ where: { id }, data: { status: "sent", stats: { ...((cur.stats ?? {}) as object), ...tally, finishedAt: new Date().toISOString() } } });
+      // Some wait under WhatsApp's limit: it stays "sending" and is picked up again in 10 minutes.
+      if (tally.waiting) await tx.campaign.update({ where: { id }, data: { stats: { ...((cur.stats ?? {}) as object), ...tally } } });
+      else await tx.campaign.update({ where: { id }, data: { status: "sent", stats: { ...((cur.stats ?? {}) as object), ...tally, finishedAt: new Date().toISOString() } } });
     });
     this.realtime.toTenant(tenantId, "campaigns.changed", { id });
   }

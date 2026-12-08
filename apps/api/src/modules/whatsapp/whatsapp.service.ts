@@ -5,15 +5,18 @@
 // two-step PIN) and read its display number. The token and PIN are kept encrypted, never shown or audited.
 // Meta's webhooks come to one URL for every salon; the salon is found by the number's id (`wa_accounts`).
 import { randomInt } from "node:crypto";
+import { waDailyLimit } from "@salon/domain";
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ChannelError } from "@salon/channels";
-import { type PrismaClient, tenantByWaPhoneId, withTenant } from "@salon/db";
+import { type PrismaClient, tenantByWaPhoneId, tenantsByWabaId, withTenant } from "@salon/db";
 import type { WaAccountView, WaSignupInput } from "@salon/shared";
 import {
   GRAPH_VERSION,
   type MetaApp,
   waExchangeCode,
   waNewPin,
+  waNumberHealth,
+  type WaQualityEvent,
   waParseWebhook,
   waPhoneNumbers,
   waRegisterNumber,
@@ -43,6 +46,9 @@ export interface WaSecrets {
 
 /** The stand-in's Meta app (CHANNELS_MODE=fake): no account needed. */
 const FAKE_APP = { appId: "100000000000001", appSecret: "fake-meta-app-secret-for-tests", configId: "200000000000002", verifyToken: "fake-whatsapp-verify-token" };
+
+/** A limit as a number of people a day; null: no limit. */
+const limitOf = (tier: string | null) => (Number.isFinite(waDailyLimit(tier)) ? waDailyLimit(tier) : null);
 
 @Injectable()
 export class WhatsAppService {
@@ -80,6 +86,8 @@ export class WhatsAppService {
             phoneNumberId: row.phoneNumberId,
             displayNumber: row.displayNumber,
             qualityRating: row.qualityRating,
+            messagingLimit: row.messagingTier,
+            dailyLimit: limitOf(row.messagingTier),
             connectedAt: row.updatedAt.toISOString(),
           }
         : null,
@@ -163,6 +171,8 @@ export class WhatsAppService {
       throw err;
     }
     this.realtime.toTenant(a.tenantId, "settings.changed", { area: "channels" });
+    // Its quality and messaging limit, as Meta has them now (review log #70); not answering: read again later.
+    await this.health(a.tenantId);
     return this.view(a);
   }
 
@@ -184,6 +194,43 @@ export class WhatsAppService {
     if (!n) throw new NotFoundException({ code: "NOT_FOUND", message: "WhatsApp isn't connected" });
     this.realtime.toTenant(a.tenantId, "settings.changed", { area: "channels" });
     return this.view(a);
+  }
+
+  /**
+   * The number's quality rating and the messaging limit, read from Meta and kept (review log #70): before a WhatsApp
+   * campaign goes out, and on "Check with Meta". Meta not answering: what was kept last.
+   */
+  async health(tenantId: string): Promise<{ qualityRating: string | null; messagingLimit: string | null; dailyLimit: number | null } | null> {
+    const acct = await this.account(tenantId);
+    if (!acct) return null;
+    try {
+      const h = await waNumberHealth(this.channels.fetch, acct.accessToken, acct.phoneNumberId);
+      await withTenant(this.prisma, tenantId, (tx) =>
+        tx.waAccount.update({ where: { id: acct.id }, data: { qualityRating: h.qualityRating, ...(h.messagingLimit ? { messagingTier: h.messagingLimit } : {}) } }),
+      );
+    } catch (err) {
+      this.log.warn(`WhatsApp health not read for ${tenantId}: ${String(err)}`);
+    }
+    const row = await withTenant(this.prisma, tenantId, (tx) => tx.waAccount.findUniqueOrThrow({ where: { id: acct.id }, select: { qualityRating: true, messagingTier: true } }));
+    return { qualityRating: row.qualityRating, messagingLimit: row.messagingTier, dailyLimit: limitOf(row.messagingTier) };
+  }
+
+  /** POST /whatsapp/account/check: read the number's quality and limit from Meta now. */
+  async check(a: TenantAuth): Promise<WaAccountView> {
+    await this.health(a.tenantId);
+    this.realtime.toTenant(a.tenantId, "settings.changed", { area: "channels" });
+    return this.view(a);
+  }
+
+  /** Meta's phone_number_quality_update webhook: the portfolio's new limit, for every salon on that account. */
+  async onQuality(e: WaQualityEvent) {
+    let n = 0;
+    for (const tenantId of await tenantsByWabaId(this.prisma, e.wabaId)) {
+      const r = await withTenant(this.prisma, tenantId, (tx) => tx.waAccount.updateMany({ where: { tenantId, wabaId: e.wabaId, deletedAt: null }, data: { messagingTier: e.limit } }));
+      if (r.count) this.realtime.toTenant(tenantId, "settings.changed", { area: "channels" });
+      n += r.count;
+    }
+    return n;
   }
 
   /** The salon's connected number with its keys, for sending (Phase 11 messages). */
@@ -225,17 +272,22 @@ export class WhatsAppService {
     if (!app || !raw || !waVerifySignature(app.appSecret, raw, signature)) throw new UnauthorizedException();
     const routed: Array<{ tenantId: string; item: WaIncoming | WaStatus }> = [];
     const templates: WaTemplateEvent[] = [];
+    const quality: WaQualityEvent[] = [];
     const tenants = new Map<string, string | null>();
     for (const item of waParseWebhook(body)) {
       if (item.kind === "template") {
         templates.push(item);
         continue;
       }
+      if (item.kind === "quality") {
+        quality.push(item);
+        continue;
+      }
       if (!tenants.has(item.phoneNumberId)) tenants.set(item.phoneNumberId, await tenantByWaPhoneId(this.prisma, item.phoneNumberId));
       const tenantId = tenants.get(item.phoneNumberId);
       if (tenantId) routed.push({ tenantId, item });
     }
-    return { routed, templates };
+    return { routed, templates, quality };
   }
 
   /* ---------------- the local stand-in's popup (CHANNELS_MODE=fake) ---------------- */

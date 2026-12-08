@@ -202,7 +202,9 @@ describe("the team's WhatsApp bot", () => {
     await book(s, { serviceIds: [s.svc.colour], staffId: s.staff[0], startsAt: at(TUESDAY, "11:00"), clientId: ben });
     await book(s, { serviceIds: [s.svc.cut], staffId: s.staff[1], startsAt: at(TUESDAY, "12:00"), clientId: ann });
     const tick = async (when: string) => (await call(h, "POST", "/dev/team-bot/tick", { origin: null, body: { at: when } })).body as { queued: number };
-    const log = (event: string) => q("SELECT recipient, body, payload FROM notification_log WHERE tenant_id = $1 AND event = $2 ORDER BY created_at", [s.tenantId, event]);
+    // Only the messages for the test's own day: the bot's real 15-minute tick runs too, and may send today's summary.
+    const log = (event: string) =>
+      q("SELECT recipient, body, payload FROM notification_log WHERE tenant_id = $1 AND event = $2 AND (event = 'new_booking' OR dedupe_key LIKE $3) ORDER BY created_at", [s.tenantId, event, `${event}:${TUESDAY}:%`]);
 
     // 13:00 the day before: nothing.
     await tick(at(MONDAY, "13:00"));

@@ -42,6 +42,14 @@ export class WhatsAppController {
   disconnect(@Auth() a: AuthContext) {
     return this.wa.disconnect(a as TenantAuth);
   }
+
+  /** The number's quality and messaging limit, read from Meta now (review log #70). */
+  @RequirePerm("settings.manage")
+  @Post("account/check")
+  @HttpCode(200)
+  check(@Auth() a: AuthContext) {
+    return this.wa.check(a as TenantAuth);
+  }
 }
 
 /** Settings → Channels → WhatsApp → AI replies (review log #62). Whoever manages settings. */
@@ -209,8 +217,9 @@ export class WhatsAppHooksController {
   async hook(@Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature?: string) {
     // Let in (or refused), then handled: template reviews, delivery statuses and reminder buttons (review log #55-56).
     // Other messages reach the Inbox with its WhatsApp step. Acknowledged either way, so Meta doesn't retry.
-    const { routed, templates } = await this.wa.hook(req.rawBody, signature, body);
+    const { routed, templates, quality } = await this.wa.hook(req.rawBody, signature, body);
     for (const e of templates) await this.templates.onStatus(e);
+    for (const e of quality) await this.wa.onQuality(e);
     await this.inbound.handle(routed);
     return { ok: true, routed: routed.length };
   }
@@ -233,6 +242,13 @@ const devFlowSchema = z.object({
   screen: z.string().max(40).optional(),
   data: z.record(z.string(), z.unknown()).optional(),
   flowToken: z.string().max(200).optional(),
+});
+const devLimitSchema = z.object({
+  wabaId: z.string().regex(/^\d{5,32}$/),
+  phoneNumberId: z.string().regex(/^\d{5,32}$/),
+  tier: z.enum(["TIER_50", "TIER_250", "TIER_2K", "TIER_10K", "TIER_100K", "TIER_UNLIMITED", "TIER_NOT_SET"]),
+  quality: z.string().max(20).optional(),
+  webhook: z.boolean().optional(),
 });
 const devSignupSchema = z.object({ displayNumber: z.string().max(40).optional(), verifiedName: z.string().max(80).optional() }).default({});
 
@@ -285,6 +301,27 @@ export class DevWhatsAppController {
     const acct = await this.wa.tenantOfNumber(d.phoneNumberId);
     if (!key || !acct) throw new NotFoundException();
     return this.flows.devCall(acct, { version: "3.0", action: d.action, screen: d.screen, data: d.data, flow_token: d.flowToken }, key);
+  }
+
+  /**
+   * Plays a change of the number's messaging limit or quality (review log #70): kept in the stand-in (what Graph answers
+   * for the number), and, with `webhook`, Meta's phone_number_quality_update sent through the real webhook path.
+   */
+  @Post("limit")
+  @HttpCode(200)
+  async limit(@Body(new ZodPipe(devLimitSchema)) d: z.infer<typeof devLimitSchema>) {
+    if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
+    await this.redis.set(`${FAKE_WA}health:${d.phoneNumberId}`, JSON.stringify({ limit: d.tier, quality: d.quality ?? "GREEN" }), "EX", 86_400);
+    if (!d.webhook) return { ok: true, updated: 0 };
+    const payload = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ id: d.wabaId, time: Math.floor(Date.now() / 1000), changes: [{ field: "phone_number_quality_update", value: { display_phone_number: "15550000000", event: "THROUGHPUT_UPGRADE", current_limit: d.tier, max_daily_conversations_per_business: d.tier } }] }],
+    });
+    const sig = `sha256=${createHmac("sha256", this.wa.app!.appSecret).update(payload).digest("hex")}`;
+    const { quality } = await this.wa.hook(Buffer.from(payload), sig, JSON.parse(payload));
+    let updated = 0;
+    for (const e of quality) updated += await this.wa.onQuality(e);
+    return { ok: true, updated };
   }
 
   @Post("signup")

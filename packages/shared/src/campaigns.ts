@@ -3,9 +3,10 @@ import { z } from "zod";
 /**
  * Campaigns (PLAN.md §2I "Marketing campaigns: pick a segment → template → schedule → delivery/open stats", §9
  * campaign.send, review log #47): one message, written by the salon, to the clients of a segment (or every client), by
- * one channel, now or at a time it picks. Marketing: it goes only to clients who consent (CASL, review log #44).
+ * one channel, now or at a time it picks. Marketing: it goes only to clients who consent (CASL, review log #44). On
+ * WhatsApp, only to clients who opted in to it, as an approved template, under Meta's daily limit (review log #70).
  */
-export const CAMPAIGN_CHANNELS = ["email", "sms", "telegram", "viber"] as const;
+export const CAMPAIGN_CHANNELS = ["email", "sms", "telegram", "viber", "whatsapp"] as const;
 export type CampaignChannel = (typeof CAMPAIGN_CHANNELS)[number];
 
 /** draft → scheduled (or straight to sending) → sending → sent. A scheduled one can go back to draft. */

@@ -4,7 +4,7 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CAMPAIGN_CHANNELS, CAMPAIGN_LIMITS, CAMPAIGN_WORDS, type CampaignChannel, campaignSaveSchema, type CampaignStatus, campaignUnknownWords, TEMPLATE_LOCALES } from '@salon/shared'
+import { CAMPAIGN_CHANNELS, CAMPAIGN_LIMITS, CAMPAIGN_WORDS, type CampaignChannel, campaignSaveSchema, type CampaignStatus, campaignUnknownWords, TEMPLATE_LOCALES, type WaTemplateStatus } from '@salon/shared'
 import { Alert, apiFields, useErrorText } from '../../auth/kit'
 import { Card, Chip, CountUp, Empty, Icon, Menu, Modal, PageHead, Segmented } from '../../components/typed'
 import { api } from '../../lib/api'
@@ -38,14 +38,19 @@ export interface Campaign {
     clicked: number
     startedAt: string | null
     finishedAt: string | null
-    error: 'segment_deleted' | 'channel_off' | null
+    waiting: number
+    error: 'segment_deleted' | 'channel_off' | 'template_off' | null
   }
+  /** A WhatsApp campaign's own template at Meta (review log #70); null: not sent for review yet. */
+  whatsapp?: { name: string; status: WaTemplateStatus; rejectedReason: string | null; current: boolean } | null
 }
 interface Audience {
   total: number
   reachable: number
   consenting: number
   connected: boolean
+  /** WhatsApp: Meta's limit on people a day the number may start a message to (null: none), and its use today. */
+  whatsapp?: { tier: string | null; quality: string | null; dailyLimit: number | null; usedToday: number }
 }
 interface Recipient {
   id: string
@@ -65,7 +70,9 @@ interface Template {
 }
 
 const KEY = ['campaigns'] as const
-const CHANNEL_ICON: Record<CampaignChannel, string> = { email: 'mail', sms: 'chat', telegram: 'send', viber: 'phone' }
+const CHANNEL_ICON: Record<CampaignChannel, string> = { email: 'mail', sms: 'chat', telegram: 'send', viber: 'phone', whatsapp: 'chat' }
+/** A WhatsApp campaign goes out only once Meta approves its text (review log #70). */
+const waReady = (c: Campaign) => c.channel !== 'whatsapp' || (c.whatsapp?.status === 'approved' && c.whatsapp.current)
 const STATUS_TONE: Record<CampaignStatus, string> = { draft: '', scheduled: 'amber', sending: 'accent', sent: 'green' }
 const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0)
 
@@ -201,7 +208,7 @@ export function CampaignsPage() {
                     align="end"
                     items={[
                       ...(open ? [{ label: t('campaigns.edit'), icon: 'edit', run: () => setEditing(c) }] : []),
-                      ...(open ? [{ label: t('campaigns.send'), icon: 'send', run: () => setSending(c) }] : []),
+                      ...(open && waReady(c) ? [{ label: t('campaigns.send'), icon: 'send', run: () => setSending(c) }] : []),
                       ...(c.status === 'scheduled' ? [{ label: t('campaigns.unschedule'), icon: 'pause', run: () => unschedule.mutate(c) }] : []),
                       ...(done ? [{ label: t('campaigns.results'), icon: 'list', run: () => setResults(c) }] : []),
                       ...(c.status !== 'sending' ? (['divider', { label: t('campaigns.delete'), icon: 'trash', tone: 'danger', run: () => setDeleting(c) }] as const) : []),
@@ -209,6 +216,8 @@ export function CampaignsPage() {
                   />
                 </header>
                 {c.stats.error ? <Alert tone="error">{t(`campaigns.error.${c.stats.error}`)}</Alert> : null}
+                {c.status === 'sending' && c.stats.waiting ? <Alert tone="info">{t('campaigns.wa.waiting', { count: c.stats.waiting })}</Alert> : null}
+                {open && c.channel === 'whatsapp' ? <WaTemplateLine c={c} /> : null}
                 {done ? (
                   <dl className="cp-stats" data-testid="cp-stats">
                     <div>
@@ -244,7 +253,7 @@ export function CampaignsPage() {
                 <footer className="wf-foot">
                   <span className="grow" />
                   {open ? (
-                    <button type="button" className="btn sm accent" onClick={() => setSending(c)}>
+                    <button type="button" className="btn sm accent" disabled={!waReady(c)} onClick={() => setSending(c)}>
                       <Icon name="send" size={14} /> {t('campaigns.send')}
                     </button>
                   ) : (
@@ -285,7 +294,49 @@ function AudienceLine({ segmentId, channel }: { segmentId: string; channel: Camp
     <p className="cp-audience" data-testid="cp-audience">
       <Icon name="users" size={15} /> {t('campaigns.reaches', { count: a.data.consenting, total: a.data.total })}
       {a.data.total > a.data.consenting ? <small> {t('campaigns.reachesWhy', { noContact: a.data.total - a.data.reachable, noConsent: a.data.reachable - a.data.consenting })}</small> : null}
+      {a.data.whatsapp ? (
+        <small className="cp-wa-limit" data-testid="cp-wa-limit">
+          {' '}
+          {a.data.whatsapp.dailyLimit === null
+            ? t('campaigns.wa.noLimit', { used: a.data.whatsapp.usedToday })
+            : t('campaigns.wa.limit', { limit: a.data.whatsapp.dailyLimit, used: a.data.whatsapp.usedToday })}
+          {a.data.whatsapp.quality ? ` ${t('campaigns.wa.quality', { quality: a.data.whatsapp.quality })}` : ''}
+        </small>
+      ) : null}
     </p>
+  )
+}
+
+/* ---------------- a WhatsApp campaign's template at Meta (review log #70) ---------------- */
+function WaTemplateLine({ c }: { c: Campaign }) {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const qc = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const submit = useMutation({
+    mutationFn: () => api<Campaign>(`/campaigns/${c.id}/whatsapp`, { method: 'POST' }),
+    onSuccess: () => {
+      setError(null)
+      void qc.invalidateQueries({ queryKey: KEY })
+    },
+    onError: (err) => setError(errorText(err)),
+  })
+  const w = c.whatsapp && c.whatsapp.current ? c.whatsapp : null
+  const state = w?.status ?? 'none'
+  const canSubmit = state !== 'pending' && state !== 'approved'
+  return (
+    <div className="cp-wa" data-testid="cp-wa">
+      <Chip tone={state === 'approved' ? 'green' : state === 'pending' ? 'amber' : state === 'rejected' || state === 'paused' ? 'red' : undefined} className="sm" dot>
+        {t(`messaging.wa.status.${state}`)}
+      </Chip>
+      <small>{state === 'rejected' && w?.rejectedReason ? t('campaigns.wa.rejected', { reason: w.rejectedReason }) : t(`campaigns.wa.hint.${state === 'approved' ? 'approved' : state === 'pending' ? 'pending' : 'none'}`)}</small>
+      {canSubmit ? (
+        <button type="button" className="btn sm outline" disabled={submit.isPending} onClick={() => submit.mutate()}>
+          {t('campaigns.wa.submit')}
+        </button>
+      ) : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
+    </div>
   )
 }
 
@@ -306,7 +357,8 @@ function Editor({ init, onClose }: { init: Campaign | null; onClose: () => void 
   const locale = (TEMPLATE_LOCALES as readonly string[]).includes(i18n.resolvedLanguage ?? '') ? i18n.resolvedLanguage! : 'en'
   const templates = useQuery({
     queryKey: ['settings', 'templates', channel, locale],
-    queryFn: () => api<{ data: Template[] }>(`/messaging/templates?channel=${channel}&locale=${locale}`).then((r) => r.data),
+    // WhatsApp campaigns start from the text messages' words (WhatsApp templates are per event, at Meta).
+    queryFn: () => api<{ data: Template[] }>(`/messaging/templates?channel=${channel === 'whatsapp' ? 'sms' : channel}&locale=${locale}`).then((r) => r.data),
   })
   // Only the client templates whose words a campaign can fill (a reminder's {{time}} has no visit here).
   const usable = (templates.data ?? []).filter((x) => x.audience === 'client' && !campaignUnknownWords(`${channel === 'email' ? x.subject : ''} ${x.body}`).length)

@@ -801,7 +801,13 @@
           "unavailable": "Non ancora configurato su questo server (serve una chiave OpenAI).",
           "on": "Attivo",
           "off": "Spento"
-        }
+        },
+        "check": "Verifica con Meta",
+        "limit_one": "Fino a {{count}} nuova conversazione al giorno",
+        "limit_other": "Fino a {{count}} nuove conversazioni al giorno",
+        "noLimit": "Nessun limite giornaliero",
+        "limitHint": "Il limite di Meta sulle persone con cui questo numero può avviare una conversazione in 24 ore. Cresce se i tuoi messaggi sono apprezzati.",
+        "quality": "Qualità: {{quality}}"
       }
     },
     "waAlerts": {
@@ -2874,7 +2880,8 @@
     },
     "error": {
       "segment_deleted": "Non inviata: il suo segmento è stato eliminato. Scegline un altro e inviala di nuovo.",
-      "channel_off": "Non inviata: il canale è stato scollegato. Collegalo e inviala di nuovo."
+      "channel_off": "Non inviata: il canale è stato scollegato. Collegalo e inviala di nuovo.",
+      "template_off": "Non inviata: Meta ha sospeso il messaggio WhatsApp di questa campagna. Invialo di nuovo a Meta."
     },
     "kpi": {
       "sent": "Messaggi inviati",
@@ -2903,7 +2910,21 @@
     "deleteBody": "Non verrà inviata.",
     "deleteSentBody": "I suoi messaggi restano nel registro messaggi.",
     "empty": "Ancora nessuna campagna",
-    "emptyBody": "Scrivi un messaggio per un segmento di clienti, invialo o programmalo e guarda chi l'ha aperto."
+    "emptyBody": "Scrivi un messaggio per un segmento di clienti, invialo o programmalo e guarda chi l'ha aperto.",
+    "wa": {
+      "waiting_one": "Ancora 1 attende il limite giornaliero di WhatsApp; partirà appena c'è posto.",
+      "waiting_other": "Ancora {{count}} attendono il limite giornaliero di WhatsApp; partiranno appena c'è posto.",
+      "limit": "WhatsApp consente a questo numero di avviare conversazioni con {{limit}} persone al giorno; {{used}} oggi.",
+      "noLimit": "Nessun limite giornaliero su WhatsApp; {{used}} persone contattate oggi.",
+      "quality": "Qualità: {{quality}}.",
+      "submit": "Invia a Meta",
+      "rejected": "Meta ha rifiutato: {{reason}}. Modifica il messaggio e invialo di nuovo.",
+      "hint": {
+        "none": "WhatsApp richiede che Meta approvi questo messaggio prima dell'invio.",
+        "pending": "Meta sta esaminando il messaggio, di solito in pochi minuti.",
+        "approved": "Meta ha approvato questo messaggio: è pronto da inviare."
+      }
+    }
   },
   "inbox": {
     "title": "Posta in arrivo",

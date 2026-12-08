@@ -62,3 +62,17 @@ export async function waPhoneNumbers(fetchImpl: Fetch, token: string, wabaId: st
       qualityRating: typeof d.quality_rating === "string" ? d.quality_rating : null,
     }));
 }
+
+/** A number's health for sending (review log #70): its quality rating and the portfolio's messaging limit. Meta
+ * deprecated `messaging_limit_tier` for `whatsapp_business_manager_messaging_limit` (…/whatsapp/messaging-limits). */
+export interface WaNumberHealth {
+  qualityRating: string | null;
+  messagingLimit: string | null;
+}
+export async function waNumberHealth(fetchImpl: Fetch, token: string, phoneNumberId: string, base = GRAPH_BASE): Promise<WaNumberHealth> {
+  const j = await graph(fetchImpl, token, "GET", `${encodeURIComponent(phoneNumberId)}?fields=quality_rating,whatsapp_business_manager_messaging_limit`, undefined, base);
+  return {
+    qualityRating: typeof j.quality_rating === "string" ? j.quality_rating : null,
+    messagingLimit: typeof j.whatsapp_business_manager_messaging_limit === "string" ? j.whatsapp_business_manager_messaging_limit : null,
+  };
+}

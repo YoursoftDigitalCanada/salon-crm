@@ -216,6 +216,11 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
           if (isMarketingEvent(m.event)) {
             const ok = m.clientId ? await this.consent.canMarket(tx, tenantId, m.clientId, m.channel as MarketingChannel) : { ok: false as const, reason: "Marketing goes to clients only" };
             if (!ok.ok) throw new SendFailure(`Not sent: ${ok.reason}`, false);
+            // WhatsApp marketing also needs the client's WhatsApp opt-in, which Meta requires (review log #70).
+            if (m.channel === "whatsapp" && m.clientId) {
+              const c = await tx.client.findFirst({ where: { tenantId, id: m.clientId }, select: { optInWhatsapp: true } });
+              if (!c?.optInWhatsapp) throw new SendFailure("Not sent: The client hasn't opted in to WhatsApp", false);
+            }
           }
           // A package or membership notice (review log #67) needs no consent, but stops once the client unsubscribed.
           if (isNoticeEvent(m.event) && m.clientId) {

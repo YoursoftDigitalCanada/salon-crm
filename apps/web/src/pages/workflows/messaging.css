@@ -271,3 +271,16 @@
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
+
+/* A WhatsApp campaign's template at Meta (review log #70) */
+.cp-wa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.cp-wa small {
+  color: var(--muted);
+  flex: 1 1 200px;
+}

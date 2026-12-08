@@ -114,6 +114,11 @@ export function fakeChannels(redis: Redis): Fetch {
       }
       if (edge === "phone_numbers" && id === s.wabaId)
         return answer(200, { data: [{ id: s.phoneNumberId, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: "GREEN" }] });
+      // The number's quality and messaging limit (review log #70): TIER_250 and GREEN until POST /dev/whatsapp/limit.
+      if (!edge && id === s.phoneNumberId && (init?.method ?? "GET") === "GET") {
+        const h = JSON.parse((await redis.get(`${FAKE_WA}health:${id}`)) ?? '{"limit":"TIER_250","quality":"GREEN"}') as { limit: string; quality: string };
+        return answer(200, { id, quality_rating: h.quality, whatsapp_business_manager_messaging_limit: h.limit });
+      }
       if (edge === "register" && id === s.phoneNumberId) {
         const body = json();
         await keep({ provider: "whatsapp", method: "register", account: id, body: { messaging_product: body.messaging_product, pinLength: String(body.pin ?? "").length } });

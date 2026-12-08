@@ -26,6 +26,9 @@ export interface WaAccountView {
     phoneNumberId: string;
     displayNumber: string;
     qualityRating: string | null;
+    /** Meta's messaging limit (TIER_250 …), and it as people a day (null: no limit); review log #70. */
+    messagingLimit: string | null;
+    dailyLimit: number | null;
     connectedAt: string;
   } | null;
 }

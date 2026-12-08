@@ -13,8 +13,12 @@ import {
   MESSAGE_EVENTS,
   type MessageEvent,
   type MessageLocale,
+  messageLocale,
   needsFooter,
   toWaBody,
+  toWaCampaignBody,
+  waCampaignKey,
+  waCampaignName,
   WA_DOCUMENT_EVENTS,
   WA_LANGUAGE,
   waCategory,
@@ -327,6 +331,89 @@ export class WaTemplatesService {
     return { name: row.name, language, params: st.params, text: st.text, buttons, link };
   }
 
+  /* ---------------- a WhatsApp campaign's own template (review log #70) ---------------- */
+
+  /** The campaign's current template (null: never sent to Meta, or its text changed since). */
+  campaignTemplate(tx: Tx, tenantId: string, campaignId: string) {
+    return tx.waTemplate.findFirst({ where: { tenantId, eventKey: waCampaignKey(campaignId), deletedAt: null }, orderBy: { createdAt: "desc" } });
+  }
+
+  /** How a campaign's template stands, for the campaign's page. */
+  async campaignStatus(tx: Tx, tenantId: string, campaignId: string) {
+    const row = await this.campaignTemplate(tx, tenantId, campaignId);
+    return row ? { name: row.name, status: row.status as WaTemplateStatus, rejectedReason: row.rejectedReason, text: asStored(row.components).text } : null;
+  }
+
+  /**
+   * POST /campaigns/:id/whatsapp: the campaign's words go to Meta for review as a MARKETING template, in the salon's
+   * language, with the salon's name and the client's unsubscribe link (as every marketing template, review log #65).
+   * A campaign is sent on WhatsApp only once Meta approves it. Each new text is a new template (a new name).
+   */
+  async submitCampaign(a: TenantAuth, c: { id: string; body: string }) {
+    const acct = await this.account(a);
+    const b = toWaCampaignBody(c.body);
+    if (!b.ok) throw new BadRequestException({ code: "VALIDATION_ERROR", message: b.error, fields: { body: [b.error] } });
+    const t = await withTenant(this.prisma, a.tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true, locale: true, timezone: true, currency: true, country: true } }));
+    const locale = messageLocale(t.locale);
+    const language = WA_LANGUAGE[locale];
+    const key = waCampaignKey(c.id);
+    const cur = await withTenant(this.prisma, a.tenantId, (tx) => this.campaignTemplate(tx, a.tenantId, c.id));
+    if (cur?.status === "pending") throw new ConflictException({ code: "WA_TEMPLATE_IN_REVIEW", message: "Meta is reviewing this campaign's message. Wait for the answer." });
+    // Approved as it is: nothing to send. Rejected, paused or disabled by Meta: a new template may be tried.
+    if (cur?.status === "approved" && asStored(cur.components).text === c.body.trim())
+      throw new ConflictException({ code: "WA_TEMPLATE_SUBMITTED", message: "This message has already been sent to Meta." });
+    const vars = this.templates.sampleVars(locale, t) as Record<string, string | undefined>;
+    const examples = b.params.map((p) => vars[p] || p.replace(/_/g, " "));
+    const meta = waTemplateComponents(b.text, examples, [], undefined, waMarketingParts(locale, t.name, this.env.BOOKING_URL));
+    const name = waCampaignName(c.id, (await withTenant(this.prisma, a.tenantId, (tx) => tx.waTemplate.count({ where: { waAccountId: acct.id, eventKey: key } }))) + 1);
+    let res: { id: string; status: string };
+    try {
+      res = await waCreateTemplate(this.channels.fetch, acct.accessToken, acct.wabaId, { name, language, category: "MARKETING", components: meta });
+    } catch (err) {
+      this.refused(err);
+    }
+    await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        await tx.waTemplate.updateMany({ where: { tenantId: a.tenantId, eventKey: key, deletedAt: null }, data: { deletedAt: new Date() } });
+        const row = await tx.waTemplate.create({
+          data: {
+            tenantId: a.tenantId,
+            waAccountId: acct.id,
+            eventKey: key,
+            language,
+            name,
+            category: "marketing",
+            components: { meta, params: b.params, text: c.body.trim() } as object,
+            status: (waTemplateStatus(res.status) ?? "pending") as WaTemplateStatus,
+            metaTemplateId: res.id,
+          },
+        });
+        await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: "whatsapp.template.submit", entity: "wa_template", entityId: row.id, ip: a.ip, diff: { campaignId: c.id, language, name, metaTemplateId: res.id } });
+      },
+      { userId: a.userId },
+    );
+    this.realtime.toTenant(a.tenantId, "campaigns.changed", { id: c.id });
+  }
+
+  /** The campaign's text changed: its template no longer says it (Meta's stays, unused). In review: wait. */
+  async forgetCampaign(tx: Tx, tenantId: string, campaignId: string, body: string) {
+    const cur = await this.campaignTemplate(tx, tenantId, campaignId);
+    if (!cur || asStored(cur.components).text === body.trim()) return;
+    if (cur.status === "pending") throw new ConflictException({ code: "WA_TEMPLATE_IN_REVIEW", message: "Meta is reviewing this campaign's message. Change it once the review is done." });
+    await tx.waTemplate.update({ where: { id: cur.id }, data: { deletedAt: new Date() } });
+  }
+
+  /** The campaign's approved template, for sending (as `approved` for an event); null: not approved (any more). */
+  async campaignApproved(tx: Tx, tenantId: string, campaignId: string) {
+    const row = await this.campaignTemplate(tx, tenantId, campaignId);
+    const st = row ? asStored(row.components) : null;
+    if (!row || row.status !== "approved" || !st?.params || st.text === null) return null;
+    const link = st.meta.some((c) => c.type === "BUTTONS" && Array.isArray(c.buttons) && (c.buttons as Array<{ type?: string; url?: string }>).some((b) => b.type === "URL" && /\{\{1\}\}$/.test(b.url ?? "")));
+    return { name: row.name, language: row.language, params: st.params, text: st.text, link };
+  }
+
   /** Meta's message_template_status_update webhook: every salon on that account gets the new status. */
   async onStatus(e: WaTemplateEvent) {
     const status = waTemplateStatus(e.event);
@@ -345,6 +432,7 @@ export class WaTemplatesService {
                 : { status, rejectedReason: status === "rejected" ? (e.reason ?? "Rejected by Meta") : status === "approved" ? null : (e.reason ?? row.rejectedReason) },
           });
         if (rows.length) this.realtime.toTenant(tenantId, "settings.changed", { area: "whatsapp-templates" });
+        for (const r of rows) if (r.eventKey?.startsWith("campaign:")) this.realtime.toTenant(tenantId, "campaigns.changed", { id: r.eventKey.slice(9) });
         return rows.length;
       });
     }

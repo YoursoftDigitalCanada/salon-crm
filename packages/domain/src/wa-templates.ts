@@ -87,6 +87,25 @@ export const waCategory = (event: MessageEvent) => (MESSAGE_EVENTS[event].market
 /** The Meta name of our template for an event: lowercase, with a version (a deleted name can't be reused for 30 days). */
 export const waTemplateName = (event: MessageEvent, version: number) => `${event}_v${version}`;
 
+/** A WhatsApp campaign's own marketing template (review log #70): kept under this key, named after the campaign. */
+export const WA_CAMPAIGN_WORDS = ["first_name", "client_name", "salon"] as const;
+export const waCampaignKey = (campaignId: string) => `campaign:${campaignId}`;
+export const waCampaignName = (campaignId: string, version: number) => `campaign_${campaignId.replace(/-/g, "").slice(0, 12)}_v${version}`;
+
+/**
+ * Meta's messaging limit (review log #70): how many different people a business may start a message to (outside a
+ * customer service window) in a moving 24 hours, shared by the business portfolio's numbers. Meta names the level
+ * TIER_50, TIER_250, TIER_2K, TIER_10K, TIER_100K or TIER_UNLIMITED (and TIER_NOT_SET). Unknown or not set: 250, the
+ * level every new business portfolio starts at.
+ */
+export const WA_DEFAULT_LIMIT = 250;
+export function waDailyLimit(tier: string | null | undefined): number {
+  if (tier === "TIER_UNLIMITED") return Number.POSITIVE_INFINITY;
+  const m = /^TIER_(\d+)(K?)$/.exec(tier ?? "");
+  if (!m) return WA_DEFAULT_LIMIT;
+  return Number(m[1]) * (m[2] ? 1000 : 1);
+}
+
 const WORD = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
 export type WaBody = { ok: true; text: string; params: string[] } | { ok: false; error: string };
@@ -97,6 +116,21 @@ export function toWaBody(event: MessageEvent, text: string): WaBody {
   if (!trimmed) return { ok: false, error: "Write the message" };
   const bad = unknownWords(event, trimmed);
   if (bad.length) return { ok: false, error: `${bad.length > 1 ? "These aren't words" : "This isn't a word"} this message can use: ${bad.join(", ")}` };
+  return waSlots(trimmed);
+}
+
+/** A campaign's text as a template (review log #70): its words are the campaign's (the client's name, the salon's). */
+export function toWaCampaignBody(text: string): WaBody {
+  const trimmed = text.trim();
+  if (!trimmed) return { ok: false, error: "Write the message" };
+  const allowed = new Set<string>(WA_CAMPAIGN_WORDS);
+  const bad = [...new Set([...trimmed.matchAll(WORD)].map((m) => m[1]!).filter((w) => !allowed.has(w)))];
+  if (bad.length) return { ok: false, error: `${bad.length > 1 ? "These aren't words" : "This isn't a word"} this message can use: ${bad.join(", ")}` };
+  return waSlots(trimmed);
+}
+
+/** Words to Meta's numbered slots, within Meta's rules (length; no slot at either end; never two side by side). */
+function waSlots(trimmed: string): WaBody {
   const params: string[] = [];
   const out = trimmed.replace(WORD, (_, w: string) => {
     params.push(w);
