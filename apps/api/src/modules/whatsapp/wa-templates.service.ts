@@ -14,10 +14,9 @@ import {
   type MessageEvent,
   type MessageLocale,
   toWaBody,
-  WA_BUTTON_EVENTS,
   WA_DOCUMENT_EVENTS,
   WA_LANGUAGE,
-  WA_REMINDER_BUTTONS,
+  waTemplateButtons,
   waCategory,
   waTemplateName,
 } from "@salon/domain";
@@ -100,7 +99,7 @@ export class WaTemplatesService {
               words: [...MESSAGE_EVENTS[event].vars],
               body: stored?.text ?? DEFAULT_TEMPLATES[k.locale][event].body,
               defaultBody: DEFAULT_TEMPLATES[k.locale][event].body,
-              buttons: WA_BUTTON_EVENTS.includes(event) ? [...WA_REMINDER_BUTTONS[k.locale]] : [],
+              buttons: waTemplateButtons(event, k.locale),
               status: (own?.status ?? null) as WaTemplateStatus | null,
               name: own?.name ?? null,
               rejectedReason: own?.rejectedReason ?? null,
@@ -123,7 +122,7 @@ export class WaTemplatesService {
     const t = await withTenant(this.prisma, a.tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true, timezone: true, currency: true, country: true } }));
     const vars = this.templates.sampleVars(locale, t) as Record<string, string | undefined>;
     const examples = b.params.map((p) => vars[p] || p.replace(/_/g, " "));
-    const buttons = WA_BUTTON_EVENTS.includes(event) ? [...WA_REMINDER_BUTTONS[locale]] : [];
+    const buttons = waTemplateButtons(event, locale);
     return { meta: waTemplateComponents(b.text, examples, buttons, documentHandle), params: b.params, text: text.trim() };
   }
 
@@ -314,7 +313,9 @@ export class WaTemplatesService {
     const row = await tx.waTemplate.findFirst({ where: { tenantId, waAccountId: acct.id, eventKey: event, language, status: "approved", deletedAt: null } });
     const st = row ? asStored(row.components) : null;
     if (!row || !st?.params || st.text === null) return null;
-    return { name: row.name, language, params: st.params, text: st.text };
+    // How many quick replies the approved template has: a send gives each its payload, and only when they match.
+    const buttons = st.meta.filter((c) => c.type === "BUTTONS").flatMap((c) => (Array.isArray(c.buttons) ? c.buttons : [])).filter((b) => (b as { type?: string }).type === "QUICK_REPLY").length;
+    return { name: row.name, language, params: st.params, text: st.text, buttons };
   }
 
   /** Meta's message_template_status_update webhook: every salon on that account gets the new status. */

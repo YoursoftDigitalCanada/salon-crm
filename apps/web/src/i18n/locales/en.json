@@ -1617,6 +1617,7 @@
     "client": "A client",
     "with": "with {{name}}",
     "visit": "visit on {{date}}",
+    "viaWhatsapp": "by WhatsApp",
     "noComment": "No comment",
     "yourReply": "Your reply",
     "replyTo": "Reply to {{name}}",

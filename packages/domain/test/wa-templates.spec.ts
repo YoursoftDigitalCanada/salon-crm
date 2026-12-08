@@ -12,6 +12,13 @@ import {
   waCategory,
   waParams,
   waTemplateName,
+  parseWaRating,
+  WA_RATING_BUTTONS,
+  WA_RATING_REPLIES,
+  waButtonPayloads,
+  waPayloadsFor,
+  waRatingPayload,
+  waTemplateButtons,
 } from "../src";
 
 describe("WhatsApp templates from the salon's words", () => {
@@ -71,5 +78,32 @@ describe("WhatsApp templates from the salon's words", () => {
         const out = renderTemplate(text, vars);
         expect([l, k, /\{\{/.test(out)]).toEqual([l, k, false]);
       }
+  });
+
+  // Review log #64: the review request asks for 1–5 stars with buttons.
+  it("rating buttons follow Meta's limits, best first, and come back as the stars and the visit", () => {
+    for (const b of Object.values(WA_RATING_BUTTONS)) {
+      expect(b.every((x) => x.length >= 1 && x.length <= 25)).toBe(true);
+      expect(new Set(b).size).toBe(5);
+    }
+    expect(waCategory("review_request")).toBe("UTILITY");
+    expect(waTemplateButtons("review_request", "fr")).toEqual(WA_RATING_BUTTONS.fr);
+    expect(waTemplateButtons("reminder_1h", "en")).toEqual(WA_REMINDER_BUTTONS.en);
+    expect(waTemplateButtons("thank_you", "en")).toEqual([]);
+    const id = "5f0c7c1e-2b7a-4c55-9a51-0e7f5d1e9a10";
+    expect(waButtonPayloads("review_request", id).map(parseWaRating)).toEqual([5, 4, 3, 2, 1].map((rating) => ({ rating, appointmentId: id })));
+    expect(waButtonPayloads("reminder_24h", id)).toEqual(WA_BUTTON_ACTIONS.map((a) => waButtonPayload(a, id)));
+    for (const bad of [null, `rate:6:${id}`, `rate:0:${id}`, "rate:5:nope", waButtonPayload("confirm", id)]) expect(parseWaRating(bad)).toBeNull();
+    expect(parseWaButton(waRatingPayload(5, id))).toBeNull();
+    // A template approved before the buttons (or edited at Meta) gets no payloads rather than the wrong ones.
+    expect(waPayloadsFor("review_request", id, 5)).toHaveLength(5);
+    expect(waPayloadsFor("review_request", id, 0)).toEqual([]);
+    expect(waPayloadsFor("reminder_1h", id, 5)).toEqual([]);
+  });
+
+  it("every rating reply, in every language, fills all its words", () => {
+    const vars = { first_name: "Asha", salon: "Glow", link: "https://g.page/glow" };
+    for (const l of MESSAGE_LOCALES)
+      for (const [k, text] of Object.entries(WA_RATING_REPLIES[l])) expect([l, k, /\{\{/.test(renderTemplate(text, vars))]).toEqual([l, k, false]);
   });
 });

@@ -12,6 +12,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
+import { messageLocale, renderTemplate, waParams, waPayloadsFor } from "@salon/domain";
 import { PG, pgErrorCode, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import {
   type PublicReview,
@@ -29,7 +30,13 @@ import { safeEqual, sha256Hex } from "../../common/crypto";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
+import { RealtimeService } from "../../common/realtime.service";
+import { ChannelsService } from "../channels/channels.service";
 import { MailService } from "../mail/mail.service";
+import { clientChannels, visitWhen } from "../messaging/events.service";
+import { NotifyService } from "../messaging/notify.service";
+import { TemplatesService } from "../messaging/templates.service";
+import { WaTemplatesService } from "../whatsapp/wa-templates.service";
 import { emailDate, mails } from "../mail/templates";
 
 const QUEUE = "reviews";
@@ -38,6 +45,35 @@ interface Job {
   tenantId: string;
   appointmentId: string;
 }
+
+/** What a review needs to know of the visit it is for. */
+const VISIT_SELECT = {
+  id: true,
+  refCode: true,
+  status: true,
+  startsAt: true,
+  endsAt: true,
+  clientId: true,
+  client: { select: { firstName: true } },
+  branch: { select: { timezone: true } },
+  appointmentItems: {
+    where: { deletedAt: null },
+    orderBy: { startsAt: "asc" },
+    select: {
+      staffId: true,
+      service: { select: { name: true } },
+      staff: { select: { name: true } },
+    },
+  },
+  reviews: { where: { deletedAt: null }, select: { id: true, rating: true } },
+} as const;
+type Visit = {
+  id: string;
+  refCode: string;
+  clientId: string | null;
+  client: { firstName: string } | null;
+  appointmentItems: Array<{ staffId: string; service: { name: string }; staff: { name: string } }>;
+};
 
 const noVisit = () =>
   new NotFoundException({ code: "NOT_FOUND", message: "We couldn't find that visit" });
@@ -99,6 +135,11 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly bf: BruteForceService,
     private readonly mail: MailService,
+    private readonly realtime: RealtimeService,
+    private readonly channels: ChannelsService,
+    private readonly notify: NotifyService,
+    private readonly templates: TemplatesService,
+    private readonly waTemplates: WaTemplatesService,
   ) {}
 
   onModuleInit() {
@@ -153,8 +194,9 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Send the review request: once per visit (marked first, so two runs can't both send), only for a visit still
-   * completed and not yet reviewed, only when the salon still asks, and only by email for now (WhatsApp comes with the
-   * messaging phase).
+   * completed and not yet reviewed, and only when the salon still asks. By email with the review link, and on the
+   * client's chat channel (review log #64): WhatsApp with the 1–5 rating buttons when they opted in and the salon's
+   * template is approved, else their Telegram, Viber or a text with the link.
    */
   async request(tenantId: string, appointmentId: string): Promise<"sent" | "skipped"> {
     const found = await withTenant(this.prisma, tenantId, async (tx) => {
@@ -177,36 +219,218 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
       const a = await tx.appointment.findUniqueOrThrow({
         where: { id: appointmentId },
         select: {
+          id: true,
           refCode: true,
           startsAt: true,
-          client: { select: { firstName: true, email: true, deletedAt: true } },
-          branch: { select: { timezone: true } },
+          client: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              phoneE164: true,
+              locale: true,
+              telegramChatId: true,
+              viberUserId: true,
+              optInWhatsapp: true,
+              deletedAt: true,
+            },
+          },
+          branch: { select: { timezone: true, address: true, city: true } },
           appointmentItems: {
             where: { deletedAt: null },
-            select: { service: { select: { name: true } } },
+            orderBy: { startsAt: "asc" },
+            select: { service: { select: { name: true } }, staff: { select: { name: true } } },
           },
           reviews: { where: { deletedAt: null }, select: { id: true } },
         },
       });
-      if (a.reviews.length || !a.client?.email || a.client.deletedAt) return null;
+      const c = a.client;
+      if (a.reviews.length || !c || c.deletedAt) return null;
       const t = await tx.tenant.findUniqueOrThrow({
         where: { id: tenantId },
-        select: { name: true, slug: true },
+        select: { name: true, slug: true, locale: true, country: true, enabledModules: true, status: true },
       });
-      return { a, t };
+      const link = `${this.env.BOOKING_URL.replace(/\/$/, "")}/review/${t.slug}/${a.refCode}?token=${this.keyFor(tenantId, appointmentId)}`;
+      // The chat channel goes through the notification log like the booking messages (the salon's text, its language).
+      const ids: string[] = [];
+      const live = t.enabledModules.includes("notifications") && ["trial", "active", "past_due"].includes(t.status);
+      const chat = live ? await clientChannels(tx, this.channels, tenantId, c, { email: false }) : [];
+      if (chat.length) {
+        const locale = messageLocale(c.locale, t.locale);
+        const vars = {
+          first_name: c.firstName,
+          client_name: [c.firstName, c.lastName].filter(Boolean).join(" "),
+          salon: t.name,
+          service: [...new Set(a.appointmentItems.map((i) => i.service.name))].join(", "),
+          staff: [...new Set(a.appointmentItems.map((i) => i.staff.name))].join(", "),
+          ...visitWhen(a.startsAt, a.branch.timezone, locale, t.country),
+          address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
+        };
+        const key = `review_request:${a.id}`;
+        for (const to of chat) {
+          const wa =
+            to.channel === "sms" && c.optInWhatsapp
+              ? await this.waTemplates.approved(tx, tenantId, "review_request", locale)
+              : null;
+          const id = wa
+            ? await this.notify.add(tx, tenantId, {
+                event: "review_request",
+                channel: "whatsapp",
+                recipient: to.recipient,
+                dedupeKey: `${key}:whatsapp`,
+                body: renderTemplate(wa.text, vars),
+                clientId: c.id,
+                appointmentId: a.id,
+                payload: {
+                  template: wa.name,
+                  language: wa.language,
+                  params: waParams(wa.params, vars),
+                  buttons: waPayloadsFor("review_request", a.id, wa.buttons),
+                },
+              })
+            : await this.notify.add(tx, tenantId, {
+                event: "review_request",
+                channel: to.channel,
+                recipient: to.recipient,
+                dedupeKey: `${key}:${to.channel}`,
+                body: (await this.templates.compose(tx, tenantId, "review_request", to.channel, locale, vars)).body,
+                link,
+                clientId: c.id,
+                appointmentId: a.id,
+              });
+          if (id) ids.push(id);
+        }
+      }
+      if (!c.email && !ids.length) return null;
+      return { a, c, t, link, ids };
     });
     if (!found) return "skipped";
-    const { a, t } = found;
-    const link = `${this.env.BOOKING_URL.replace(/\/$/, "")}/review/${t.slug}/${a.refCode}?token=${this.keyFor(tenantId, appointmentId)}`;
-    this.mail.sendInBackground(
-      mails.reviewRequest(t.name, a.client!.email!, {
-        firstName: a.client!.firstName,
-        services: a.appointmentItems.map((i) => i.service.name).join(", "),
-        date: emailDate(a.startsAt.toISOString(), a.branch.timezone),
-        link,
-      }),
-    );
+    const { a, c, t, link, ids } = found;
+    for (const id of ids) await this.notify.kick(tenantId, id);
+    if (c.email)
+      this.mail.sendInBackground(
+        mails.reviewRequest(t.name, c.email, {
+          firstName: c.firstName,
+          services: a.appointmentItems.map((i) => i.service.name).join(", "),
+          date: emailDate(a.startsAt.toISOString(), a.branch.timezone),
+          link,
+        }),
+      );
     return "sent";
+  }
+
+  /**
+   * A rating button tapped in WhatsApp (review log #64): the visit's own client, from the number the request went to,
+   * rates it like the review page would, without words and not published (the salon decides that). Returns which
+   * answer the client gets, with the Google link for a happy one.
+   */
+  async fromWhatsApp(
+    tenantId: string,
+    tap: { appointmentId: string; rating: number; from: string },
+  ): Promise<
+    | { kind: "not_theirs" }
+    | { kind: "already" | "gone" | "sorry" | "thanks" | "google"; link: string | null; client: { id: string; firstName: string; phoneE164: string; locale: string | null } }
+  > {
+    try {
+      return await withTenant(this.prisma, tenantId, async (tx) => {
+        const a = await tx.appointment.findFirst({
+          where: { tenantId, id: tap.appointmentId, deletedAt: null },
+          select: {
+            ...VISIT_SELECT,
+            client: { select: { id: true, firstName: true, phoneE164: true, locale: true } },
+          },
+        });
+        if (!a?.client?.phoneE164 || a.client.phoneE164 !== tap.from) return { kind: "not_theirs" as const };
+        const client = { ...a.client, phoneE164: a.client.phoneE164 };
+        const state = this.state(a);
+        if (state !== "open") return { kind: state === "reviewed" ? ("already" as const) : ("gone" as const), link: null, client };
+        const out = await this.record(tx, tenantId, a, { rating: tap.rating, comment: null, isPublic: false, source: "whatsapp", ip: null });
+        return {
+          kind: out.googleReviewUrl ? ("google" as const) : tap.rating <= REVIEW_UNHAPPY_MAX ? ("sorry" as const) : ("thanks" as const),
+          link: out.googleReviewUrl,
+          client,
+        };
+      }).then((r) => {
+        if (r.kind === "sorry") this.realtime.toTenant(tenantId, "notifications.changed", { type: "review_unhappy" });
+        return r;
+      });
+    } catch (err) {
+      // Two taps at once: the other one recorded it.
+      if (pgErrorCode(err) === PG.uniqueViolation) return this.fromWhatsApp(tenantId, tap);
+      throw err;
+    }
+  }
+
+  /**
+   * A review for a visit, from the review page or WhatsApp: audited; an unhappy one (1–2 stars) is a task for the
+   * manager and an alert in the owners' bell (PLAN.md §2I "≤2 → task for manager + owner alert"); a happy one is
+   * offered the salon's Google page.
+   */
+  private async record(
+    tx: Tx,
+    tenantId: string,
+    a: Visit,
+    r: { rating: number; comment: string | null; isPublic: boolean; source: "web" | "whatsapp"; ip: string | null },
+  ) {
+    const staffId = a.appointmentItems[0]?.staffId ?? null;
+    const review = await tx.review.create({
+      data: {
+        tenantId,
+        clientId: a.clientId,
+        appointmentId: a.id,
+        staffId,
+        rating: r.rating,
+        comment: r.comment,
+        isPublic: r.isPublic,
+        source: r.source,
+      },
+    });
+    await this.audit.write(tx, {
+      tenantId,
+      userId: null,
+      action: "review.create",
+      entity: "review",
+      entityId: review.id,
+      ip: r.ip,
+      diff: { rating: r.rating, appointmentId: a.id, isPublic: r.isPublic, source: r.source },
+    });
+    if (r.rating <= REVIEW_UNHAPPY_MAX) {
+      const who = a.client?.firstName ?? "A client";
+      const visitText = `Booking ${a.refCode}: ${a.appointmentItems.map((i) => `${i.service.name} with ${i.staff.name}`).join(", ")}`;
+      await tx.task.create({
+        data: {
+          tenantId,
+          title: `${who} rated their visit ${r.rating}★: call them back`,
+          description: [visitText, r.comment ? `"${r.comment}"` : null].filter(Boolean).join("\n"),
+          priority: "high",
+          clientId: a.clientId,
+          appointmentId: a.id,
+          dueAt: new Date(Date.now() + DAY),
+        },
+      });
+      const owners = await tx.membership.findMany({
+        where: { tenantId, status: "active", role: "owner" },
+        select: { userId: true },
+      });
+      if (owners.length)
+        await tx.inAppNotification.createMany({
+          data: owners.map((o) => ({
+            tenantId,
+            userId: o.userId,
+            type: "review_unhappy",
+            title: `${who} rated their visit ${r.rating}★`,
+            body: r.comment ? `${visitText}. "${r.comment}"` : visitText,
+            link: "/reviews",
+          })),
+        });
+    }
+    const settings = await tx.bookingSettings.findFirst({
+      where: { tenantId },
+      select: { googleReviewUrl: true },
+    });
+    /** Happy clients are asked to say it on Google too (PLAN.md §11). */
+    return { googleReviewUrl: r.rating >= REVIEW_HAPPY_MIN ? (settings?.googleReviewUrl ?? null) : null };
   }
 
   /* ---------------- public ---------------- */
@@ -215,27 +439,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
   private async visit(tx: Tx, tenantId: string, ref: string, token: string) {
     const a = await tx.appointment.findFirst({
       where: { tenantId, refCode: ref.toUpperCase(), deletedAt: null },
-      select: {
-        id: true,
-        refCode: true,
-        status: true,
-        startsAt: true,
-        endsAt: true,
-        clientId: true,
-        manageTokenHash: true,
-        client: { select: { firstName: true } },
-        branch: { select: { timezone: true } },
-        appointmentItems: {
-          where: { deletedAt: null },
-          orderBy: { startsAt: "asc" },
-          select: {
-            staffId: true,
-            service: { select: { name: true } },
-            staff: { select: { name: true } },
-          },
-        },
-        reviews: { where: { deletedAt: null }, select: { id: true, rating: true } },
-      },
+      select: { ...VISIT_SELECT, manageTokenHash: true },
     });
     if (!a) throw noVisit();
     const byManage = a.manageTokenHash !== null && safeEqual(a.manageTokenHash, sha256Hex(token));
@@ -281,7 +485,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
   async submit(tenantId: string, body: PublicReview, ip: string) {
     await this.bf.consume("public-review", ip, { max: 10, windowS: 600 });
     try {
-      return await withTenant(this.prisma, tenantId, async (tx) => {
+      const out = await withTenant(this.prisma, tenantId, async (tx) => {
         const a = await this.visit(tx, tenantId, body.ref, body.token);
         const state = this.state(a);
         if (state === "reviewed")
@@ -299,59 +503,17 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
             code: "TOO_LATE",
             message: "It's been too long since this visit to review it",
           });
-        const staffId = a.appointmentItems[0]?.staffId ?? null;
-        const r = await tx.review.create({
-          data: {
-            tenantId,
-            clientId: a.clientId,
-            appointmentId: a.id,
-            staffId,
-            rating: body.rating,
-            comment: body.comment ?? null,
-            isPublic: body.publish,
-            source: "web",
-          },
-        });
-        await this.audit.write(tx, {
-          tenantId,
-          userId: null,
-          action: "review.create",
-          entity: "review",
-          entityId: r.id,
+        const out = await this.record(tx, tenantId, a, {
+          rating: body.rating,
+          comment: body.comment ?? null,
+          isPublic: body.publish,
+          source: "web",
           ip,
-          diff: { rating: body.rating, appointmentId: a.id, isPublic: body.publish },
         });
-        // PLAN.md §11: an unhappy client is a task for the manager (call them back).
-        if (body.rating <= REVIEW_UNHAPPY_MAX) {
-          const who = a.client?.firstName ?? "A client";
-          await tx.task.create({
-            data: {
-              tenantId,
-              title: `${who} rated their visit ${body.rating}★: call them back`,
-              description: [
-                `Booking ${a.refCode}: ${a.appointmentItems.map((i) => `${i.service.name} with ${i.staff.name}`).join(", ")}`,
-                body.comment ? `"${body.comment}"` : null,
-              ]
-                .filter(Boolean)
-                .join("\n"),
-              priority: "high",
-              clientId: a.clientId,
-              appointmentId: a.id,
-              dueAt: new Date(Date.now() + DAY),
-            },
-          });
-        }
-        const settings = await tx.bookingSettings.findFirst({
-          where: { tenantId },
-          select: { googleReviewUrl: true },
-        });
-        return {
-          thanks: true,
-          /** Happy clients are asked to say it on Google too (PLAN.md §11). */
-          googleReviewUrl:
-            body.rating >= REVIEW_HAPPY_MIN ? (settings?.googleReviewUrl ?? null) : null,
-        };
+        return { thanks: true, googleReviewUrl: out.googleReviewUrl };
       });
+      if (body.rating <= REVIEW_UNHAPPY_MAX) this.realtime.toTenant(tenantId, "notifications.changed", { type: "review_unhappy" });
+      return out;
     } catch (err) {
       if (pgErrorCode(err) === PG.uniqueViolation)
         throw new ConflictException({

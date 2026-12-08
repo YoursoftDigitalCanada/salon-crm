@@ -197,7 +197,7 @@ function ReviewItem({ r, canManage, date, openClient }: { r: Review; canManage: 
             <strong className="rv-name">{name}</strong>
           )}
           <small className="muted">
-            {[r.staffName ? t('reviews.with', { name: r.staffName }) : null, r.visitAt ? t('reviews.visit', { date: date(r.visitAt) }) : null, r.refCode].filter(Boolean).join(' · ')}
+            {[r.staffName ? t('reviews.with', { name: r.staffName }) : null, r.visitAt ? t('reviews.visit', { date: date(r.visitAt) }) : null, r.refCode, r.source === 'whatsapp' ? t('reviews.viaWhatsapp') : null].filter(Boolean).join(' · ')}
           </small>
         </div>
         <div className="rv-side">

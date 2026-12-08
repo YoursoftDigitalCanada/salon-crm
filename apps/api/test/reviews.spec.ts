@@ -467,7 +467,7 @@ describe("the review request after a visit", () => {
     ).toBe(201);
   });
 
-  it("not asked: when the salon turned requests off, without an email, when already reviewed, or for a visit not completed", async () => {
+  it("not asked: when the salon turned requests off, with no email or phone, when already reviewed, or for a visit not completed", async () => {
     const s = await salonIn(h);
     const notDone = await visit(s, { complete: false });
     expect(await service().request(s.tenantId, notDone.id)).toBe("skipped");
@@ -478,7 +478,7 @@ describe("the review request after a visit", () => {
 
     const noEmail = await visit(s);
     await q(
-      "UPDATE clients SET email = NULL WHERE id = (SELECT client_id FROM appointments WHERE id = $1)",
+      "UPDATE clients SET email = NULL, phone_e164 = NULL WHERE id = (SELECT client_id FROM appointments WHERE id = $1)",
       [noEmail.id],
     );
     expect(await service().request(s.tenantId, noEmail.id)).toBe("skipped");

@@ -16,9 +16,7 @@ import {
   type MessageLocale,
   renderTemplate,
   type TemplateChannel,
-  WA_BUTTON_ACTIONS,
-  WA_BUTTON_EVENTS,
-  waButtonPayload,
+  waPayloadsFor,
   waParams,
 } from "@salon/domain";
 import { type PrismaClient, type Tx, withTenant } from "@salon/db";
@@ -175,7 +173,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
             template: wa.name,
             language: wa.language,
             params: waParams(wa.params, vars),
-            buttons: WA_BUTTON_EVENTS.includes(event) ? WA_BUTTON_ACTIONS.map((x) => waButtonPayload(x, a.id)) : [],
+            buttons: waPayloadsFor(event, a.id, wa.buttons),
           },
         });
         if (id) ids.push(id);

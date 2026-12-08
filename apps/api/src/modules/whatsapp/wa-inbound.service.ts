@@ -14,7 +14,7 @@
 //   (review log #59), where the team answers within Meta's 24 hours; a reaction (an emoji on a message) doesn't.
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { type PrismaClient, withTenant } from "@salon/db";
-import { messageLocale, parseWaButton, parseWaMenu, renderTemplate, WA_REPLIES, type WaReplies } from "@salon/domain";
+import { messageLocale, parseWaButton, parseWaMenu, parseWaRating, renderTemplate, WA_RATING_REPLIES, WA_REPLIES, type WaReplies } from "@salon/domain";
 import type { WaIncoming, WaStatus } from "@salon/whatsapp";
 import { AuditService } from "../../common/audit.service";
 import { RealtimeService } from "../../common/realtime.service";
@@ -23,6 +23,7 @@ import { visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
 import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
+import { ReviewsService } from "../reviews/reviews.service";
 import { WaAiService } from "../ai/wa-ai.service";
 import { WaFlowService } from "./wa-flow.service";
 
@@ -54,6 +55,7 @@ export class WaInboundService {
     private readonly inbox: InboxService,
     private readonly bot: WaFlowService,
     private readonly ai: WaAiService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   /** Each item for its salon. Never throws: Meta must get its 200, or it sends everything again. */
@@ -62,6 +64,7 @@ export class WaInboundService {
       try {
         if (item.kind === "status") await this.status(tenantId, item);
         else if (parseWaButton(item.buttonId)) await this.button(tenantId, item);
+        else if (parseWaRating(item.buttonId)) await this.rating(tenantId, item);
         else if (item.type !== "reaction") await this.message(tenantId, item);
       } catch (err) {
         this.log.warn(`WhatsApp ${item.kind} ${item.id} not handled: ${String(err)}`);
@@ -172,6 +175,34 @@ export class WaInboundService {
       body: renderTemplate(WA_REPLIES[locale][reply], vars),
       clientId: c.id,
       appointmentId: a.id,
+    });
+  }
+
+  /**
+   * A rating button of the review request (review log #64): the visit is rated, the tap shows in the Inbox, and the
+   * client gets a line back: the Google page for a happy one; for an unhappy one, a person will be in touch, so the AI
+   * leaves that chat to the team.
+   */
+  private async rating(tenantId: string, m: WaIncoming) {
+    const tap = parseWaRating(m.buttonId)!;
+    if (!m.from) return;
+    const r = await this.reviews.fromWhatsApp(tenantId, { ...tap, from: m.from });
+    if (r.kind === "not_theirs") {
+      this.log.warn(`WhatsApp rating for ${tap.appointmentId} from a number that isn't its client's: ignored`);
+      return;
+    }
+    const conversationId = await this.toInbox(tenantId, m);
+    if (r.kind === "sorry" && conversationId) await this.ai.pause(tenantId, conversationId, { reason: `Rated their visit ${tap.rating}★`, by: null });
+    const t = await withTenant(this.prisma, tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true } }));
+    const locale = messageLocale(r.client.locale, t.locale);
+    await this.notify.notify(tenantId, {
+      event: WA_BUTTON_REPLY,
+      channel: "whatsapp",
+      recipient: r.client.phoneE164,
+      dedupeKey: `wa-button:${m.id}`,
+      body: renderTemplate(WA_RATING_REPLIES[locale][r.kind], { first_name: r.client.firstName, salon: t.name, link: r.link }),
+      clientId: r.client.id,
+      appointmentId: tap.appointmentId,
     });
   }
 }
