@@ -421,6 +421,9 @@ importers:
       '@nestjs/platform-fastify':
         specifier: ^11.1.26
         version: 11.2.12(@nestjs/common@11.2.12(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.12(@nestjs/common@11.2.12(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.2))
+      '@salon/ai-tools':
+        specifier: workspace:*
+        version: link:../../packages/ai-tools
       '@salon/server-kit':
         specifier: workspace:*
         version: link:../../packages/server-kit
@@ -433,6 +436,9 @@ importers:
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
+      ws:
+        specifier: 8.23.1
+        version: 8.23.1
       zod:
         specifier: ^3.25.67
         version: 3.25.76
@@ -449,6 +455,9 @@ importers:
       '@types/node':
         specifier: ^24.0.3
         version: 24.19.4
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
       eslint:
         specifier: ^9.29.0
         version: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)

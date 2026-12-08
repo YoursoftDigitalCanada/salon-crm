@@ -14,20 +14,23 @@
     "@nestjs/common": "^11.1.4",
     "@nestjs/core": "^11.1.4",
     "@nestjs/platform-fastify": "^11.1.26",
+    "@salon/ai-tools": "workspace:*",
     "@salon/server-kit": "workspace:*",
     "fastify": "^5.8.5",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "ws": "8.23.1",
     "zod": "^3.25.67"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.7",
     "@nestjs/testing": "^11.1.4",
     "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.3",
+    "@types/ws": "8.18.2",
+    "eslint": "^9.29.0",
     "jest": "^30.0.3",
     "ts-jest": "^29.4.0",
-    "eslint": "^9.29.0",
-    "typescript": "^5.8.3",
-    "@types/node": "^24.0.3"
+    "typescript": "^5.8.3"
   }
 }
