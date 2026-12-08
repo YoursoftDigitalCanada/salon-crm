@@ -119,6 +119,16 @@ export function fakeChannels(redis: Redis): Fetch {
         const h = JSON.parse((await redis.get(`${FAKE_WA}health:${id}`)) ?? '{"limit":"TIER_250","quality":"GREEN"}') as { limit: string; quality: string };
         return answer(200, { id, quality_rating: h.quality, whatsapp_business_manager_messaging_limit: h.limit });
       }
+      // The account's currency and Meta's daily charges (review log #71), from POST /dev/whatsapp/pricing; points whose
+      // day starts inside the asked start()..end(), as Meta's pricing_analytics answers.
+      if (!edge && id === s.wabaId && (init?.method ?? "GET") === "GET" && (u.searchParams.get("fields") ?? "").includes("pricing_analytics")) {
+        const f = u.searchParams.get("fields") ?? "";
+        const from = Number(/\.start\((\d+)\)/.exec(f)?.[1] ?? 0);
+        const to = Number(/\.end\((\d+)\)/.exec(f)?.[1] ?? 0);
+        const p = JSON.parse((await redis.get(`${FAKE_WA}pricing:${id}`)) ?? '{"currency":"USD","points":[]}') as { currency: string; points: Array<{ start: number }> };
+        const points = p.points.filter((x) => x.start >= from && x.start < to).map((x) => ({ ...x, end: x.start + 86_400 }));
+        return answer(200, { currency: p.currency, pricing_analytics: { data: [{ data_points: points }] }, id });
+      }
       if (edge === "register" && id === s.phoneNumberId) {
         const body = json();
         await keep({ provider: "whatsapp", method: "register", account: id, body: { messaging_product: body.messaging_product, pinLength: String(body.pin ?? "").length } });

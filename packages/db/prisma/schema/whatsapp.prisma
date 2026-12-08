@@ -85,21 +85,52 @@ model WaSession {
   @@map("wa_sessions")
 }
 
+/// One WhatsApp message Meta priced (review log #71): from its status webhook's `pricing`. Its own price isn't sent:
+/// what Meta charged is in wa_cost_days.
 model WaMessageCost {
-  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId  String         @map("tenant_id") @db.Uuid
-  messageId String?        @map("message_id") @db.Uuid
-  message   Message?       @relation("WaMessageCost_messageId", fields: [messageId], references: [id], onDelete: SetNull)
-  category  WaCostCategory
-  billable  Boolean        @default(true)
-  cost      Decimal        @default(0) @db.Decimal(12, 2)
-  currency  String         @default("INR")
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  messageId         String?          @map("message_id") @db.Uuid
+  message           Message?         @relation("WaMessageCost_messageId", fields: [messageId], references: [id], onDelete: SetNull)
+  notificationId    String?          @map("notification_id") @db.Uuid
+  notification      NotificationLog? @relation("WaMessageCost_notificationId", fields: [notificationId], references: [id], onDelete: SetNull)
+  providerMessageId String           @map("provider_message_id")
+  category          WaCostCategory
+  metaCategory      String           @map("meta_category")
+  pricingType       String           @map("pricing_type")
+  billable          Boolean          @default(true)
+  recipient         String?
+  cost              Decimal?         @db.Decimal(12, 2)
+  currency          String?
+  at                DateTime         @default(now()) @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
+  @@unique([tenantId, providerMessageId])
   @@index([tenantId])
+  @@index([tenantId, at])
   @@map("wa_message_costs")
+}
+
+/// What Meta charged a salon's WhatsApp account, per day, category and pricing type (its pricing_analytics), in the
+/// account's currency (review log #71).
+model WaCostDay {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  day         DateTime @db.Date
+  category    String
+  pricingType String   @map("pricing_type")
+  volume      Int      @default(0)
+  cost        Decimal  @default(0) @db.Decimal(14, 4)
+  currency    String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, day, category, pricingType])
+  @@index([tenantId])
+  @@map("wa_cost_days")
 }
 
 /// A team member's own WhatsApp for the salon's bot (review log #69): linked by a one-time code sent from that phone.

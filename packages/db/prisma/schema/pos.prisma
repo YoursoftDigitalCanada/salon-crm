@@ -414,4 +414,3 @@ model PaymentLink {
   @@index([checkoutId])
   @@map("payment_links")
 }
-

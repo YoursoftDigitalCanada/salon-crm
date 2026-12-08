@@ -10,6 +10,47 @@ import { Confirm } from './common'
 const KEY = ['settings', 'whatsapp'] as const
 const FLOW_KEY = ['settings', 'whatsapp', 'booking-flow'] as const
 const AI_KEY = ['settings', 'whatsapp', 'ai'] as const
+// Under 'settings': the hourly read of Meta's charges (settings.changed) refreshes it.
+const COSTS_KEY = ['settings', 'whatsapp', 'costs'] as const
+
+type CostCategory = 'marketing' | 'utility' | 'authentication' | 'service'
+interface WaCosts {
+  days: number
+  currency: string | null
+  syncedAt: string | null
+  categories: { category: CostCategory; sent: number; charged: number; free: number; cost: number }[]
+  totalCost: number
+}
+
+/**
+ * What WhatsApp cost lately (review log #71): messages Meta charged and those it didn't, from each message's status,
+ * and the money Meta reports charging, by category, in the account's currency. No rates of ours: Meta's numbers only.
+ */
+function CostsRow() {
+  const { t, i18n } = useTranslation()
+  const q = useQuery({ queryKey: COSTS_KEY, queryFn: () => api<WaCosts>('/whatsapp/costs?days=30') })
+  const v = q.data
+  if (!v) return null
+  const charged = v.categories.reduce((n, c) => n + c.charged, 0)
+  const free = v.categories.reduce((n, c) => n + c.free, 0)
+  const money = (n: number) =>
+    v.currency
+      ? new Intl.NumberFormat(i18n.language, { style: 'currency', currency: v.currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n)
+      : String(n)
+  const parts = v.categories.filter((c) => c.cost > 0).map((c) => `${t(`settings.channels.whatsapp.costs.${c.category}`)} ${money(c.cost)}`)
+  return (
+    <li className="st-row slim" data-testid="wa-costs">
+      <div>
+        <strong>{t('settings.channels.whatsapp.costs.counts', { days: v.days, charged, free })}</strong>
+        <small>
+          {v.syncedAt
+            ? [t('settings.channels.whatsapp.costs.charged', { amount: money(v.totalCost) }), ...parts].join(' · ')
+            : t('settings.channels.whatsapp.costs.notYet')}
+        </small>
+      </div>
+    </li>
+  )
+}
 
 /**
  * Booking in WhatsApp (review log #60): clients who write "Hi" get the menu; Book opens this Flow, which books live
@@ -219,6 +260,7 @@ export default function WhatsAppCard() {
               </Chip>
             ) : null}
           </li>
+          <CostsRow />
           <BookingFlowRow />
           <AiRepliesRow />
         </ul>

@@ -68,6 +68,12 @@ export interface WaStatus {
   status: "sent" | "delivered" | "read" | "failed";
   at: Date;
   error: { code: number; title: string } | null;
+  /**
+   * Meta's pricing for this message (statuses[].pricing; sent once, on "sent" or on "delivered"/"read"): `type` is
+   * regular (charged) or free_customer_service / free_entry_point / free_group_customer_service; `category` is
+   * Meta's (marketing, marketing_lite, utility, authentication, authentication-international, service, ...).
+   */
+  pricing: { category: string; type: string; model: string | null } | null;
 }
 
 /** A template's status changed (field message_template_status_update): approved, rejected, paused… */
@@ -106,6 +112,14 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 const when = (v: unknown) => new Date(Number(v) * 1000 || Date.now());
 
 /** Reads a webhook body into incoming messages and statuses; anything else (other fields, unknown shapes) is skipped. */
+function pricingOf(raw: unknown): WaStatus["pricing"] {
+  const p = obj(raw);
+  const category = str(p.category);
+  // Older payloads have only `billable`: true is a regular (charged) message.
+  const type = str(p.type) ?? (p.billable === true ? "regular" : p.billable === false ? "free_customer_service" : null);
+  return category && type ? { category, type, model: str(p.pricing_model) } : null;
+}
+
 export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaTemplateEvent | WaQualityEvent> {
   const root = obj(body);
   if (root.object !== "whatsapp_business_account") return [];
@@ -222,6 +236,7 @@ export function waParseWebhook(body: unknown): Array<WaIncoming | WaStatus | WaT
           status,
           at: when(s.timestamp),
           error: status === "failed" ? { code: typeof e.code === "number" ? e.code : 0, title: str(e.title) ?? str(e.message) ?? "Failed" } : null,
+          pricing: pricingOf(s.pricing),
         });
       }
     }

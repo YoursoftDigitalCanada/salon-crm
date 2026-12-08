@@ -106,29 +106,30 @@ model QuickReply {
 }
 
 model NotificationLog {
-  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId      String        @map("tenant_id") @db.Uuid
-  clientId      String?       @map("client_id") @db.Uuid
-  client        Client?       @relation("NotificationLog_clientId", fields: [clientId], references: [id], onDelete: SetNull)
-  appointmentId String?       @map("appointment_id") @db.Uuid
-  appointment   Appointment?  @relation("NotificationLog_appointmentId", fields: [appointmentId], references: [id], onDelete: SetNull)
-  event         String
-  channel       Channel
-  recipient     String
-  status        MessageStatus @default(queued)
-  error         String?
-  providerId    String?       @map("provider_id")
-  attempts      Int           @default(0)
-  dedupeKey     String        @map("dedupe_key")
-  subject       String?
-  body          String        @default("")
-  link          String?
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  clientId       String?         @map("client_id") @db.Uuid
+  client         Client?         @relation("NotificationLog_clientId", fields: [clientId], references: [id], onDelete: SetNull)
+  appointmentId  String?         @map("appointment_id") @db.Uuid
+  appointment    Appointment?    @relation("NotificationLog_appointmentId", fields: [appointmentId], references: [id], onDelete: SetNull)
+  event          String
+  channel        Channel
+  recipient      String
+  status         MessageStatus   @default(queued)
+  error          String?
+  providerId     String?         @map("provider_id")
+  attempts       Int             @default(0)
+  dedupeKey      String          @map("dedupe_key")
+  subject        String?
+  body           String          @default("")
+  link           String?
   /// WhatsApp: the template, its slot values and button payloads (PLAN.md review log #56); null for a free-form text.
-  payload       Json?
-  sentAt        DateTime?     @map("sent_at") @db.Timestamptz(3)
-  nextAttemptAt DateTime?     @map("next_attempt_at") @db.Timestamptz(3)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  payload        Json?
+  sentAt         DateTime?       @map("sent_at") @db.Timestamptz(3)
+  nextAttemptAt  DateTime?       @map("next_attempt_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  waMessageCosts WaMessageCost[] @relation("WaMessageCost_notificationId")
 
   @@unique([tenantId, id])
   @@unique([tenantId, dedupeKey])

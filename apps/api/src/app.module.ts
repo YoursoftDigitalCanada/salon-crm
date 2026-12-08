@@ -112,6 +112,7 @@ import { PayLinksService } from "./modules/payments/pay-links.service";
 import { EbillService } from "./modules/whatsapp/ebill.service";
 import { WaInboundService } from "./modules/whatsapp/wa-inbound.service";
 import { TeamBotService } from "./modules/whatsapp/team-bot.service";
+import { WaCostsService } from "./modules/whatsapp/wa-costs.service";
 import { WaTemplatesService } from "./modules/whatsapp/wa-templates.service";
 import { WhatsAppService } from "./modules/whatsapp/whatsapp.service";
 import { CampaignsController, CampaignTrackingController, DevWorkflowsController, InboxController, MessagingController, TemplatesController, WorkflowsController } from "./modules/messaging/messaging.controller";
@@ -286,6 +287,7 @@ export class AppModule {
         WaTemplatesService,
         WaInboundService,
         TeamBotService,
+        WaCostsService,
         WaFlowService,
         WaAiService,
         PayLinksService,

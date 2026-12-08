@@ -173,12 +173,19 @@ describe("WhatsApp webhooks", () => {
           { id: "wamid.s1", status: "delivered", timestamp: "1750263773", recipient_id: "16505551234" },
           { id: "wamid.s2", status: "failed", timestamp: "1750263774", errors: [{ code: 131049, title: "This message was not delivered to maintain healthy ecosystem engagement." }] },
           { id: "wamid.s3", status: "warning", timestamp: "1" },
+          { id: "wamid.s4", status: "sent", timestamp: "1750263775", pricing: { billable: true, pricing_model: "PMP", type: "regular", category: "marketing" } },
+          { id: "wamid.s5", status: "delivered", timestamp: "1750263776", pricing: { billable: false, pricing_model: "PMP", type: "free_customer_service", category: "service" } },
+          { id: "wamid.s6", status: "delivered", timestamp: "1750263777", pricing: { billable: true, pricing_model: "CBP", category: "utility" } },
         ],
       }),
     );
     expect(statuses).toEqual([
-      { kind: "status", phoneNumberId: "106540352242922", id: "wamid.s1", status: "delivered", at: new Date(1750263773000), error: null },
-      { kind: "status", phoneNumberId: "106540352242922", id: "wamid.s2", status: "failed", at: new Date(1750263774000), error: { code: 131049, title: "This message was not delivered to maintain healthy ecosystem engagement." } },
+      { kind: "status", phoneNumberId: "106540352242922", id: "wamid.s1", status: "delivered", at: new Date(1750263773000), error: null, pricing: null },
+      { kind: "status", phoneNumberId: "106540352242922", id: "wamid.s2", status: "failed", at: new Date(1750263774000), error: { code: 131049, title: "This message was not delivered to maintain healthy ecosystem engagement." }, pricing: null },
+      { kind: "status", phoneNumberId: "106540352242922", id: "wamid.s4", status: "sent", at: new Date(1750263775000), error: null, pricing: { category: "marketing", type: "regular", model: "PMP" } },
+      { kind: "status", phoneNumberId: "106540352242922", id: "wamid.s5", status: "delivered", at: new Date(1750263776000), error: null, pricing: { category: "service", type: "free_customer_service", model: "PMP" } },
+      // An older payload with only `billable`.
+      { kind: "status", phoneNumberId: "106540352242922", id: "wamid.s6", status: "delivered", at: new Date(1750263777000), error: null, pricing: { category: "utility", type: "regular", model: "CBP" } },
     ]);
 
     expect(waParseWebhook(wrap({ messages: [{ ...base, id: "x", type: "text", text: { body: "x" } }] }, "account_update"))).toEqual([]);

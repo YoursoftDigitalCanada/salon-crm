@@ -807,7 +807,16 @@
         "limit_other": "Up to {{count}} new conversations a day",
         "noLimit": "No daily limit",
         "limitHint": "Meta's limit on how many people this number can start a conversation with in 24 hours. It rises as you send messages people value.",
-        "quality": "Quality: {{quality}}"
+        "quality": "Quality: {{quality}}",
+        "costs": {
+          "counts": "Last {{days}} days: {{charged}} messages charged, {{free}} free",
+          "charged": "Meta charged {{amount}}",
+          "notYet": "Meta's charges show here within an hour of your first messages.",
+          "marketing": "Marketing",
+          "utility": "Utility",
+          "authentication": "Authentication",
+          "service": "Service"
+        }
       }
     },
     "waAlerts": {

@@ -807,7 +807,16 @@
         "limit_other": "Hasta {{count}} conversaciones nuevas al día",
         "noLimit": "Sin límite diario",
         "limitHint": "El límite de Meta de personas con las que este número puede iniciar una conversación en 24 horas. Sube si la gente valora tus mensajes.",
-        "quality": "Calidad: {{quality}}"
+        "quality": "Calidad: {{quality}}",
+        "costs": {
+          "counts": "Últimos {{days}} días: {{charged}} mensajes cobrados, {{free}} gratis",
+          "charged": "Meta cobró {{amount}}",
+          "notYet": "Los cargos de Meta aparecen aquí antes de una hora tras tus primeros mensajes.",
+          "marketing": "Marketing",
+          "utility": "Utilidad",
+          "authentication": "Autenticación",
+          "service": "Servicio"
+        }
       }
     },
     "waAlerts": {

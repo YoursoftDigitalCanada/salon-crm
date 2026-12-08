@@ -28,7 +28,7 @@ import {
   WA_WAITLIST_REPLIES,
   type WaReplies,
 } from "@salon/domain";
-import type { WaIncoming, WaStatus } from "@salon/whatsapp";
+import { waBillable, waCostCategory, type WaIncoming, type WaStatus } from "@salon/whatsapp";
 import { AuditService } from "../../common/audit.service";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
@@ -121,11 +121,33 @@ export class WaInboundService {
       /** Forward only: Meta may send "delivered" after "read"; failed always counts. */
       const moves = (now: string) => s.status === "failed" || (ORDER[now as keyof typeof ORDER] !== undefined && ORDER[s.status] > ORDER[now as keyof typeof ORDER]);
       const data = s.status === "failed" ? { status: "failed" as const, error: failed } : { status: s.status };
-      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true, event: true, dedupeKey: true } });
+      const m = await tx.notificationLog.findFirst({ where: { tenantId, channel: "whatsapp", providerId: s.id }, select: { id: true, status: true, event: true, dedupeKey: true, recipient: true } });
       if (m && moves(m.status)) await tx.notificationLog.update({ where: { id: m.id }, data });
       // An Inbox reply shows the same ticks.
       const r = await tx.message.findFirst({ where: { tenantId, direction: "outbound", providerMessageId: s.id, conversation: { channel: "whatsapp" } }, select: { id: true, status: true, conversationId: true } });
       if (r && moves(r.status)) await tx.message.update({ where: { id: r.id }, data });
+      // Meta's pricing for it (review log #71): one row per message, whichever status carried it; a repeat changes nothing.
+      if (s.pricing) {
+        const category = waCostCategory(s.pricing.category);
+        if (!category) this.log.warn(`WhatsApp pricing category "${s.pricing.category}" isn't one we know: not counted`);
+        else
+          await tx.waMessageCost.upsert({
+            where: { tenantId_providerMessageId: { tenantId, providerMessageId: s.id } },
+            create: {
+              tenantId,
+              providerMessageId: s.id,
+              category,
+              metaCategory: s.pricing.category,
+              pricingType: s.pricing.type,
+              billable: waBillable(s.pricing.type),
+              notificationId: m?.id ?? null,
+              messageId: r?.id ?? null,
+              recipient: m?.recipient ?? null,
+              at: s.at,
+            },
+            update: {},
+          });
+      }
       const failedNow = m && moves(m.status) && s.status === "failed" && m.status !== "failed" ? m : null;
       return { log: m && moves(m.status) ? m.id : null, conversationId: r && moves(r.status) ? r.conversationId : null, failedNow };
     });

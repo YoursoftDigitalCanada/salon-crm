@@ -15,14 +15,27 @@ import { FAKE_WA, FAKE_WA_MEDIA } from "../channels/fake";
 import { WaFlowError } from "@salon/whatsapp";
 import { WaFlowService } from "./wa-flow.service";
 import { TeamBotService } from "./team-bot.service";
+import { WaCostsService } from "./wa-costs.service";
 import { WaInboundService } from "./wa-inbound.service";
 import { WaTemplatesService } from "./wa-templates.service";
 import { WhatsAppService } from "./whatsapp.service";
 
+const costsQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(90).default(30) });
+
 /** Settings → Channels → WhatsApp (PLAN.md §9 "WhatsApp"). Whoever manages settings. */
 @Controller("whatsapp")
 export class WhatsAppController {
-  constructor(private readonly wa: WhatsAppService) {}
+  constructor(
+    private readonly wa: WhatsAppService,
+    private readonly costs: WaCostsService,
+  ) {}
+
+  /** What the messages of the last days cost (review log #71): by category, charged or free, and Meta's charges. */
+  @RequirePerm("settings.manage")
+  @Get("costs")
+  costView(@Auth() a: AuthContext, @Query(new ZodPipe(costsQuerySchema)) q: { days: number }) {
+    return this.costs.view(a as TenantAuth, q.days);
+  }
 
   @RequirePerm("settings.manage")
   @Get("account")
@@ -243,6 +256,23 @@ const devFlowSchema = z.object({
   data: z.record(z.string(), z.unknown()).optional(),
   flowToken: z.string().max(200).optional(),
 });
+const devPricingSchema = z.object({
+  wabaId: z.string().regex(/^\d{5,32}$/),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  at: z.string().datetime().optional(),
+  points: z
+    .array(
+      z.object({
+        day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        country: z.string().length(2).optional(),
+        category: z.string().min(1).max(64),
+        type: z.string().min(1).max(64),
+        volume: z.number().int().min(0),
+        cost: z.number().min(0),
+      }),
+    )
+    .max(500),
+});
 const devLimitSchema = z.object({
   wabaId: z.string().regex(/^\d{5,32}$/),
   phoneNumberId: z.string().regex(/^\d{5,32}$/),
@@ -262,7 +292,21 @@ export class DevWhatsAppController {
     private readonly wa: WhatsAppService,
     private readonly templates: WaTemplatesService,
     private readonly flows: WaFlowService,
+    private readonly costs: WaCostsService,
   ) {}
+
+  /**
+   * Plays Meta's pricing_analytics for a WABA (review log #71): its currency and daily charges, then runs the hourly
+   * sync at once (all salons, as the job does).
+   */
+  @Post("pricing")
+  @HttpCode(200)
+  async pricing(@Body(new ZodPipe(devPricingSchema)) d: z.infer<typeof devPricingSchema>) {
+    if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
+    const points = d.points.map((p) => ({ start: Math.floor(Date.parse(`${p.day}T00:00:00Z`) / 1000), country: p.country ?? "IN", pricing_category: p.category, pricing_type: p.type, volume: p.volume, cost: p.cost }));
+    await this.redis.set(`${FAKE_WA}pricing:${d.wabaId}`, JSON.stringify({ currency: d.currency, points }), "EX", 86_400);
+    return this.costs.syncAll(d.at ? Date.parse(d.at) : Date.now());
+  }
 
   /**
    * Plays Meta's review of a template: changes it in the stand-in and sends Meta's message_template_status_update

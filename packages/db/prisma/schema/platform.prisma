@@ -166,17 +166,17 @@ model OauthAccount {
 }
 
 model Membership {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId    String       @map("tenant_id") @db.Uuid
-  tenant      Tenant       @relation("Membership_tenantId", fields: [tenantId], references: [id], onDelete: Cascade)
-  userId      String       @map("user_id") @db.Uuid
-  user        User         @relation("Membership_userId", fields: [userId], references: [id], onDelete: Cascade)
-  role        MemberRole
-  permissions Json         @default("{}")
-  staffId     String?      @map("staff_id") @db.Uuid
-  status      MemberStatus @default(active)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  tenant       Tenant        @relation("Membership_tenantId", fields: [tenantId], references: [id], onDelete: Cascade)
+  userId       String        @map("user_id") @db.Uuid
+  user         User          @relation("Membership_userId", fields: [userId], references: [id], onDelete: Cascade)
+  role         MemberRole
+  permissions  Json          @default("{}")
+  staffId      String?       @map("staff_id") @db.Uuid
+  status       MemberStatus  @default(active)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   teamWhatsapp TeamWhatsapp? @relation("TeamWhatsapp_membershipId")
 
   @@unique([tenantId, userId])

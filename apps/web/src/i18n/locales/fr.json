@@ -807,7 +807,16 @@
         "limit_other": "Jusqu'à {{count}} nouvelles conversations par jour",
         "noLimit": "Pas de limite quotidienne",
         "limitHint": "La limite de Meta sur le nombre de personnes à qui ce numéro peut écrire en premier en 24 heures. Elle augmente si vos messages sont appréciés.",
-        "quality": "Qualité : {{quality}}"
+        "quality": "Qualité : {{quality}}",
+        "costs": {
+          "counts": "{{days}} derniers jours : {{charged}} messages facturés, {{free}} gratuits",
+          "charged": "Meta a facturé {{amount}}",
+          "notYet": "Les frais de Meta s'affichent ici dans l'heure qui suit vos premiers messages.",
+          "marketing": "Marketing",
+          "utility": "Utilitaire",
+          "authentication": "Authentification",
+          "service": "Service"
+        }
       }
     },
     "waAlerts": {
