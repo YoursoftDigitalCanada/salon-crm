@@ -3,6 +3,11 @@
  * (index.html) and its hashed /assets so the app still opens with no connection. Pages are network-first (a new deploy
  * shows at once), falling back to the saved shell; /assets/* never change under one name, so they are cache-first.
  * API calls (another origin) are never touched: the offline till keeps its own data in IndexedDB.
+ *
+ * Phase 14: web push. A push carries { title, body, link, tenantId, tag } (a generic title and the salon's name only,
+ * never a client's details); it is shown as a notification (MDN ServiceWorkerRegistration.showNotification), and a
+ * click focuses an open tab of the app on the link, or opens one (MDN notificationclick: clients.matchAll, focus,
+ * openWindow). `?salon=` tells the app which salon it was for (a person in two salons gets both).
  */
 const CACHE = 'salon-shell-v1'
 const SHELL = '/index.html'
@@ -73,4 +78,60 @@ self.addEventListener('fetch', (event) => {
       ),
     )
   }
+})
+
+/* Only paths inside the app are followed: anything else opens the dashboard. */
+/* An in-app path: one leading "/", no backslash ("/\evil.test" is read as "//evil.test"), no control characters. */
+// eslint-disable-next-line no-control-regex
+const appPath = (link) => (typeof link === 'string' && link.startsWith('/') && !link.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(link) ? link : '/')
+
+/* Where a click goes: the link on this app's own origin, or the app's home if building it lands anywhere else. */
+const clickTarget = (link, tenantId) => {
+  let target
+  try {
+    target = new URL(appPath(link), self.location.origin)
+  } catch {
+    target = null
+  }
+  if (!target || target.origin !== self.location.origin) target = new URL('/', self.location.origin)
+  if (typeof tenantId === 'string' && tenantId) target.searchParams.set('salon', tenantId)
+  return target
+}
+
+self.addEventListener('push', (event) => {
+  const p = (() => {
+    try {
+      return (event.data && event.data.json()) || {}
+    } catch {
+      return {}
+    }
+  })()
+  const title = typeof p.title === 'string' && p.title ? p.title : 'Salon CRM'
+  const tag = typeof p.tag === 'string' && p.tag ? p.tag : undefined
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof p.body === 'string' ? p.body : '',
+      icon: '/favicon.svg',
+      // A newer one of the same kind for the same salon replaces the older one, and still rings (renotify needs a tag).
+      tag,
+      renotify: Boolean(tag),
+      data: { link: appPath(p.link), tenantId: typeof p.tenantId === 'string' ? p.tenantId : '' },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const data = event.notification.data || {}
+  const target = clickTarget(data.link, data.tenantId)
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).origin === self.location.origin && 'focus' in c)
+      if (!open) return self.clients.openWindow(target.href)
+      return open
+        .focus()
+        .then((c) => (c && 'navigate' in c ? c.navigate(target.href) : null))
+        .catch(() => self.clients.openWindow(target.href))
+    }),
+  )
 })

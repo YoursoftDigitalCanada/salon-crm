@@ -8,7 +8,7 @@ export const NAV = [
   { id: 'pos', label: 'Checkout', icon: 'receipt', rail: true, hint: 'Ring up a sale', module: 'pos', perms: ['pos.sell'] },
   { id: 'inventory', label: 'Inventory', icon: 'archive', rail: true, hint: 'Products and stock', module: 'inventory', perms: ['inventory.view', 'inventory.manage'] },
   { id: 'analytics', label: 'Reports', icon: 'pie', rail: true, hint: 'Revenue, bookings and team', perms: ['reports.all', 'reports.own'] },
-  { id: 'activity', label: 'Activity', icon: 'bell', rail: true, hint: 'Everything that happened' },
+  { id: 'activity', label: 'Activity', icon: 'bell', rail: true, hint: 'Everything that happened', perms: ['settings.manage'] },
   { id: 'calendar', label: 'Calendar', icon: 'calendar', rail: true, hint: 'Appointments', module: 'bookings', perms: ['appointments.all', 'appointments.own'] },
   { id: 'reviews', label: 'Reviews', icon: 'star', rail: true, hint: 'What clients say', module: 'bookings', perms: ['clients.view'] },
   { id: 'inbox', label: 'Inbox', icon: 'mail', rail: true, hint: 'Client messages', module: 'notifications', perms: ['inbox.use'] },

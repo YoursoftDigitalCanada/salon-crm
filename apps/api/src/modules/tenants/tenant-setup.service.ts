@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import { PG, pgErrorCode, type PrismaClient, tenantBySlug, type Tx, withTenant } from "@salon/db";
-import { type BUSINESS_TYPES, countryForZone, defaultCurrency, defaultTax, isReservedSlug, PRESETS } from "@salon/shared";
+import { type BUSINESS_TYPES, countryForZone, DEFAULT_LEAD_STAGES, defaultCurrency, defaultTax, isReservedSlug, PRESETS } from "@salon/shared";
 import { PRISMA } from "../../infra/infra.module";
 
 export interface NewTenant {
@@ -127,16 +127,8 @@ export class TenantSetupService {
         data: { tenantId: id, categoryId, name: s.name, durationMin: s.durationMin, bufferAfterMin: s.bufferAfterMin ?? 0, price: "0", taxRateId: taxRate?.id ?? null, sort: i },
       });
     }
-    await tx.leadStage.createMany({
-      data: (
-        [
-          ["New", "open"],
-          ["Contacted", "open"],
-          ["Booked", "won"],
-          ["Lost", "lost"],
-        ] as const
-      ).map(([name, kind], sort) => ({ tenantId: id, name, kind, sort })),
-    });
+    // PLAN.md §2F (Phase 14): New → Contacted → Interested → Booked (won) → Lost.
+    await tx.leadStage.createMany({ data: DEFAULT_LEAD_STAGES.map(({ name, kind }, sort) => ({ tenantId: id, name, kind, sort })) });
     if (extra) await extra(tx, id);
   }
 }

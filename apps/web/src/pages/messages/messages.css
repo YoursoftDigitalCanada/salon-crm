@@ -1,0 +1,104 @@
+/* Phase 14 additions to the theme's Messages page (styles/pages/messages.css): channel avatars, the author of a run in
+   a channel, edited / deleted messages, editing in place, the people picker and the members list. Same tokens. */
+.ms-ch-av {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: hsl(var(--h, 230) 60% 42%);
+  background: hsl(var(--h, 230) 70% 92%);
+}
+[data-theme='dark'] .ms-ch-av {
+  color: hsl(var(--h, 230) 70% 78%);
+  background: hsl(var(--h, 230) 30% 22%);
+}
+.ms-author {
+  display: block;
+  margin: 0 0 3px 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.ms-edited {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.ms-deleted {
+  font-style: italic;
+  opacity: 0.65;
+}
+.ms-bwrap:focus-within .ms-rbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.ms-editing {
+  display: grid;
+  gap: 6px;
+  min-width: min(360px, 70vw);
+}
+.ms-editing textarea {
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+.ms-edit-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.ms-older {
+  display: block;
+  margin: 0 auto 10px;
+}
+.ms-loading,
+.ms-pop-empty {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ms-people-form {
+  display: grid;
+  gap: 12px;
+}
+.ms-people-label {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.ms-people,
+.ms-members {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow: auto;
+}
+.ms-people li,
+.ms-members li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 12px;
+}
+.ms-people li:hover,
+.ms-members li:hover {
+  background: var(--soft);
+}
+.ms-members li > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.ms-members small {
+  color: var(--muted);
+  font-size: 12px;
+}

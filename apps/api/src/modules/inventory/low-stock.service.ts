@@ -12,12 +12,12 @@ import {
 } from "@nestjs/common";
 import { Prisma, type PrismaClient, withTenant } from "@salon/db";
 import { Client } from "pg";
-import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { MailService } from "../mail/mail.service";
 import { mails } from "../mail/templates";
+import { NotifyUserService } from "../notify-user/notify-user.service";
 import { qtyText } from "./inventory.service";
 
 const QUEUE = "inventory-low-stock";
@@ -34,7 +34,7 @@ export class LowStockService implements OnModuleInit, OnModuleDestroy {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     @Inject(ENV) private readonly env: Env,
     private readonly mail: MailService,
-    private readonly realtime: RealtimeService,
+    private readonly notifier: NotifyUserService,
   ) {}
 
   onModuleInit() {
@@ -133,18 +133,26 @@ export class LowStockService implements OnModuleInit, OnModuleDestroy {
         branch: a.branch.name,
         threshold: a.threshold,
       }));
-      await tx.inAppNotification.createMany({
-        data: people.flatMap((p) =>
-          items.map((i) => ({
-            tenantId,
-            userId: p.userId,
-            type: "low_stock",
-            title: `${i.product} is running low`,
-            body: `${i.left} left at ${i.branch} (low at ${i.threshold})`,
-            link: `/inventory/${i.productId}`,
-          })),
-        ),
-      });
+      // Each owner's and manager's bell, one row per item, once this commits (Phase 14: through the notifier). Their
+      // devices get ONE push for the run ("N items are low"), not one per item.
+      for (const i of items)
+        await this.notifier.notify(tx, {
+          tenantId,
+          userIds: people.map((p) => p.userId),
+          type: "low_stock",
+          title: `${i.product} is running low`,
+          body: `${i.left} left at ${i.branch} (low at ${i.threshold})`,
+          link: `/inventory/${i.productId}`,
+          push: false,
+        });
+      if (items.length)
+        await this.notifier.pushSummary(tx, {
+          tenantId,
+          userIds: people.map((p) => p.userId),
+          type: "low_stock",
+          link: items.length === 1 ? `/inventory/${items[0]!.productId}` : "/inventory",
+          lowStockCount: items.length,
+        });
       return { salon: tenant!.name, items, people };
     });
     if (!out) return { alerts: 0, people: 0 };
@@ -159,7 +167,6 @@ export class LowStockService implements OnModuleInit, OnModuleDestroy {
         }),
       );
     }
-    this.realtime.toTenant(tenantId, "notifications.changed", { type: "low_stock" });
     return { alerts: out.items.length, people: out.people.length };
   }
 }

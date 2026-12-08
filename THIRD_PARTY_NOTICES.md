@@ -37,3 +37,11 @@ Used in: receipt PDFs (`apps/api/src/modules/sales/receipt-pdf.worker.mjs`), loa
 (https://github.com/notofonts/latin-greek-cyrillic, https://github.com/notofonts/devanagari). Licensed under the
 SIL Open Font License, Version 1.1 (https://openfontlicense.org); the full license ships in each package's `LICENSE` file.
 The fonts are embedded (subset) in the PDFs, which the license allows; they are not sold on their own.
+
+## web-push (library)
+
+Used in: sending browser push notifications (`apps/worker/src/push/`), as the unmodified npm package `web-push` 3.6.7
+(https://github.com/web-push-libs/web-push). Licensed under the Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/);
+the full license ships in the package's `LICENSE` file. MPL-2.0 applies file by file: we use the package as a dependency and
+don't change or copy its files, so our own code keeps its own licence. If its files are ever changed, those changed files must
+stay under MPL-2.0 and their source be made available.

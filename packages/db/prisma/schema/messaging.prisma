@@ -265,6 +265,9 @@ model ChatChannel {
   name         String
   isPrivate    Boolean         @default(false) @map("is_private")
   kind         ChatChannelKind @default(channel)
+  /// Phase 14: "general" (the salon-wide channel every active member is in) or "dm:<userA>:<userB>" (ids sorted), so
+  /// a salon has one General and one DM per pair of people; null for named channels.
+  key          String?
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt    DateTime?       @map("deleted_at") @db.Timestamptz(3)
@@ -272,6 +275,7 @@ model ChatChannel {
   chatMessages ChatMessage[]   @relation("ChatMessage_channelId")
 
   @@unique([tenantId, id])
+  @@unique([tenantId, key])
   @@index([tenantId])
   @@map("chat_channels")
 }
@@ -284,6 +288,8 @@ model ChatMember {
   userId     String      @map("user_id") @db.Uuid
   user       User        @relation("ChatMember_userId", fields: [userId], references: [id], onDelete: Cascade)
   lastReadAt DateTime?   @map("last_read_at") @db.Timestamptz(3)
+  /// Phase 14: when this member was last notified (bell + push) about a message here: at most once per 5 minutes.
+  notifiedAt DateTime?   @map("notified_at") @db.Timestamptz(3)
   createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -312,6 +318,7 @@ model ChatMessage {
 
   @@unique([tenantId, id])
   @@index([tenantId])
+  @@index([channelId, createdAt, id])
   @@map("chat_messages")
 }
 
@@ -340,9 +347,16 @@ model PushSubscription {
   user      User     @relation("PushSubscription_userId", fields: [userId], references: [id], onDelete: Cascade)
   endpoint  String   @unique
   keys      Json
+  /// Phase 14: the browser's User-Agent when it subscribed, and the expiry the browser reported (PushSubscription.expirationTime).
+  userAgent String?   @map("user_agent")
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// Phase 14 review: the session (refresh-token family) that subscribed; ending it on the server deletes the row.
+  sessionId String?   @map("session_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  @@index([userId])
+  @@index([sessionId])
   @@map("push_subscriptions")
 }
 

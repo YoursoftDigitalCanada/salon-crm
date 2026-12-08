@@ -31,6 +31,19 @@ export const workerEnvSchema = baseEnvSchema.extend({
   OPENAI_API_KEY: z.preprocess(blank, z.string().min(20).optional()),
   OPENAI_MODEL: z.string().min(1).default("gpt-5.2"),
   OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
+  /**
+   * Phase 14 (Dev A): the API's ENCRYPTION_KEY (32 bytes, base64), to read a salon's Lead Ads Page token. Unset: the
+   * meta-leads jobs are not run (the task-due scan still is).
+   */
+  ENCRYPTION_KEY: z.preprocess(blank, z.string().refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded").optional()),
+  /**
+   * Web push (Phase 14; RFC 8292 VAPID), the same three as the API's: the key pair (base64url, as
+   * `npx web-push generate-vapid-keys` prints) and a contact (mailto: or https:). Unset in live mode: push is off.
+   * With CHANNELS_MODE=fake nothing is sent (a local stand-in keeps the pushes) and a throwaway pair is used if unset.
+   */
+  VAPID_PUBLIC_KEY: z.preprocess(blank, z.string().min(80).optional()),
+  VAPID_PRIVATE_KEY: z.preprocess(blank, z.string().min(40).optional()),
+  VAPID_SUBJECT: z.preprocess(blank, z.string().regex(/^(mailto:|https:\/\/)/, "VAPID_SUBJECT: a mailto: or https: URI").optional()),
 });
 
 export type WorkerEnv = Omit<z.infer<typeof workerEnvSchema>, "CHANNELS_MODE" | "AI_MODE" | "VOICE_PUBLIC_URL"> & {

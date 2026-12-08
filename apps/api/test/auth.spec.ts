@@ -46,7 +46,7 @@ describe("register", () => {
               (SELECT count(*)::int FROM lead_stages WHERE tenant_id=$1) ls, (SELECT trial_ends_at > now() + interval '13 days' FROM tenants WHERE id=$1) trial`,
       [tid],
     );
-    expect(counts.rows[0]).toEqual({ s: 5, bh: 7, tax: 1, br: 1, ls: 4, trial: true });
+    expect(counts.rows[0]).toEqual({ s: 5, bh: 7, tax: 1, br: 1, ls: 5, trial: true }); // Phase 14: New, Contacted, Interested, Booked, Lost
     const mail = await waitForMail(h, r.email, "verify_email");
     expect(mail.link).toContain(`${ORIGIN}/verify-email?token=`);
     const audit = await h.owner.query(`SELECT action FROM audit_logs WHERE user_id = $1 ORDER BY created_at`, [r.body.user.id]);

@@ -120,7 +120,16 @@ export class TokensService {
   async revokeFamily(familyId: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: new Date() } });
     await this.revoked.revoke(familyId);
+    await this.forgetPush([familyId]);
     this.realtime.endSession(familyId);
+  }
+
+  /**
+   * Phase 14 review #7: a session ended on the server (sign-out, sign out everywhere, a password reset, a device
+   * revoked, a stolen token) stops its device's web pushes too. Push rows keep the session that subscribed.
+   */
+  private async forgetPush(sessionIds: string[]): Promise<void> {
+    await this.prisma.pushSubscription.deleteMany({ where: { sessionId: { in: sessionIds } } });
   }
 
   /** Sign out everywhere (optionally keeping the current device). */
@@ -134,6 +143,7 @@ export class TokensService {
     if (ids.length) {
       await this.prisma.refreshToken.updateMany({ where: { familyId: { in: ids }, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.revoked.revoke(...ids);
+      await this.forgetPush(ids);
       for (const id of ids) this.realtime.endSession(id);
     }
     return ids.length;

@@ -1,189 +1,237 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Icon from '../components/Icon'
-import { Avatar, Chip, CountUp, Drawer, Empty, Logo, Ring, Segmented } from '../components/ui'
+import { Avatar, Chip, CountUp, Drawer, Empty, Ring, Segmented, Select } from '../components/ui'
 import { useApp } from '../app/store'
-import { PIPELINE, STAGES } from '../data/config'
-import { ago, cx, dateLong, until, usd } from '../lib/format'
+import { useAuth } from '../app/auth'
+import { STAGES } from '../data/config'
+import { api } from '../lib/api'
+import { ago, cx, dateLong, hueOf, until, usd } from '../lib/format'
+import { useMoney } from '../pages/pos/money'
+import { LEADS_KEY, usePeople, useStages } from '../pages/leads/data'
+import { TASKS_KEY } from '../pages/tasks/data'
 import { useNow } from '../lib/hooks'
 import { copyText } from '../lib/files'
 
 const stageOf = (id) => STAGES.find((s) => s.id === id)
 
 /* ============================================================
-   Deal drawer — stage stepper, details, notes, quick actions
+   Lead drawer (the theme's deal drawer; Phase 14) — GET /leads/:id: stage stepper (PATCH /leads/:id/stage), details,
+   owner, notes (PATCH /leads/:id), make a client (POST /leads/:id/convert), the lead's tasks, delete.
    ============================================================ */
 export function DealDrawer({ open, onClose, id }) {
-  const { deals, companyOf, contactOf, ownerOf, moveDeal, removeDeals, restoreDeals, addDealNote, openModal, toast, activity } = useApp()
+  const { t } = useTranslation()
+  const { openModal, toast, go } = useApp()
+  const { can } = useAuth()
+  const canEdit = can('clients.edit')
+  const money = useMoney()
   const now = useNow(30000)
-  const [note, setNote] = useState('')
-  const deal = deals.find((d) => d.id === id)
-  if (!deal) {
+  const qc = useQueryClient()
+  const lead = useQuery({ queryKey: [...LEADS_KEY, 'one', id], queryFn: () => api(`/leads/${id}`), enabled: Boolean(id), retry: false })
+  const stages = useStages()
+  const people = usePeople()
+  const tasks = useQuery({ queryKey: [...TASKS_KEY, 'lead', id], queryFn: () => api(`/tasks?leadId=${id}&limit=20`), enabled: Boolean(id) && can('tasks.use') })
+  const [notes, setNotes] = useState(null)
+  const done = () => void qc.invalidateQueries({ queryKey: LEADS_KEY })
+  const fail = (err) => toast({ title: t('leads.toast.saveFailed'), body: err.message, icon: 'info', tone: 'danger' })
+  const move = useMutation({ mutationFn: (stage) => api(`/leads/${id}/stage`, { method: 'PATCH', body: { stageId: stage.id } }), onSuccess: (_r, s) => toast(s.kind === 'won' ? { title: t('leads.toast.won'), body: lead.data?.name, icon: 'trophy' } : { title: t('leads.toast.moved', { stage: s.name }), body: lead.data?.name, icon: 'arrowUpRight' }), onError: fail, onSettled: done })
+  const patch = useMutation({ mutationFn: (body) => api(`/leads/${id}`, { method: 'PATCH', body }), onSuccess: () => toast({ title: t('leads.toast.saved'), icon: 'check' }), onError: fail, onSettled: done })
+  const convert = useMutation({
+    mutationFn: () => api(`/leads/${id}/convert`, { method: 'POST' }),
+    onSuccess: (r) => toast({ title: r.created ? t('leads.toast.converted') : t('leads.toast.linked'), body: lead.data?.name, icon: 'userPlus', action: { label: t('leads.openClient'), run: () => go('contacts', r.clientId) } }),
+    onError: fail,
+    onSettled: done,
+  })
+  const remove = useMutation({
+    mutationFn: () => api(`/leads/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      onClose()
+      toast({ title: t('leads.toast.deleted', { count: 1 }), body: lead.data?.name, icon: 'trash', tone: 'danger' })
+    },
+    onError: fail,
+    onSettled: done,
+  })
+
+  if (lead.isError || (!lead.data && !lead.isPending)) {
     return (
-      <Drawer open={open} onClose={onClose} title="Deal">
-        <Empty icon="board" title="This deal was removed" body="It may have been deleted from another view." />
+      <Drawer open={open} onClose={onClose} title={t('leads.one')}>
+        <Empty icon="board" title={t('leads.gone')} body={t('leads.goneBody')} />
       </Drawer>
     )
   }
-  const co = companyOf(deal.company)
-  const contact = contactOf(deal.contact)
-  const owner = ownerOf(deal.owner)
-  const stage = stageOf(deal.stage)
-  const k = PIPELINE.indexOf(deal.stage)
-  const related = activity.filter((a) => a.body?.includes(deal.name)).slice(0, 4)
-
-  const remove = () => {
-    removeDeals([deal.id])
-    onClose()
-    toast({ title: 'Deal deleted', body: deal.name, icon: 'trash', tone: 'danger', action: { label: 'Undo', run: () => restoreDeals([deal]) } })
+  if (!lead.data || !stages.data) {
+    return (
+      <Drawer open={open} onClose={onClose} title={t('leads.one')}>
+        <div className="page-loader" aria-label={t('leads.loading')}>
+          <span />
+          <span />
+          <span />
+        </div>
+      </Drawer>
+    )
   }
-  const addNote = (e) => {
-    e.preventDefault()
-    if (!note.trim()) return
-    addDealNote(deal.id, note.trim())
-    setNote('')
-  }
+  const l = lead.data
+  const path = stages.data.filter((s) => s.kind !== 'lost')
+  const k = path.findIndex((s) => s.id === l.stageId)
+  const lost = stages.data.find((s) => s.kind === 'lost')
+  const won = stages.data.find((s) => s.kind === 'won')
+  const busy = move.isPending || patch.isPending || convert.isPending || remove.isPending
+  const noteText = notes ?? l.notes ?? ''
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title={deal.name}
+      title={l.name}
       width={480}
       head={
         <div className="dr-head">
-          <Logo item={co} size={48} />
+          <Avatar name={l.name} hue={hueOf(l.id)} size={48} />
           <div>
-            <small>
-              {deal.id} · {co.name}
-            </small>
-            <h3>{deal.name}</h3>
+            <small>{l.source ? t(`leads.source.${l.source}`) : t('leads.one')}</small>
+            <h3>{l.name}</h3>
           </div>
         </div>
       }
       footer={
-        <>
-          <button type="button" className="btn soft" onClick={remove}>
-            <Icon name="trash" size={17} /> Delete
-          </button>
-          {deal.stage === 'won' ? (
-            <button type="button" className="btn accent" onClick={() => openModal('compose', { to: contact.id, subject: `Welcome aboard, ${co.name}!` })}>
-              <Icon name="send" size={17} /> Send welcome
+        canEdit ? (
+          <>
+            <button type="button" className="btn soft" disabled={busy} onClick={() => window.confirm(t('leads.confirmDelete', { count: 1 })) && remove.mutate()}>
+              <Icon name="trash" size={17} /> {t('leads.delete')}
             </button>
-          ) : (
-            <button type="button" className="btn accent" onClick={() => moveDeal(deal.id, 'won')}>
-              <Icon name="trophy" size={17} /> Mark as won
-            </button>
-          )}
-        </>
+            {l.clientId ? (
+              <button type="button" className="btn accent" onClick={() => go('contacts', l.clientId)}>
+                <Icon name="user" size={17} /> {t('leads.openClient')}
+              </button>
+            ) : (
+              <button type="button" className="btn accent" disabled={busy || (!l.phoneE164 && !l.email)} title={!l.phoneE164 && !l.email ? t('leads.needContact') : undefined} onClick={() => convert.mutate()}>
+                <Icon name="userPlus" size={17} /> {t('leads.convert')}
+              </button>
+            )}
+          </>
+        ) : null
       }
     >
       <div className="dr-value">
         <strong>
-          <CountUp value={deal.value} format={(n) => usd(n)} duration={900} />
+          <CountUp value={Number(l.value)} format={(n) => money(Math.round(n))} duration={900} />
         </strong>
-        <Chip tone={deal.stage === 'won' ? 'green' : deal.stage === 'lost' ? 'red' : 'accent'} dot>
-          {stage.label}
+        <Chip tone={l.stage?.kind === 'won' ? 'green' : l.stage?.kind === 'lost' ? 'red' : 'accent'} dot>
+          {l.stage?.name ?? '—'}
         </Chip>
       </div>
 
-      <div className="stepper" role="group" aria-label="Move to stage">
-        {PIPELINE.map((s, i) => (
-          <button key={s} type="button" className={cx('step', deal.stage !== 'lost' && i <= k && 'done', s === deal.stage && 'cur')} onClick={() => moveDeal(deal.id, s)} style={{ '--i': i }}>
+      <div className="stepper" role="group" aria-label={t('leads.moveToStage')}>
+        {path.map((s, i) => (
+          <button key={s.id} type="button" disabled={!canEdit || busy} className={cx('step', l.stage?.kind !== 'lost' && i <= k && 'done', s.id === l.stageId && 'cur')} onClick={() => s.id !== l.stageId && move.mutate(s)} style={{ '--i': i }}>
             <i />
-            <span>{stageOf(s).label}</span>
+            <span>{s.name}</span>
           </button>
         ))}
       </div>
-      {deal.stage !== 'lost' && deal.stage !== 'won' ? (
-        <button type="button" className="link-btn lose" onClick={() => moveDeal(deal.id, 'lost')}>
-          <Icon name="close" size={14} /> Mark as lost
+      {canEdit && lost && l.stage?.kind === 'open' ? (
+        <button type="button" className="link-btn lose" disabled={busy} onClick={() => move.mutate(lost)}>
+          <Icon name="close" size={14} /> {t('leads.markLost')}
+        </button>
+      ) : null}
+      {canEdit && won && l.stage?.kind === 'open' ? (
+        <button type="button" className="link-btn" disabled={busy} onClick={() => move.mutate(won)}>
+          <Icon name="trophy" size={14} /> {t('leads.markWon', { stage: won.name })}
         </button>
       ) : null}
 
       <dl className="dr-grid">
         <div>
-          <dt>Contact</dt>
+          <dt>{t('leads.col.phone')}</dt>
+          <dd>{l.phoneE164 ?? l.phone ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>{t('leads.col.email')}</dt>
+          <dd>{l.email ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>{t('leads.col.owner')}</dt>
           <dd>
-            <button type="button" className="dr-person" onClick={() => openModal('contactDrawer', { id: contact.id })}>
-              <Avatar person={contact} size={26} /> {contact.name}
-            </button>
+            {canEdit ? (
+              <Select
+                block
+                value={l.ownerUserId ?? ''}
+                label={t('leads.col.owner')}
+                onChange={(v) => patch.mutate({ ownerUserId: v || null })}
+                options={[{ value: '', label: t('leads.owner.none') }, ...(people.data ?? []).map((p) => ({ value: p.userId, label: p.isYou ? t('leads.you', { name: p.name }) : p.name }))]}
+              />
+            ) : (
+              (l.ownerName ?? '—')
+            )}
           </dd>
         </div>
         <div>
-          <dt>Owner</dt>
-          <dd>
-            <span className="dr-person">
-              <Avatar name={owner.name} hue={owner.hue} size={26} /> {owner.id === 'me' ? 'You' : owner.name}
-            </span>
-          </dd>
+          <dt>{t('leads.col.interest')}</dt>
+          <dd>{l.serviceInterest ?? '—'}</dd>
         </div>
         <div>
-          <dt>Expected close</dt>
-          <dd>
-            {dateLong(deal.close)} <em className={cx(deal.close < now && !['won', 'lost'].includes(deal.stage) && 'late')}>{until(deal.close, now)}</em>
-          </dd>
+          <dt>{t('leads.col.created')}</dt>
+          <dd>{dateLong(Date.parse(l.createdAt))}</dd>
         </div>
         <div>
-          <dt>Probability</dt>
-          <dd>{stage.prob}%</dd>
+          <dt>{t('leads.col.updated')}</dt>
+          <dd>{ago(Date.parse(l.updatedAt), now)}</dd>
         </div>
-        <div>
-          <dt>Source</dt>
-          <dd>{deal.source}</dd>
-        </div>
-        <div>
-          <dt>Last activity</dt>
-          <dd>{ago(deal.at, now)}</dd>
-        </div>
+        {l.clientId ? (
+          <div>
+            <dt>{t('leads.col.client')}</dt>
+            <dd>
+              <button type="button" className="dr-person" onClick={() => go('contacts', l.clientId)}>
+                <Avatar name={l.clientName ?? l.name} hue={hueOf(l.clientId)} size={26} /> {l.clientName ?? l.name}
+              </button>
+            </dd>
+          </div>
+        ) : null}
+        {l.lostReason ? (
+          <div>
+            <dt>{t('leads.col.lostReason')}</dt>
+            <dd>{l.lostReason}</dd>
+          </div>
+        ) : null}
       </dl>
 
-      <div className="dr-actions">
-        <button type="button" className="btn outline sm" onClick={() => openModal('compose', { to: contact.id, subject: `${deal.name} — next steps` })}>
-          <Icon name="mail" size={16} /> Email
-        </button>
-        <button type="button" className="btn outline sm" onClick={() => toast({ title: `Calling ${contact.name}…`, body: contact.phone, icon: 'phone' })}>
-          <Icon name="phone" size={16} /> Call
-        </button>
-        <button type="button" className="btn outline sm" onClick={() => openModal('event', {})}>
-          <Icon name="calendar" size={16} /> Meeting
-        </button>
-      </div>
-
-      <h4 className="dr-title">Notes</h4>
-      <form className="note-form" onSubmit={addNote}>
-        <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note and press Enter…" />
-        <button type="submit" className="icon-btn on" aria-label="Add note" disabled={!note.trim()}>
-          <Icon name="send" size={17} />
-        </button>
+      <h4 className="dr-title">{t('leads.notes')}</h4>
+      <form
+        className="note-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (noteText !== (l.notes ?? '')) patch.mutate({ notes: noteText }, { onSuccess: () => setNotes(null) })
+        }}
+      >
+        <textarea className="input" rows={3} value={noteText} disabled={!canEdit} onChange={(e) => setNotes(e.target.value)} placeholder={t('leads.notesPlaceholder')} />
+        {canEdit ? (
+          <button type="submit" className="icon-btn on" aria-label={t('leads.saveNotes')} disabled={busy || noteText === (l.notes ?? '')}>
+            <Icon name="check" size={17} />
+          </button>
+        ) : null}
       </form>
-      <ul className="notes">
-        {deal.notes.map((n) => (
-          <li key={n.id}>
-            <p>{n.text}</p>
-            <small>
-              You · {ago(n.time, now)}
-            </small>
-          </li>
-        ))}
-        {!deal.notes.length ? <li className="notes-empty">No notes yet — jot down what the customer cares about.</li> : null}
-      </ul>
 
-      {related.length ? (
+      {can('tasks.use') ? (
         <>
-          <h4 className="dr-title">Recent activity</h4>
+          <h4 className="dr-title">{t('leads.tasks')}</h4>
           <ul className="mini-feed">
-            {related.map((a) => (
-              <li key={a.id}>
-                <span className={cx('mf-ic', a.tone)}>
-                  <Icon name={a.icon} size={14} />
+            {(tasks.data?.data ?? []).map((x) => (
+              <li key={x.id}>
+                <span className={cx('mf-ic', x.status === 'done' ? 'green' : 'amber')}>
+                  <Icon name={x.status === 'done' ? 'check' : 'note'} size={14} />
                 </span>
                 <span>
-                  <strong>{a.title}</strong>
-                  <small>{ago(a.time, now)}</small>
+                  <strong>{x.title}</strong>
+                  <small>{x.dueAt ? until(Date.parse(x.dueAt), now) : t('tasks.noDue')}</small>
                 </span>
               </li>
             ))}
+            {tasks.data && !tasks.data.data.length ? <li className="notes-empty">{t('leads.noTasks')}</li> : null}
           </ul>
+          <button type="button" className="btn outline sm" onClick={() => openModal('task', { leadId: l.id, title: t('leads.followUp', { name: l.name }) })}>
+            <Icon name="plus" size={16} /> {t('leads.addTask')}
+          </button>
         </>
       ) : null}
     </Drawer>

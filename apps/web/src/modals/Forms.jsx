@@ -1,11 +1,17 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Icon from '../components/Icon'
 import Illustration, { ART_KEYS } from '../components/Illustrations'
 import { Avatar, Field, Modal, Segmented, Select } from '../components/ui'
 import { useApp } from '../app/store'
+import { useAuth } from '../app/auth'
 import { NAV } from '../app/nav'
-import { EVENT_TYPES, STAGES } from '../data/config'
-import { addDays, cx, fromIsoDay, isoDay, uid, usd } from '../lib/format'
+import { EVENT_TYPES, TASK_STATUSES } from '../data/config'
+import { api, ApiError } from '../lib/api'
+import { LEADS_KEY, usePeople, useStages } from '../pages/leads/data'
+import { dueFromForm, formFromDue, salonTomorrow, salonZone, TASKS_KEY } from '../pages/tasks/data'
+import { cx, isoDay, uid } from '../lib/format'
 
 /** Small form helper: values, a setter per field and "touched" validation. */
 function useForm(initial) {
@@ -20,28 +26,31 @@ const shake = (e) => {
   el?.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(0)' }], { duration: 360, easing: 'ease-out' })
 }
 
-const dayAt = (iso, time = '17:00') => {
-  const d = fromIsoDay(iso)
-  const [h, m] = time.split(':').map(Number)
-  d.setHours(h, m)
-  return d.getTime()
-}
+/* ---------------- New lead (the theme's "New deal"; Phase 14: POST /leads) ---------------- */
+const LEAD_SOURCE_PICK = ['manual', 'walk_in', 'phone', 'whatsapp', 'instagram', 'facebook', 'referral', 'booking_page', 'other']
 
-/* ---------------- New deal ---------------- */
-export function DealModal({ open, onClose, stage = 'lead', company }) {
-  const { companies, contacts, team, addDeal, toast, go } = useApp()
-  const f = useForm({
-    name: '',
-    company: company ?? companies[0].id,
-    contact: '',
-    value: '',
-    stage,
-    owner: 'me',
-    close: isoDay(addDays(new Date(), 30)),
+/** The API's field errors, by field, from a failed save. */
+const fieldErrors = (err) => (err instanceof ApiError ? Object.fromEntries(Object.entries(err.fields).map(([k, v]) => [k, v[0]])) : {})
+
+export function DealModal({ open, onClose, stageId }) {
+  const { t } = useTranslation()
+  const { toast, go } = useApp()
+  const qc = useQueryClient()
+  const stages = useStages()
+  const people = usePeople()
+  const f = useForm({ name: '', phone: '', email: '', value: '', stageId: stageId ?? '', ownerUserId: '', source: 'manual', serviceInterest: '' })
+  const [errs, setErrs] = useState({})
+  const open_ = (stages.data ?? []).filter((s) => s.kind !== 'lost')
+  const save = useMutation({
+    mutationFn: (body) => api('/leads', { method: 'POST', body }),
+    onSuccess: (l) => {
+      void qc.invalidateQueries({ queryKey: LEADS_KEY })
+      toast({ title: t('leads.toast.created'), body: l.name, icon: 'board', action: { label: t('leads.view.open'), run: () => go('deals', l.id) } })
+      onClose()
+    },
+    onError: (err) => setErrs({ ...fieldErrors(err), _: err.message }),
   })
-  const people = contacts.filter((c) => c.company === f.v.company)
-  const contact = people.some((c) => c.id === f.v.contact) ? f.v.contact : people[0]?.id ?? ''
-  const valid = f.v.name.trim() && Number(f.v.value) > 0
+  const valid = f.v.name.trim() && (!f.v.value || /^\d{1,10}(\.\d{1,2})?$/.test(f.v.value))
   const submit = (e) => {
     e.preventDefault()
     if (!valid) {
@@ -49,47 +58,60 @@ export function DealModal({ open, onClose, stage = 'lead', company }) {
       shake(e)
       return
     }
-    const d = addDeal({ ...f.v, contact, value: Math.round(Number(f.v.value)), close: dayAt(f.v.close) })
-    toast({ title: 'Deal created', body: `${d.name} · ${usd(d.value)}`, icon: 'board', action: { label: 'View', run: () => go('deals') } })
-    onClose()
+    setErrs({})
+    save.mutate({
+      name: f.v.name.trim(),
+      phone: f.v.phone || null,
+      email: f.v.email || null,
+      value: f.v.value || '0',
+      source: f.v.source,
+      ...(f.v.stageId ? { stageId: f.v.stageId } : {}),
+      ownerUserId: f.v.ownerUserId || null,
+      serviceInterest: f.v.serviceInterest || null,
+    })
   }
+  const bad = (k, local) => cx('input', ((f.tried && local) || errs[k]) && 'invalid')
   return (
-    <Modal open={open} onClose={onClose} title="New deal" sub="Add an opportunity to your pipeline" icon="board" width={540}>
-      <form className="form" onSubmit={submit} id="deal-form">
-        <Field label="Deal name">
-          <input className={cx('input', f.tried && !f.v.name.trim() && 'invalid')} value={f.v.name} onChange={f.set('name')} placeholder="e.g. Annual platform license" autoFocus />
+    <Modal open={open} onClose={onClose} title={t('leads.newTitle')} sub={t('leads.newSub')} icon="board" width={540}>
+      <form className="form" onSubmit={submit} id="deal-form" noValidate>
+        {errs._ && !Object.keys(errs).some((k) => k !== '_') ? <p className="form-error" role="alert">{errs._}</p> : null}
+        <Field label={t('leads.col.name')} hint={errs.name}>
+          <input className={bad('name', !f.v.name.trim())} value={f.v.name} onChange={f.set('name')} placeholder={t('leads.namePlaceholder')} autoFocus />
         </Field>
         <div className="field-row">
-          <Field label="Company">
-            <Select block value={f.v.company} onChange={f.set('company')} options={companies.map((c) => ({ value: c.id, label: c.name }))} />
+          <Field label={t('leads.col.phone')} hint={errs.phone}>
+            <input className={bad('phone')} type="tel" value={f.v.phone} onChange={f.set('phone')} placeholder="+91 98765 43210" />
           </Field>
-          <Field label="Contact">
-            <Select block value={contact} onChange={f.set('contact')} options={people.length ? people.map((c) => ({ value: c.id, label: c.name })) : [{ value: '', label: 'No contacts yet' }]} />
-          </Field>
-        </div>
-        <div className="field-row">
-          <Field label="Value (USD)">
-            <input className={cx('input', f.tried && !(Number(f.v.value) > 0) && 'invalid')} type="number" min="0" step="100" value={f.v.value} onChange={f.set('value')} placeholder="25,000" />
-          </Field>
-          <Field label="Expected close">
-            <input className="input" type="date" value={f.v.close} onChange={f.set('close')} />
+          <Field label={t('leads.col.email')} hint={errs.email}>
+            <input className={bad('email')} type="email" value={f.v.email} onChange={f.set('email')} placeholder="name@example.com" />
           </Field>
         </div>
         <div className="field-row">
-          <Field label="Stage">
-            <Select block value={f.v.stage} onChange={f.set('stage')} options={STAGES.filter((s) => s.id !== 'lost').map((s) => ({ value: s.id, label: s.label }))} />
+          <Field label={t('leads.col.value')} hint={errs.value}>
+            <input className={bad('value', f.v.value && !/^\d{1,10}(\.\d{1,2})?$/.test(f.v.value))} inputMode="decimal" value={f.v.value} onChange={f.set('value')} placeholder="0" />
           </Field>
-          <Field label="Owner">
-            <Select block value={f.v.owner} onChange={f.set('owner')} options={team.map((t) => ({ value: t.id, label: t.id === 'me' ? `${t.name} (you)` : t.name }))} />
+          <Field label={t('leads.col.interest')}>
+            <input className="input" value={f.v.serviceInterest} onChange={f.set('serviceInterest')} placeholder={t('leads.interestPlaceholder')} />
           </Field>
         </div>
+        <div className="field-row">
+          <Field label={t('leads.col.stage')}>
+            <Select block value={f.v.stageId || open_[0]?.id || ''} onChange={f.set('stageId')} options={open_.length ? open_.map((s) => ({ value: s.id, label: s.name })) : [{ value: '', label: '—' }]} />
+          </Field>
+          <Field label={t('leads.col.owner')} hint={errs.ownerUserId}>
+            <Select block value={f.v.ownerUserId} onChange={f.set('ownerUserId')} options={[{ value: '', label: t('leads.owner.none') }, ...(people.data ?? []).map((p) => ({ value: p.userId, label: p.isYou ? t('leads.you', { name: p.name }) : p.name }))]} />
+          </Field>
+        </div>
+        <Field label={t('leads.col.source')}>
+          <Select block value={f.v.source} onChange={f.set('source')} options={LEAD_SOURCE_PICK.map((s) => ({ value: s, label: t(`leads.source.${s}`) }))} />
+        </Field>
       </form>
       <footer className="modal-foot flush">
         <button type="button" className="btn ghost" onClick={onClose}>
-          Cancel
+          {t('leads.cancel')}
         </button>
-        <button type="submit" form="deal-form" className="btn accent">
-          <Icon name="plus" size={17} stroke={2.4} /> Create deal
+        <button type="submit" form="deal-form" className="btn accent" disabled={save.isPending}>
+          <Icon name="plus" size={17} stroke={2.4} /> {t('leads.create')}
         </button>
       </footer>
     </Modal>
@@ -162,18 +184,39 @@ export function ContactModal({ open, onClose, company }) {
   )
 }
 
-/* ---------------- New task ---------------- */
-const PRIORITIES = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-]
-const ESTIMATES = [15, 30, 45, 60, 90, 120, 180, 240].map((m) => ({ value: String(m), label: m < 60 ? `${m} min` : `${m / 60} h${m % 60 ? ` ${m % 60} m` : ''}` }))
+/* ---------------- New / edit task (Phase 14: POST /tasks, PATCH /tasks/:id) ---------------- */
+const PRIORITIES = ['low', 'normal', 'high', 'urgent']
 
-export function TaskModal({ open, onClose, status = 'todo' }) {
-  const { team, addTask, toast, go } = useApp()
-  const f = useForm({ title: '', tag: 'Follow-up', priority: 'medium', due: isoDay(addDays(new Date(), 1)), mins: '60', assignees: ['me'], status })
-  const toggle = (id) => f.setV((s) => ({ ...s, assignees: s.assignees.includes(id) ? (s.assignees.length > 1 ? s.assignees.filter((x) => x !== id) : s.assignees) : [...s.assignees, id] }))
+export function TaskModal({ open, onClose, status = 'todo', task, leadId, clientId, title }) {
+  const { t } = useTranslation()
+  const { toast, go } = useApp()
+  const qc = useQueryClient()
+  const people = usePeople()
+  const me = (people.data ?? []).find((p) => p.isYou)
+  // The due date and time are the salon's (its time zone), not the browser's (Phase 14 review).
+  const { session } = useAuth()
+  const tz = salonZone(session)
+  const due = task?.dueAt ? formFromDue(task.dueAt, tz) : null
+  const f = useForm({
+    title: task?.title ?? title ?? '',
+    description: task?.description ?? '',
+    priority: task?.priority ?? 'normal',
+    status: task?.status ?? status,
+    date: due ? due.date : salonTomorrow(tz),
+    time: due ? due.time : '17:00',
+    assigneeUserId: task ? (task.assigneeUserId ?? '') : null,
+  })
+  const [errs, setErrs] = useState({})
+  const assignee = f.v.assigneeUserId ?? me?.userId ?? ''
+  const save = useMutation({
+    mutationFn: (body) => api(task ? `/tasks/${task.id}` : '/tasks', { method: task ? 'PATCH' : 'POST', body }),
+    onSuccess: (x) => {
+      void qc.invalidateQueries({ queryKey: TASKS_KEY })
+      toast({ title: task ? t('tasks.toast.saved') : t('tasks.toast.created'), body: x.title, icon: 'note', action: task ? undefined : { label: t('tasks.view'), run: () => go('tasks', x.id) } })
+      onClose()
+    },
+    onError: (err) => setErrs({ ...fieldErrors(err), _: err.message }),
+  })
   const submit = (e) => {
     e.preventDefault()
     if (!f.v.title.trim()) {
@@ -181,49 +224,54 @@ export function TaskModal({ open, onClose, status = 'todo' }) {
       shake(e)
       return
     }
-    const t = addTask({ ...f.v, title: f.v.title.trim(), mins: Number(f.v.mins), due: dayAt(f.v.due), today: f.v.due === isoDay(new Date()) })
-    toast({ title: 'Task added', body: t.title, icon: 'note', action: { label: 'View', run: () => go('tasks') } })
-    onClose()
+    setErrs({})
+    save.mutate({
+      title: f.v.title.trim(),
+      description: f.v.description.trim() || null,
+      priority: f.v.priority,
+      status: f.v.status,
+      dueAt: dueFromForm(f.v.date, f.v.time, tz),
+      assigneeUserId: assignee || null,
+      ...(!task && leadId ? { leadId } : {}),
+      ...(!task && clientId ? { clientId } : {}),
+    })
   }
   return (
-    <Modal open={open} onClose={onClose} title="New task" sub="Plan your next follow-up" icon="note" width={520}>
-      <form className="form" onSubmit={submit} id="task-form">
-        <Field label="Task">
-          <input className={cx('input', f.tried && !f.v.title.trim() && 'invalid')} value={f.v.title} onChange={f.set('title')} placeholder="e.g. Send the revised proposal" autoFocus />
+    <Modal open={open} onClose={onClose} title={task ? t('tasks.editTitle') : t('tasks.newTitle')} sub={t('tasks.newSub')} icon="note" width={520}>
+      <form className="form" onSubmit={submit} id="task-form" noValidate>
+        {errs._ && !Object.keys(errs).some((k) => k !== '_') ? <p className="form-error" role="alert">{errs._}</p> : null}
+        <Field label={t('tasks.field.title')} hint={errs.title}>
+          <input className={cx('input', ((f.tried && !f.v.title.trim()) || errs.title) && 'invalid')} value={f.v.title} onChange={f.set('title')} placeholder={t('tasks.titlePlaceholder')} autoFocus />
         </Field>
         <div className="field-row">
-          <Field label="Due date">
-            <input className="input" type="date" value={f.v.due} onChange={f.set('due')} />
+          <Field label={t('tasks.field.date')} hint={errs.dueAt}>
+            <input className="input" type="date" value={f.v.date} onChange={f.set('date')} />
           </Field>
-          <Field label="Estimate">
-            <Select block value={f.v.mins} onChange={f.set('mins')} options={ESTIMATES} />
+          <Field label={t('tasks.field.time')}>
+            <input className="input" type="time" value={f.v.time} onChange={f.set('time')} disabled={!f.v.date} />
           </Field>
         </div>
+        <Field label={t('tasks.field.priority')}>
+          <Segmented items={PRIORITIES.map((p) => ({ value: p, label: t(`tasks.priority.${p}`) }))} value={f.v.priority} onChange={f.set('priority')} />
+        </Field>
         <div className="field-row">
-          <Field label="Priority">
-            <Segmented items={PRIORITIES} value={f.v.priority} onChange={f.set('priority')} />
+          <Field label={t('tasks.field.assignee')} hint={errs.assigneeUserId}>
+            <Select block value={assignee} onChange={f.set('assigneeUserId')} options={[{ value: '', label: t('tasks.nobody') }, ...(people.data ?? []).map((p) => ({ value: p.userId, label: p.isYou ? t('leads.you', { name: p.name }) : p.name }))]} />
           </Field>
-          <Field label="Tag">
-            <input className="input" value={f.v.tag} onChange={f.set('tag')} placeholder="Follow-up" />
+          <Field label={t('tasks.field.status')}>
+            <Select block value={f.v.status} onChange={f.set('status')} options={TASK_STATUSES.map((s) => ({ value: s.id, label: t(`tasks.status.${s.id}`) }))} />
           </Field>
         </div>
-        <Field label="Assignees">
-          <div className="pick-people">
-            {team.map((t) => (
-              <button key={t.id} type="button" className={cx('pick-person', f.v.assignees.includes(t.id) && 'on')} onClick={() => toggle(t.id)} aria-pressed={f.v.assignees.includes(t.id)}>
-                <Avatar name={t.name} hue={t.hue} size={28} />
-                <span>{t.id === 'me' ? 'You' : t.name.split(' ')[0]}</span>
-              </button>
-            ))}
-          </div>
+        <Field label={t('tasks.field.description')} hint={errs.description}>
+          <textarea className="input" rows={3} value={f.v.description} onChange={f.set('description')} />
         </Field>
       </form>
       <footer className="modal-foot flush">
         <button type="button" className="btn ghost" onClick={onClose}>
-          Cancel
+          {t('leads.cancel')}
         </button>
-        <button type="submit" form="task-form" className="btn accent">
-          <Icon name="plus" size={17} stroke={2.4} /> Add task
+        <button type="submit" form="task-form" className="btn accent" disabled={save.isPending}>
+          <Icon name={task ? 'check' : 'plus'} size={17} stroke={2.4} /> {task ? t('tasks.save') : t('tasks.add')}
         </button>
       </footer>
     </Modal>

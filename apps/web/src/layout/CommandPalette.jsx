@@ -1,9 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import Icon from '../components/Icon'
-import { Avatar, Kbd, Logo } from '../components/ui'
+import { Kbd } from '../components/ui'
 import { useApp } from '../app/store'
-import { cx, usd } from '../lib/format'
+import { useAuth } from '../app/auth'
+import { api } from '../lib/api'
+import { cx } from '../lib/format'
+import { SEARCH_MIN } from '@salon/shared'
+import { searchHits } from './search'
+
+/* ⌘K (PLAN.md §2K "Command palette: search clients/appointments/products, run actions"; Phase 14): the salon's
+   actions and pages filtered as you type, and GET /search?q= (clients, appointments, leads, tasks, products — only
+   what you may see) after a short pause; an answer to an older query is dropped. */
 
 export default function CommandPalette() {
   const { palette, setPalette } = useApp()
@@ -20,54 +29,61 @@ export default function CommandPalette() {
   return <Palette onClose={close} leaving={leaving} />
 }
 
+const DEBOUNCE_MS = 200
+
+/** GET /search after a pause; only the answer to the latest query is kept. */
+function useSearch(q) {
+  const [state, setState] = useState({ q: '', data: null, error: null })
+  const latest = useRef('')
+  useEffect(() => {
+    const term = q.trim()
+    latest.current = term
+    // The API needs 2 characters (SEARCH_MIN); a shorter query isn't sent (Phase 14 review).
+    if (term.length < SEARCH_MIN) return undefined
+    const ctrl = new AbortController()
+    const id = window.setTimeout(() => {
+      api(`/search?q=${encodeURIComponent(term.slice(0, 100))}&limit=5`, { signal: ctrl.signal })
+        .then((data) => latest.current === term && setState({ q: term, data, error: null }))
+        .catch((error) => latest.current === term && error?.name !== 'AbortError' && setState({ q: term, data: null, error }))
+    }, DEBOUNCE_MS)
+    return () => {
+      window.clearTimeout(id)
+      ctrl.abort()
+    }
+  }, [q])
+  const term = q.trim()
+  return { data: state.q === term ? state.data : null, error: state.q === term ? state.error : null, loading: term.length >= SEARCH_MIN && state.q !== term }
+}
+
 function Palette({ onClose, leaving }) {
-  const app = useApp()
-  const { go, deals, contacts, companies, tasks, openModal, companyOf, updatePrefs, theme, ownerOf, nav } = app
+  const { t } = useTranslation()
+  const { go, openModal, updatePrefs, theme, nav } = useApp()
+  const { can, hasModule } = useAuth()
   const [q, setQ] = useState('')
   const [cursor, setCursor] = useState(0)
+  const search = useSearch(q)
 
   const results = useMemo(() => {
     const term = q.trim().toLowerCase()
     const match = (...xs) => xs.some((s) => s && String(s).toLowerCase().includes(term))
     const actions = [
-      { title: 'New deal', icon: 'plus', meta: 'Add a deal to the pipeline', run: () => openModal('deal') },
-      { title: 'New contact', icon: 'userPlus', meta: 'Add a person', run: () => openModal('contact') },
-      { title: 'New task', icon: 'note', meta: 'Add a to-do', run: () => openModal('task') },
-      { title: 'New event', icon: 'calendar', meta: 'Book a meeting', run: () => openModal('event') },
-      { title: 'Compose email', icon: 'send', meta: 'Write to a contact', run: () => openModal('compose') },
-      { title: 'Add new board', icon: 'grid', meta: 'Pin a board to your dashboard', run: () => openModal('board') },
-      { title: `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`, icon: theme === 'dark' ? 'sun' : 'moon', meta: 'Appearance', run: () => updatePrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
-      { title: 'Keyboard shortcuts', icon: 'keyboard', meta: 'See every shortcut', run: () => openModal('shortcuts') },
+      ...(hasModule('bookings') && (can('appointments.all') || can('appointments.own')) ? [{ title: t('search.action.booking'), icon: 'calendar', meta: t('search.action.bookingMeta'), run: () => go('calendar') }] : []),
+      ...(can('clients.edit') ? [{ title: t('search.action.client'), icon: 'userPlus', meta: t('search.action.clientMeta'), run: () => go('contacts') }] : []),
+      ...(hasModule('crm') && can('clients.edit') ? [{ title: t('search.action.lead'), icon: 'board', meta: t('search.action.leadMeta'), run: () => openModal('deal') }] : []),
+      ...(can('tasks.use') ? [{ title: t('search.action.task'), icon: 'note', meta: t('search.action.taskMeta'), run: () => openModal('task') }] : []),
+      ...(hasModule('pos') && can('pos.sell') ? [{ title: t('search.action.sale'), icon: 'receipt', meta: t('search.action.saleMeta'), run: () => go('pos') }] : []),
+      { title: theme === 'dark' ? t('search.action.light') : t('search.action.dark'), icon: theme === 'dark' ? 'sun' : 'moon', meta: t('search.action.appearance'), run: () => updatePrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
+      { title: t('search.action.shortcuts'), icon: 'keyboard', meta: t('search.action.shortcutsMeta'), run: () => openModal('shortcuts') },
     ]
       .filter((a) => !term || match(a.title, a.meta))
-      .map((a) => ({ ...a, type: 'Actions', key: `a-${a.title}` }))
-    const pages = nav.filter((n) => !term || match(n.label, n.hint)).map((n) => ({
-      type: 'Pages',
-      key: `p-${n.id}`,
-      icon: n.icon,
-      title: n.label,
-      meta: n.hint,
-      run: () => go(n.id),
-    }))
+      .map((a) => ({ ...a, type: t('search.group.actions'), key: `a-${a.title}` }))
+    const pages = nav
+      .filter((n) => !term || match(n.label, n.hint))
+      .map((n) => ({ type: t('search.group.pages'), key: `p-${n.id}`, icon: n.icon, title: n.label, meta: n.hint, run: () => go(n.id) }))
     if (!term) return [...actions.slice(0, 6), ...pages]
-    const dealHits = deals
-      .filter((d) => match(d.name, d.id, companyOf(d.company).name))
-      .slice(0, 4)
-      .map((d) => ({ type: 'Deals', key: `d-${d.id}`, logo: companyOf(d.company), title: d.name, meta: `${d.id} · ${companyOf(d.company).name} · ${usd(d.value)}`, run: () => openModal('dealDrawer', { id: d.id }) }))
-    const people = contacts
-      .filter((c) => match(c.name, c.email, c.role))
-      .slice(0, 4)
-      .map((c) => ({ type: 'Contacts', key: `c-${c.id}`, person: c, title: c.name, meta: `${c.role} · ${companyOf(c.company).name}`, run: () => openModal('contactDrawer', { id: c.id }) }))
-    const cos = companies
-      .filter((c) => match(c.name, c.industry, c.city))
-      .slice(0, 3)
-      .map((c) => ({ type: 'Companies', key: `co-${c.id}`, logo: c, title: c.name, meta: `${c.industry} · ${c.city}`, run: () => go('contacts', `company:${c.id}`) }))
-    const todo = tasks
-      .filter((t) => match(t.title, t.tag))
-      .slice(0, 3)
-      .map((t) => ({ type: 'Tasks', key: `t-${t.id}`, icon: 'note', title: t.title, meta: `${t.tag} · ${ownerOf(t.assignees[0]).name}`, run: () => go('tasks', t.id) }))
-    return [...actions, ...pages, ...dealHits, ...people, ...cos, ...todo]
-  }, [q, deals, contacts, companies, tasks, go, openModal, companyOf, updatePrefs, theme, ownerOf, nav])
+    const hits = searchHits(search.data).map((h) => ({ ...h, type: t(`search.group.${h.group}`), run: () => go(h.view, h.param) }))
+    return [...actions, ...pages, ...hits]
+  }, [q, t, go, openModal, updatePrefs, theme, nav, can, hasModule, search.data])
 
   const active = Math.min(cursor, Math.max(0, results.length - 1))
   const pick = (r) => {
@@ -95,24 +111,26 @@ function Palette({ onClose, leaving }) {
   let lastType = null
   return createPortal(
     <div className={cx('veil palette-veil', leaving && 'out')} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Search and commands">
+      <div className="palette" role="dialog" aria-modal="true" aria-label={t('search.label')}>
         <label className="palette-input">
           <Icon name="search" size={21} />
           <input
             autoFocus
             value={q}
+            maxLength={100}
             onChange={(e) => {
               setQ(e.target.value)
               setCursor(0)
             }}
             onKeyDown={onKey}
-            placeholder="Search deals, contacts, pages or type a command…"
-            aria-label="Search"
+            placeholder={t('search.placeholder')}
+            aria-label={t('search.inputLabel')}
           />
           <Kbd>esc</Kbd>
         </label>
-        <div className="palette-list">
-          {results.length === 0 ? <p className="palette-empty">No results for “{q}”</p> : null}
+        <div className="palette-list" aria-busy={search.loading}>
+          {search.error ? <p className="palette-empty">{t('search.failed')}</p> : null}
+          {results.length === 0 && !search.loading && !search.error ? <p className="palette-empty">{t('search.none', { q })}</p> : null}
           {results.map((r, i) => {
             const head = r.type !== lastType ? r.type : null
             lastType = r.type
@@ -121,7 +139,7 @@ function Palette({ onClose, leaving }) {
                 {head ? <h6>{head}</h6> : null}
                 <button type="button" className={cx('palette-row', i === active && 'on')} style={{ '--i': i }} onMouseMove={() => setCursor(i)} onClick={() => pick(r)}>
                   <span className="palette-ic">
-                    {r.logo ? <Logo item={r.logo} size={30} /> : r.person ? <Avatar person={r.person} size={30} /> : <Icon name={r.icon} size={18} />}
+                    <Icon name={r.icon} size={18} />
                   </span>
                   <span className="palette-txt">
                     <strong>{r.title}</strong>
@@ -132,18 +150,19 @@ function Palette({ onClose, leaving }) {
               </div>
             )
           })}
+          {search.loading ? <p className="palette-empty">{t('search.searching')}</p> : null}
         </div>
         <footer className="palette-foot">
           <span>
             <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd> move
+            <Kbd>↓</Kbd> {t('search.move')}
           </span>
           <span>
-            <Kbd>↵</Kbd> open
+            <Kbd>↵</Kbd> {t('search.open')}
           </span>
           <span>
             <Kbd>⌘</Kbd>
-            <Kbd>K</Kbd> anywhere
+            <Kbd>K</Kbd> {t('search.anywhere')}
           </span>
         </footer>
       </div>

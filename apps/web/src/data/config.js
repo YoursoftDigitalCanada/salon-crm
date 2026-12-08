@@ -4,6 +4,8 @@
    There is no demo data: a new salon starts empty, and every list shows its empty state.
    ============================================================ */
 
+/* The theme's demo pipeline. The Leads page (Phase 14) reads the salon's own stages from GET /lead-stages; these stay
+   for the theme's remaining demo screens (Companies, the demo store's toasts). */
 export const STAGES = [
   { id: 'lead', label: 'New lead', color: 'var(--accent-2)', prob: 10 },
   { id: 'qualified', label: 'Qualified', color: 'var(--blue)', prob: 30 },
@@ -19,10 +21,11 @@ export const OPEN_STAGES = ['lead', 'qualified', 'proposal', 'negotiation']
 
 export const STATUS_TONE = { lead: 'accent', prospect: 'amber', customer: 'green', churned: 'red' }
 
+/* Phase 14: the API's task statuses (PLAN.md §5.9 todo | doing | done): the theme's "In progress" is `doing`, its
+   "In review" column is gone. Labels come from i18n (tasks.status.*). */
 export const TASK_STATUSES = [
   { id: 'todo', label: 'To do', color: 'var(--muted)' },
-  { id: 'progress', label: 'In progress', color: 'var(--accent)' },
-  { id: 'review', label: 'In review', color: 'var(--amber)' },
+  { id: 'doing', label: 'In progress', color: 'var(--accent)' },
   { id: 'done', label: 'Done', color: 'var(--green)' },
 ]
 
@@ -97,4 +100,4 @@ export const HEATMAP = Array.from({ length: 7 }, () => zeros(12))
 export const PLANS = []
 export const BILLING_HISTORY = []
 
-export const SEARCH_PROMPTS = ['Search or type command', 'Find a client…', 'Create a new lead…', 'Open overdue tasks…', 'Show this month’s revenue…']
+export const SEARCH_PROMPTS = ['Search or type command', 'Find a client…', 'Create a new lead…', 'Open overdue tasks…', 'Find a product…']

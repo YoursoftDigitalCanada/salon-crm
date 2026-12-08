@@ -18,3 +18,8 @@ export * from "./workflows";
 export * from "./campaigns";
 export * from "./inbox";
 export * from "./voice-jobs";
+export * from "./leads";
+export * from "./tasks";
+export * from "./search";
+export * from "./chat";
+export * from "./push";

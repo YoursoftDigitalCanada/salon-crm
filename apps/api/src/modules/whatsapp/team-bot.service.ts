@@ -40,6 +40,7 @@ import { AppointmentsService } from "../appointments/appointments.service";
 import { EventsService, visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
 import { WaTemplatesService } from "./wa-templates.service";
+import { NotifyUserService } from "../notify-user/notify-user.service";
 
 const QUEUE = "team-bot";
 const EVERY_MS = 15 * 60_000;
@@ -74,6 +75,7 @@ export class TeamBotService implements OnModuleInit, OnModuleDestroy {
     private readonly members: MembershipCache,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly notifier: NotifyUserService,
   ) {}
 
   async onModuleInit() {
@@ -338,25 +340,21 @@ export class TeamBotService implements OnModuleInit, OnModuleDestroy {
         if (!item) return null;
         const time = visitWhen(item.appointment.startsAt, tz, locale, country).time;
         const client = item.appointment.client ? [item.appointment.client.firstName, item.appointment.client.lastName].filter(Boolean).join(" ") : "—";
-        const heads = await tx.membership.findMany({ where: { tenantId: auth.tenantId, status: "active", role: { in: ["owner", "manager"] } }, select: { userId: true } });
-        if (heads.length)
-          await tx.inAppNotification.createMany({
-            data: heads.map((h) => ({
-              tenantId: auth.tenantId,
-              userId: h.userId,
-              type: "staff_late",
-              title: `${item.staff.name} is running ${minutes} min late`,
-              body: `${time} ${item.service.name} · ${client}`,
-              link: "/calendar",
-            })),
-          });
+        // The owners' and managers' bell (and their devices), once this commits (Phase 14: through the notifier).
+        await this.notifier.notify(tx, {
+          tenantId: auth.tenantId,
+          userIds: await this.notifier.membersWithRoles(tx, auth.tenantId, ["owner", "manager"]),
+          type: "staff_late",
+          title: `${item.staff.name} is running ${minutes} min late`,
+          body: `${time} ${item.service.name} · ${client}`,
+          link: "/calendar",
+        });
         await this.audit.write(tx, { tenantId: auth.tenantId, userId: auth.userId, action: "appointment.running_late", entity: "appointment", entityId: item.appointment.id, diff: { minutes, via: "whatsapp" } });
         return { id: item.appointment.id, time, client: item.appointment.client?.firstName ?? "—" };
       },
       { userId: auth.userId },
     );
     if (!found) return r.nothingLate;
-    this.realtime.toTenant(auth.tenantId, "notifications.changed", { type: "staff_late" });
     const told = await this.events.booking(auth.tenantId, found.id, "running_late", { minutes });
     return renderTemplate(told ? r.late : r.lateTeam, { client: found.client, minutes: String(minutes), time: found.time });
   }

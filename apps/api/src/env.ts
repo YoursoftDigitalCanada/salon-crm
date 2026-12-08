@@ -74,6 +74,17 @@ export const envSchema = baseEnvSchema.extend({
   META_APP_SECRET: z.string().min(16).optional(),
   META_ES_CONFIG_ID: z.string().regex(/^\d{5,32}$/, "META_ES_CONFIG_ID: digits").optional(),
   WHATSAPP_VERIFY_TOKEN: z.string().min(16).optional(),
+  /**
+   * Facebook / Instagram Lead Ads (Phase 14, PLAN.md §2F): the verify token typed into the Meta app's Page webhook
+   * (field `leadgen`). The same app as WhatsApp (META_APP_ID / META_APP_SECRET): webhooks are signed with its secret.
+   * Unset: Lead Ads can't be connected (with CHANNELS_MODE=fake a local stand-in plays Meta and none are needed).
+   */
+  META_LEADS_VERIFY_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(16).optional()),
+  /** Web push (RFC 8292 VAPID): the key pair (base64url, as `npx web-push generate-vapid-keys` prints) and a contact
+   * (mailto: or https:) push services may use. Unset: push is off (GET /push/key answers 404; the bell still works). */
+  VAPID_PUBLIC_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(80).optional()),
+  VAPID_PRIVATE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(40).optional()),
+  VAPID_SUBJECT: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^(mailto:|https:\/\/)/).optional()),
   /** Shared with the voice service: it runs a call's tools here (POST /internal/voice/tools; review log #75). Unset: refused. */
   VOICE_INTERNAL_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
   /**

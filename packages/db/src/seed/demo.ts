@@ -192,7 +192,7 @@ async function seedTenantData(tx: Tx, spec: TenantSpec, ownerUserId: string): Pr
   const vip = await tx.tag.create({ data: { tenantId, name: "VIP", color: "#f59e0b" } });
   await tx.clientTag.create({ data: { tenantId, clientId: clientIds[0]!, tagId: vip.id } });
 
-  for (const [i, [name, kind]] of ([["New", "open"], ["Contacted", "open"], ["Booked", "won"], ["Lost", "lost"]] as const).entries()) {
+  for (const [i, [name, kind]] of ([["New", "open"], ["Contacted", "open"], ["Interested", "open"], ["Booked", "won"], ["Lost", "lost"]] as const).entries()) {
     await tx.leadStage.create({ data: { tenantId, name, kind, sort: i } });
   }
 

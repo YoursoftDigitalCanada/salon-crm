@@ -135,12 +135,29 @@ import { MarketingConsentService } from "./modules/messaging/marketing-consent.s
 import { MarketingConsentController, UnsubscribeController } from "./modules/messaging/marketing-consent.controller";
 import { InventoryIoService } from "./modules/inventory/inventory-io.service";
 import { NotificationsController } from "./modules/me/notifications.controller";
+import { NotifyUserService } from "./modules/notify-user/notify-user.service";
+import { PushController } from "./modules/notify-user/push.controller";
+import { PushService } from "./modules/notify-user/push.service";
+import { ChatController } from "./modules/chat/chat.controller";
+import { ChatService } from "./modules/chat/chat.service";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { OnboardingService } from "./modules/onboarding/onboarding.service";
 import { TeamController } from "./modules/team/team.controller";
 import { TeamService } from "./modules/team/team.service";
 import { TenantSetupService } from "./modules/tenants/tenant-setup.service";
+import { LeadsController, LeadStagesController } from "./modules/leads/leads.controller";
+import { LeadsService } from "./modules/leads/leads.service";
+import { DevMetaLeadsController, MetaLeadsController, MetaLeadsHooksController } from "./modules/leads/meta-leads.controller";
+import { MetaLeadsService } from "./modules/leads/meta-leads.service";
+import { RealtimeRelayService } from "./modules/leads/realtime-relay";
+import { USER_NOTIFIER } from "./modules/leads/notifier";
+import { TasksController } from "./modules/tasks/tasks.controller";
+import { TasksService } from "./modules/tasks/tasks.service";
+import { ActivityController } from "./modules/activity/activity.controller";
+import { ActivityService } from "./modules/activity/activity.service";
+import { SearchController } from "./modules/search/search.controller";
+import { SearchService } from "./modules/search/search.service";
 
 export const SERVICE_NAME = "api";
 export const VERSION = process.env.npm_package_version ?? "0.1.0";
@@ -218,6 +235,8 @@ export class AppModule {
         PurchasingController,
         StocktakeController,
         NotificationsController,
+        PushController,
+        ChatController,
         RegisterController,
         ProductsController,
         CouponsController,
@@ -231,6 +250,15 @@ export class AppModule {
         VoiceToolsController,
         AgentsController,
         DevDnsController,
+        // Phase 14 (Dev A): leads, Lead Ads, tasks, activity, search.
+        LeadsController,
+        LeadStagesController,
+        MetaLeadsController,
+        MetaLeadsHooksController,
+        DevMetaLeadsController,
+        TasksController,
+        ActivityController,
+        SearchController,
       ],
       providers: [
         {
@@ -312,12 +340,23 @@ export class AppModule {
         PayLinksService,
         EbillService,
         NotifyService,
+        NotifyUserService,
+        PushService,
+        ChatService,
         TemplatesService,
         EventsService,
         MarketingConsentService,
         WorkflowsService,
         CampaignsService,
         InboxService,
+        // Phase 14 (Dev A). Leads and tasks notify through Dev B's NotifyUserService (USER_NOTIFIER).
+        LeadsService,
+        MetaLeadsService,
+        TasksService,
+        ActivityService,
+        SearchService,
+        RealtimeRelayService,
+        { provide: USER_NOTIFIER, useExisting: NotifyUserService },
       ],
     };
   }

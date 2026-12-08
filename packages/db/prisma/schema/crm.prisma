@@ -280,12 +280,54 @@ model Lead {
   notes           String?
   lostReason      String?    @map("lost_reason")
   lastContactedAt DateTime?  @map("last_contacted_at") @db.Timestamptz(3)
+  /// Phase 14: the phone in E.164 with the salon's country (the client match on convert); `phone` keeps what was typed.
+  phoneE164       String?    @map("phone_e164")
+  /// Phase 14: a Facebook / Instagram Lead Ads lead: Meta's leadgen id (one lead per salon and id), form and page.
+  metaLeadgenId   String?    @map("meta_leadgen_id")
+  metaFormId      String?    @map("meta_form_id")
+  metaPageId      String?    @map("meta_page_id")
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(3)
   tasks           Task[]     @relation("Task_leadId")
 
   @@unique([tenantId, id])
+  @@unique([tenantId, metaLeadgenId])
   @@index([tenantId])
+  @@index([tenantId, phoneE164])
   @@map("leads")
+}
+
+/// Phase 14: the Facebook Page a salon connected for Lead Ads (its Page token is in integrations, provider meta_leads,
+/// encrypted). One Page belongs to one salon: Meta's leadgen webhook names the Page, which finds the salon.
+model MetaLeadPage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  pageId    String   @unique @map("page_id")
+  pageName  String   @map("page_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId])
+  @@index([tenantId])
+  @@map("meta_lead_pages")
+}
+
+/// Phase 14: a task's "due" notice went out for this due time (the worker's task-due scan sends it once). The FK to
+/// tasks (tenant_id, task_id) is in the migration only: Task lives in messaging.prisma.
+model TaskDueNotice {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  dueAt     DateTime @map("due_at") @db.Timestamptz(3)
+  /// Phase 14 review: who was told; a reassigned task tells its new assignee.
+  assigneeUserId String @map("assignee_user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, taskId, dueAt, assigneeUserId])
+  @@index([tenantId])
+  @@map("task_due_notices")
 }

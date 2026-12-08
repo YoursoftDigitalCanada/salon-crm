@@ -5,6 +5,7 @@ import { useApp } from '../app/store'
 import { ago, cx } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { copyText } from '../lib/files'
+import MetaLeadsCard from './integrations/MetaLeadsCard'
 import '../styles/pages/integrations.css'
 
 const CATEGORIES = ['All', 'Communication', 'Productivity', 'Finance', 'Marketing', 'Developer']
@@ -214,6 +215,9 @@ export default function Integrations() {
           <Icon name="sparkle" size={17} /> Request integration
         </button>
       </PageHead>
+
+      {/* Phase 14: the one real connection on this page so far — Facebook / Instagram Lead Ads into the lead pipeline. */}
+      <MetaLeadsCard />
 
       <section className="ig-featured">
         {featured.map((app, i) => (

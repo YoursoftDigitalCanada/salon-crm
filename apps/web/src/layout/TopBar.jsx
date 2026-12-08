@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import Icon from '../components/Icon'
 import { Kbd, MenuItem, Popover, Segmented } from '../components/ui'
 import { useApp } from '../app/store'
+import { useAuth } from '../app/auth'
 import { useServerNotifications } from '../app/notifications'
 import { SEARCH_PROMPTS } from '../data/config'
-import { ago, cx, dateLong, usd } from '../lib/format'
+import { cx } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { preloadPage } from '../pages'
 import { downloadCsv, downloadJson } from '../lib/files'
@@ -39,21 +41,34 @@ function useTypewriter(ref) {
   }, [ref])
 }
 
-const KIND_ICON = { stock: ['archive', 'amber'], event: ['calendar', 'accent'], message: ['chat', 'blue'], deal: ['trophy', 'green'], mention: ['sparkle', 'accent'], task: ['clock', 'amber'], review: ['star', 'red'] }
+const EMPTY = { padding: '14px 16px', margin: 0, color: 'var(--muted)', fontSize: 13 }
 
+/** The bell's icon per kind of notification (the theme's tones). */
+const KIND_ICON = {
+  low_stock: ['archive', 'amber'],
+  review_unhappy: ['star', 'red'],
+  staff_late: ['clock', 'amber'],
+  chat_message: ['chat', 'blue'],
+  task_assigned: ['check', 'accent'],
+  task_due: ['clock', 'amber'],
+  lead_new: ['sparkle', 'accent'],
+  lead_assigned: ['sparkle', 'accent'],
+  push_test: ['bell', 'accent'],
+}
+
+/** The bell (Phase 14): the server's notifications for me in this salon, live through `notifications.changed`. */
 function Bell() {
-  const { notifications: local, setNotifications, go } = useApp()
+  const canSeeActivity = useAuth().can('settings.manage')
+  const { t } = useTranslation()
+  const { go } = useApp()
   const server = useServerNotifications()
+  const ago = useAgo()
   const now = useNow(30000)
   const [open, setOpen] = useState(false)
   const anchor = useRef(null)
   const close = useCallback(() => setOpen(false), [])
-  // The server's (low stock…) and this tab's own, newest first.
-  const notifications = [
-    ...server.items.map((n) => ({ id: n.id, kind: n.type === 'low_stock' ? 'stock' : n.type === 'review_unhappy' ? 'review' : n.type === 'staff_late' ? 'task' : 'server', server: true, title: n.title, sub: n.body ?? '', link: n.link, time: Date.parse(n.at), unread: !n.read })),
-    ...local,
-  ].sort((a, b) => b.time - a.time)
-  const unread = notifications.filter((n) => n.unread).length
+  const notifications = server.items
+  const unread = server.unread
   /** "/inventory/<id>" → the page and its param. */
   const follow = (link) => {
     const [, page, ...rest] = link.split('/')
@@ -66,31 +81,39 @@ function Bell() {
         type="button"
         className={cx('icon-btn ring-bell', open && 'on')}
         onClick={() => setOpen((o) => !o)}
-        aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
+        aria-label={unread ? t('notifications.bellUnread', { count: unread }) : t('notifications.bell')}
         style={{ '--i': 1 }}
       >
         <Icon name="bell" size={22} />
-        {unread ? <i className="bell-dot" /> : null}
+        {unread ? <i className="bell-dot" data-testid="bell-dot" /> : null}
       </button>
       <Popover open={open} onClose={close} anchor={anchor} width={360}>
         <div className="pop-head">
-          <strong>Notifications</strong>
-          <button type="button" className="link-btn" disabled={!unread} onClick={() => (server.read(), setNotifications((l) => l.map((x) => ({ ...x, unread: false }))))}>
-            Mark all as read
+          <strong>{t('notifications.title')}</strong>
+          <button type="button" className="link-btn" disabled={!unread} onClick={() => server.read()}>
+            {t('notifications.markAll')}
           </button>
         </div>
-        <div className="notif-list">
+        <div className="notif-list" aria-live="polite">
+          {server.error ? (
+            <p className="notif-empty" style={EMPTY} role="alert">
+              {t('notifications.error')}{' '}
+              <button type="button" className="link-btn" onClick={() => server.retry()}>
+                {t('notifications.retry')}
+              </button>
+            </p>
+          ) : null}
+          {!server.error && !server.loading && !notifications.length ? <p className="notif-empty" style={EMPTY}>{t('notifications.empty')}</p> : null}
           {notifications.slice(0, 7).map((n, i) => {
-            const [icon, tone] = KIND_ICON[n.kind] ?? ['bell', 'accent']
+            const [icon, tone] = KIND_ICON[n.type] ?? ['bell', 'accent']
             return (
               <button
                 key={n.id}
                 type="button"
-                className={cx('notif', n.unread && 'unread')}
+                className={cx('notif', !n.read && 'unread')}
                 style={{ '--i': i }}
                 onClick={() => {
-                  if (!n.server) return setNotifications((l) => l.map((x) => (x.id === n.id ? { ...x, unread: false } : x)))
-                  if (n.unread) server.read([n.id])
+                  if (!n.read) server.read([n.id])
                   if (n.link) (close(), follow(n.link))
                 }}
               >
@@ -98,20 +121,37 @@ function Bell() {
                   <Icon name={icon} size={17} />
                 </span>
                 <span className="notif-txt">
-                  <strong>{n.kind === 'message' ? `${n.from} · ${n.topic}` : n.title}</strong>
-                  <small>{n.kind === 'message' ? n.preview : n.kind === 'event' ? `${n.sub} · ${dateLong(n.when)}` : n.amount ? `${n.sub} · ${usd(n.amount)}` : n.sub}</small>
-                  <em>{ago(n.time, now)}</em>
+                  <strong>{n.title}</strong>
+                  {n.body ? <small>{n.body}</small> : null}
+                  <em>{ago(n.at, now)}</em>
                 </span>
               </button>
             )
           })}
         </div>
-        <button type="button" className="pop-foot" onClick={() => (close(), go('activity'))}>
-          View all activity <Icon name="arrowRight" size={15} />
-        </button>
+        {/* the Activity page is owners' and managers' (settings.manage), as its nav entry (Phase 14 review) */}
+        {canSeeActivity ? (
+          <button type="button" className="pop-foot" onClick={() => (close(), go('activity'))}>
+            {t('notifications.viewActivity')} <Icon name="arrowRight" size={15} />
+          </button>
+        ) : null}
       </Popover>
     </>
   )
+}
+
+/** "5 min ago" in the reader's language. */
+function useAgo() {
+  const { i18n } = useTranslation()
+  const rel = useMemo(() => new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto', style: 'short' }), [i18n.language])
+  return (at, now) => {
+    const s = Math.round((Date.parse(at) - now) / 1000)
+    const a = Math.abs(s)
+    if (a < 45) return rel.format(0, 'second')
+    if (a < 3600) return rel.format(Math.round(s / 60), 'minute')
+    if (a < 86400) return rel.format(Math.round(s / 3600), 'hour')
+    return rel.format(Math.round(s / 86400), 'day')
+  }
 }
 
 function Export() {

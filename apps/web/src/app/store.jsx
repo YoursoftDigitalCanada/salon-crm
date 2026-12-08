@@ -8,6 +8,7 @@ import { NAV, PAGE_IDS, allowed } from './nav'
 import { confetti } from '../lib/confetti'
 import { hueOf, isoDay, uid, usd } from '../lib/format'
 import { BOOT_MS, prefersReduced } from '../lib/motion'
+import { forgetPushOnSignOut } from '../lib/sw'
 
 const AppContext = createContext(null)
 export const useApp = () => useContext(AppContext)
@@ -156,10 +157,8 @@ export function AppProvider({ children }) {
   const [assignments, setAssignments] = useState([])
   const [events, setEvents] = useState([])
   const [meeting, setMeeting] = useState({ event: null, status: 'pending' })
-  const [notifications, setNotifications] = useState([])
   const [activity, setActivity] = useState([])
   const [emails, setEmails] = useState([])
-  const [chats, setChats] = useState([])
   const [workflows, setWorkflows] = useState([])
   const [integrations, setIntegrations] = useState([])
   const [boards, setBoards] = useState(BOARDS)
@@ -170,8 +169,8 @@ export function AppProvider({ children }) {
 
   /** Add an entry to the activity feed. */
   const log = useCallback((item) => setActivity((list) => [{ id: uid(), time: Date.now(), who: 'me', ...item }, ...list]), [])
-  /** Push a bell notification. */
-  const notify = useCallback((n) => setNotifications((list) => [{ id: uid(), time: Date.now(), unread: true, ...n }, ...list]), [])
+  // The bell is the server's (app/notifications.ts) and team chat is the API's (pages/messages): Phase 14 removed the
+  // theme's in-memory `notifications` / `notify` and `chats` from here.
 
   /* ----- contacts ----- */
   const addContact = useCallback(
@@ -208,14 +207,13 @@ export function AppProvider({ children }) {
       if (stage === 'won') {
         confetti({ y: 0.35 })
         log({ type: 'deal', icon: 'trophy', tone: 'green', title: 'Deal won', body: `${deal.name} closed at ${usd(deal.value)}` })
-        notify({ kind: 'deal', title: 'Deal won', sub: `${deal.name}`, amount: deal.value })
         toast({ title: 'Deal won 🎉', body: `${deal.name} · ${usd(deal.value)}`, icon: 'trophy' })
       } else {
         log({ type: 'deal', icon: stage === 'lost' ? 'close' : 'arrowUpRight', tone: stage === 'lost' ? 'red' : 'amber', title: 'Stage changed', body: `${deal.name} moved to ${label}` })
         toast({ title: `Moved to ${label}`, body: deal.name, icon: 'arrowUpRight', action: { label: 'Undo', run: () => updateDeal(id, { stage: deal.stage }) } })
       }
     },
-    [deals, updateDeal, log, notify, toast],
+    [deals, updateDeal, log, toast],
   )
   const addDealNote = useCallback(
     (id, text) => setDeals((list) => patchById(list, id, (d) => ({ notes: [{ id: uid(), text, time: Date.now(), who: 'me' }, ...d.notes], at: Date.now() }))),
@@ -263,18 +261,34 @@ export function AppProvider({ children }) {
     (plan = 'Pro') => {
       setPremium(true)
       confetti({ y: 0.4, count: 180 })
-      notify({ kind: 'deal', title: `Welcome to ${plan}`, sub: 'Advanced analytics and workflows are unlocked' })
       toast({ title: `You’re on ${plan} now`, body: 'Advanced analytics, forecasting and automations are unlocked.', icon: 'crown' })
     },
-    [notify, toast],
+    [toast],
   )
 
   /* the router sends a signed-out browser to /login */
   const { logout } = auth
   const signOut = useCallback(() => {
     closeModal()
-    void logout()
+    // This device stops getting the person's pushes first, while the session still works (Phase 14).
+    void forgetPushOnSignOut().finally(() => void logout())
   }, [closeModal, logout])
+
+  /* a push notification for another of my salons opens with ?salon=<id>: switch to it, then drop the parameter */
+  const { switchTenant } = auth
+  const sessionTenants = auth.session?.tenants
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const salon = params.get('salon')
+    if (!salon || !tenant) return
+    const clean = () => {
+      params.delete('salon')
+      const q = params.toString()
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`)
+    }
+    if (salon === tenant.id || !sessionTenants?.some((x) => x.id === salon)) return clean()
+    void switchTenant(salon).catch(() => undefined).finally(clean)
+  }, [pathname, tenant, sessionTenants, switchTenant])
   const signIn = replayIntro
 
   /* ----- keyboard: ⌘K palette, ? shortcuts ----- */
@@ -360,16 +374,11 @@ export function AppProvider({ children }) {
       removeEvent,
       meeting,
       setMeeting,
-      notifications,
-      setNotifications,
-      notify,
       activity,
       setActivity,
       log,
       emails,
       setEmails,
-      chats,
-      setChats,
       workflows,
       setWorkflows,
       integrations,
@@ -383,7 +392,7 @@ export function AppProvider({ children }) {
       modal, openModal, closeModal, palette, toasts, toast, dismissToast, team, ownerOf, companies, companyOf, contacts, contactOf,
       addContact, updateContact, removeContacts, deals, addDeal, updateDeal, moveDeal, removeDeals, restoreDeals, addDealNote, tasks,
       addTask, updateTask, removeTasks, restoreTasks, assignments, addAssignment, updateAssignment, removeAssignment, events, addEvent,
-      updateEvent, removeEvent, meeting, notifications, notify, activity, log, emails, chats, workflows, integrations, boards, addBoard,
+      updateEvent, removeEvent, meeting, activity, log, emails, workflows, integrations, boards, addBoard,
       removeBoard,
     ],
   )

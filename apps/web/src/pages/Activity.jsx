@@ -1,135 +1,148 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import Icon from '../components/Icon'
-import { Avatar, Card, CardHead, Chip, CountUp, Empty, PageHead, Progress, SearchInput, Segmented } from '../components/ui'
+import { Avatar, Card, CardHead, CountUp, Empty, PageHead, Progress, SearchInput, Segmented } from '../components/ui'
 import { Bars, MultiRing } from '../components/Charts'
 import { useApp } from '../app/store'
-import { DAYS_LONG, ago, cx, dateLong, sameDay, sum } from '../lib/format'
+import { useServerNotifications } from '../app/notifications'
+import { api } from '../lib/api'
+import { DAYS_LONG, ago, cx, dateLong, hueOf, sameDay, sum } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { downloadCsv } from '../lib/files'
+import { ACTIVITY_STEP, activityQuery } from './activity/data'
 import '../styles/pages/activity.css'
 
+/* The theme's Activity page on GET /activity (Phase 14): the salon's audit trail as deal / contact / email / task /
+   system events, newest first, a page at a time, filtered by type and text on the server. The side cards summarise
+   what has been loaded for today. "Mark all read" clears the bell (GET/POST /notifications, app/notifications.ts). */
+
 const TYPES = [
-  { value: 'deal', label: 'Deals', icon: 'board', color: 'var(--green)' },
-  { value: 'contact', label: 'Contacts', icon: 'user', color: 'var(--accent)' },
-  { value: 'task', label: 'Tasks', icon: 'note', color: 'var(--amber)' },
-  { value: 'email', label: 'Email', icon: 'mail', color: 'var(--blue)' },
-  { value: 'system', label: 'System', icon: 'bolt', color: 'var(--pink)' },
+  { value: 'deal', icon: 'board', color: 'var(--green)' },
+  { value: 'contact', icon: 'user', color: 'var(--accent)' },
+  { value: 'task', icon: 'note', color: 'var(--amber)' },
+  { value: 'email', icon: 'mail', color: 'var(--blue)' },
+  { value: 'system', icon: 'bolt', color: 'var(--pink)' },
 ]
 const TYPE = Object.fromEntries(TYPES.map((t) => [t.value, t]))
-const STEP = 10
+const STEP = ACTIVITY_STEP
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
-/* typical volume per hour, blended with what actually happened today */
 const hourLabel = (h) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`
 
-const dayLabel = (ts, now) => {
-  const d = new Date(ts)
-  const today = new Date(now)
-  const yest = new Date(now - 86400000)
-  if (sameDay(d, today)) return 'Today'
-  if (sameDay(d, yest)) return 'Yesterday'
-  return `${DAYS_LONG[d.getDay()]}, ${dateLong(ts)}`
-}
-
 export default function Activity() {
-  const { activity, notifications, setNotifications, team, ownerOf, prefs, updatePrefs, toast, go } = useApp()
+  const { t } = useTranslation()
+  const { toast } = useApp()
+  const bell = useServerNotifications()
   const now = useNow(15000)
   const [type, setType] = useState('all')
   const [q, setQ] = useState('')
-  const [limit, setLimit] = useState(STEP)
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const id = window.setTimeout(() => setTerm(q), 300)
+    return () => window.clearTimeout(id)
+  }, [q])
 
-  const term = q.trim().toLowerCase()
-  const searched = useMemo(() => activity.filter((a) => !term || `${a.title} ${a.body}`.toLowerCase().includes(term)), [activity, term])
-  const counts = useMemo(() => Object.fromEntries(TYPES.map((t) => [t.value, searched.filter((a) => a.type === t.value).length])), [searched])
-  const filtered = useMemo(() => searched.filter((a) => type === 'all' || a.type === type).sort((a, b) => b.time - a.time), [searched, type])
-  const shown = filtered.slice(0, limit)
+  const feed = useInfiniteQuery({
+    queryKey: ['activity', 'feed', type, term],
+    queryFn: ({ pageParam }) => api(activityQuery({ type, q: term }, pageParam)),
+    initialPageParam: undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+  })
+  const items = useMemo(() => (feed.data?.pages ?? []).flatMap((p) => p.data).map((a) => ({ ...a, time: Date.parse(a.at) })), [feed.data])
 
+  const dayLabel = (ts) => {
+    const d = new Date(ts)
+    if (sameDay(d, new Date(now))) return t('activity.today')
+    if (sameDay(d, new Date(now - 86400000))) return t('activity.yesterday')
+    return `${DAYS_LONG[d.getDay()]}, ${dateLong(ts)}`
+  }
   const groups = []
-  shown.forEach((a) => {
-    const label = dayLabel(a.time, now)
+  items.forEach((a) => {
+    const label = dayLabel(a.time)
     const g = groups[groups.length - 1]
     if (g && g.label === label) g.items.push(a)
     else groups.push({ label, items: [a] })
   })
 
-  /* ---------- today ---------- */
-  const today = activity.filter((a) => sameDay(new Date(a.time), new Date(now)))
-  const byType = Object.fromEntries(TYPES.map((t) => [t.value, today.filter((a) => a.type === t.value).length]))
+  /* ---------- today (from what is loaded) ---------- */
+  const today = items.filter((a) => sameDay(new Date(a.time), new Date(now)))
+  const byType = Object.fromEntries(TYPES.map((x) => [x.value, today.filter((a) => a.type === x.value).length]))
   const rings = [
-    { label: 'Deals moved', value: byType.deal, goal: 4, color: 'var(--green)' },
-    { label: 'Calls & emails', value: byType.email + byType.contact, goal: 8, color: 'var(--blue)' },
-    { label: 'Tasks done', value: byType.task, goal: 5, color: 'var(--amber)' },
+    { label: t('activity.ring.deals'), value: byType.deal, goal: 4, color: 'var(--green)' },
+    { label: t('activity.ring.clients'), value: byType.email + byType.contact, goal: 8, color: 'var(--blue)' },
+    { label: t('activity.ring.tasks'), value: byType.task, goal: 5, color: 'var(--amber)' },
   ]
   const [ring, setRing] = useState(null)
   const hourNow = new Date(now).getHours()
-  const hourly = HOURS.map((h) => ({
-    label: hourLabel(h),
-    v: today.filter((a) => new Date(a.time).getHours() === h).length,
-  }))
+  const hourly = HOURS.map((h) => ({ label: hourLabel(h), v: today.filter((a) => new Date(a.time).getHours() === h).length }))
   const hlHour = Math.max(0, HOURS.indexOf(Math.min(19, Math.max(8, hourNow))))
-
-  const performers = team
-    .map((t) => ({ ...t, actions: t.calls + t.meetings + activity.filter((a) => a.who === t.id).length }))
+  const people = Object.values(
+    items.reduce((acc, a) => {
+      if (a.who) acc[a.who.id] = { id: a.who.id, name: a.who.name, actions: (acc[a.who.id]?.actions ?? 0) + 1 }
+      return acc
+    }, {}),
+  )
     .sort((a, b) => b.actions - a.actions)
     .slice(0, 5)
-  const topActions = performers[0]?.actions || 1
+  const topActions = people[0]?.actions || 1
 
-  const unread = notifications.filter((n) => n.unread).length
   const markAll = () => {
-    setNotifications((l) => l.map((n) => ({ ...n, unread: false })))
-    toast({ title: 'All caught up', body: `${unread} notification${unread === 1 ? '' : 's'} marked as read`, icon: 'checkCircle' })
+    bell.read()
+    toast({ title: t('activity.caughtUp'), body: t('activity.markedRead', { count: bell.unread }), icon: 'checkCircle' })
   }
   const exportFeed = () => {
-    downloadCsv(`salon-activity-${new Date(now).toISOString().slice(0, 10)}`, filtered, [
-      { label: 'When', get: (a) => new Date(a.time).toISOString().replace('T', ' ').slice(0, 16) },
-      { label: 'Type', get: (a) => TYPE[a.type]?.label ?? a.type },
-      { label: 'Title', get: (a) => a.title },
-      { label: 'Details', get: (a) => a.body },
-      { label: 'By', get: (a) => (a.who ? ownerOf(a.who).name : 'Automation') },
+    downloadCsv(`salon-activity-${new Date(now).toISOString().slice(0, 10)}`, items, [
+      { label: t('activity.col.when'), get: (a) => a.at.replace('T', ' ').slice(0, 16) },
+      { label: t('activity.col.type'), get: (a) => t(`activity.type.${a.type}`) },
+      { label: t('activity.col.title'), get: (a) => a.title },
+      { label: t('activity.col.details'), get: (a) => a.body },
+      { label: t('activity.col.by'), get: (a) => a.who?.name ?? t('activity.automation') },
     ])
-    toast({ title: 'Activity exported', body: `${filtered.length} events saved as CSV`, icon: 'download' })
+    toast({ title: t('activity.exported'), body: t('activity.exportedBody', { count: items.length }), icon: 'download' })
   }
-  const pick = (setter) => (v) => {
-    setter(v)
-    setLimit(STEP)
-  }
-
-  const filters = [{ value: 'all', label: 'All', count: searched.length }, ...TYPES.map((t) => ({ value: t.value, label: t.label, count: counts[t.value] }))]
+  const filters = [{ value: 'all', label: t('activity.type.all') }, ...TYPES.map((x) => ({ value: x.value, label: t(`activity.type.${x.value}`) }))]
 
   return (
     <div className="activity">
-      <PageHead title="Activity" sub="Everything that happened across your pipeline, inbox and team — as it happens.">
-        <button type="button" className="btn outline" onClick={exportFeed}>
-          <Icon name="download" size={17} /> Export
+      <PageHead title={t('activity.title')} sub={t('activity.sub')}>
+        <button type="button" className="btn outline" onClick={exportFeed} disabled={!items.length}>
+          <Icon name="download" size={17} /> {t('activity.export')}
         </button>
-        <button type="button" className="btn accent" onClick={markAll} disabled={!unread}>
-          <Icon name="checkCircle" size={17} /> Mark all read{unread ? ` (${unread})` : ''}
+        <button type="button" className="btn accent" onClick={markAll} disabled={!bell.unread}>
+          <Icon name="checkCircle" size={17} /> {t('activity.markAll')}
+          {bell.unread ? ` (${bell.unread})` : ''}
         </button>
       </PageHead>
 
       <div className="ac-layout">
         <Card className="ac-feed" d={140}>
-          <CardHead title="Timeline" sub={`${filtered.length} event${filtered.length === 1 ? '' : 's'}`}>
-            <button
-              type="button"
-              className={cx('live-pill', prefs.live && 'on')}
-              onClick={() => updatePrefs({ live: !prefs.live })}
-              aria-pressed={prefs.live}
-              data-tip={prefs.live ? 'Pause live updates' : 'Resume live updates'}
-            >
-              <i />
-              {prefs.live ? 'Live' : 'Paused'}
-              <Icon name={prefs.live ? 'pause' : 'play'} size={13} stroke={2.4} />
-            </button>
-          </CardHead>
+          <CardHead title={t('activity.timeline')} sub={t('activity.events', { count: items.length })} />
 
           <div className="ac-tools rv" style={{ '--i': 1 }}>
-            <SearchInput value={q} onChange={pick(setQ)} placeholder="Search activity…" />
+            <SearchInput value={q} onChange={setQ} placeholder={t('activity.search')} />
             <div className="ac-filter">
-              <Segmented size="sm" items={filters} value={type} onChange={pick(setType)} label="Filter activity" />
+              <Segmented size="sm" items={filters} value={type} onChange={setType} label={t('activity.filterLabel')} />
             </div>
           </div>
 
-          {groups.length ? (
+          {feed.isError ? (
+            <Empty
+              icon="info"
+              title={t('activity.loadFailed')}
+              body={feed.error.message}
+              action={
+                <button type="button" className="btn outline" onClick={() => void feed.refetch()}>
+                  {t('activity.retry')}
+                </button>
+              }
+            />
+          ) : feed.isPending ? (
+            <div className="page-loader" aria-label={t('activity.loading')}>
+              <span />
+              <span />
+              <span />
+            </div>
+          ) : groups.length ? (
             <div className="tl" key={`${type}-${term}`}>
               {groups.map((g) => (
                 <section key={g.label} className="tl-group">
@@ -139,38 +152,35 @@ export default function Activity() {
                   </h5>
                   <ul>
                     {g.items.map((a, i) => {
-                      const t = TYPE[a.type] ?? TYPE.system
-                      const who = a.who ? ownerOf(a.who) : null
-                      const fresh = a.fresh && now - a.time < 120000
+                      const look = TYPE[a.type] ?? TYPE.system
                       return (
-                        <li key={a.id} className={cx('tl-item', fresh && 'fresh')} style={{ '--i': i, '--tc': t.color }}>
+                        <li key={a.id} className="tl-item" style={{ '--i': i, '--tc': look.color }}>
                           <span className={cx('tl-ic', a.tone)}>
                             <Icon name={a.icon} size={17} />
                           </span>
                           <div className="tl-body">
                             <div className="tl-top">
                               <strong>{a.title}</strong>
-                              {fresh ? <Chip tone="accent" className="sm tl-new">New</Chip> : null}
-                              <time dateTime={new Date(a.time).toISOString()}>{ago(a.time, now)}</time>
+                              <time dateTime={a.at}>{ago(a.time, now)}</time>
                             </div>
-                            <p>{a.body}</p>
+                            {a.body ? <p>{a.body}</p> : null}
                             <div className="tl-meta">
-                              {who ? (
+                              {a.who ? (
                                 <span className="tl-who">
-                                  <Avatar name={who.name} hue={who.hue} size={22} />
-                                  {who.id === 'me' ? 'You' : who.name}
+                                  <Avatar name={a.who.name} hue={hueOf(a.who.id)} size={22} />
+                                  {a.who.name}
                                 </span>
                               ) : (
                                 <span className="tl-who auto">
                                   <span className="tl-bot">
                                     <Icon name="bolt" size={12} stroke={2.2} />
                                   </span>
-                                  Automation
+                                  {t('activity.automation')}
                                 </span>
                               )}
                               <span className="tl-type">
-                                <i style={{ background: t.color }} />
-                                {t.label}
+                                <i style={{ background: look.color }} />
+                                {t(`activity.type.${a.type}`)}
                               </span>
                             </div>
                           </div>
@@ -182,21 +192,21 @@ export default function Activity() {
               ))}
             </div>
           ) : (
-            <Empty icon="bell" title="Nothing here yet" body={term ? `No activity matches “${q}”.` : 'New events will appear as they happen.'} />
+            <Empty icon="bell" title={t('activity.empty')} body={term ? t('activity.noMatch', { q: term }) : t('activity.emptyBody')} />
           )}
 
-          {filtered.length > limit ? (
-            <button type="button" className="ac-more" onClick={() => setLimit((l) => l + STEP)}>
-              Load {Math.min(STEP, filtered.length - limit)} more <Icon name="chevDown" size={16} />
+          {feed.hasNextPage ? (
+            <button type="button" className="ac-more" disabled={feed.isFetchingNextPage} onClick={() => void feed.fetchNextPage()}>
+              {t('activity.loadMore')} <Icon name="chevDown" size={16} />
             </button>
-          ) : filtered.length > STEP ? (
-            <p className="ac-end">You’ve reached the beginning ✨</p>
+          ) : items.length > STEP ? (
+            <p className="ac-end">{t('activity.end')}</p>
           ) : null}
         </Card>
 
         <aside className="ac-side">
           <Card className="ac-glance" d={220}>
-            <CardHead title="Today at a glance" sub={`${today.length} events so far`} />
+            <CardHead title={t('activity.glance')} sub={t('activity.events', { count: today.length })} />
             <div className="gl-body">
               <div className="gl-rings rv" style={{ '--i': 1 }}>
                 <MultiRing items={rings} size={150} stroke={12} gap={5} active={ring} onActive={setRing} />
@@ -204,7 +214,7 @@ export default function Activity() {
                   <strong>
                     <CountUp value={ring != null ? rings[ring].value : today.length} duration={600} />
                   </strong>
-                  <small>{ring != null ? rings[ring].label : 'events'}</small>
+                  <small>{ring != null ? rings[ring].label : t('activity.eventsWord')}</small>
                 </span>
               </div>
               <ul className="gl-list">
@@ -221,46 +231,46 @@ export default function Activity() {
               </ul>
             </div>
             <div className="gl-types rv" style={{ '--i': 3 }}>
-              {TYPES.map((t) => (
-                <button key={t.value} type="button" className={cx('gl-type', type === t.value && 'on')} onClick={() => pick(setType)(type === t.value ? 'all' : t.value)} style={{ '--tc': t.color }}>
-                  <Icon name={t.icon} size={15} />
-                  <b>{byType[t.value]}</b>
-                  <small>{t.label}</small>
+              {TYPES.map((x) => (
+                <button key={x.value} type="button" className={cx('gl-type', type === x.value && 'on')} onClick={() => setType(type === x.value ? 'all' : x.value)} style={{ '--tc': x.color }}>
+                  <Icon name={x.icon} size={15} />
+                  <b>{byType[x.value]}</b>
+                  <small>{t(`activity.type.${x.value}`)}</small>
                 </button>
               ))}
             </div>
           </Card>
 
           <Card className="ac-hours" d={300}>
-            <CardHead title="Activity by hour" sub={`Today · ${sum(hourly.map((h) => h.v))} touches`} />
+            <CardHead title={t('activity.byHour')} sub={t('activity.touches', { count: sum(hourly.map((h) => h.v)) })} />
             <div className="rv" style={{ '--i': 1 }}>
-              <Bars data={hourly} height={150} highlight={hlHour} format={(v) => `${v} events`} />
+              <Bars data={hourly} height={150} highlight={hlHour} format={(v) => t('activity.events', { count: v })} />
             </div>
           </Card>
 
           <Card className="ac-top" d={380}>
-            <CardHead title="Top performers" sub="Calls, meetings and updates">
-              <button type="button" className="link-btn" onClick={() => go('analytics')}>
-                Leaderboard <Icon name="arrowRight" size={14} />
-              </button>
-            </CardHead>
-            <ol className="tp-list">
-              {performers.map((p, i) => (
-                <li key={p.id} style={{ '--i': i }}>
-                  <span className="tp-rank">{i + 1}</span>
-                  <Avatar name={p.name} hue={p.hue} size={36} online={p.online} />
-                  <div className="tp-main">
-                    <div className="tp-top">
-                      <strong>{p.id === 'me' ? 'You' : p.name}</strong>
-                      <b>
-                        <CountUp value={p.actions} delay={500 + i * 80} />
-                      </b>
+            <CardHead title={t('activity.mostActive')} sub={t('activity.mostActiveSub')} />
+            {people.length ? (
+              <ol className="tp-list">
+                {people.map((p, i) => (
+                  <li key={p.id} style={{ '--i': i }}>
+                    <span className="tp-rank">{i + 1}</span>
+                    <Avatar name={p.name} hue={hueOf(p.id)} size={36} />
+                    <div className="tp-main">
+                      <div className="tp-top">
+                        <strong>{p.name}</strong>
+                        <b>
+                          <CountUp value={p.actions} delay={500 + i * 80} />
+                        </b>
+                      </div>
+                      <Progress value={(p.actions / topActions) * 100} color={i === 0 ? 'var(--accent)' : 'var(--accent-2)'} thin />
                     </div>
-                    <Progress value={(p.actions / topActions) * 100} color={i === 0 ? 'var(--accent)' : 'var(--accent-2)'} thin />
-                  </div>
-                </li>
-              ))}
-            </ol>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <Empty icon="users" title={t('activity.nobodyYet')} />
+            )}
           </Card>
         </aside>
       </div>

@@ -1,69 +1,78 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Icon from '../components/Icon'
-import { AvatarStack, Card, Checkbox, Chip, CountUp, Empty, Menu, PageHead, Priority, Progress, Ring, SearchInput, Segmented, Select } from '../components/ui'
+import { Avatar, Card, Checkbox, Chip, CountUp, Empty, Menu, PageHead, Priority, Progress, Ring, SearchInput, Segmented, Select } from '../components/ui'
 import { useApp } from '../app/store'
-import { TASK_STATUSES } from '../data/config'
-import { cx, dateShort, duration, sameDay, startOfDay, until, addDays } from '../lib/format'
+import { useAuth } from '../app/auth'
+import { api } from '../lib/api'
+import { cx, hueOf } from '../lib/format'
 import { useNow } from '../lib/hooks'
+import { TASK_STATUSES } from '../data/config'
+import { usePeople } from './leads/data'
+import { byUrgency, fetchTasks, LIST_CAP, salonDateShort, salonUntil, salonZone, STATUS_ICON, STATUS_TONE, TASKS_KEY, taskTest, THEME_PRIORITY } from './tasks/data'
 import '../styles/pages/tasks.css'
 
-const statusOf = (id) => TASK_STATUSES.find((s) => s.id === id) ?? TASK_STATUSES[0]
-const STATUS_ICON = { todo: 'note', progress: 'clock', review: 'eye', done: 'checkCircle' }
-const STATUS_TONE = { todo: 'muted', progress: 'accent', review: 'amber', done: 'green' }
-const PRI_RANK = { high: 0, medium: 1, low: 2 }
+/* The theme's Tasks page on GET /tasks (Phase 14): To do / In progress / Done (the API's todo / doing / done), one
+   assignee, priority low / normal / high / urgent, a due date. Moving a card or ticking it is PATCH /tasks/:id; the
+   API keeps completed_at in step. Owners and managers see every task; others what is assigned to or made by them. */
 
-const VIEWS = [
-  { value: 'board', label: 'Board', icon: 'board' },
-  { value: 'list', label: 'List', icon: 'list' },
+const VIEWS = (t) => [
+  { value: 'board', label: t('tasks.viewBoard'), icon: 'board' },
+  { value: 'list', label: t('tasks.viewList'), icon: 'list' },
 ]
 
-/** Shared task actions: move with undo, complete, bump progress, delete with undo. */
+/** Shared task actions: move, complete / reopen, edit, delete. */
 function useTaskActions() {
-  const { updateTask, removeTasks, restoreTasks, toast, log } = useApp()
-  const move = (t, status) => {
-    if (t.status === status) return
-    const prev = { status: t.status, progress: t.progress }
-    const patch = status === 'done' ? { status, progress: 100 } : { status, progress: t.status === 'done' ? Math.min(t.progress, 90) : t.progress }
-    updateTask(t.id, patch)
-    if (status === 'done') log({ type: 'task', icon: 'check', tone: 'green', title: 'Task completed', body: t.title })
-    toast({
-      title: status === 'done' ? 'Task completed' : `Moved to ${statusOf(status).label}`,
-      body: t.title,
-      icon: status === 'done' ? 'checkCircle' : 'arrowRight',
-      action: { label: 'Undo', run: () => updateTask(t.id, prev) },
-    })
-  }
-  const complete = (t) => move(t, t.status === 'done' ? 'progress' : 'done')
-  const bump = (t) => {
-    const next = Math.min(100, t.progress + 25)
-    if (next >= 100) move(t, 'done')
-    else {
-      updateTask(t.id, { progress: next, status: t.status === 'todo' ? 'progress' : t.status })
-      toast({ title: `Progress ${next}%`, body: t.title, icon: 'trend' })
-    }
-  }
-  const remove = (t) => {
-    removeTasks([t.id])
-    toast({ title: 'Task deleted', body: t.title, icon: 'trash', tone: 'danger', action: { label: 'Undo', run: () => restoreTasks([t]) } })
-  }
-  const menu = (t) => [
-    ...(t.status !== 'done' ? [{ label: 'Add 25% progress', icon: 'trend', run: () => bump(t) }] : []),
-    ...TASK_STATUSES.filter((s) => s.id !== t.status).map((s) => ({ label: `Move to ${s.label}`, icon: STATUS_ICON[s.id], run: () => move(t, s.id) })),
+  const { t } = useTranslation()
+  const { toast, openModal } = useApp()
+  const qc = useQueryClient()
+  const settle = () => void qc.invalidateQueries({ queryKey: TASKS_KEY })
+  const fail = (err) => toast({ title: t('tasks.toast.failed'), body: err.message, icon: 'info', tone: 'danger' })
+  const patch = useMutation({
+    mutationFn: ({ task, status }) => api(`/tasks/${task.id}`, { method: 'PATCH', body: { status } }),
+    onMutate: async ({ task, status }) => {
+      await qc.cancelQueries({ queryKey: TASKS_KEY })
+      qc.setQueriesData({ queryKey: [...TASKS_KEY, 'list'] }, (old) => (old?.data ? { ...old, data: old.data.map((x) => (x.id === task.id ? { ...x, status } : x)) } : old))
+    },
+    onSuccess: (_r, { task, status }) =>
+      toast({ title: status === 'done' ? t('tasks.toast.completed') : t('tasks.toast.moved', { status: t(`tasks.status.${status}`) }), body: task.title, icon: status === 'done' ? 'checkCircle' : 'arrowRight', action: { label: t('tasks.undo'), run: () => patch.mutate({ task: { ...task, status }, status: task.status }) } }),
+    onError: fail,
+    onSettled: settle,
+  })
+  const remove = useMutation({
+    mutationFn: (task) => api(`/tasks/${task.id}`, { method: 'DELETE' }),
+    onSuccess: (_r, task) => toast({ title: t('tasks.toast.deleted'), body: task.title, icon: 'trash', tone: 'danger' }),
+    onError: fail,
+    onSettled: settle,
+  })
+  const move = (task, status) => task.status !== status && patch.mutate({ task, status })
+  const complete = (task) => move(task, task.status === 'done' ? 'todo' : 'done')
+  const menu = (task) => [
+    { label: t('tasks.edit'), icon: 'edit', run: () => openModal('task', { task }) },
+    ...TASK_STATUSES.filter((s) => s.id !== task.status).map((s) => ({ label: t('tasks.moveTo', { status: t(`tasks.status.${s.id}`) }), icon: STATUS_ICON[s.id], run: () => move(task, s.id) })),
     'divider',
-    { label: 'Delete', icon: 'trash', tone: 'danger', run: () => remove(t) },
+    { label: t('tasks.delete'), icon: 'trash', tone: 'danger', run: () => window.confirm(t('tasks.confirmDelete', { title: task.title })) && remove.mutate(task) },
   ]
   return { move, complete, menu }
 }
 
+/** The salon's time zone: "today", "overdue" and due dates on this page are the salon's, not the browser's. */
+function useTz() {
+  return salonZone(useAuth().session)
+}
+
 /* ---------------- summary ---------------- */
 function Summary({ tasks, now }) {
+  const { t } = useTranslation()
+  const tz = useTz()
   const total = tasks.length || 1
-  const done = tasks.filter((t) => t.status === 'done').length
-  const today = tasks.filter((t) => t.status !== 'done' && sameDay(new Date(t.due), new Date(now))).length
-  const overdue = tasks.filter((t) => t.status !== 'done' && t.due < now).length
+  const done = tasks.filter((x) => x.status === 'done').length
+  const today = tasks.filter((x) => x.status !== 'done' && taskTest('today', now, tz)(x)).length
+  const overdue = tasks.filter(taskTest('overdue', now, tz)).length
   const stats = [
-    ...TASK_STATUSES.filter((s) => s.id !== 'done').map((s) => ({ id: s.id, label: s.label, icon: STATUS_ICON[s.id], color: s.color, value: tasks.filter((t) => t.status === s.id).length })),
-    { id: 'overdue', label: 'Overdue', icon: 'flag', color: 'var(--red)', value: overdue },
+    ...TASK_STATUSES.filter((s) => s.id !== 'done').map((s) => ({ id: s.id, label: t(`tasks.status.${s.id}`), icon: STATUS_ICON[s.id], color: s.color, value: tasks.filter((x) => x.status === s.id).length })),
+    { id: 'overdue', label: t('tasks.filter.overdue'), icon: 'flag', color: 'var(--red)', value: overdue },
   ]
   return (
     <section className="tsum">
@@ -74,13 +83,11 @@ function Summary({ tasks, now }) {
           </strong>
         </Ring>
         <div className="rv" style={{ '--i': 0 }}>
-          <span className="eyebrow">Overall progress</span>
-          <h3>
-            {done} of {tasks.length} tasks done
-          </h3>
+          <span className="eyebrow">{t('tasks.overall')}</span>
+          <h3>{t('tasks.doneOf', { done, count: tasks.length })}</h3>
           <p>
-            {today ? `${today} due today` : 'Nothing else due today'}
-            {overdue ? ` · ${overdue} overdue` : ''}
+            {today ? t('tasks.dueToday', { count: today }) : t('tasks.nothingToday')}
+            {overdue ? ` · ${t('tasks.overdueCount', { count: overdue })}` : ''}
           </p>
         </div>
       </Card>
@@ -102,65 +109,72 @@ function Summary({ tasks, now }) {
   )
 }
 
+function DueLine({ task, now }) {
+  const { t, i18n } = useTranslation()
+  const tz = useTz()
+  if (!task.dueAt) return t('tasks.noDue')
+  const at = Date.parse(task.dueAt)
+  return task.status === 'done' ? t('tasks.doneOn', { date: salonDateShort(at, tz, i18n.resolvedLanguage) }) : `${salonUntil(at, now, tz)} · ${salonDateShort(at, tz, i18n.resolvedLanguage)}`
+}
+
 /* ---------------- a task on the board ---------------- */
-function TaskCard({ t, i, now, hl, isNew, dragging, onDragStart, onDragEnd, actions }) {
-  const done = t.status === 'done'
-  const late = !done && t.due < now
+function TaskCard({ task, i, now, hl, dragging, onDragStart, onDragEnd, actions }) {
+  const { t } = useTranslation()
+  const tz = useTz()
+  const done = task.status === 'done'
+  const late = taskTest('overdue', now, tz)(task)
+  const link = task.leadName ?? task.clientName
   return (
     <article
-      id={`task-${t.id}`}
-      className={cx('tcard', done && 'done', hl && 'hl', isNew && 'is-new', dragging && 'is-drag')}
+      id={`task-${task.id}`}
+      className={cx('tcard', done && 'done', hl && 'hl', dragging && 'is-drag')}
       style={{ '--i': i }}
       draggable
       tabIndex={0}
-      aria-label={t.title}
+      aria-label={task.title}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('text/plain', t.id)
-        onDragStart(t.id)
+        e.dataTransfer.setData('text/plain', task.id)
+        onDragStart(task.id)
       }}
       onDragEnd={onDragEnd}
     >
       <div className="tcard-top">
-        <Chip tone="muted" className="sm">
-          #{t.tag}
-        </Chip>
-        <Priority value={t.priority} />
+        {task.priority === 'urgent' ? (
+          <Chip tone="red" className="sm">
+            {t('tasks.priority.urgent')}
+          </Chip>
+        ) : (
+          <Priority value={THEME_PRIORITY[task.priority]} />
+        )}
         <span className="grow" />
-        <Menu icon="dotsV" size={18} label={`Actions for ${t.title}`} items={actions.menu(t)} />
+        <Menu icon="dotsV" size={18} label={t('tasks.actionsFor', { title: task.title })} items={actions.menu(task)} />
       </div>
       <div className="tcard-title">
-        <Checkbox checked={done} onChange={() => actions.complete(t)} label={done ? `Reopen ${t.title}` : `Complete ${t.title}`} />
-        <strong>{t.title}</strong>
+        <Checkbox checked={done} onChange={() => actions.complete(task)} label={done ? t('tasks.reopen', { title: task.title }) : t('tasks.complete', { title: task.title })} />
+        <strong>{task.title}</strong>
       </div>
       <div className={cx('tcard-due', late && 'late')}>
         <Icon name={late ? 'flag' : 'calendar'} size={13} />
-        {done ? `Done · ${dateShort(t.due)}` : `${until(t.due, now)} · ${dateShort(t.due)}`}
-        <span className="tcard-est">
-          <Icon name="clock" size={13} /> {duration(t.mins)}
-        </span>
-      </div>
-      <div className="tcard-prog">
-        <Progress value={t.progress} color={done ? 'var(--green)' : t.progress >= 60 ? 'var(--accent)' : 'var(--accent-2)'} thin />
-        <span>{t.progress}%</span>
+        <DueLine task={task} now={now} />
       </div>
       <div className="tcard-foot">
-        <AvatarStack ids={t.assignees} size={26} max={3} />
-        <span className="tcard-counts">
-          <span>
-            <Icon name="comment" size={13} /> {t.comments}
+        {task.assigneeName ? <Avatar name={task.assigneeName} hue={hueOf(task.assigneeUserId ?? '')} size={26} /> : <small>{t('tasks.nobody')}</small>}
+        {link ? (
+          <span className="tcard-counts">
+            <span>
+              <Icon name={task.leadName ? 'board' : 'user'} size={13} /> {link}
+            </span>
           </span>
-          <span>
-            <Icon name="paperclip" size={13} /> {t.files}
-          </span>
-        </span>
+        ) : null}
       </div>
     </article>
   )
 }
 
-function Board({ rows, now, hl, initial, actions }) {
-  const { tasks, openModal } = useApp()
+function Board({ rows, now, hl, actions }) {
+  const { t } = useTranslation()
+  const { openModal } = useApp()
   const [drag, setDrag] = useState(null)
   const [over, setOver] = useState(null)
   const end = () => {
@@ -170,7 +184,8 @@ function Board({ rows, now, hl, initial, actions }) {
   return (
     <div className="tboard">
       {TASK_STATUSES.map((s, ci) => {
-        const items = rows.filter((t) => t.status === s.id)
+        const items = rows.filter((x) => x.status === s.id)
+        const label = t(`tasks.status.${s.id}`)
         return (
           <Card
             key={s.id}
@@ -190,34 +205,34 @@ function Board({ rows, now, hl, initial, actions }) {
               e.preventDefault()
               const id = e.dataTransfer.getData('text/plain') || drag
               end()
-              const t = tasks.find((x) => x.id === id)
-              if (t) actions.move(t, s.id)
+              const task = rows.find((x) => x.id === id)
+              if (task) actions.move(task, s.id)
             }}
           >
             <header className="tcol-head rv" style={{ '--i': 0 }}>
               <span className="tcol-name">
                 <i />
-                {s.label}
+                {label}
                 <em>{items.length}</em>
               </span>
-              <button type="button" className="icon-btn sm" onClick={() => openModal('task', { status: s.id })} aria-label={`Add task to ${s.label}`} data-tip="Add task">
+              <button type="button" className="icon-btn sm" onClick={() => openModal('task', { status: s.id })} aria-label={t('tasks.addTo', { status: label })} data-tip={t('tasks.add')}>
                 <Icon name="plus" size={16} stroke={2.4} />
               </button>
             </header>
             <div className="tcol-body">
-              {items.map((t, i) => (
-                <TaskCard key={t.id} t={t} i={i} now={now} hl={hl === t.id} isNew={!initial.has(t.id)} dragging={drag === t.id} onDragStart={setDrag} onDragEnd={end} actions={actions} />
+              {items.map((x, i) => (
+                <TaskCard key={x.id} task={x} i={i} now={now} hl={hl === x.id} dragging={drag === x.id} onDragStart={setDrag} onDragEnd={end} actions={actions} />
               ))}
               {!items.length ? (
                 <div className="tcol-empty">
                   <Icon name={STATUS_ICON[s.id]} size={18} />
-                  {drag ? 'Drop here' : 'No tasks here'}
+                  {drag ? t('tasks.dropHere') : t('tasks.columnEmpty')}
                 </div>
               ) : null}
-              {drag && over === s.id && items.length ? <div className="tcol-drop">Drop to move to {s.label}</div> : null}
+              {drag && over === s.id && items.length ? <div className="tcol-drop">{t('tasks.dropTo', { status: label })}</div> : null}
             </div>
             <button type="button" className="tcol-add" onClick={() => openModal('task', { status: s.id })}>
-              <Icon name="plus" size={15} stroke={2.4} /> Add task
+              <Icon name="plus" size={15} stroke={2.4} /> {t('tasks.add')}
             </button>
           </Card>
         )
@@ -227,10 +242,12 @@ function Board({ rows, now, hl, initial, actions }) {
 }
 
 function List({ rows, now, hl, actions }) {
+  const { t } = useTranslation()
+  const tz = useTz()
   if (!rows.length) {
     return (
       <Card className="tlist" d={300}>
-        <Empty icon="checkCircle" title="No tasks match" body="Try another filter, or add a new task." />
+        <Empty icon="checkCircle" title={t('tasks.noMatch')} body={t('tasks.noMatchBody')} />
       </Card>
     )
   }
@@ -241,55 +258,41 @@ function List({ rows, now, hl, actions }) {
           <thead>
             <tr>
               <th className="col-check" />
-              <th>Task</th>
-              <th>Status</th>
-              <th className="hide-sm">Priority</th>
-              <th>Due</th>
-              <th className="hide-md">Progress</th>
-              <th className="hide-sm">Assignees</th>
+              <th>{t('tasks.field.title')}</th>
+              <th>{t('tasks.field.status')}</th>
+              <th className="hide-sm">{t('tasks.field.priority')}</th>
+              <th>{t('tasks.field.due')}</th>
+              <th className="hide-sm">{t('tasks.field.assignee')}</th>
               <th className="col-menu" />
             </tr>
           </thead>
           <tbody>
-            {rows.map((t, i) => {
-              const done = t.status === 'done'
-              const late = !done && t.due < now
+            {rows.map((x, i) => {
+              const done = x.status === 'done'
+              const late = taskTest('overdue', now, tz)(x)
               return (
-                <tr key={t.id} id={`task-${t.id}`} className={cx(done && 'is-done', hl === t.id && 'hl')} style={{ '--i': i }}>
+                <tr key={x.id} id={`task-${x.id}`} className={cx(done && 'is-done', hl === x.id && 'hl')} style={{ '--i': i }}>
                   <td className="col-check">
-                    <Checkbox checked={done} onChange={() => actions.complete(t)} label={done ? `Reopen ${t.title}` : `Complete ${t.title}`} />
+                    <Checkbox checked={done} onChange={() => actions.complete(x)} label={done ? t('tasks.reopen', { title: x.title }) : t('tasks.complete', { title: x.title })} />
                   </td>
                   <td>
                     <span className="tl-title">
-                      <strong>{t.title}</strong>
-                      <small>
-                        #{t.tag} · {duration(t.mins)}
-                      </small>
+                      <strong>{x.title}</strong>
+                      <small>{x.leadName ?? x.clientName ?? ''}</small>
                     </span>
                   </td>
                   <td>
-                    <Chip tone={STATUS_TONE[t.status]} dot>
-                      {statusOf(t.status).label}
+                    <Chip tone={STATUS_TONE[x.status]} dot>
+                      {t(`tasks.status.${x.status}`)}
                     </Chip>
                   </td>
-                  <td className="hide-sm">
-                    <Priority value={t.priority} />
-                  </td>
+                  <td className="hide-sm">{x.priority === 'urgent' ? <Chip tone="red">{t('tasks.priority.urgent')}</Chip> : <Priority value={THEME_PRIORITY[x.priority]} />}</td>
                   <td className={cx('tl-due', late && 'late')}>
-                    {done ? dateShort(t.due) : until(t.due, now)}
-                    <small>{dateShort(t.due)}</small>
+                    <DueLine task={x} now={now} />
                   </td>
-                  <td className="hide-md">
-                    <span className="tl-prog">
-                      <Progress value={t.progress} color={done ? 'var(--green)' : undefined} thin />
-                      <b>{t.progress}%</b>
-                    </span>
-                  </td>
-                  <td className="hide-sm">
-                    <AvatarStack ids={t.assignees} size={26} max={3} />
-                  </td>
+                  <td className="hide-sm">{x.assigneeName ? <Avatar name={x.assigneeName} hue={hueOf(x.assigneeUserId ?? '')} size={26} /> : '—'}</td>
                   <td className="col-menu">
-                    <Menu icon="dotsV" size={18} label={`Actions for ${t.title}`} items={actions.menu(t)} />
+                    <Menu icon="dotsV" size={18} label={t('tasks.actionsFor', { title: x.title })} items={actions.menu(x)} />
                   </td>
                 </tr>
               )
@@ -305,81 +308,117 @@ function List({ rows, now, hl, actions }) {
    Page
    ============================================================ */
 export default function Tasks({ param }) {
-  const { tasks, team, openModal } = useApp()
+  const { t } = useTranslation()
+  const { openModal } = useApp()
   const now = useNow(60000)
   const actions = useTaskActions()
+  const people = usePeople()
   const [view, setView] = useState('board')
   const [filter, setFilter] = useState('all')
   const [priority, setPriority] = useState('all')
   const [who, setWho] = useState('all')
   const [q, setQ] = useState('')
-  const [initial] = useState(() => new Set(tasks.map((t) => t.id)))
+  const tz = useTz()
+  // Every task (following the list's cursor; open ones first so done ones never crowd them out), up to a safety cap.
+  const list = useQuery({ queryKey: [...TASKS_KEY, 'list'], queryFn: () => fetchTasks((p) => api(p)) })
+  // A /tasks/<id> link to a task not in the list (past the cap) is read on its own.
+  const missing = Boolean(param && list.data && !list.data.data.some((x) => x.id === param))
+  const linked = useQuery({ queryKey: [...TASKS_KEY, 'one', param], queryFn: () => api(`/tasks/${param}`), enabled: missing, retry: false })
+  const tasks = useMemo(() => {
+    const all = list.data?.data ?? []
+    return missing && linked.data ? [...all, linked.data] : all
+  }, [list.data, missing, linked.data])
 
-  /* #/tasks/t4 scrolls to and highlights that task */
+  /* /tasks/<id> scrolls to and highlights that task (notices and search link here) */
   useEffect(() => {
-    if (!param) return undefined
-    const t = window.setTimeout(() => document.getElementById(`task-${param}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 900)
-    return () => window.clearTimeout(t)
-  }, [param])
+    if (!param || !tasks.some((x) => x.id === param)) return undefined
+    const id = window.setTimeout(() => document.getElementById(`task-${param}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 600)
+    return () => window.clearTimeout(id)
+  }, [param, tasks])
 
-  const tomorrow = addDays(startOfDay(new Date(now)), 1).getTime()
-  const tests = useMemo(
-    () => ({
-      all: () => true,
-      today: (t) => sameDay(new Date(t.due), new Date(now)),
-      upcoming: (t) => t.status !== 'done' && t.due >= tomorrow,
-      overdue: (t) => t.status !== 'done' && t.due < now,
-      done: (t) => t.status === 'done',
-    }),
-    [now, tomorrow],
-  )
   const term = q.trim().toLowerCase()
   const base = tasks
-    .filter((t) => priority === 'all' || t.priority === priority)
-    .filter((t) => who === 'all' || t.assignees.includes(who))
-    .filter((t) => !term || t.title.toLowerCase().includes(term) || t.tag.toLowerCase().includes(term))
-  const rows = base.filter(tests[filter]).sort((a, b) => PRI_RANK[a.priority] - PRI_RANK[b.priority] || a.due - b.due)
-  const count = (k) => base.filter(tests[k]).length
-  const FILTERS = [
-    { value: 'all', label: 'All', count: count('all') },
-    { value: 'today', label: 'Today', count: count('today') },
-    { value: 'upcoming', label: 'Upcoming', count: count('upcoming') },
-    { value: 'overdue', label: 'Overdue', count: count('overdue') },
-    { value: 'done', label: 'Done', count: count('done') },
-  ]
+    .filter((x) => priority === 'all' || x.priority === priority)
+    .filter((x) => who === 'all' || (who === 'none' ? !x.assigneeUserId : x.assigneeUserId === who))
+    .filter((x) => !term || x.title.toLowerCase().includes(term) || (x.description ?? '').toLowerCase().includes(term))
+  const rows = base.filter(taskTest(filter, now, tz)).sort(byUrgency)
+  const count = (k) => base.filter(taskTest(k, now, tz)).length
+  const FILTERS = ['all', 'today', 'upcoming', 'overdue', 'done'].map((k) => ({ value: k, label: t(`tasks.filter.${k}`), count: count(k) }))
 
   return (
     <div className="tasks-page">
-      <PageHead title="Tasks" eyebrow="Follow-ups" sub="Plan the day, drag work across the board and never miss a follow-up.">
-        <Segmented iconOnly items={VIEWS} value={view} onChange={setView} label="Task view" />
+      <PageHead title={t('tasks.title')} eyebrow={t('tasks.eyebrow')} sub={t('tasks.sub')}>
+        <Segmented iconOnly items={VIEWS(t)} value={view} onChange={setView} label={t('tasks.viewLabel')} />
         <button type="button" className="btn accent" onClick={() => openModal('task')}>
-          <Icon name="plus" size={17} stroke={2.4} /> New task
+          <Icon name="plus" size={17} stroke={2.4} /> {t('tasks.new')}
         </button>
       </PageHead>
 
       <Summary tasks={tasks} now={now} />
+      {list.data?.capped ? (
+        <p className="muted tasks-capped" role="status">
+          {t('tasks.capped', { count: LIST_CAP })}
+        </p>
+      ) : null}
 
       <div className="toolbar tasks-toolbar rv" style={{ '--i': 6 }}>
-        <Segmented items={FILTERS} value={filter} onChange={setFilter} label="Filter tasks" className="tfilter" />
+        <Segmented items={FILTERS} value={filter} onChange={setFilter} label={t('tasks.filterLabel')} className="tfilter" />
         <span className="grow" />
         <Select
           value={priority}
           onChange={setPriority}
           icon="flag"
-          label="Filter by priority"
-          options={[
-            { value: 'all', label: 'Any priority', icon: 'flag' },
-            { value: 'high', label: 'High', icon: 'flag' },
-            { value: 'medium', label: 'Medium', icon: 'flag' },
-            { value: 'low', label: 'Low', icon: 'flag' },
-          ]}
+          label={t('tasks.filterPriority')}
+          options={[{ value: 'all', label: t('tasks.anyPriority'), icon: 'flag' }, ...['urgent', 'high', 'normal', 'low'].map((p) => ({ value: p, label: t(`tasks.priority.${p}`), icon: 'flag' }))]}
         />
-        <Select value={who} onChange={setWho} icon="users" label="Filter by assignee" options={[{ value: 'all', label: 'Everyone', icon: 'users' }, ...team.map((m) => ({ value: m.id, label: m.id === 'me' ? 'You' : m.name, icon: 'user' }))]} />
-        <SearchInput value={q} onChange={setQ} placeholder="Search tasks…" />
+        <Select
+          value={who}
+          onChange={setWho}
+          icon="users"
+          label={t('tasks.filterAssignee')}
+          options={[{ value: 'all', label: t('tasks.everyone'), icon: 'users' }, { value: 'none', label: t('tasks.nobody'), icon: 'user' }, ...(people.data ?? []).map((m) => ({ value: m.userId, label: m.isYou ? t('tasks.you') : m.name, icon: 'user' }))]}
+        />
+        <SearchInput value={q} onChange={setQ} placeholder={t('tasks.search')} />
       </div>
 
       <div key={view} className="tasks-view">
-        {view === 'board' ? <Board rows={rows} now={now} hl={param} initial={initial} actions={actions} /> : <List rows={rows} now={now} hl={param} actions={actions} />}
+        {list.isError ? (
+          <Card className="tlist" d={300}>
+            <Empty
+              icon="info"
+              title={t('tasks.loadFailed')}
+              body={list.error.message}
+              action={
+                <button type="button" className="btn outline" onClick={() => void list.refetch()}>
+                  {t('tasks.retry')}
+                </button>
+              }
+            />
+          </Card>
+        ) : !list.data ? (
+          <div className="page-loader" aria-label={t('tasks.loading')}>
+            <span />
+            <span />
+            <span />
+          </div>
+        ) : !tasks.length ? (
+          <Card className="tlist" d={300}>
+            <Empty
+              icon="checkCircle"
+              title={t('tasks.empty')}
+              body={t('tasks.emptyBody')}
+              action={
+                <button type="button" className="btn accent" onClick={() => openModal('task')}>
+                  <Icon name="plus" size={17} stroke={2.4} /> {t('tasks.new')}
+                </button>
+              }
+            />
+          </Card>
+        ) : view === 'board' ? (
+          <Board rows={rows} now={now} hl={param} actions={actions} />
+        ) : (
+          <List rows={rows} now={now} hl={param} actions={actions} />
+        )}
       </div>
     </div>
   )

@@ -3,6 +3,10 @@ import Icon from '../../components/Icon'
 import Illustration from '../../components/Illustrations'
 import { Avatar, AvatarStack, Card, CardHead, Chip, CountUp, Empty, Menu, Priority, Progress, Ring, Segmented } from '../../components/ui'
 import { useApp } from '../../app/store'
+import { useAuth } from '../../app/auth'
+import { useServerNotifications } from '../../app/notifications'
+import { useErrorText } from '../../auth/kit'
+import { markAllRead, notesView } from './notes'
 import { EVENT_TYPES, GOAL_CARDS } from '../../data/config'
 import {
   DAYS,
@@ -14,43 +18,37 @@ import {
   dayTime,
   duration,
   fromIsoDay,
-  hhmm,
   isoDay,
   minutesOf,
   sameDay,
   startOfWeek,
   until,
-  usd,
   weekdayDate,
 } from '../../lib/format'
 import { uiZoom, useNow } from '../../lib/hooks'
 import { copyText } from '../../lib/files'
 
 /* ============================================================
-   Notifications — swipe (or tap ⋯) to reveal actions, reply
-   inline to messages
+   Notifications — swipe (or tap ⋯) to reveal actions. Phase 14: the server's notifications for me in this salon
+   (the bell's list, app/notifications.ts), replacing the theme's in-memory demo list.
    ============================================================ */
-function NoteItem({ n, open, onOpen, i }) {
-  const { setNotifications, toast, go, notify } = useApp()
-  const [reply, setReply] = useState('')
+function NoteItem({ n, open, onOpen, i, onRead }) {
+  const { go } = useApp()
+  const canSeeActivity = useAuth().can('settings.manage')
   const drag = useRef(null)
   const card = useRef(null)
 
-  const remove = () => {
-    setNotifications((l) => l.filter((x) => x.id !== n.id))
-    toast({ title: 'Notification deleted', body: n.title, icon: 'trash', action: { label: 'Undo', run: () => setNotifications((l) => [n, ...l]) } })
+  const markRead = () => {
+    if (!n.read) onRead([n.id])
   }
+  /* "/messages/<id>" → the page and its param, as the bell does */
   const openTarget = () => {
-    setNotifications((l) => l.map((x) => (x.id === n.id ? { ...x, unread: false } : x)))
-    go(n.kind === 'event' ? 'calendar' : n.kind === 'message' ? 'messages' : n.kind === 'deal' ? 'deals' : 'activity')
-  }
-  const send = (e) => {
-    e.preventDefault()
-    if (!reply.trim()) return
-    setNotifications((l) => l.map((x) => (x.id === n.id ? { ...x, unread: false, replied: reply.trim() } : x)))
-    toast({ title: `Reply sent to ${n.from}`, body: reply.trim(), icon: 'send' })
-    setReply('')
-    window.setTimeout(() => notify({ kind: 'message', title: 'Message', topic: n.topic, from: n.from, preview: 'Thanks! That’s exactly what I needed 🙌' }), 2600)
+    markRead()
+    // A notice without a link falls back to the Activity page only for those who may open it (settings.manage).
+    const link = n.link ?? (canSeeActivity ? '/activity' : null)
+    if (!link) return
+    const [, page, ...rest] = link.split('/')
+    if (page) go(page, rest.join('/') || undefined)
   }
 
   /* pointer swipe: drag left to reveal the action tray */
@@ -79,88 +77,39 @@ function NoteItem({ n, open, onOpen, i }) {
   return (
     <li className={cx('nt', open && 'open')} style={{ '--i': i }}>
       <div className="nt-tray" aria-hidden={!open}>
-        <button type="button" onClick={remove} aria-label="Delete notification" tabIndex={open ? 0 : -1}>
-          <Icon name="trash" size={17} />
+        <button type="button" onClick={markRead} aria-label="Mark as read" tabIndex={open ? 0 : -1}>
+          <Icon name="check" size={17} />
         </button>
         <button type="button" onClick={openTarget} aria-label="Open" tabIndex={open ? 0 : -1}>
-          <Icon name="pencil" size={16} />
+          <Icon name="external" size={16} />
         </button>
       </div>
       <div className="nt-card" ref={card} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <div className="nt-top">
           <strong>
-            {n.kind === 'message' ? (
-              <>
-                Message <span className="nt-sep">|</span> {n.topic}
-              </>
-            ) : (
-              n.title
-            )}
-            {n.unread ? <i className="nt-dot" /> : null}
+            {n.title}
+            {n.read ? null : <i className="nt-dot" />}
           </strong>
           <Menu
             items={[
               { label: open ? 'Hide actions' : 'Show actions', icon: 'sliders', run: () => onOpen(open ? null : n.id) },
               { label: 'Open', icon: 'external', run: openTarget },
-              { label: 'Mark as read', icon: 'check', run: () => setNotifications((l) => l.map((x) => (x.id === n.id ? { ...x, unread: false } : x))) },
-              'divider',
-              { label: 'Delete', icon: 'trash', tone: 'danger', run: remove },
+              { label: 'Mark as read', icon: 'check', run: markRead },
             ]}
           />
         </div>
-        {n.kind === 'event' ? (
-          <>
-            <p className="nt-sub">
-              {n.sub} <span className="nt-sep">|</span> {n.meta}
-            </p>
-            <div className="nt-meta">
-              <span>
-                <Icon name="calendar" size={14} /> {weekdayDate(n.when)}
-              </span>
-              <span>
-                <Icon name="clock" size={14} /> {ampmShort(hhmm(new Date(n.when)))} - {ampmShort(n.end)}
-              </span>
-            </div>
-          </>
-        ) : null}
-        {n.kind === 'message' ? (
-          <>
-            <p className="nt-sub">
-              <Icon name="mail" size={13} /> Message from {n.from}
-            </p>
-            {n.replied ? (
-              <p className="nt-replied">
-                <Icon name="reply" size={13} /> You: {n.replied}
-              </p>
-            ) : (
-              <form className="nt-reply" onSubmit={send}>
-                <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder={n.preview} aria-label={`Reply to ${n.from}`} />
-                <button type="submit" disabled={!reply.trim()} aria-label="Send reply">
-                  <Icon name="send" size={14} />
-                </button>
-              </form>
-            )}
-          </>
-        ) : null}
-        {n.kind !== 'event' && n.kind !== 'message' ? (
-          <p className="nt-sub">
-            {n.sub}
-            {n.amount ? (
-              <Chip tone="green" className="sm nt-amt">
-                +{usd(n.amount)}
-              </Chip>
-            ) : null}
-          </p>
-        ) : null}
+        {n.body ? <p className="nt-sub">{n.body}</p> : null}
       </div>
     </li>
   )
 }
 
 export function NotificationsCard({ d }) {
-  const { notifications, setNotifications, toast } = useApp()
+  const { toast } = useApp()
+  const errorText = useErrorText()
+  const bell = useServerNotifications()
   const [open, setOpen] = useState(null)
-  const [clearing, setClearing] = useState(false)
+  const notifications = bell.items
   const list = notifications.slice(0, 3)
   const first = list[0]?.id
 
@@ -171,27 +120,26 @@ export function NotificationsCard({ d }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const clear = () => {
-    const saved = notifications
-    setClearing(true)
-    window.setTimeout(() => {
-      setNotifications([])
-      setClearing(false)
-      toast({ title: 'All notifications cleared', icon: 'trash', action: { label: 'Undo', run: () => setNotifications(saved) } })
-    }, 380)
-  }
+  const readAll = () => void markAllRead(bell.readAll, toast, errorText)
+  const view = notesView({ loading: bell.loading, error: bell.error, count: list.length })
 
   return (
     <Card className="notes-card" d={d}>
       <CardHead title="Notifications">
-        <button type="button" className="link-btn" onClick={clear} disabled={!notifications.length}>
-          <Icon name="trash" size={15} /> Clear
+        <button type="button" className="link-btn" onClick={readAll} disabled={!bell.unread}>
+          <Icon name="check" size={15} /> Mark all read
         </button>
       </CardHead>
-      {list.length ? (
-        <ul className={cx('nt-list', clearing && 'clearing')}>
+      {view === 'loading' ? (
+        <p className="muted" style={{ padding: '0 20px 20px' }} aria-busy="true">
+          Loading…
+        </p>
+      ) : view === 'error' ? (
+        <Empty icon="info" title="Couldn’t load notifications" body={<button type="button" className="link-btn" onClick={bell.retry}>Try again</button>} />
+      ) : view === 'list' ? (
+        <ul className="nt-list">
           {list.map((n, i) => (
-            <NoteItem key={n.id} n={n} i={i} open={open === n.id} onOpen={setOpen} />
+            <NoteItem key={n.id} n={n} i={i} open={open === n.id} onOpen={setOpen} onRead={bell.read} />
           ))}
         </ul>
       ) : (

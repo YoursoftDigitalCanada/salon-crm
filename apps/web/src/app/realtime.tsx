@@ -55,8 +55,19 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('register.changed', () => void qc.invalidateQueries({ queryKey: ['register'] }))
     // Stock: changed by hand, and by sales (products off the shelf, back on a refund or void).
     s.on('inventory.changed', () => void qc.invalidateQueries({ queryKey: ['inventory'] }))
-    // The bell: something new for someone in this salon (low stock).
+    // The bell: something new for me (Phase 14: the notifier tells each person's own room once it commits).
     s.on('notifications.changed', () => void qc.invalidateQueries({ queryKey: ['notifications'] }))
+    // Team chat: a message posted, edited or deleted; a channel made or its people changed; read on another tab.
+    s.on('chat.message', (p: { channelId?: string }) => {
+      void qc.invalidateQueries({ queryKey: ['chat', 'channels'] })
+      void qc.invalidateQueries({ queryKey: ['chat', 'messages', p?.channelId ?? ''] })
+    })
+    s.on('chat.changed', () => void qc.invalidateQueries({ queryKey: ['chat'] }))
+    s.on('chat.read', () => void qc.invalidateQueries({ queryKey: ['chat', 'channels'] }))
+    // Leads, tasks and the activity feed (Phase 14).
+    s.on('leads.changed', () => void qc.invalidateQueries({ queryKey: ['leads'] }))
+    s.on('tasks.changed', () => void qc.invalidateQueries({ queryKey: ['tasks'] }))
+    s.on('activity.changed', () => void qc.invalidateQueries({ queryKey: ['activity'] }))
     // A team member linked or unlinked their phone from WhatsApp itself (review log #69).
     s.on('team_whatsapp.changed', () => void qc.invalidateQueries({ queryKey: ['me', 'whatsapp-alerts'] }))
     // The message log: a message sent, failed or tried again.

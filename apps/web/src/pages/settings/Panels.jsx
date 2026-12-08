@@ -6,6 +6,9 @@ import { BILLING_HISTORY, PLANS } from '../../data/config'
 import { cx, dateLong, money, num } from '../../lib/format'
 import { saveFile } from '../../lib/files'
 import WhatsAppAlertsCard from './WhatsAppAlertsCard'
+import PushDeviceCard from './PushDeviceCard'
+import { api } from '../../lib/api'
+import { useErrorText } from '../../auth/kit'
 
 /* ============================================================
    Profile
@@ -279,16 +282,20 @@ const GROUPS = [
 ]
 
 export function NotificationsPanel() {
-  const { notify, toast } = useApp()
+  const { toast } = useApp()
+  const errorText = useErrorText()
   const [on, setOn] = useState(() => Object.fromEntries(GROUPS.flatMap((g) => g.items.map((it) => [it.id, it.on]))))
   const [quiet, setQuiet] = useState('22-07')
   const total = Object.values(on).filter(Boolean).length
-  const test = () => {
-    notify({ kind: 'mention', title: 'Test notification', sub: 'Notifications are working 🎉' })
-    toast({ title: 'Test notification sent', body: 'Check the bell in the top bar', icon: 'bell' })
-  }
+  /* a real notice to me (POST /push/test): the bell, and a push on every device I turned it on for */
+  const test = () =>
+    api('/push/test', { method: 'POST' }).then(
+      () => toast({ title: 'Test notification sent', body: 'Check the bell in the top bar', icon: 'bell' }),
+      (err) => toast({ title: 'Test notification failed', body: errorText(err), icon: 'info', tone: 'danger' }),
+    )
   return (
     <>
+      <PushDeviceCard />
       <WhatsAppAlertsCard />
       <Card className="st-card" d={120}>
         <CardHead title="Notifications" sub={`${total} of ${Object.keys(on).length} alerts on`}>

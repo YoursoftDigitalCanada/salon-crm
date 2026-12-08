@@ -51,6 +51,12 @@ export function tenantByWaPhoneId(prisma: PrismaClient, phoneNumberId: string): 
   return one(prisma.$queryRaw`SELECT app_tenant_by_wa_phone_id(${phoneNumberId}) AS id`);
 }
 
+/** The salon that connected a Facebook Page for Lead Ads (Meta's leadgen webhook names the Page; Phase 14). */
+export function tenantByMetaPage(prisma: PrismaClient, pageId: string): Promise<string | null> {
+  if (!/^\d{1,32}$/.test(pageId)) return Promise.resolve(null);
+  return one(prisma.$queryRaw`SELECT app_tenant_by_meta_page(${pageId}) AS id`);
+}
+
 /** `tokenHash` is the sha256 hex of the token in the link; the raw token is never stored. */
 export function tenantByManageToken(prisma: PrismaClient, tokenHash: string): Promise<string | null> {
   if (!/^[0-9a-f]{64}$/.test(tokenHash)) return Promise.resolve(null);

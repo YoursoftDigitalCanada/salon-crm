@@ -1,74 +1,69 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Icon from '../components/Icon'
-import { Avatar, Card, Checkbox, Chip, CountUp, Empty, Logo, Menu, PageHead, Progress, Ring, SearchInput, Segmented, Select } from '../components/ui'
-import { MiniBars, Sparkline } from '../components/Charts'
+import { Avatar, Card, Checkbox, Chip, CountUp, Empty, Menu, PageHead, Ring, SearchInput, Segmented, Select } from '../components/ui'
 import { useApp } from '../app/store'
-import { OPEN_STAGES, STAGES } from '../data/config'
-import { DAY, compact, cx, dateShort, startOfDay, sum, usd } from '../lib/format'
+import { useAuth } from '../app/auth'
+import { api } from '../lib/api'
+import { LIST_CAP } from '../lib/paging'
+import { compact, cx, dateShort, hueOf } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { downloadCsv } from '../lib/files'
+import { useMoney } from './pos/money'
+import { fetchLeads, LEADS_KEY, leadKpis, leadQuery, stageColor, stageTone, usePeople, useStages } from './leads/data'
 import '../styles/pages/deals.css'
 
-const PAGE = 8
-const stageOf = (id) => STAGES.find((s) => s.id === id) ?? STAGES[0]
-const STAGE_TONE = { lead: 'accent', qualified: 'blue', proposal: 'amber', negotiation: 'pink', won: 'green', lost: 'muted' }
+/* The theme's Deals page, as the salon's lead pipeline (PLAN.md §2F, Phase 14): GET /leads and GET /lead-stages,
+   moving a lead with PATCH /leads/:id/stage (drag, menu or the list's bulk bar), new leads in the DealModal, a lead's
+   details in the DealDrawer. Reading needs clients.view; changing clients.edit. */
 
-const VIEWS = [
-  { value: 'board', label: 'Board', icon: 'board' },
-  { value: 'list', label: 'List', icon: 'list' },
+const PAGE = 8
+const VIEWS = (t) => [
+  { value: 'board', label: t('leads.view.board'), icon: 'board' },
+  { value: 'list', label: t('leads.view.list'), icon: 'list' },
 ]
-const PRESETS = {
-  recent: { by: 'at', dir: 'desc', label: 'Last activity' },
-  close: { by: 'close', dir: 'asc', label: 'Closing soonest' },
-  high: { by: 'value', dir: 'desc', label: 'Highest value' },
-  low: { by: 'value', dir: 'asc', label: 'Lowest value' },
+const SORTS = ['recent', 'value_desc', 'value_asc', 'name']
+
+/** Moving a lead to another stage, shared by the board, the card menu and the list. */
+function useMove() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const { toast } = useApp()
+  return useMutation({
+    mutationFn: ({ lead, stage }) => api(`/leads/${lead.id}/stage`, { method: 'PATCH', body: { stageId: stage.id } }),
+    onSuccess: (_r, { lead, stage, quiet }) => {
+      if (quiet) return
+      toast(stage.kind === 'won' ? { title: t('leads.toast.won'), body: lead.name, icon: 'trophy' } : { title: t('leads.toast.moved', { stage: stage.name }), body: lead.name, icon: 'arrowUpRight' })
+    },
+    onError: (err) => toast({ title: t('leads.toast.moveFailed'), body: err.message, icon: 'info', tone: 'danger' }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: LEADS_KEY }),
+  })
 }
 
-/* static trend lines for the KPI strip (demo history) */
-/* 12-month trend lines: from the reports API in a later phase, flat until then */
-const TREND = { open: Array(12).fill(0), won: Array(12).fill(0), avg: Array(12).fill(0) }
-
-const COLUMNS = (companyOf, contactOf, ownerOf) => [
-  { label: 'ID', get: (d) => d.id },
-  { label: 'Deal', get: (d) => d.name },
-  { label: 'Company', get: (d) => companyOf(d.company).name },
-  { label: 'Contact', get: (d) => contactOf(d.contact).name },
-  { label: 'Stage', get: (d) => stageOf(d.stage).label },
-  { label: 'Value (USD)', get: (d) => d.value },
-  { label: 'Owner', get: (d) => ownerOf(d.owner).name },
-  { label: 'Close date', get: (d) => new Date(d.close).toISOString().slice(0, 10) },
-  { label: 'Source', get: (d) => d.source },
-]
-
 /* ---------------- KPI strip ---------------- */
-function Kpis({ deals, now }) {
-  const open = deals.filter((d) => OPEN_STAGES.includes(d.stage))
-  const pipeline = sum(open.map((d) => d.value))
-  const weighted = sum(open.map((d) => (d.value * stageOf(d.stage).prob) / 100))
-  const month = new Date(now)
-  month.setDate(1)
-  const monthStart = startOfDay(month).getTime()
-  const wonMonth = deals.filter((d) => d.stage === 'won' && d.close >= monthStart)
-  const live = deals.filter((d) => d.stage !== 'lost')
-  const avg = live.length ? sum(live.map((d) => d.value)) / live.length : 0
+function Kpis({ leads, now }) {
+  const { t } = useTranslation()
+  const money = useMoney()
+  const k = leadKpis(leads, now)
   const cards = [
-    { id: 'open', label: 'Open pipeline', icon: 'board', value: pipeline, fmt: usd, note: `${open.length} open deals`, color: 'var(--accent)', graph: <Sparkline values={TREND.open} height={52} /> },
+    { id: 'open', label: t('leads.kpi.open'), icon: 'board', value: k.open, note: t('leads.kpi.openNote', { count: k.openCount }), color: 'var(--accent)' },
     {
-      id: 'weighted',
-      label: 'Weighted forecast',
+      id: 'rate',
+      label: t('leads.kpi.winRate'),
       icon: 'target',
-      value: weighted,
-      fmt: usd,
-      note: 'by stage probability',
+      value: k.winRate * 100,
+      fmt: (n) => `${Math.round(n)}%`,
+      note: t('leads.kpi.winRateNote'),
       color: 'var(--pink)',
       graph: (
-        <Ring value={pipeline ? weighted / pipeline : 0} size={58} stroke={7} color="var(--pink)">
-          <small className="dk-ring">{pipeline ? Math.round((weighted / pipeline) * 100) : 0}%</small>
+        <Ring value={k.winRate} size={58} stroke={7} color="var(--pink)">
+          <small className="dk-ring">{Math.round(k.winRate * 100)}%</small>
         </Ring>
       ),
     },
-    { id: 'won', label: 'Won this month', icon: 'trophy', value: sum(wonMonth.map((d) => d.value)), fmt: usd, note: `${wonMonth.length} deals closed`, color: 'var(--green)', graph: <MiniBars values={TREND.won} color="var(--green)" height={48} /> },
-    { id: 'avg', label: 'Avg deal size', icon: 'dollar', value: avg, fmt: usd, note: 'excluding lost', color: 'var(--amber)', graph: <Sparkline values={TREND.avg} color="var(--amber)" height={52} /> },
+    { id: 'won', label: t('leads.kpi.wonMonth'), icon: 'trophy', value: k.wonMonth, note: t('leads.kpi.wonMonthNote', { count: k.wonMonthCount }), color: 'var(--green)' },
+    { id: 'avg', label: t('leads.kpi.avg'), icon: 'dollar', value: k.avg, note: t('leads.kpi.avgNote'), color: 'var(--amber)' },
   ]
   return (
     <section className="dk-row">
@@ -82,36 +77,34 @@ function Kpis({ deals, now }) {
               {c.label}
             </span>
             <strong className="dk-val rv" style={{ '--i': 1 }}>
-              <CountUp value={c.value} format={(n) => c.fmt(Math.round(n))} delay={i * 80} />
+              <CountUp value={c.value} format={c.fmt ?? ((n) => money(Math.round(n)))} delay={i * 80} />
             </strong>
             <small className="dk-note rv" style={{ '--i': 2 }}>
               {c.note}
             </small>
           </div>
-          <div className="dk-graph">{c.graph}</div>
+          {c.graph ? <div className="dk-graph">{c.graph}</div> : null}
         </Card>
       ))}
     </section>
   )
 }
 
-/* ---------------- one deal on the board ---------------- */
-function DealCard({ deal, i, now, isNew, dragging, onDragStart, onDragEnd }) {
-  const { companyOf, contactOf, ownerOf, openModal, moveDeal } = useApp()
-  const co = companyOf(deal.company)
-  const owner = ownerOf(deal.owner)
-  const stage = stageOf(deal.stage)
-  const open = OPEN_STAGES.includes(deal.stage)
-  const days = Math.round((startOfDay(new Date(deal.close)) - startOfDay(new Date(now))) / DAY)
-  const openDrawer = () => openModal('dealDrawer', { id: deal.id })
+/* ---------------- one lead on the board ---------------- */
+function DealCard({ lead, stages, i, canEdit, dragging, onDragStart, onDragEnd, move }) {
+  const { t } = useTranslation()
+  const { openModal } = useApp()
+  const money = useMoney()
+  const openDrawer = () => openModal('dealDrawer', { id: lead.id })
+  const contact = lead.phoneE164 ?? lead.phone ?? lead.email ?? t('leads.noContact')
   return (
     <article
-      className={cx('dcard', isNew && 'is-new', dragging && 'is-drag')}
+      className={cx('dcard', dragging && 'is-drag')}
       style={{ '--i': i }}
-      draggable
+      draggable={canEdit}
       role="button"
       tabIndex={0}
-      aria-label={`${deal.name}, ${usd(deal.value)}, ${stage.label}`}
+      aria-label={`${lead.name}, ${money(lead.value)}, ${lead.stage?.name ?? ''}`}
       onClick={openDrawer}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return
@@ -120,48 +113,47 @@ function DealCard({ deal, i, now, isNew, dragging, onDragStart, onDragEnd }) {
       }}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('text/plain', deal.id)
-        onDragStart(deal.id)
+        e.dataTransfer.setData('text/plain', lead.id)
+        onDragStart(lead.id)
       }}
       onDragEnd={onDragEnd}
     >
       <div className="dcard-top">
-        <Logo item={co} size={36} />
+        <Avatar name={lead.name} hue={hueOf(lead.id)} size={36} />
         <span className="dcard-title">
-          <strong>{deal.name}</strong>
-          <small>
-            {co.name} · {contactOf(deal.contact).name}
-          </small>
+          <strong>{lead.name}</strong>
+          <small>{contact}</small>
         </span>
         <Menu
           icon="dotsV"
           size={18}
-          label={`Actions for ${deal.name}`}
+          label={t('leads.actionsFor', { name: lead.name })}
           items={[
-            { label: 'Open deal', icon: 'eye', run: openDrawer },
-            ...STAGES.filter((s) => s.id !== deal.stage).map((s) => ({ label: `Move to ${s.label}`, icon: s.id === 'won' ? 'trophy' : s.id === 'lost' ? 'close' : 'arrowRight', run: () => moveDeal(deal.id, s.id) })),
+            { label: t('leads.open'), icon: 'eye', run: openDrawer },
+            ...(canEdit ? stages.filter((s) => s.id !== lead.stageId).map((s) => ({ label: t('leads.moveTo', { stage: s.name }), icon: s.kind === 'won' ? 'trophy' : s.kind === 'lost' ? 'close' : 'arrowRight', run: () => move.mutate({ lead, stage: s }) })) : []),
           ]}
         />
       </div>
       <div className="dcard-mid">
-        <b>{usd(deal.value)}</b>
-        <span className="dcard-prob">{stage.prob}%</span>
+        <b>{money(lead.value)}</b>
+        {lead.source ? <span className="dcard-prob">{t(`leads.source.${lead.source}`)}</span> : null}
       </div>
-      <Progress value={stage.prob} color={stage.color} thin />
       <div className="dcard-foot">
-        <span className={cx('dcard-close', open && days < 0 && 'late', open && days >= 0 && days <= 7 && 'soon')}>
-          <Icon name={open ? 'clock' : deal.stage === 'won' ? 'checkCircle' : 'close'} size={13} />
-          {open ? (days < 0 ? `${-days}d late` : days === 0 ? 'Today' : `${days}d left`) : dateShort(deal.close)}
+        <span className="dcard-close">
+          <Icon name={lead.clientId ? 'checkCircle' : 'clock'} size={13} />
+          {lead.clientId ? t('leads.isClient') : dateShort(Date.parse(lead.createdAt))}
         </span>
-        <Avatar name={owner.name} hue={owner.hue} size={26} />
+        {lead.ownerName ? <Avatar name={lead.ownerName} hue={hueOf(lead.ownerUserId ?? '')} size={26} /> : null}
       </div>
     </article>
   )
 }
 
 /* ---------------- board ---------------- */
-function Board({ rows, now, initial }) {
-  const { moveDeal, openModal } = useApp()
+function Board({ rows, stages, canEdit }) {
+  const { t } = useTranslation()
+  const { openModal } = useApp()
+  const move = useMove()
   const [drag, setDrag] = useState(null)
   const [over, setOver] = useState(null)
   const end = () => {
@@ -170,14 +162,14 @@ function Board({ rows, now, initial }) {
   }
   return (
     <div className="lanes">
-      {STAGES.map((s, li) => {
-        const items = rows.filter((d) => d.stage === s.id)
+      {stages.map((s, li) => {
+        const items = rows.filter((d) => d.stageId === s.id)
         return (
           <Card
             key={s.id}
             className={cx('lane', over === s.id && 'over', drag && 'armed')}
             d={260 + li * 70}
-            style={{ '--sc': s.color }}
+            style={{ '--sc': stageColor(stages, s.id) }}
             onDragOver={(e) => {
               if (!drag) return
               e.preventDefault()
@@ -191,32 +183,33 @@ function Board({ rows, now, initial }) {
               e.preventDefault()
               const id = e.dataTransfer.getData('text/plain') || drag
               end()
-              if (id) moveDeal(id, s.id)
+              const lead = rows.find((r) => r.id === id)
+              if (lead && lead.stageId !== s.id) move.mutate({ lead, stage: s })
             }}
           >
             <header className="lane-head rv" style={{ '--i': 0 }}>
               <span className="lane-name">
                 <i />
-                {s.label}
+                {s.name}
                 <em>{items.length}</em>
               </span>
-              <b>{compact(sum(items.map((d) => d.value)))}</b>
+              <b>{compact(items.reduce((a, d) => a + Number(d.value), 0), '')}</b>
             </header>
             <div className="lane-body">
               {items.map((d, i) => (
-                <DealCard key={d.id} deal={d} i={i} now={now} isNew={!initial.has(d.id)} dragging={drag === d.id} onDragStart={setDrag} onDragEnd={end} />
+                <DealCard key={d.id} lead={d} stages={stages} i={i} canEdit={canEdit} dragging={drag === d.id} onDragStart={setDrag} onDragEnd={end} move={move} />
               ))}
               {!items.length ? (
                 <div className="lane-empty">
-                  <Icon name={s.id === 'won' ? 'trophy' : 'board'} size={18} />
-                  {drag ? 'Drop here' : 'No deals yet'}
+                  <Icon name={s.kind === 'won' ? 'trophy' : 'board'} size={18} />
+                  {drag ? t('leads.dropHere') : t('leads.laneEmpty')}
                 </div>
               ) : null}
-              {drag && over === s.id && items.length ? <div className="lane-drop">Drop to move to {s.label}</div> : null}
+              {drag && over === s.id && items.length ? <div className="lane-drop">{t('leads.dropTo', { stage: s.name })}</div> : null}
             </div>
-            {s.id !== 'lost' ? (
-              <button type="button" className="lane-add" onClick={() => openModal('deal', { stage: s.id })}>
-                <Icon name="plus" size={15} stroke={2.4} /> Add deal
+            {canEdit && s.kind === 'open' ? (
+              <button type="button" className="lane-add" onClick={() => openModal('deal', { stageId: s.id })}>
+                <Icon name="plus" size={15} stroke={2.4} /> {t('leads.add')}
               </button>
             ) : null}
           </Card>
@@ -227,29 +220,31 @@ function Board({ rows, now, initial }) {
 }
 
 /* ---------------- list ---------------- */
-function SortTh({ by, sort, onSort, children, className }) {
-  const on = sort.by === by
-  return (
-    <th className={className}>
-      <button type="button" className={cx('th-sort', on && 'on')} onClick={() => onSort(by)}>
-        {children}
-        <Icon name={on && sort.dir === 'asc' ? 'chevUp' : 'chevDown'} size={13} stroke={2.2} />
-      </button>
-    </th>
-  )
-}
+const csvColumns = (t) => [
+  { label: t('leads.col.name'), get: (d) => d.name },
+  { label: t('leads.col.phone'), get: (d) => d.phoneE164 ?? d.phone ?? '' },
+  { label: t('leads.col.email'), get: (d) => d.email ?? '' },
+  { label: t('leads.col.stage'), get: (d) => d.stage?.name ?? '' },
+  { label: t('leads.col.value'), get: (d) => d.value },
+  { label: t('leads.col.owner'), get: (d) => d.ownerName ?? '' },
+  { label: t('leads.col.source'), get: (d) => (d.source ? t(`leads.source.${d.source}`) : '') },
+  { label: t('leads.col.created'), get: (d) => d.createdAt.slice(0, 10) },
+]
 
-function List({ rows, now, sort, onSort }) {
-  const { companyOf, contactOf, ownerOf, openModal, updateDeal, removeDeals, restoreDeals, deals, toast } = useApp()
+function List({ rows, stages, canEdit }) {
+  const { t } = useTranslation()
+  const { openModal, toast } = useApp()
+  const money = useMoney()
+  const qc = useQueryClient()
+  const move = useMove()
   const [page, setPage] = useState(0)
   const [sel, setSel] = useState(() => new Set())
   const pages = Math.max(1, Math.ceil(rows.length / PAGE))
   const cur = Math.min(page, pages - 1)
   const shown = rows.slice(cur * PAGE, cur * PAGE + PAGE)
-  const live = [...sel].filter((id) => deals.some((d) => d.id === id))
+  const live = rows.filter((d) => sel.has(d.id))
   const allOn = shown.length > 0 && shown.every((d) => sel.has(d.id))
   const someOn = shown.some((d) => sel.has(d.id))
-
   const toggle = (id, on) =>
     setSel((s) => {
       const next = new Set(s)
@@ -263,27 +258,24 @@ function List({ rows, now, sort, onSort }) {
       shown.forEach((d) => (allOn ? next.delete(d.id) : next.add(d.id)))
       return next
     })
-
-  const moveSel = (stage) => {
-    const before = deals.filter((d) => live.includes(d.id)).map((d) => [d.id, d.stage])
-    before.forEach(([id]) => updateDeal(id, { stage }))
-    toast({
-      title: `${before.length} deal${before.length > 1 ? 's' : ''} moved`,
-      body: `Now in ${stageOf(stage).label}`,
-      icon: 'arrowUpRight',
-      action: { label: 'Undo', run: () => before.forEach(([id, st]) => updateDeal(id, { stage: st })) },
-    })
+  const moveSel = async (stageId) => {
+    const stage = stages.find((s) => s.id === stageId)
+    if (!stage) return
+    await Promise.all(live.map((lead) => move.mutateAsync({ lead, stage, quiet: true }).catch(() => undefined)))
+    toast({ title: t('leads.toast.movedMany', { count: live.length, stage: stage.name }), icon: 'arrowUpRight' })
   }
+  const remove = useMutation({
+    mutationFn: (ids) => Promise.all(ids.map((id) => api(`/leads/${id}`, { method: 'DELETE' }))),
+    onSuccess: (_r, ids) => {
+      setSel(new Set())
+      toast({ title: t('leads.toast.deleted', { count: ids.length }), icon: 'trash', tone: 'danger' })
+    },
+    onError: (err) => toast({ title: t('leads.toast.deleteFailed'), body: err.message, icon: 'info', tone: 'danger' }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: LEADS_KEY }),
+  })
   const exportSel = () => {
-    const picked = deals.filter((d) => live.includes(d.id))
-    downloadCsv('salon-deals-selected', picked, COLUMNS(companyOf, contactOf, ownerOf))
-    toast({ title: 'Export ready', body: `${picked.length} deals saved as CSV`, icon: 'download' })
-  }
-  const deleteSel = () => {
-    const picked = deals.filter((d) => live.includes(d.id))
-    removeDeals(live)
-    setSel(new Set())
-    toast({ title: `${picked.length} deal${picked.length > 1 ? 's' : ''} deleted`, icon: 'trash', tone: 'danger', action: { label: 'Undo', run: () => restoreDeals(picked) } })
+    downloadCsv('salon-leads-selected', live, csvColumns(t))
+    toast({ title: t('leads.toast.exported'), body: t('leads.toast.exportedBody', { count: live.length }), icon: 'download' })
   }
 
   return (
@@ -291,16 +283,18 @@ function List({ rows, now, sort, onSort }) {
       {live.length ? (
         <div className="bulkbar">
           <Icon name="checkCircle" size={17} />
-          <span>{live.length} selected</span>
+          <span>{t('leads.selected', { count: live.length })}</span>
           <span className="grow" />
-          <Select value="" label="Move selected deals" options={[{ value: '', label: 'Move to…', icon: 'arrowRight' }, ...STAGES.map((s) => ({ value: s.id, label: s.label }))]} onChange={(v) => v && moveSel(v)} align="end" />
+          {canEdit ? <Select value="" label={t('leads.moveSelected')} options={[{ value: '', label: t('leads.moveToPlaceholder'), icon: 'arrowRight' }, ...stages.map((s) => ({ value: s.id, label: s.name }))]} onChange={(v) => v && moveSel(v)} align="end" /> : null}
           <button type="button" className="btn sm outline" onClick={exportSel}>
-            <Icon name="download" size={15} /> Export
+            <Icon name="download" size={15} /> {t('leads.export')}
           </button>
-          <button type="button" className="btn sm soft danger-txt" onClick={deleteSel}>
-            <Icon name="trash" size={15} /> Delete
-          </button>
-          <button type="button" className="icon-btn sm" onClick={() => setSel(new Set())} aria-label="Clear selection">
+          {canEdit ? (
+            <button type="button" className="btn sm soft danger-txt" disabled={remove.isPending} onClick={() => window.confirm(t('leads.confirmDelete', { count: live.length })) && remove.mutate(live.map((d) => d.id))}>
+              <Icon name="trash" size={15} /> {t('leads.delete')}
+            </button>
+          ) : null}
+          <button type="button" className="icon-btn sm" onClick={() => setSel(new Set())} aria-label={t('leads.clearSelection')}>
             <Icon name="close" size={16} />
           </button>
         </div>
@@ -312,91 +306,75 @@ function List({ rows, now, sort, onSort }) {
               <thead>
                 <tr>
                   <th className="col-check">
-                    <Checkbox checked={allOn} mixed={!allOn && someOn} onChange={toggleAll} label="Select all deals on this page" />
+                    <Checkbox checked={allOn} mixed={!allOn && someOn} onChange={toggleAll} label={t('leads.selectPage')} />
                   </th>
-                  <SortTh by="name" sort={sort} onSort={onSort}>
-                    Deal
-                  </SortTh>
-                  <th className="hide-md">Contact</th>
-                  <SortTh by="stage" sort={sort} onSort={onSort}>
-                    Stage
-                  </SortTh>
-                  <th className="hide-sm">Owner</th>
-                  <SortTh by="close" sort={sort} onSort={onSort} className="hide-sm">
-                    Close date
-                  </SortTh>
-                  <SortTh by="value" sort={sort} onSort={onSort} className="num">
-                    Value
-                  </SortTh>
+                  <th>{t('leads.col.name')}</th>
+                  <th className="hide-md">{t('leads.col.contact')}</th>
+                  <th>{t('leads.col.stage')}</th>
+                  <th className="hide-sm">{t('leads.col.owner')}</th>
+                  <th className="hide-sm">{t('leads.col.created')}</th>
+                  <th className="num">{t('leads.col.value')}</th>
                 </tr>
               </thead>
               <tbody>
-                {shown.map((d, i) => {
-                  const co = companyOf(d.company)
-                  const owner = ownerOf(d.owner)
-                  const late = OPEN_STAGES.includes(d.stage) && d.close < now
-                  return (
-                    <tr key={d.id} className={cx('click', sel.has(d.id) && 'sel')} style={{ '--i': i }} onClick={() => openModal('dealDrawer', { id: d.id })}>
-                      <td className="col-check">
-                        <Checkbox checked={sel.has(d.id)} onChange={(on) => toggle(d.id, on)} label={`Select ${d.name}`} />
-                      </td>
-                      <td>
-                        <span className="person">
-                          <Logo item={co} size={34} />
-                          <span>
-                            <strong>{d.name}</strong>
-                            <small>
-                              {d.id} · {co.name}
-                            </small>
-                          </span>
+                {shown.map((d, i) => (
+                  <tr key={d.id} className={cx('click', sel.has(d.id) && 'sel')} style={{ '--i': i }} onClick={() => openModal('dealDrawer', { id: d.id })}>
+                    <td className="col-check" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox checked={sel.has(d.id)} onChange={(on) => toggle(d.id, on)} label={t('leads.select', { name: d.name })} />
+                    </td>
+                    <td>
+                      <span className="person">
+                        <Avatar name={d.name} hue={hueOf(d.id)} size={34} />
+                        <span>
+                          <strong>{d.name}</strong>
+                          <small>{d.source ? t(`leads.source.${d.source}`) : ''}</small>
                         </span>
-                      </td>
-                      <td className="hide-md">{contactOf(d.contact).name}</td>
-                      <td>
-                        <Chip tone={STAGE_TONE[d.stage]} dot>
-                          {stageOf(d.stage).label}
-                        </Chip>
-                      </td>
-                      <td className="hide-sm">
+                      </span>
+                    </td>
+                    <td className="hide-md">{d.phoneE164 ?? d.phone ?? d.email ?? '—'}</td>
+                    <td>
+                      <Chip tone={stageTone(d.stage?.kind)} dot>
+                        {d.stage?.name ?? '—'}
+                      </Chip>
+                    </td>
+                    <td className="hide-sm">
+                      {d.ownerName ? (
                         <span className="owner-cell">
-                          <Avatar name={owner.name} hue={owner.hue} size={26} />
-                          {owner.id === 'me' ? 'You' : owner.name.split(' ')[0]}
+                          <Avatar name={d.ownerName} hue={hueOf(d.ownerUserId ?? '')} size={26} />
+                          {d.ownerName.split(' ')[0]}
                         </span>
-                      </td>
-                      <td className={cx('hide-sm', late && 'late-cell')}>
-                        {dateShort(d.close)}
-                        {late ? <small>Overdue</small> : null}
-                      </td>
-                      <td className="num">
-                        <b>{usd(d.value)}</b>
-                      </td>
-                    </tr>
-                  )
-                })}
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="hide-sm">{dateShort(Date.parse(d.createdAt))}</td>
+                    <td className="num">
+                      <b>{money(d.value)}</b>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
           <div className="pager">
-            <span>
-              Showing {cur * PAGE + 1}–{Math.min(rows.length, cur * PAGE + PAGE)} of {rows.length} deals
-            </span>
+            <span>{t('leads.showing', { from: cur * PAGE + 1, to: Math.min(rows.length, cur * PAGE + PAGE), count: rows.length })}</span>
             <div className="pager-btns">
-              <button type="button" className="icon-btn sm" disabled={cur === 0} onClick={() => setPage(cur - 1)} aria-label="Previous page">
+              <button type="button" className="icon-btn sm" disabled={cur === 0} onClick={() => setPage(cur - 1)} aria-label={t('leads.prevPage')}>
                 <Icon name="chevLeft" size={17} />
               </button>
               {Array.from({ length: pages }, (_, p) => (
-                <button key={p} type="button" className={cx('pg', p === cur && 'on')} onClick={() => setPage(p)} aria-label={`Page ${p + 1}`} aria-current={p === cur ? 'page' : undefined}>
+                <button key={p} type="button" className={cx('pg', p === cur && 'on')} onClick={() => setPage(p)} aria-label={t('leads.pageN', { n: p + 1 })} aria-current={p === cur ? 'page' : undefined}>
                   {p + 1}
                 </button>
               ))}
-              <button type="button" className="icon-btn sm" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} aria-label="Next page">
+              <button type="button" className="icon-btn sm" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} aria-label={t('leads.nextPage')}>
                 <Icon name="chevRight" size={17} />
               </button>
             </div>
           </div>
         </>
       ) : (
-        <Empty icon="search" title="No deals match" body="Try a different search or owner filter." />
+        <Empty icon="search" title={t('leads.noMatch')} body={t('leads.noMatchBody')} />
       )}
     </Card>
   )
@@ -406,78 +384,132 @@ function List({ rows, now, sort, onSort }) {
    Page
    ============================================================ */
 export default function Deals({ param }) {
-  const { deals, team, companyOf, contactOf, ownerOf, openModal, toast } = useApp()
+  const { t } = useTranslation()
+  const { openModal, toast } = useApp()
+  const { can } = useAuth()
+  const canEdit = can('clients.edit')
   const now = useNow(60000)
+  const money = useMoney()
   const [view, setView] = useState('board')
   const [q, setQ] = useState('')
-  /* #/deals/r2 opens the pipeline filtered to that rep (Messages and the team table link here) */
-  const [owner, setOwner] = useState(() => (team.some((t) => t.id === param) ? param : 'all'))
-  const [sort, setSort] = useState(PRESETS.recent)
-  const [initial] = useState(() => new Set(deals.map((d) => d.id)))
-
-  /* #/deals/D-1042 opens that deal */
+  const [owner, setOwner] = useState('all')
+  const [sort, setSort] = useState('recent')
+  const [term, setTerm] = useState('')
   useEffect(() => {
-    if (!param || team.some((t) => t.id === param)) return undefined
-    const t = window.setTimeout(() => openModal('dealDrawer', { id: param }), 480)
-    return () => window.clearTimeout(t)
-  }, [param, openModal, team])
+    const id = window.setTimeout(() => setTerm(q), 250)
+    return () => window.clearTimeout(id)
+  }, [q])
 
-  const term = q.trim().toLowerCase()
-  const rows = useMemo(() => {
-    const out = deals
-      .filter((d) => owner === 'all' || d.owner === owner)
-      .filter((d) => !term || [d.name, d.id, companyOf(d.company).name, contactOf(d.contact).name].some((s) => s.toLowerCase().includes(term)))
-    const order = STAGES.map((s) => s.id)
-    const val = (d) => (sort.by === 'name' ? d.name : sort.by === 'stage' ? order.indexOf(d.stage) : d[sort.by])
-    return [...out].sort((a, b) => {
-      const va = val(a)
-      const vb = val(b)
-      const c = typeof va === 'string' ? va.localeCompare(vb) : va - vb
-      return sort.dir === 'asc' ? c : -c
-    })
-  }, [deals, owner, term, sort, companyOf, contactOf])
+  const stages = useStages()
+  const people = usePeople()
+  const path = `/leads${leadQuery({ q: term, owner, sort })}`
+  /* every lead that matches (the list's cursor followed, up to a safety cap); total and value are the server's */
+  const list = useQuery({ queryKey: [...LEADS_KEY, 'list', path], queryFn: () => fetchLeads(path), placeholderData: (prev) => prev })
+  /* the KPI strip counts every lead, whatever the filters */
+  const allPath = `/leads${leadQuery({})}`
+  const all = useQuery({ queryKey: [...LEADS_KEY, 'list', 'all', allPath], queryFn: () => fetchLeads(allPath) })
 
-  const presetKey = Object.keys(PRESETS).find((k) => PRESETS[k].by === sort.by && PRESETS[k].dir === sort.dir)
-  const sortOptions = [...Object.entries(PRESETS).map(([value, p]) => ({ value, label: p.label })), ...(presetKey ? [] : [{ value: 'custom', label: 'Custom order' }])]
-  const onSort = (by) => setSort((s) => (s.by === by ? { by, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { by, dir: by === 'name' || by === 'stage' || by === 'close' ? 'asc' : 'desc' }))
+  /* /deals/<lead id> opens that lead (notices and search link here) */
+  useEffect(() => {
+    if (!param) return undefined
+    const id = window.setTimeout(() => openModal('dealDrawer', { id: param }), 480)
+    return () => window.clearTimeout(id)
+  }, [param, openModal])
 
+  const rows = useMemo(() => list.data?.data ?? [], [list.data])
   const exportAll = () => {
-    downloadCsv('salon-deals', rows, COLUMNS(companyOf, contactOf, ownerOf))
-    toast({ title: 'Deals exported', body: `${rows.length} rows saved as CSV`, icon: 'download' })
+    downloadCsv('salon-leads', rows, csvColumns(t))
+    toast({ title: t('leads.toast.exported'), body: t('leads.toast.exportedBody', { count: rows.length }), icon: 'download' })
   }
+  /* any query in error shows the error (Try again refetches them all); "No leads yet" only when all succeeded empty */
+  const failed = stages.error ?? list.error ?? all.error
+  const loading = !stages.data || !list.data || !all.data
+  const nobody = !loading && !failed && all.data.total === 0
+  const retry = () => void Promise.all([stages.refetch(), list.refetch(), all.refetch()])
 
   return (
     <div className="deals-page">
-      <PageHead title="Sales pipeline" eyebrow="Deals" sub="Drag deals between stages, open any card for details and keep every close date in sight.">
-        <button type="button" className="btn outline" onClick={exportAll}>
-          <Icon name="download" size={17} /> Export CSV
+      <PageHead title={t('leads.title')} eyebrow={t('leads.eyebrow')} sub={t('leads.sub')}>
+        <button type="button" className="btn outline" onClick={exportAll} disabled={!rows.length}>
+          <Icon name="download" size={17} /> {t('leads.exportCsv')}
         </button>
-        <button type="button" className="btn accent" onClick={() => openModal('deal')}>
-          <Icon name="plus" size={17} stroke={2.4} /> New deal
-        </button>
+        {canEdit ? (
+          <button type="button" className="btn accent" onClick={() => openModal('deal')}>
+            <Icon name="plus" size={17} stroke={2.4} /> {t('leads.new')}
+          </button>
+        ) : null}
       </PageHead>
 
-      <Kpis deals={deals} now={now} />
+      <Kpis leads={all.data?.data ?? []} now={now} />
 
       <div className="toolbar deals-toolbar rv" style={{ '--i': 6 }}>
-        <SearchInput value={q} onChange={setQ} placeholder="Search deals, companies, contacts…" />
+        <SearchInput value={q} onChange={setQ} placeholder={t('leads.search')} />
         <Select
           value={owner}
           onChange={setOwner}
           icon="users"
-          label="Filter by owner"
-          options={[{ value: 'all', label: 'All owners', icon: 'users' }, ...team.map((t) => ({ value: t.id, label: t.id === 'me' ? 'You' : t.name, icon: 'user' }))]}
+          label={t('leads.filterOwner')}
+          options={[
+            { value: 'all', label: t('leads.owner.all'), icon: 'users' },
+            { value: 'me', label: t('leads.owner.me'), icon: 'user' },
+            { value: 'none', label: t('leads.owner.none'), icon: 'user' },
+            ...(people.data ?? []).filter((p) => !p.isYou).map((p) => ({ value: p.userId, label: p.name, icon: 'user' })),
+          ]}
         />
-        <Select value={presetKey ?? 'custom'} onChange={(v) => PRESETS[v] && setSort(PRESETS[v])} icon="sort" label="Sort deals" options={sortOptions.map((o) => ({ ...o, icon: 'sort' }))} />
+        <Select value={sort} onChange={setSort} icon="sort" label={t('leads.sortLabel')} options={SORTS.map((s) => ({ value: s, label: t(`leads.sort.${s}`), icon: 'sort' }))} />
         <span className="grow" />
         <span className="deals-count">
-          <b>{rows.length}</b> deals · {compact(sum(rows.filter((d) => d.stage !== 'lost').map((d) => d.value)))}
+          <b>{list.data?.total ?? 0}</b> {t('leads.countLabel', { count: list.data?.total ?? 0 })} · {money(list.data?.totalValue ?? 0)}
         </span>
-        <Segmented iconOnly items={VIEWS} value={view} onChange={setView} label="Pipeline view" />
+        <Segmented iconOnly items={VIEWS(t)} value={view} onChange={setView} label={t('leads.viewLabel')} />
       </div>
 
+      {list.data?.capped ? (
+        <p className="muted deals-capped" role="status">
+          {t('leads.capped', { count: LIST_CAP })}
+        </p>
+      ) : null}
+
       <div key={view} className="deals-view">
-        {view === 'board' ? <Board rows={rows} now={now} initial={initial} /> : <List rows={rows} now={now} sort={sort} onSort={onSort} />}
+        {failed ? (
+          <Card className="deal-list" d={260}>
+            <Empty
+              icon="info"
+              title={t('leads.loadFailed')}
+              body={failed.message}
+              action={
+                <button type="button" className="btn outline" onClick={retry}>
+                  {t('leads.retry')}
+                </button>
+              }
+            />
+          </Card>
+        ) : loading ? (
+          <div className="page-loader" aria-label={t('leads.loading')}>
+            <span />
+            <span />
+            <span />
+          </div>
+        ) : nobody ? (
+          <Card className="deal-list" d={260}>
+            <Empty
+              icon="board"
+              title={t('leads.empty')}
+              body={t('leads.emptyBody')}
+              action={
+                canEdit ? (
+                  <button type="button" className="btn accent" onClick={() => openModal('deal')}>
+                    <Icon name="plus" size={17} stroke={2.4} /> {t('leads.new')}
+                  </button>
+                ) : null
+              }
+            />
+          </Card>
+        ) : view === 'board' ? (
+          <Board rows={rows} stages={stages.data} canEdit={canEdit} />
+        ) : (
+          <List rows={rows} stages={stages.data} canEdit={canEdit} />
+        )}
       </div>
     </div>
   )

@@ -30,7 +30,6 @@ import { safeEqual, sha256Hex } from "../../common/crypto";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
-import { RealtimeService } from "../../common/realtime.service";
 import { ChannelsService } from "../channels/channels.service";
 import { MailService } from "../mail/mail.service";
 import { clientChannels, visitWhen } from "../messaging/events.service";
@@ -38,6 +37,7 @@ import { NotifyService } from "../messaging/notify.service";
 import { TemplatesService } from "../messaging/templates.service";
 import { WaTemplatesService } from "../whatsapp/wa-templates.service";
 import { emailDate, mails } from "../mail/templates";
+import { NotifyUserService } from "../notify-user/notify-user.service";
 
 const QUEUE = "reviews";
 const DAY = 86_400_000;
@@ -135,11 +135,11 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly bf: BruteForceService,
     private readonly mail: MailService,
-    private readonly realtime: RealtimeService,
     private readonly channels: ChannelsService,
     private readonly notify: NotifyService,
     private readonly templates: TemplatesService,
     private readonly waTemplates: WaTemplatesService,
+    private readonly notifier: NotifyUserService,
   ) {}
 
   onModuleInit() {
@@ -351,9 +351,6 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
           link: out.googleReviewUrl,
           client,
         };
-      }).then((r) => {
-        if (r.kind === "sorry") this.realtime.toTenant(tenantId, "notifications.changed", { type: "review_unhappy" });
-        return r;
       });
     } catch (err) {
       // Two taps at once: the other one recorded it.
@@ -384,7 +381,6 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
         await this.record(tx, tenantId, a, { rating: d.rating, comment: d.comment?.trim() || null, isPublic: false, source: "voice", ip: null });
         return { saved: true, followUp: d.rating <= REVIEW_UNHAPPY_MAX };
       });
-      if (out.followUp) this.realtime.toTenant(tenantId, "notifications.changed", { type: "review_unhappy" });
       return out;
     } catch (err) {
       if (pgErrorCode(err) === PG.uniqueViolation) throw new Error("That visit has already been rated");
@@ -439,21 +435,15 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
           dueAt: new Date(Date.now() + DAY),
         },
       });
-      const owners = await tx.membership.findMany({
-        where: { tenantId, status: "active", role: "owner" },
-        select: { userId: true },
+      // The owners' bell (and their devices), once this commits (Phase 14: through the notifier).
+      await this.notifier.notify(tx, {
+        tenantId,
+        userIds: await this.notifier.membersWithRoles(tx, tenantId, ["owner"]),
+        type: "review_unhappy",
+        title: `${who} rated their visit ${r.rating}★`,
+        body: r.comment ? `${visitText}. "${r.comment}"` : visitText,
+        link: "/reviews",
       });
-      if (owners.length)
-        await tx.inAppNotification.createMany({
-          data: owners.map((o) => ({
-            tenantId,
-            userId: o.userId,
-            type: "review_unhappy",
-            title: `${who} rated their visit ${r.rating}★`,
-            body: r.comment ? `${visitText}. "${r.comment}"` : visitText,
-            link: "/reviews",
-          })),
-        });
     }
     const settings = await tx.bookingSettings.findFirst({
       where: { tenantId },
@@ -542,7 +532,6 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
         });
         return { thanks: true, googleReviewUrl: out.googleReviewUrl };
       });
-      if (body.rating <= REVIEW_UNHAPPY_MAX) this.realtime.toTenant(tenantId, "notifications.changed", { type: "review_unhappy" });
       return out;
     } catch (err) {
       if (pgErrorCode(err) === PG.uniqueViolation)
