@@ -2984,7 +2984,8 @@
         "interactive": "Bouton",
         "button": "Bouton",
         "other": "Message"
-      }
+      },
+      "transcript": "Compris par l'assistant :"
     },
     "bot": {
       "name": "Assistant (IA)",

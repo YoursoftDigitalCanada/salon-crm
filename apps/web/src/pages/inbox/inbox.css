@@ -138,6 +138,10 @@
   color: var(--muted);
   font-style: italic;
 }
+/* What the assistant heard in a voice note (review log #63). */
+.ib-transcript small {
+  color: var(--muted);
+}
 .ib-window {
   display: flex;
   align-items: center;

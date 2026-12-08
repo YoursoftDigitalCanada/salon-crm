@@ -2984,7 +2984,8 @@
         "interactive": "बटन",
         "button": "बटन",
         "other": "मैसेज"
-      }
+      },
+      "transcript": "सहायक ने सुना:"
     },
     "bot": {
       "name": "सहायक (AI)",

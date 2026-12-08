@@ -1,5 +1,5 @@
 // Phase 11 AI replies on WhatsApp (PLAN.md §2I "Book via WhatsApp, AI conversational", "Human handoff"; review log
-// #62). With the salon's AI replies on, a client's words are answered by the model with the salon's tools: it finds
+// #62, voice notes #63). With the salon's AI replies on, a client's words are answered by the model with the salon's tools: it finds
 // the service, checks free times and books, all in the chat, and every turn is in the Inbox (the bot's marked). The
 // bot steps back when the chat is handed to a person or the team replies, and comes back when they resume it or after
 // 24 quiet hours. AI_MODE=fake plays OpenAI: each test scripts the model's answers for its salon (POST /dev/ai/script)
@@ -21,7 +21,7 @@ const q = async (sql: string, params: unknown[] = []) => (await h.owner.query(sq
 let n = 0;
 const phone = () => `+9197${String(Date.now() % 1_000_000).padStart(6, "0")}${String(++n % 100).padStart(2, "0")}`;
 type WaSalon = Salon & { wabaId: string; phoneNumberId: string };
-type Msg = { id: string; direction: string; body: string | null; bot: boolean; by: string | null };
+type Msg = { id: string; direction: string; body: string | null; bot: boolean; by: string | null; attachments: Array<Record<string, unknown>> };
 type Req = { instructions: string; input: Array<Record<string, any>>; tools?: Array<{ name: string }> }; // eslint-disable-line @typescript-eslint/no-explicit-any -- OpenAI request items
 
 async function waSalon(ai = true): Promise<WaSalon> {
@@ -39,8 +39,17 @@ async function write(s: WaSalon, who: { phone?: string; userId?: string; name?: 
   expect((await hook(JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: s.wabaId, changes: [{ field: "messages", value }] }] }))).statusCode).toBe(200);
 }
 const text = (body: string) => ({ type: "text", text: { body } });
-const script = async (s: Salon, answers: unknown[]) => expect((await call(h, "POST", "/dev/ai/script", { body: { tenantId: s.tenantId, answers } })).status).toBe(200);
-const asked = async (s: Salon) => ((await call(h, "GET", `/dev/ai/calls?tenantId=${s.tenantId}`)).body.data as Req[]).reverse();
+const script = async (s: Salon, answers: unknown[], transcripts: string[] = []) => expect((await call(h, "POST", "/dev/ai/script", { body: { tenantId: s.tenantId, answers, transcripts } })).status).toBe(200);
+/** A voice note the client "records": the stand-in keeps the file under a media id, as Meta would. */
+async function voiceNote(s: WaSalon, mimeType = "audio/ogg; codecs=opus") {
+  const bytes = Buffer.from("OggS fake opus voice note bytes");
+  const id = (await call(h, "POST", "/dev/whatsapp/media", { body: { phoneNumberId: s.phoneNumberId, mimeType, base64: bytes.toString("base64") } })).body.id as string;
+  return { message: { type: "audio", audio: { mime_type: mimeType, id, voice: true } }, size: bytes.length };
+}
+const calls = async (s: Salon) => ((await call(h, "GET", `/dev/ai/calls?tenantId=${s.tenantId}`)).body.data as Array<Req & { transcription?: Record<string, unknown> }>).reverse();
+/** What the text model was asked (transcriptions left out). */
+const asked = async (s: Salon) => (await calls(s)).filter((c) => !c.transcription);
+const heard = async (s: Salon) => (await calls(s)).filter((c) => c.transcription).map((c) => c.transcription!);
 const conv = async (s: Salon) => (await call(h, "GET", "/inbox?channel=whatsapp&status=all", { token: s.token })).body.data[0] as { id: string; botPausedUntil: string | null; unread: number };
 const msgs = async (s: Salon, id: string) => (await call(h, "GET", `/inbox/${id}/messages`, { token: s.token })).body.data as Msg[];
 /** Waits until the bot has written `count` answers in the chat. */
@@ -210,6 +219,48 @@ describe("AI replies on WhatsApp", () => {
     expect((await msgs(s, c.id)).map((m) => m.direction)).toEqual(["inbound"]);
     expect(c.unread).toBe(1);
     expect(c.botPausedUntil).toBeNull();
+  });
+
+  it("hears a voice note: downloads it from Meta, writes it down, and answers its words", async () => {
+    const s = await waSalon();
+    const v = await voiceNote(s);
+    await script(s, [{ text: "Sure! Which day suits you?" }], ["kal shaam 5 baje haircut chahiye"]);
+    await write(s, { phone: phone() }, v.message);
+    await botSaid(s, 1);
+    expect(await heard(s)).toEqual([{ model: "gpt-4o-transcribe-diarize", response_format: "diarized_json", chunking_strategy: "auto", file: { name: "voice-note.ogg", type: "audio/ogg", size: v.size } }]);
+    const [req] = await asked(s);
+    expect(req!.input).toEqual([{ role: "user", content: "[Voice note] kal shaam 5 baje haircut chahiye" }]);
+    // The team sees what was said under the voice note.
+    const c = await conv(s);
+    const [note] = await msgs(s, c.id);
+    expect(note!.attachments[0]).toMatchObject({ kind: "voice", transcript: "kal shaam 5 baje haircut chahiye" });
+  });
+
+  it("a voice note that can't be heard waits for the team: transcription down, a format it doesn't take, a lost file", async () => {
+    const s = await waSalon();
+    await script(s, [], ["!500"]);
+    await write(s, { phone: phone() }, (await voiceNote(s)).message);
+    await settle();
+    // AMR (allowed by WhatsApp, not by OpenAI's transcription): not even downloaded.
+    await write(s, { phone: phone() }, (await voiceNote(s, "audio/amr")).message);
+    // A media id Meta doesn't know.
+    await write(s, { phone: phone() }, { type: "audio", audio: { mime_type: "audio/ogg; codecs=opus", id: "999000999", voice: true } });
+    await settle();
+    expect(await heard(s)).toHaveLength(1);
+    expect(await asked(s)).toEqual([]);
+    const all = (await call(h, "GET", "/inbox?channel=whatsapp&status=all", { token: s.token })).body.data as { id: string; unread: number }[];
+    expect(all).toHaveLength(3);
+    for (const c of all) {
+      expect(c.unread).toBe(1);
+      expect((await msgs(s, c.id)).map((m) => [m.direction, m.attachments[0]?.transcript])).toEqual([["inbound", undefined]]);
+    }
+  });
+
+  it("with AI replies off, a voice note is only for the team: nothing downloaded or sent to OpenAI", async () => {
+    const s = await waSalon(false);
+    await write(s, { phone: phone() }, (await voiceNote(s)).message);
+    await settle();
+    expect(await calls(s)).toEqual([]);
   });
 
   it("\"Talk to us\" from the menu keeps the bot out of the chat", async () => {

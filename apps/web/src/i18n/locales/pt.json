@@ -2984,7 +2984,8 @@
         "interactive": "Botão",
         "button": "Botão",
         "other": "Mensagem"
-      }
+      },
+      "transcript": "Transcrito pelo assistente:"
     },
     "bot": {
       "name": "Assistente (IA)",

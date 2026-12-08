@@ -9,9 +9,9 @@ import { z } from "zod";
 import { Auth, type AuthContext, RequireModule, RequirePerm, type TenantAuth } from "../../common/auth-context";
 import type { Env } from "../../env";
 import { ENV, REDIS } from "../../infra/infra.module";
-import { FAKE_AI_CALLS, FAKE_AI_SCRIPT, type FakeAiAnswer } from "../ai/fake";
+import { FAKE_AI_CALLS, FAKE_AI_SCRIPT, FAKE_AI_TRANSCRIPTS, type FakeAiAnswer } from "../ai/fake";
 import { WaAiService } from "../ai/wa-ai.service";
-import { FAKE_WA } from "../channels/fake";
+import { FAKE_WA, FAKE_WA_MEDIA } from "../channels/fake";
 import { WaFlowError } from "@salon/whatsapp";
 import { WaFlowService } from "./wa-flow.service";
 import { WaInboundService } from "./wa-inbound.service";
@@ -78,13 +78,19 @@ export class DevAiController {
 
   @Post("script")
   @HttpCode(200)
-  async script(@Body(new ZodPipe(z.object({ tenantId: z.string().uuid(), answers: z.array(z.record(z.unknown())).min(1).max(20), replace: z.boolean().optional() }))) d: { tenantId: string; answers: FakeAiAnswer[]; replace?: boolean }) {
+  async script(
+    @Body(new ZodPipe(z.object({ tenantId: z.string().uuid(), answers: z.array(z.record(z.unknown())).max(20).default([]), transcripts: z.array(z.string().min(1).max(4000)).max(20).default([]), replace: z.boolean().optional() })))
+    d: { tenantId: string; answers: FakeAiAnswer[]; transcripts: string[]; replace?: boolean },
+  ) {
     this.check();
     const key = FAKE_AI_SCRIPT + d.tenantId;
+    const voice = FAKE_AI_TRANSCRIPTS + d.tenantId;
     const m = this.redis.multi();
-    if (d.replace) m.del(key);
-    await m.rpush(key, ...d.answers.map((a) => JSON.stringify(a))).expire(key, 3600).exec();
-    return { queued: await this.redis.llen(key) };
+    if (d.replace) m.del(key, voice);
+    if (d.answers.length) m.rpush(key, ...d.answers.map((a) => JSON.stringify(a))).expire(key, 3600);
+    if (d.transcripts.length) m.rpush(voice, ...d.transcripts).expire(voice, 3600);
+    await m.exec();
+    return { queued: await this.redis.llen(key), transcripts: await this.redis.llen(voice) };
   }
 
   @Get("calls")
@@ -285,5 +291,15 @@ export class DevWhatsAppController {
   signup(@Body(new ZodPipe(devSignupSchema)) d: { displayNumber?: string; verifiedName?: string }) {
     if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
     return this.wa.devSignup(d.displayNumber, d.verifiedName);
+  }
+
+  /** A file a client "sends" (a voice note): the stand-in keeps it for an hour under a new media id, as Meta would. */
+  @Post("media")
+  @HttpCode(200)
+  async media(@Body(new ZodPipe(z.object({ phoneNumberId: z.string().min(1), mimeType: z.string().min(3).max(100), base64: z.string().min(1).max(30_000_000) }))) d: { phoneNumberId: string; mimeType: string; base64: string }) {
+    if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
+    const id = String(Date.now()) + String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
+    await this.redis.set(FAKE_WA_MEDIA + id, JSON.stringify(d), "EX", 3600);
+    return { id };
   }
 }

@@ -47,7 +47,7 @@ interface Message {
   direction: 'inbound' | 'outbound'
   type: string
   /** WhatsApp photos, voice notes, files, places: what they are (Meta's media isn't downloaded yet). */
-  attachments: { kind: string; filename?: string | null }[]
+  attachments: { kind: string; filename?: string | null; transcript?: string }[]
   body: string | null
   status: string
   error: string | null
@@ -542,6 +542,11 @@ function Reader({ id, narrow, onBack, onGone }: { id: string; narrow: boolean; o
                     {a.kind !== 'location' ? <small> · {t('inbox.wa.notShown')}</small> : null}
                   </p>
                 ))}
+                {m.attachments?.[0]?.transcript ? (
+                  <p className="ib-transcript" data-testid="ib-transcript">
+                    <small>{t('inbox.wa.transcript')}</small> {m.attachments[0].transcript}
+                  </p>
+                ) : null}
                 {m.body ? <p>{m.body}</p> : null}
               </div>
             </article>

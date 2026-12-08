@@ -7,7 +7,7 @@
 // been idle for 24 hours. Each tool run is kept in tool_executions. The model is OpenAI's Responses API, as
 // ai-agent-platform uses it; AI_MODE=fake plays it locally.
 import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
-import { AiUnavailableError, type ChatTurn, generate, type PortBooking, type SalonPort, salonTools, ToolRegistry } from "@salon/ai-tools";
+import { AiUnavailableError, type ChatTurn, generate, type PortBooking, type SalonPort, salonTools, ToolRegistry, transcribe } from "@salon/ai-tools";
 import { type PrismaClient, withTenant } from "@salon/db";
 import { type MessageLocale, messageLocale } from "@salon/domain";
 import type { WaAiView } from "@salon/shared";
@@ -23,11 +23,15 @@ import { emailMoney } from "../mail/templates";
 import { visitWhen } from "../messaging/events.service";
 import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
-import { fakeOpenAi, liveAiFetch } from "./fake";
+import { WhatsAppService } from "../whatsapp/whatsapp.service";
+import { fakeOpenAi, fakeTranscribe, liveAiFetch, liveTranscribeFetch } from "./fake";
 import { BOT_PAUSE_MS, setPause } from "./pause";
 
 const HISTORY = 20;
 const LANGUAGE: Record<MessageLocale, string> = { en: "English", fr: "French", es: "Spanish", pt: "Portuguese", it: "Italian", hi: "Hindi" };
+/** Voice notes OpenAI's transcription takes (it lists flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm; WhatsApp also
+ * allows AAC and AMR, which stay for the team), with the file name ending it expects. */
+const AUDIO_EXT: Record<string, string> = { "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/wav": "wav", "audio/webm": "webm" };
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 type Page = Awaited<ReturnType<PublicService["page"]>>;
@@ -45,6 +49,7 @@ export class WaAiService {
     private readonly inbox: InboxService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly wa: WhatsAppService,
   ) {}
 
   /** Whether the platform can run the bot at all (fake mode, or OpenAI's key set). */
@@ -82,10 +87,13 @@ export class WaAiService {
    */
   async onInbound(tenantId: string, conversationId: string, m: WaIncoming): Promise<void> {
     try {
-      if (m.type !== "text" || !m.text?.trim() || !this.available) return;
+      const voice = m.type === "audio" && m.media?.id ? m.media : null;
+      if (!this.available || !(voice || (m.type === "text" && m.text?.trim()))) return;
       const acct = await withTenant(this.prisma, tenantId, (tx) => tx.waAccount.findFirst({ where: { tenantId, deletedAt: null, status: "connected" }, select: { aiReplies: true } }));
       if (!acct?.aiReplies) return;
       if (await this.touch(tenantId, conversationId)) return;
+      // A voice note (review log #63): heard first, its words kept on the Inbox message for the team and the model.
+      if (voice && !(await this.hear(tenantId, conversationId, m.id, voice))) return;
       const busy = `wa-ai:busy:${conversationId}`;
       const again = `wa-ai:again:${conversationId}`;
       if (!(await this.redis.set(busy, "1", "EX", 120, "NX"))) {
@@ -102,6 +110,35 @@ export class WaAiService {
       }
     } catch (err) {
       this.log.warn(`AI reply in ${conversationId} not sent: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Downloads a voice note from Meta and writes it down. False when it can't be (the team hears it in the Inbox). */
+  private async hear(tenantId: string, conversationId: string, providerId: string, media: { id: string; mimeType?: string | null }) {
+    const type = (media.mimeType ?? "").split(";")[0]!.trim().toLowerCase();
+    const ext = AUDIO_EXT[type];
+    if (!ext) return false;
+    try {
+      const file = await this.wa.downloadMedia(tenantId, media.id);
+      const heard = await transcribe({
+        fetch: this.env.AI_MODE === "fake" ? fakeTranscribe(this.redis, tenantId) : liveTranscribeFetch,
+        apiKey: this.env.OPENAI_API_KEY ?? "fake",
+        model: this.env.OPENAI_TRANSCRIPTION_MODEL,
+        bytes: file.bytes,
+        mimeType: type,
+        fileName: `voice-note.${ext}`,
+        timeoutMs: this.env.OPENAI_TIMEOUT_MS,
+      });
+      await withTenant(this.prisma, tenantId, (tx) =>
+        tx.$executeRaw`
+          UPDATE messages SET attachments = jsonb_set(attachments, '{0,transcript}', to_jsonb(${heard.text.slice(0, 4000)}::text)), updated_at = now()
+           WHERE tenant_id = ${tenantId}::uuid AND conversation_id = ${conversationId}::uuid AND direction = 'inbound' AND provider_message_id = ${providerId} AND jsonb_array_length(attachments) > 0`,
+      );
+      this.realtime.toTenant(tenantId, "inbox.message", { conversationId });
+      return true;
+    } catch (err) {
+      this.log.warn(`voice note ${providerId} not heard: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
     }
   }
 
@@ -139,8 +176,14 @@ export class WaAiService {
     const ctx = await withTenant(this.prisma, tenantId, async (tx) => {
       const c = await tx.conversation.findFirstOrThrow({ where: { tenantId, id: conversationId }, select: { externalId: true, contactName: true, client: { select: { id: true, firstName: true, lastName: true, locale: true } } } });
       const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { slug: true, locale: true } });
-      const rows = await tx.message.findMany({ where: { tenantId, conversationId, body: { not: null } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: HISTORY, select: { direction: true, body: true } });
-      return { c, t, history: rows.reverse().map((r): ChatTurn => ({ role: r.direction === "inbound" ? "user" : "assistant", content: r.body! })) };
+      const rows = await tx.message.findMany({ where: { tenantId, conversationId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: HISTORY, select: { direction: true, body: true, attachments: true } });
+      // A voice note counts by its words (review log #63); photos and files without words don't.
+      const words = (r: (typeof rows)[number]) => r.body ?? ((r.attachments as { transcript?: string }[] | null)?.[0]?.transcript ? `[Voice note] ${(r.attachments as { transcript: string }[])[0]!.transcript}` : null);
+      const history = rows
+        .reverse()
+        .map((r) => ({ role: r.direction === "inbound" ? "user" : "assistant", content: words(r) }))
+        .filter((t): t is ChatTurn => Boolean(t.content));
+      return { c, t, history };
     });
     // Someone (or the bot, a moment ago) has already answered the last message.
     if (ctx.history.at(-1)?.role !== "user" || !ctx.c.externalId) return;

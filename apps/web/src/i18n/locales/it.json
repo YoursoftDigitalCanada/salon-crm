@@ -2984,7 +2984,8 @@
         "interactive": "Pulsante",
         "button": "Pulsante",
         "other": "Messaggio"
-      }
+      },
+      "transcript": "Trascritto dall'assistente:"
     },
     "bot": {
       "name": "Assistente (IA)",

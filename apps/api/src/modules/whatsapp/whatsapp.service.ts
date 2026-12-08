@@ -23,6 +23,7 @@ import {
   type WaIncoming,
   type WaStatus,
   type WaTemplateEvent,
+  waDownloadMedia,
 } from "@salon/whatsapp";
 import type { Redis } from "ioredis";
 import { AuditService } from "../../common/audit.service";
@@ -191,6 +192,13 @@ export class WhatsAppService {
     if (!row?.accessTokenEnc) return null;
     const s = JSON.parse(decrypt(this.env.ENCRYPTION_KEY, row.accessTokenEnc)) as WaSecrets;
     return { id: row.id, wabaId: row.wabaId, phoneNumberId: row.phoneNumberId, displayNumber: row.displayNumber, accessToken: s.token };
+  }
+
+  /** A file a client sent the salon's number (a voice note, review log #63): its bytes and type, at most 16 MB. */
+  async downloadMedia(tenantId: string, mediaId: string) {
+    const acct = await this.account(tenantId);
+    if (!acct) throw new Error("WhatsApp isn't connected");
+    return waDownloadMedia(this.channels.fetchBytes, acct.accessToken, mediaId, { phoneNumberId: acct.phoneNumberId });
   }
 
   /** The salon whose number this is (the stand-in's Flow player). */

@@ -2984,7 +2984,8 @@
         "interactive": "Button",
         "button": "Button",
         "other": "Message"
-      }
+      },
+      "transcript": "Heard by the assistant:"
     },
     "bot": {
       "name": "Assistant (AI)",

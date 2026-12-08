@@ -90,6 +90,8 @@ export const envSchema = baseEnvSchema.extend({
   OPENAI_API_KEY: z.string().min(20).optional(),
   OPENAI_MODEL: z.string().min(1).default("gpt-5.2"),
   OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
+  /** Voice notes to text for the bot (review log #63), as ai-agent-platform transcribes calls. */
+  OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-transcribe-diarize"),
   /** What a salon's domain points at with a CNAME (default: the booking site's host). */
   CUSTOM_DOMAIN_TARGET: z.string().regex(/^[a-z0-9.-]+$/i, "CUSTOM_DOMAIN_TARGET: a host name").optional(),
   /** For a bare domain (glowstudio.ca, which can't have a CNAME): the server's IPv4 address for an A record. */

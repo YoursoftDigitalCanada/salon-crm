@@ -1,5 +1,5 @@
-import { randomInt, randomUUID } from "node:crypto";
-import { type MediaFetch, WA_UPLOAD_TYPES } from "@salon/whatsapp";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import { type BytesFetch, type MediaFetch, WA_UPLOAD_TYPES } from "@salon/whatsapp";
 import type { Fetch } from "@salon/channels";
 import type { Redis } from "ioredis";
 
@@ -236,3 +236,43 @@ export function fakeMediaUpload(redis: Redis): MediaFetch {
   };
 }
 
+
+/** The stand-in's media a client "sent" (POST /dev/whatsapp/media): id → { phoneNumberId, mimeType, base64 }. */
+export const FAKE_WA_MEDIA = "dev:wa:media:";
+const FAKE_MEDIA_HOST = "media.fake-meta.test";
+
+/**
+ * CHANNELS_MODE=fake: Meta's media download (PLAN.md review log #63) as its reference describes it. GET /{media-id}
+ * with a token the stand-in issued (and, when given, the number the media came to) answers { url, mime_type, sha256,
+ * file_size, id }; the URL gives the bytes only with the same Bearer token and for 5 minutes, else 404.
+ */
+export function fakeMediaDownload(redis: Redis): BytesFetch {
+  const bytesOf = (status: number, body: Uint8Array | unknown) => ({
+    ok: status < 400,
+    status,
+    text: async () => (body instanceof Uint8Array ? Buffer.from(body).toString("latin1") : JSON.stringify(body)),
+    arrayBuffer: async () => (body instanceof Uint8Array ? body.slice().buffer : new ArrayBuffer(0)),
+  });
+  const err = (status: number, code: number, message: string) => bytesOf(status, { error: { message, type: "OAuthException", code, fbtrace_id: "fake" } });
+  return async (url, init) => {
+    const u = new URL(url);
+    const token = init.headers.authorization?.replace(/^Bearer /, "") ?? "";
+    if (!(await redis.get(`${FAKE_WA}token:${token}`))) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
+    if (u.hostname === FAKE_MEDIA_HOST) {
+      const id = u.searchParams.get("mid") ?? "";
+      const issued = Number(u.searchParams.get("ts"));
+      const raw = await redis.get(FAKE_WA_MEDIA + id);
+      if (!raw || !(Date.now() - issued < 5 * 60_000)) return bytesOf(404, {});
+      return bytesOf(200, new Uint8Array(Buffer.from((JSON.parse(raw) as { base64: string }).base64, "base64")));
+    }
+    if (u.hostname !== "graph.facebook.com") return bytesOf(404, {});
+    const id = u.pathname.split("/").slice(2)[0] ?? "";
+    const raw = await redis.get(FAKE_WA_MEDIA + id);
+    if (!raw) return err(400, 100, "Invalid parameter");
+    const m = JSON.parse(raw) as { phoneNumberId: string; mimeType: string; base64: string };
+    const only = u.searchParams.get("phone_number_id");
+    if (only && only !== m.phoneNumberId) return err(400, 100, "Invalid parameter");
+    const bytes = Buffer.from(m.base64, "base64");
+    return bytesOf(200, { messaging_product: "whatsapp", url: `https://${FAKE_MEDIA_HOST}/?mid=${encodeURIComponent(id)}&ts=${Date.now()}`, mime_type: m.mimeType, sha256: createHash("sha256").update(bytes).digest("hex"), file_size: String(bytes.length), id });
+  };
+}

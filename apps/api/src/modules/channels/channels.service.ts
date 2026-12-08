@@ -25,8 +25,8 @@ import { decrypt, encrypt } from "../../common/crypto";
 import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA, REDIS } from "../../infra/infra.module";
-import type { MediaFetch } from "@salon/whatsapp";
-import { fakeChannels, fakeMediaUpload } from "./fake";
+import type { BytesFetch, MediaFetch } from "@salon/whatsapp";
+import { fakeChannels, fakeMediaDownload, fakeMediaUpload } from "./fake";
 
 /** What is kept (encrypted) for each channel: the keys, and what the provider told us about the bot. */
 export type ChannelConfig =
@@ -43,6 +43,7 @@ const nameOf = (channel: OwnChannel, provider?: string) => (channel === "sms" &&
 /** The global fetch, with a time limit (a provider that doesn't answer in 10 s counts as down). */
 const liveFetch: Fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
 /** The same for uploads (bytes in the body): a minute, files take longer. */
+const liveBytesFetch: BytesFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
 const liveMediaFetch: MediaFetch = (url, init) => fetch(url, { ...init, body: init?.body as NonNullable<Parameters<typeof fetch>[1]>["body"], signal: AbortSignal.timeout(60_000) });
 
 @Injectable()
@@ -52,6 +53,8 @@ export class ChannelsService {
   readonly fetch: Fetch;
   /** For uploads to Meta (a template's example PDF, review log #58). */
   readonly fetchMedia: MediaFetch;
+  /** Downloads (a client's WhatsApp voice note, review log #63). */
+  readonly fetchBytes: BytesFetch;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -62,6 +65,7 @@ export class ChannelsService {
   ) {
     this.fetch = env.CHANNELS_MODE === "fake" ? fakeChannels(redis) : liveFetch;
     this.fetchMedia = env.CHANNELS_MODE === "fake" ? fakeMediaUpload(redis) : liveMediaFetch;
+    this.fetchBytes = env.CHANNELS_MODE === "fake" ? fakeMediaDownload(redis) : liveBytesFetch;
   }
 
   get fake() {
