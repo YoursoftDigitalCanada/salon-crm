@@ -38,6 +38,8 @@ export interface CallContext {
   provider: MediaProvider;
   callerE164: string;
   calledE164: string;
+  /** The provider's id for the call (Twilio's CallSid), to change what the call does (transfer). */
+  providerCallSid: string | null;
   agent: CallAgent;
   /** Saves how the call ended (once; later calls do nothing). */
   finish(reason: string): Promise<void>;
@@ -203,6 +205,7 @@ export class IncomingCalls {
             provider,
             callerE164: call.fromE164,
             calledE164: call.toE164,
+            providerCallSid: call.providerCallSid,
             agent: { id: a.id, name: a.name, voice: a.voice, language: a.language, persona: a.persona, greeting: a.greeting, enabledTools: a.enabledTools, transferNumber: a.transferNumber, vadConfig: a.vadConfig },
             finish,
           },

@@ -10,6 +10,8 @@ export const envSchema = baseEnvSchema.extend({
   // The platform's phone accounts, as the agent's env.schema.ts: Twilio's Auth Token signs its webhooks and media
   // streams; Exotel's webhook secret (or, without one, its API token) signs its webhooks and stream tokens.
   TWILIO_AUTH_TOKEN: z.string().optional().default(""),
+  // The account's SID (console.twilio.com → Account info), with the Auth Token: puts a caller through to the salon.
+  TWILIO_ACCOUNT_SID: z.string().optional().default(""),
   EXOTEL_WEBHOOK_SECRET: z.string().optional().default(""),
   EXOTEL_API_TOKEN: z.string().optional().default(""),
   // The call's tools run in the API (PLAN.md review log #75): its address on the internal network, and the token both

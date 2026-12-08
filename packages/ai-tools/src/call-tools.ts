@@ -203,7 +203,7 @@ export function callTools(port: CallPort): ToolDefinition<any, unknown>[] { // e
     async execute(i) {
       return tryRun(async () => {
         const r = await port.transfer(i.reason);
-        if (r.result === "transferring") return ok("Transferring now. Tell the caller you are putting them through.");
+        if (r.result === "transferring") return ok("Transferring now. Tell the caller you are putting them through.", { result: "transferring" });
         return no(r.result === "closed" ? "No one at the salon can take calls right now: offer to take a message" : "The salon has no transfer number: offer to take a message", { result: r.result });
       });
     },

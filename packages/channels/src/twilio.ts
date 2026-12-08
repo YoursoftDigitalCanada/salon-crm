@@ -40,6 +40,29 @@ export async function twilioSendSms(
   return { providerId: p.sid, status: "queued" };
 }
 
+/**
+ * Replaces what a live call is doing with new TwiML: POST /2010-04-01/Accounts/{sid}/Calls/{callSid}.json with Twiml
+ * (the agent repo's endCallWithMessage, which sent <Say> and <Hangup/> this way). The voice service sends <Dial> to put
+ * a caller through to the salon.
+ */
+export async function twilioUpdateCall(fetchImpl: Fetch, acct: Pick<TwilioAccount, "accountSid" | "authToken">, callSid: string, twiml: string, base = "https://api.twilio.com"): Promise<void> {
+  const form = new URLSearchParams();
+  form.set("Twiml", twiml);
+  const { status, json } = await call(fetchImpl, "Twilio", `${base}/2010-04-01/Accounts/${encodeURIComponent(acct.accountSid)}/Calls/${encodeURIComponent(callSid)}.json`, {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${Buffer.from(`${acct.accountSid}:${acct.authToken}`).toString("base64")}`,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: form.toString(),
+  });
+  if (status >= 400) {
+    const p = (json ?? {}) as { message?: string; code?: number | string };
+    const msgText = p.message ? (p.code ? `${p.message} (Twilio ${p.code})` : p.message) : `Twilio answered ${status}`;
+    throw new ChannelError(msgText, retryableStatus(status), p.code !== undefined ? String(p.code) : undefined);
+  }
+}
+
 /** Twilio's signature: base64 HMAC-SHA1, keyed by the auth token, of the full URL followed by each form field (sorted) and its value. */
 export function twilioSignature(authToken: string, url: string, params: Record<string, string | string[] | undefined>): string {
   const payload = Object.keys(params)

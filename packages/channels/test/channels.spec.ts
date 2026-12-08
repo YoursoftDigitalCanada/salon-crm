@@ -15,6 +15,7 @@ import {
   twilioSendSms,
   twilioSignature,
   twilioStatus,
+  twilioUpdateCall,
   verifyTelegramWebhook,
   verifyTwilioSignature,
   verifyViberSignature,
@@ -65,6 +66,15 @@ describe("Twilio SMS", () => {
     expect(e).toMatchObject({ message: "Twilio answered 503", retryable: true });
     expect((await fails(twilioSendSms(fake([429, {}]).f, acct, { to: "+1", body: "x" }))).retryable).toBe(true);
     expect((await fails(twilioSendSms(fake(new Error("ECONNRESET")).f, acct, { to: "+1", body: "x" }))).message).toBe("Twilio could not be reached: ECONNRESET");
+  });
+  it("changes a live call with new TwiML (the voice service's transfer), and reports Twilio's error", async () => {
+    const { f, calls } = fake([200, { sid: "CA9", status: "in-progress" }]);
+    await twilioUpdateCall(f, acct, "CA9", "<Response><Dial>+15145550000</Dial></Response>");
+    expect(calls[0]!.url).toBe("https://api.twilio.com/2010-04-01/Accounts/AC123/Calls/CA9.json");
+    expect(calls[0]!.init!.headers!.authorization).toBe(`Basic ${Buffer.from("AC123:tok").toString("base64")}`);
+    expect(Object.fromEntries(new URLSearchParams(calls[0]!.init!.body!))).toEqual({ Twiml: "<Response><Dial>+15145550000</Dial></Response>" });
+    const e = await fails(twilioUpdateCall(fake([400, { code: 21220, message: "Call is not in-progress" }]).f, acct, "CA9", "<Response/>"));
+    expect(e).toMatchObject({ message: "Call is not in-progress (Twilio 21220)", retryable: false });
   });
   it("signature: HMAC-SHA1 of the URL then each sorted field and its value", () => {
     const url = "https://api.example.com/api/v1/webhooks/sms?t=abc";

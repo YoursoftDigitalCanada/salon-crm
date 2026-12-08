@@ -5,10 +5,17 @@
 // the caller is looked up as this salon's client by caller ID, the tools run in the API (remote-tools.ts), and the
 // realtime session is OpenAI's or, with AI_MODE=fake, the local stand-in (fake-realtime.ts). The agent passed its
 // appointment time as an ISO timestamp; here it is the salon's local time, which the model can say as it is.
+// Putting a caller through is ours (the agent only mentions transfers in its prompts): once the API allows it (a
+// transfer number, the branch open) and the AI has said it's putting them through, the call is handed to the
+// provider to dial the salon's transfer number (Twilio: the call is updated with <Dial>, as the agent updated calls
+// with <Say>/<Hangup/>). A line whose provider can't do that (Exotel, to be confirmed) refuses the tool, so the AI
+// offers to take a message instead; a dial request that fails ends the call as failed, with the reason.
 import { type PrismaClient, withTenant } from "@salon/db";
 import { z } from "zod";
 import { type CallSetup, RealtimeCall, type RealtimeVoice } from "../realtime/call";
 import type { RealtimeConnector } from "../realtime/connector";
+import type { CallLeg } from "../realtime/call";
+import type { MediaProvider } from "../telephony/media-streams";
 import type { CallContext, CallStarter } from "./incoming-calls";
 import { buildCallPrompt } from "./prompt";
 import { type CallToolSet, remoteCallTools } from "./remote-tools";
@@ -21,7 +28,11 @@ export interface ReceptionistDeps {
   tools: (ctx: CallContext) => CallToolSet;
   transcriptionModel?: string;
   now?: () => Date;
+  /** How each provider puts a live call through to a number; a provider without one can't transfer. */
+  transfer?: Partial<Record<MediaProvider, (providerCallSid: string, to: string) => Promise<void>>>;
 }
+
+const NO_TRANSFER = "Transfers aren't available on this line: offer to take a message instead.";
 
 /** The agent's mapRealtimeVoice (unknown voices: alloy). */
 export function mapRealtimeVoice(voice: string | null): RealtimeVoice {
@@ -66,7 +77,30 @@ export async function callFacts(prisma: PrismaClient, ctx: CallContext, now = ne
 export function receptionistStarter(d: ReceptionistDeps): CallStarter {
   return async (ctx, leg) => {
     const facts = await callFacts(d.prisma, ctx, d.now?.() ?? new Date());
-    const tools = d.tools(ctx);
+    const dial = d.transfer?.[ctx.provider];
+    const to = ctx.agent.transferNumber;
+    const sid = ctx.providerCallSid;
+    const canTransfer = Boolean(dial && sid);
+    const base = d.tools(ctx);
+    const tools: CallToolSet = {
+      forModel: () => base.forModel(),
+      run: (name, args, c) => (name === "transfer_call" && !canTransfer ? Promise.resolve({ success: false, message: NO_TRANSFER }) : base.run(name, args, c)),
+    };
+    const phone: CallLeg = {
+      play: (p) => leg.play(p),
+      clear: () => leg.clear(),
+      hangUp: async (reason) => {
+        if (reason === "transferred" && dial && sid && to) {
+          try {
+            await dial(sid, to);
+          } catch (e) {
+            // Saved first, so the call's end says why (the call's own "transferred" comes after and changes nothing).
+            await ctx.finish(`failed: transfer: ${e instanceof Error ? e.message : "dial request failed"}`).catch(() => undefined);
+          }
+        }
+        await leg.hangUp(reason);
+      },
+    };
     const prompt = buildCallPrompt({
       salon: facts.salon,
       agent: { name: ctx.agent.name, persona: ctx.agent.persona, greeting: ctx.agent.greeting, language: ctx.agent.language },
@@ -85,7 +119,7 @@ export function receptionistStarter(d: ReceptionistDeps): CallStarter {
         transcriptionModel: d.transcriptionModel,
         vad: vadFrom(ctx.agent.vadConfig),
       },
-      leg,
+      phone,
       d.connector(),
       { onEnd: (reason) => void ctx.finish(reason).catch(() => undefined) },
     );

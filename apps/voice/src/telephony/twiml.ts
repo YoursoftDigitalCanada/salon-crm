@@ -40,6 +40,11 @@ export function connectStreamTwiml(streamUrl: string): string {
   return ['<?xml version="1.0" encoding="UTF-8"?>', "<Response>", "<Connect>", `<Stream url="${escapeXml(streamUrl)}" />`, "</Connect>", "</Response>"].join("");
 }
 
+/** Puts the caller through to a number (Twilio's <Dial>); the media stream ends when Twilio runs it. */
+export function dialTwiml(to: string): string {
+  return ['<?xml version="1.0" encoding="UTF-8"?>', "<Response>", `<Dial>${escapeXml(to)}</Dial>`, "</Response>"].join("");
+}
+
 export function unavailableTwiml(message = "We are unable to take your call at the moment."): string {
   return ['<?xml version="1.0" encoding="UTF-8"?>', "<Response>", `<Say>${escapeXml(message)}</Say>`, "<Hangup/>", "</Response>"].join("");
 }

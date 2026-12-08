@@ -9,6 +9,7 @@ import type { CallContext } from "../src/calls/incoming-calls";
 import { callFacts, mapRealtimeVoice, receptionistStarter, vadFrom } from "../src/calls/receptionist";
 import { readEnv } from "../src/env";
 import { FakeRealtime } from "../src/realtime/fake-realtime";
+import { dialTwiml } from "../src/telephony/twiml";
 
 const CALLER = "+15145550177";
 const NOW = new Date("2026-12-08T15:00:00Z");
@@ -49,7 +50,8 @@ const ctx = (o: Partial<CallContext> = {}): CallContext & { ended: string[] } =>
     provider: "twilio",
     callerE164: CALLER,
     calledE164: "+15145550190",
-    agent: { id: "a", name: "Maya", voice: "nova", language: "en", persona: "Hair and nails in Montreal.", greeting: "Thanks for calling Glow Studio!", enabledTools: [], transferNumber: null, vadConfig: { mode: "server_vad", silenceDurationMs: 600 } },
+    providerCallSid: "CA123",
+    agent: { id: "a", name: "Maya", voice: "nova", language: "en", persona: "Hair and nails in Montreal.", greeting: "Thanks for calling Glow Studio!", enabledTools: [], transferNumber: "+15145550000", vadConfig: { mode: "server_vad", silenceDurationMs: 600 } },
     finish: async (r) => {
       ended.push(r);
     },
@@ -104,6 +106,56 @@ describe("receptionist", () => {
     await new Promise((r) => setImmediate(r));
     expect(c.ended).toEqual(["caller_hung_up"]);
     expect(ai.closed).toBe(true);
+  });
+
+  describe("putting the caller through", () => {
+    const transferring = async (dial?: (sid: string, to: string) => Promise<void>, o: Partial<CallContext> = {}) => {
+      const ai = new FakeRealtime([{ say: "Hello!" }, { tool: "transfer_call", args: { reason: "wants a stylist" } }, { say: "I'm putting you through now." }]);
+      const runs: string[] = [];
+      const defs = callToolDefinitions();
+      const tools = { forModel: () => defs, run: async (name: string): Promise<ToolResult> => (runs.push(name), { success: true, message: "Transferring now.", data: { result: "transferring" } }) };
+      const c = ctx(o);
+      const l = leg();
+      await receptionistStarter({ prisma, connector: () => ai.connector, tools: () => tools, now: () => NOW, transfer: dial ? { twilio: dial } : {} })(c, l);
+      await ai.idle();
+      await ai.caller("Can I talk to someone?");
+      // The AI's last sentence plays, then (1.2 s at least, as the agent waits for end_call) the call is handed over.
+      await new Promise((r) => setTimeout(r, 1_500));
+      const output = ai.of("conversation.item.create").map((e) => JSON.parse((e as { item: { output: string } }).item.output) as ToolResult);
+      return { c, l, runs, output };
+    };
+
+    it("dials the salon's transfer number after the AI says so", async () => {
+      const dialled: Array<[string, string]> = [];
+      const { c, l, runs } = await transferring(async (sid, to) => void dialled.push([sid, to]));
+      expect(runs).toEqual(["transfer_call"]);
+      expect(dialled).toEqual([["CA123", "+15145550000"]]);
+      expect(c.ended).toEqual(["transferred"]);
+      expect(l.hung).toEqual(["transferred"]);
+    });
+
+    it("ends the call as failed, with why, when the dial request fails", async () => {
+      const { c, l } = await transferring(async () => {
+        throw new Error("Call is not in-progress (Twilio 21220)");
+      });
+      expect(c.ended[0]).toBe("failed: transfer: Call is not in-progress (Twilio 21220)");
+      expect(l.hung).toEqual(["transferred"]);
+    });
+
+    it("refuses on a line that can't transfer (Exotel, or no account), so the AI offers a message", async () => {
+      for (const o of [{ provider: "exotel" as const }, { providerCallSid: null }]) {
+        const { c, runs, output } = await transferring(async () => undefined, o);
+        expect(runs).toEqual([]);
+        expect(output[0]).toMatchObject({ success: false, message: expect.stringContaining("offer to take a message") });
+        expect(c.ended).toEqual([]);
+      }
+      const { runs } = await transferring(undefined);
+      expect(runs).toEqual([]);
+    });
+
+    it("dials with Twilio's <Dial>", () => {
+      expect(dialTwiml("+15145550000")).toBe('<?xml version="1.0" encoding="UTF-8"?><Response><Dial>+15145550000</Dial></Response>');
+    });
   });
 
   it("maps voices and turn detection as the agent does", () => {

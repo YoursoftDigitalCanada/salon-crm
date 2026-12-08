@@ -90,6 +90,7 @@ export class RealtimeCall {
   private sentResponse?: PendingResponse;
   private readonly processedToolCalls = new Set<string>();
   private endRequested = false;
+  private endReason = "agent_ended";
   private endingResponse = false;
   private endTimer?: NodeJS.Timeout;
   private queue: Promise<void> = Promise.resolve();
@@ -253,6 +254,12 @@ export class RealtimeCall {
     try {
       const r = await this.setup.tools.run(call.name, parseToolArguments(call.arguments), null);
       output({ success: r.success, message: r.message, data: r.data ?? null });
+      // Putting the caller through: the agent's next words ("I'm putting you through") are its last; then the call ends
+      // as "transferred" and the phone side dials the salon (receptionist.ts).
+      if (call.name === "transfer_call" && r.success && (r.data as { result?: string } | undefined)?.result === "transferring") {
+        this.endRequested = true;
+        this.endReason = "transferred";
+      }
     } catch {
       output({ success: false, message: "The tool is temporarily unavailable. Continue the conversation." });
     }
@@ -268,7 +275,7 @@ export class RealtimeCall {
     const delay = Math.min(6_000, Math.max(1_200, remaining + 700));
     this.endTimer = setTimeout(() => {
       this.endTimer = undefined;
-      void this.finish("agent_ended");
+      void this.finish(this.endReason);
     }, delay);
     this.endTimer.unref?.();
   }

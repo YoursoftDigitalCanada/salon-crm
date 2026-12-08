@@ -7,7 +7,9 @@ import { INCOMING_CALLS, IncomingCallController } from "./calls/incoming-call.co
 import { type CallStarter, IncomingCalls } from "./calls/incoming-calls";
 import { apiTools, receptionistStarter } from "./calls/receptionist";
 import { redisStreamTokens } from "./calls/stream-tokens";
+import { twilioUpdateCall } from "@salon/channels";
 import { openAiRealtime } from "./realtime/connector";
+import { dialTwiml } from "./telephony/twiml";
 import { FakeRealtime } from "./realtime/fake-realtime";
 import type { Env } from "./env";
 
@@ -33,6 +35,10 @@ export function defaultStarter(env: Env, prisma: ReturnType<typeof createPrisma>
     connector: () => (mode === "live" ? openAiRealtime({ apiKey: key, model: env.OPENAI_REALTIME_MODEL }) : new FakeRealtime().connector),
     tools: apiTools(env.API_INTERNAL_URL, env.VOICE_INTERNAL_TOKEN),
     transcriptionModel: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL,
+    transfer:
+      env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN
+        ? { twilio: (sid, to) => twilioUpdateCall(fetch, { accountSid: env.TWILIO_ACCOUNT_SID, authToken: env.TWILIO_AUTH_TOKEN }, sid, dialTwiml(to)) }
+        : {},
   });
 }
 
