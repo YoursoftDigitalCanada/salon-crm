@@ -1,8 +1,8 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot), 12 (Voice agent port)**
-- Current phase: **13 — Voice use cases + UI**, 5 of 6 deliverables built and `pnpm verify` green (15:19); last one in progress: AI call campaigns to a segment.
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot), 12 (Voice agent port), 13 (Voice use cases + UI)**
+- Current phase: **14 — Leads, tasks, chat, activity**, started 2026-12-08 16:17 (0 of its deliverables done). Phase 13 (Voice use cases + UI) was approved at 16:17; see `## Phase 13 — APPROVED` below.
 - **WhatsApp is in the Canada launch (your decision, 2026-12-08)**: Phase 11 joined the Canada launch gate. Start Meta Business Verification and the WhatsApp Tech Provider application soon; they take days to weeks.
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
 - Tests (last full `pnpm verify`, end of Phase 13): 869 API, 92 database on real Postgres, 225 shared, 125 domain, 208 voice, 119 worker, 91 web, 10 booking site, 145 other packages + 284 E2E, all green
@@ -22,6 +22,9 @@
   - **AI receptionist phone calls (Phase 12)**: answered against local stand-ins for Twilio/Exotel and OpenAI Realtime (`AI_MODE=fake`). Needs Twilio numbers (+ `TWILIO_ACCOUNT_SID` for transfers), `OPENAI_API_KEY`, `VOICE_INTERNAL_TOKEN` and a public HTTPS `VOICE_PUBLIC_URL`; Exotel for India later (its transfer is to be confirmed).
   - **Knowledge-base embeddings (Phase 12)**: a local stand-in. Needs `OPENAI_API_KEY` (model text-embedding-3-small).
   - **Salon subdomains and custom domains**: DNS checks read records set locally (`DNS_MODE=fake`); certificates come from Caddy on the server. Needs the domain on Cloudflare with a `*` record, `CUSTOM_DOMAIN_TARGET` / `CUSTOM_DOMAIN_IPV4`, and Caddy's `DOMAIN` + `ACME_EMAIL` (GO_LIVE.md). No account to buy beyond the domain.
+- **Canada's rules for AI marketing calls (Phase 13), your call:** I couldn't read the CRTC's rules (their site refuses
+  automated readers), so salons in Canada get the stricter reading: AI marketing calls only to clients who said yes in so
+  many words, and on weekends only 10:00–18:00. If you or a lawyer confirm implied consent is enough, it's a one-line change.
 - **Two voice decisions for you (Phase 12):** caller ID can be faked, yet the AI may move or cancel a known caller's booking on
   caller ID alone, as the AI calling agent does; I suggest sending the manage link instead. And test calls from the browser run the
   real tools, so a message or task taken in a test call is real. Both stay as built until you say.
@@ -195,6 +198,30 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 13 — APPROVED 2026-12-08 16:17
+- Commit `phase 13: Voice use cases + UI` with annotated tag `phase-13-done`; tracker ticked (`tracker: phase 13 done`).
+- Built: incoming-call modes on Twilio numbers (AI always, after hours, when the salon's line is busy, when nobody answers;
+  forward-only never the AI), missed-call callbacks and messages; memory of returning callers (shared family phones excluded);
+  outbound calls on Twilio with answering-machine detection; the dialer (2 lines a salon by default, 09:00–21:00 local,
+  do-not-call and consent for promotional calls, retries, re-checks before dialling, service calls first, uncertain Twilio
+  answers read back instead of redialled); after-call transcript, summary, memory facts, client timeline and WhatsApp
+  follow-up; all 14 call reasons as workflow actions with the new 'marked as no-show' trigger, waitlist-offer calls and
+  reminder escalation; AI call campaigns (send, stop, stats); pages: AI & Calls (Calls, AI Agent, Phone numbers, Knowledge
+  base with FAQs), the client Calls tab and 'Call with AI'. Decisions: PLAN.md review log #76.
+- `pnpm verify` green on the final tree: API 869, db 92, shared 225, domain 125, voice 208, worker 119, web 91, ai-tools 49,
+  channels 28, server-kit 30, whatsapp 38, booking 10 (1884 unit/integration) and 284 E2E (every phase so far). Built by two
+  developer agents, checked by a code reviewer and QA in several rounds (about 170 edge-case tests added by QA).
+- MOCKED: calls run against local stand-ins for Twilio and OpenAI (`CHANNELS_MODE=fake`, `AI_MODE=fake`) (needs Twilio
+  numbers, `TWILIO_ACCOUNT_SID`/auth, `OPENAI_API_KEY`, `VOICE_INTERNAL_TOKEN` and a public HTTPS `VOICE_PUBLIC_URL`).
+  Call summaries and memory facts use the same stand-in for OpenAI.
+- To be confirmed: Canada's rules for automated marketing calls (built to the stricter reading: express consent only,
+  weekends 10:00–18:00); the numeric 'withheld' caller IDs; whether 502/504 from Twilio can follow an accepted call;
+  read_only salons get no outbound calls; staff (calls.own) can't see calls yet; ai.manage unused (pages need settings.manage).
+- Known limits: Exotel numbers answer 'AI always' only; no buying or porting numbers in the app (seeded); no PDF or website
+  knowledge; no tracking of call minutes or AI cost; unknown missed callers get no callback; the dialer ignores closed days
+  (the plan only asks for 09:00–21:00).
+- Push check: see the next line once pushed.
 
 ## Phase 12 — APPROVED 2026-12-08 13:35
 - Commit `phase 12: Voice agent port` with annotated tag `phase-12-done`; tracker ticked (`tracker: phase 12 done`).
