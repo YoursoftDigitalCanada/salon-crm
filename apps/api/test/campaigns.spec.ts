@@ -62,7 +62,7 @@ describe("campaigns", () => {
     await bad({ body: "Hi {{first_name}" }, "body");
     await bad({ channel: "sms", body: "x".repeat(641) }, "body");
     await bad({ name: "" }, "name");
-    await bad({ channel: "voice" }, "channel");
+    await bad({ channel: "fax" }, "channel"); // was "voice", a channel since Phase 13 (call-campaigns.spec.ts)
     const other = await salonIn(h);
     const theirs = await segmentOf(other, "VIP");
     await bad({ segmentId: theirs.segment }, "segmentId");

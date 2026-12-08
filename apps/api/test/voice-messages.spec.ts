@@ -75,6 +75,37 @@ describe("messages about calls", () => {
     expect(await events.callMessage(job(s, {}))).toMatchObject({ sent: false, reason: expect.stringContaining("doesn't send messages") });
   });
 
+  it("review item 5: the voicemail message after a promotional AI call is marketing: only with consent for its channel", async () => {
+    const s = await salonIn(h);
+    const outbound = async (clientId: string, mobile: string, reason: string) => {
+      const [k] = await q("INSERT INTO calls (tenant_id, client_id, direction, from_e164, to_e164, provider, status) VALUES ($1, $2, 'outbound', '+15140000000', $3, 'twilio', 'completed') RETURNING id", [s.tenantId, clientId, mobile]);
+      await q("INSERT INTO outbound_calls (tenant_id, client_id, reason, scheduled_at, status, call_id) VALUES ($1, $2, $3, now(), 'completed', $4)", [s.tenantId, clientId, reason, k.id]);
+      return k.id as string;
+    };
+    const person = async (firstName: string, body: Record<string, unknown> = {}) => {
+      const mobile = phone();
+      const c = await call(h, "POST", "/clients", { token: s.token, body: { firstName, phone: mobile, ...body } });
+      return { id: c.body.id as string, mobile };
+    };
+    const voicemail = async (p: { id: string; mobile: string }, callId: string) =>
+      events.callMessage(job(s, { kind: "call_voicemail", phone: p.mobile, clientId: p.id, callId, dedupeKey: `call_voicemail:${callId}` }));
+
+    // No consent: nothing after a campaign call; a reminder call's voicemail is a service message and still goes.
+    const none = await person("None");
+    expect(await voicemail(none, await outbound(none.id, none.mobile, "CAMPAIGN"))).toEqual({ sent: false, channel: null, reason: "No marketing consent for a message after a promotional call" });
+    expect(await voicemail(none, await outbound(none.id, none.mobile, "REMINDER"))).toEqual({ sent: true, channel: "sms" });
+    // Texts opted in: a text.
+    const sms = await person("Sms", { optInSms: true });
+    expect(await voicemail(sms, await outbound(sms.id, sms.mobile, "CAMPAIGN"))).toEqual({ sent: true, channel: "sms" });
+    // India: a visit in the last two years is consent; Canada: express only.
+    const visit = await person("Visit");
+    await q("UPDATE clients SET last_visit_at = now() - interval '30 days' WHERE id = $1", [visit.id]);
+    expect(await voicemail(visit, await outbound(visit.id, visit.mobile, "REACTIVATION"))).toEqual({ sent: true, channel: "sms" });
+    await q("UPDATE tenants SET country = 'CA' WHERE id = $1", [s.tenantId]);
+    expect(await voicemail(visit, await outbound(visit.id, visit.mobile, "CAMPAIGN"))).toMatchObject({ sent: false });
+    expect(await voicemail(sms, await outbound(sms.id, sms.mobile, "CAMPAIGN"))).toEqual({ sent: true, channel: "sms" });
+  });
+
   it("takes jobs from the voice-messages queue (as the voice service and the worker add them)", async () => {
     const s = await salonIn(h);
     const queue = new Queue<VoiceMessageJob>(VOICE_MESSAGES_QUEUE, { connection: connectionFromUrl(h.env.REDIS_URL), prefix: h.env.QUEUE_PREFIX });

@@ -2680,7 +2680,8 @@
       "sms": "SMS",
       "telegram": "Telegram",
       "viber": "Viber",
-      "whatsapp": "WhatsApp"
+      "whatsapp": "WhatsApp",
+      "voice": "Appel IA"
     },
     "col": {
       "when": "Quand",
@@ -3001,7 +3002,8 @@
     "error": {
       "segment_deleted": "Non envoyée : son segment a été supprimé. Choisissez-en un autre et renvoyez-la.",
       "channel_off": "Non envoyée : le canal a été déconnecté. Reconnectez-le et renvoyez-la.",
-      "template_off": "Non envoyée : Meta a suspendu le message WhatsApp de cette campagne. Renvoyez-le à Meta."
+      "template_off": "Non envoyée : Meta a suspendu le message WhatsApp de cette campagne. Renvoyez-le à Meta.",
+      "voice_off": "Non envoyée : le salon n'a pas de numéro Twilio avec un agent IA actif. Configurez-en un et renvoyez-la."
     },
     "kpi": {
       "sent": "Messages envoyés",
@@ -3013,7 +3015,13 @@
       "failed": "Échoués",
       "skipped": "Écartés",
       "opened": "Ouverts",
-      "clicked": "Cliqués"
+      "clicked": "Cliqués",
+      "answered": "Répondus",
+      "voicemail": "Messagerie",
+      "noAnswer": "Sans réponse",
+      "toCall": "À appeler",
+      "inProgress": "En cours",
+      "cancelled": "Annulés"
     },
     "skippedWhy": "Écartés : {{noConsent}} sans accord pour le marketing, {{noContact}} sans adresse pour ce canal.",
     "results": "Résultats",
@@ -3044,7 +3052,27 @@
         "pending": "Meta examine le message, en général en quelques minutes.",
         "approved": "Meta a approuvé ce message : il est prêt à partir."
       }
-    }
+    },
+    "purpose": "Objet et consignes pour l'IA",
+    "purposeHint": "Ce dont l'IA parle et comment l'appel doit se passer. Écrivez-le simplement, sans champs à remplacer : l'IA sait qui elle appelle.",
+    "callNote": "L'IA appelle chaque client ayant accepté le marketing, de 09:00 à 21:00 à l'heure du salon, quelques-uns à la fois ; les numéros inscrits sur la liste d'opposition sont exclus et une messagerie vocale est suivie d'un WhatsApp.",
+    "voiceNotConnected": "Les appels IA nécessitent un numéro Twilio avec un agent IA actif (Réceptionniste IA → Numéros de téléphone).",
+    "call": {
+      "queued": "À appeler",
+      "answered": "Répondu",
+      "voicemail": "Messagerie",
+      "no_answer": "Sans réponse",
+      "failed": "Échec",
+      "skipped": "Ignoré",
+      "in_progress": "En cours",
+      "cancelled": "Annulé"
+    },
+    "skippedWhyCall": "Ignorés : {{noConsent}} sans consentement marketing, {{noContact}} sans numéro de téléphone, {{dnd}} sur la liste d'opposition, {{dialler}} écartés au moment d'appeler.",
+    "stopCalls": "Arrêter les appels",
+    "stopTitle": "Arrêter les appels de {{name}} ?",
+    "stopBody": "Les appels pas encore passés sont annulés. Un appel qui sonne déjà ou en cours se termine. Ses chiffres restent.",
+    "stopped_one": "{{count}} appel annulé",
+    "stopped_other": "{{count}} appels annulés"
   },
   "inbox": {
     "title": "Boîte de réception",

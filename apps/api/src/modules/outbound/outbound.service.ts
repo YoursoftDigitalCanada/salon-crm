@@ -21,6 +21,8 @@ export interface QueueOutboundCall {
   refType?: string | null;
   refId?: string | null;
   workflowRunId?: string | null;
+  /** A voice campaign's call (source "campaign"). */
+  campaignId?: string | null;
   /** The same key in one salon never queues a second call: the first row is returned. */
   dedupeKey?: string | null;
 }
@@ -54,6 +56,7 @@ export async function queueOutboundCallTx(tx: Tx, tenantId: string, input: Queue
     refType: input.refType ?? null,
     refId: input.refId ?? null,
     workflowRunId: input.workflowRunId ?? null,
+    campaignId: input.campaignId ?? null,
     dedupeKey: input.dedupeKey ?? null,
   };
   if (!input.dedupeKey) return { ...(await tx.outboundCall.create({ data, select })), created: true };

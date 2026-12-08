@@ -24,12 +24,13 @@ import {
   waWaitlistRef,
 } from "@salon/domain";
 import { type PrismaClient, type Tx, withTenant } from "@salon/db";
-import { VOICE_MESSAGE_KINDS, VOICE_MESSAGES_QUEUE, type VoiceMessageJob } from "@salon/shared";
+import { expressConsentOnly, isPromotionalCall, VOICE_MESSAGE_KINDS, VOICE_MESSAGES_QUEUE, type VoiceMessageJob } from "@salon/shared";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { type OpenQueue, openQueue } from "../../infra/queues";
 import { ChannelsService } from "../channels/channels.service";
 import { WaTemplatesService } from "../whatsapp/wa-templates.service";
+import { CONSENT_FIELDS, consentOf } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
 import { TemplatesService } from "./templates.service";
 
@@ -120,13 +121,19 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
         const limit = await this.missedCallLimit(tx, job);
         if (limit) return { id: null, channel: null, reason: limit };
       }
-      const select = { id: true, firstName: true, lastName: true, locale: true, optInWhatsapp: true } as const;
+      const select = { id: true, firstName: true, lastName: true, locale: true, ...CONSENT_FIELDS } as const;
       const c =
         (job.clientId ? await tx.client.findFirst({ where: { tenantId: job.tenantId, id: job.clientId, deletedAt: null }, select }) : null) ??
         (await tx.client.findFirst({ where: { tenantId: job.tenantId, phoneE164: job.phone, deletedAt: null }, select }));
       const locale = messageLocale(c?.locale, t.locale);
       const vars = { first_name: c?.firstName ?? "", client_name: c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : "", salon: t.name };
-      const wa = c?.optInWhatsapp ? await this.waTemplates.approved(tx, job.tenantId, event, locale) : null;
+      // Phase 13 review item 5: the voicemail message after a promotional call is marketing itself: by WhatsApp or text
+      // only with the client's marketing consent for that channel (express only in Canada), else nothing.
+      const promo = job.kind === "call_voicemail" && job.callId ? await this.promotionalCall(tx, job.tenantId, job.callId) : null;
+      const now = Date.now();
+      const may = (channel: "whatsapp" | "sms") => !promo || (c !== null && consentOf(c, channel, now, { expressOnly: expressConsentOnly(promo.country) }).ok);
+      if (promo && !may("whatsapp") && !may("sms")) return { id: null, channel: null, reason: "No marketing consent for a message after a promotional call" };
+      const wa = c?.optInWhatsapp && may("whatsapp") ? await this.waTemplates.approved(tx, job.tenantId, event, locale) : null;
       if (wa) {
         const id = await this.notify.add(tx, job.tenantId, {
           event,
@@ -139,6 +146,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
         });
         return { id, channel: "whatsapp" as const };
       }
+      if (!may("sms")) return { id: null, channel: null, reason: "No marketing consent for a text after a promotional call" };
       const text = await this.templates.compose(tx, job.tenantId, event, "sms", locale, vars);
       const id = await this.notify.add(tx, job.tenantId, { event, channel: "sms", recipient: job.phone, dedupeKey: `${job.dedupeKey}:sms`, body: text.body, clientId: c?.id ?? null });
       return { id, channel: "sms" as const };
@@ -146,6 +154,13 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     if (!out.channel) return { sent: false, channel: null, reason: out.reason };
     if (out.id) await this.notify.kick(job.tenantId, out.id);
     return { sent: true, channel: out.channel };
+  }
+
+  /** The salon's country when this call was a promotional one the AI placed (isPromotionalCall), else null. */
+  private async promotionalCall(tx: Tx, tenantId: string, callId: string): Promise<{ country: string } | null> {
+    const o = await tx.outboundCall.findFirst({ where: { tenantId, callId }, select: { reason: true, source: true } });
+    if (!o || !isPromotionalCall(o)) return null;
+    return { country: (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { country: true } })).country };
   }
 
   /**

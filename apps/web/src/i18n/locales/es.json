@@ -2680,7 +2680,8 @@
       "sms": "SMS",
       "telegram": "Telegram",
       "viber": "Viber",
-      "whatsapp": "WhatsApp"
+      "whatsapp": "WhatsApp",
+      "voice": "Llamada con IA"
     },
     "col": {
       "when": "Cuándo",
@@ -3001,7 +3002,8 @@
     "error": {
       "segment_deleted": "No enviada: su segmento se eliminó. Elige otro y vuelve a enviarla.",
       "channel_off": "No enviada: el canal se desconectó. Conéctalo y vuelve a enviarla.",
-      "template_off": "No enviada: Meta ha detenido el mensaje de WhatsApp de esta campaña. Envíalo de nuevo a Meta."
+      "template_off": "No enviada: Meta ha detenido el mensaje de WhatsApp de esta campaña. Envíalo de nuevo a Meta.",
+      "voice_off": "No enviada: el salón no tiene un número de Twilio con un agente de IA activo. Configúralo y envíala de nuevo."
     },
     "kpi": {
       "sent": "Mensajes enviados",
@@ -3013,7 +3015,13 @@
       "failed": "Fallidos",
       "skipped": "Omitidos",
       "opened": "Abiertos",
-      "clicked": "Con clic"
+      "clicked": "Con clic",
+      "answered": "Contestadas",
+      "voicemail": "Buzón de voz",
+      "noAnswer": "Sin respuesta",
+      "toCall": "Por llamar",
+      "inProgress": "En curso",
+      "cancelled": "Canceladas"
     },
     "skippedWhy": "Omitidos: {{noConsent}} sin permiso para marketing, {{noContact}} sin dirección para este canal.",
     "results": "Resultados",
@@ -3044,7 +3052,27 @@
         "pending": "Meta está revisando el mensaje, normalmente en minutos.",
         "approved": "Meta aprobó este mensaje: está listo para enviar."
       }
-    }
+    },
+    "purpose": "Propósito e instrucciones para la IA",
+    "purposeHint": "Sobre qué llama la IA y cómo debe ir la llamada. Escríbelo con palabras sencillas, sin marcadores: la IA sabe a quién llama.",
+    "callNote": "La IA llama a cada cliente que aceptó recibir marketing, de 09:00 a 21:00 en la hora del salón, unos pocos a la vez; los números del registro de no llamar se omiten y tras un buzón de voz se envía un WhatsApp.",
+    "voiceNotConnected": "Las llamadas con IA necesitan un número de Twilio con un agente de IA activo (Recepcionista IA → Números de teléfono).",
+    "call": {
+      "queued": "Por llamar",
+      "answered": "Contestada",
+      "voicemail": "Buzón de voz",
+      "no_answer": "Sin respuesta",
+      "failed": "Fallida",
+      "skipped": "Omitida",
+      "in_progress": "En curso",
+      "cancelled": "Cancelada"
+    },
+    "skippedWhyCall": "Omitidos: {{noConsent}} sin consentimiento de marketing, {{noContact}} sin número de teléfono, {{dnd}} en el registro de no llamar, {{dialler}} omitidos al llegar la hora de llamar.",
+    "stopCalls": "Detener llamadas",
+    "stopTitle": "¿Detener las llamadas de {{name}}?",
+    "stopBody": "Las llamadas aún no hechas se cancelan. Una llamada que ya suena o está en curso termina. Sus cifras se conservan.",
+    "stopped_one": "{{count}} llamada cancelada",
+    "stopped_other": "{{count}} llamadas canceladas"
   },
   "inbox": {
     "title": "Bandeja de entrada",

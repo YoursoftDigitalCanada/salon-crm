@@ -29,7 +29,8 @@ const impliedUntil = (at: Date) => {
   d.setUTCFullYear(d.getUTCFullYear() + 2);
   return d;
 };
-export type MarketingChannel = "email" | "sms" | "whatsapp" | "telegram" | "viber";
+/** voice: an AI call (a campaign's); it has no opt-in of its own, so only the general marketing opt-in is express consent. */
+export type MarketingChannel = "email" | "sms" | "whatsapp" | "telegram" | "viber" | "voice";
 export type Consent = { ok: true; basis: "express" | "implied" } | { ok: false; reason: string };
 
 /** The fields a consent check reads (select these to check many clients at once). */
@@ -37,10 +38,13 @@ export const CONSENT_FIELDS = { optInMarketing: true, optInEmail: true, optInSms
 type ConsentFields = { optInMarketing: boolean; optInEmail: boolean; optInSms: boolean; optInWhatsapp: boolean; marketingUnsubscribedAt: Date | null; lastVisitAt: Date | null };
 
 /** May this client get marketing by this channel now? (CASL: express consent, else a purchase in the last two years.) */
-export function consentOf(c: ConsentFields, channel: MarketingChannel, now = Date.now()): Consent {
+export function consentOf(c: ConsentFields, channel: MarketingChannel, now = Date.now(), opts: { expressOnly?: boolean } = {}): Consent {
   const own = channel === "email" ? c.optInEmail : channel === "sms" ? c.optInSms : channel === "whatsapp" ? c.optInWhatsapp : false;
   if (c.optInMarketing || own) return { ok: true, basis: "express" };
   if (c.marketingUnsubscribedAt) return { ok: false, reason: "The client unsubscribed" };
+  // Phase 13 review item 5: a promotional AI call (and the message after one) from a salon in Canada needs express
+  // consent (expressConsentOnly; the stricter reading, to be confirmed with the user).
+  if (opts.expressOnly) return { ok: false, reason: "No express consent to marketing (Canada: a past visit isn't enough)" };
   if (c.lastVisitAt && c.lastVisitAt >= impliedSince(now)) return { ok: true, basis: "implied" };
   return { ok: false, reason: "No consent to marketing: no opt-in, and no purchase in the last two years" };
 }

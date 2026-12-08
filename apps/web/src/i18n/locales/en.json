@@ -2680,7 +2680,8 @@
       "sms": "Text",
       "telegram": "Telegram",
       "viber": "Viber",
-      "whatsapp": "WhatsApp"
+      "whatsapp": "WhatsApp",
+      "voice": "AI call"
     },
     "col": {
       "when": "When",
@@ -3001,7 +3002,8 @@
     "error": {
       "segment_deleted": "Not sent: its segment was deleted. Choose another and send it again.",
       "channel_off": "Not sent: the channel was disconnected. Connect it and send it again.",
-      "template_off": "Not sent: Meta has stopped this campaign's WhatsApp message. Send it to Meta again."
+      "template_off": "Not sent: Meta has stopped this campaign's WhatsApp message. Send it to Meta again.",
+      "voice_off": "Not sent: the salon has no Twilio number with a live AI agent. Set one up and send it again."
     },
     "kpi": {
       "sent": "Messages sent",
@@ -3013,7 +3015,13 @@
       "failed": "Failed",
       "skipped": "Skipped",
       "opened": "Opened",
-      "clicked": "Clicked"
+      "clicked": "Clicked",
+      "answered": "Answered",
+      "voicemail": "Voicemail",
+      "noAnswer": "No answer",
+      "toCall": "To call",
+      "inProgress": "In progress",
+      "cancelled": "Cancelled"
     },
     "skippedWhy": "Skipped: {{noConsent}} without consent to marketing, {{noContact}} with no address for this channel.",
     "results": "Results",
@@ -3044,7 +3052,27 @@
         "pending": "Meta is reviewing the message, usually within minutes.",
         "approved": "Meta approved this message: it's ready to send."
       }
-    }
+    },
+    "purpose": "Purpose and instructions for the AI",
+    "purposeHint": "What the AI calls about, and how it should go. Write it plainly, without placeholders: the AI knows whom it is calling.",
+    "callNote": "The AI calls each client who agreed to marketing, 09:00–21:00 in the salon's time, a few at a time; numbers on the do-not-call registry are left out, and a voicemail is followed by a WhatsApp.",
+    "voiceNotConnected": "AI calls need a Twilio number with a live AI agent (AI receptionist → Phone numbers).",
+    "call": {
+      "queued": "To call",
+      "answered": "Answered",
+      "voicemail": "Voicemail",
+      "no_answer": "No answer",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "in_progress": "In progress",
+      "cancelled": "Cancelled"
+    },
+    "skippedWhyCall": "Skipped: {{noConsent}} without consent to marketing, {{noContact}} with no phone number, {{dnd}} on the do-not-call registry, {{dialler}} left out when it was time to call.",
+    "stopCalls": "Stop calls",
+    "stopTitle": "Stop the calls of {{name}}?",
+    "stopBody": "The calls not made yet are cancelled. A call already ringing or under way finishes. Its numbers stay.",
+    "stopped_one": "{{count}} call cancelled",
+    "stopped_other": "{{count}} calls cancelled"
   },
   "inbox": {
     "title": "Inbox",

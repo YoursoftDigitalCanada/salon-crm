@@ -1,4 +1,4 @@
-import { campaignSaveSchema, campaignSendSchema, campaignUnknownWords } from "../src/campaigns";
+import { campaignBodyLimit, campaignSaveSchema, campaignSendSchema, campaignUnknownWords } from "../src/campaigns";
 
 const base = { name: "Spring", channel: "email", subject: "Spring at {{salon}}", body: "Hi {{first_name}}" };
 const paths = (body: unknown) => {
@@ -22,7 +22,22 @@ describe("campaigns", () => {
     expect(paths({ ...base, channel: "sms", body: "x".repeat(641) })).toEqual(["body"]);
     expect(paths({ ...base, body: "x".repeat(5000) })).toEqual([]);
     expect(paths({ ...base, body: "x".repeat(5001) })).toEqual(["body"]);
-    expect(paths({ ...base, channel: "voice" })).toEqual(["channel"]);
+    // "voice" became a channel in Phase 13 (an AI call campaign): an unknown channel is still refused.
+    expect(paths({ ...base, channel: "fax" })).toEqual(["channel"]);
+  });
+
+  it("an AI call campaign (voice): its purpose, at most 1000 characters, no {{words}}; no subject or template kept", () => {
+    const voice = { name: "Open day", channel: "voice", body: "Invite them to the open day on Saturday." };
+    expect(campaignSaveSchema.parse({ ...voice, subject: "ignored", templateId: "7d3f1b2e-1c4a-4b9e-9f2d-3a5b6c7d8e9f" })).toEqual(
+      expect.objectContaining({ channel: "voice", subject: null, templateId: null, body: "Invite them to the open day on Saturday." }),
+    );
+    expect(paths({ ...voice, body: "x".repeat(1000) })).toEqual([]);
+    expect(paths({ ...voice, body: "x".repeat(1001) })).toEqual(["body"]);
+    expect(paths({ ...base, channel: "voice" })).toEqual(["body"]);
+    expect(paths({ ...voice, body: "Stray }} brace" })).toEqual(["body"]);
+    expect(campaignBodyLimit("voice")).toBe(1000);
+    expect(campaignBodyLimit("email")).toBe(5000);
+    expect(campaignBodyLimit("whatsapp")).toBe(640);
   });
 
   it("send: now, or a time with its offset", () => {

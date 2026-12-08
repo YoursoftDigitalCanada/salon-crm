@@ -187,6 +187,13 @@ export class CampaignsController {
     return this.campaigns.submitWhatsApp(a as TenantAuth, id);
   }
 
+  /** An AI call campaign that went out: its calls not yet dialled are cancelled; the campaign stays (Phase 13 review). */
+  @Post(":id/stop")
+  @HttpCode(200)
+  stop(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.campaigns.stop(a as TenantAuth, id);
+  }
+
   @Post(":id/unschedule")
   @HttpCode(200)
   unschedule(@Auth() a: AuthContext, @Param("id", new ParseUUIDPipe()) id: string) {

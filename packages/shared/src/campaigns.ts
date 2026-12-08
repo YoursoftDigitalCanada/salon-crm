@@ -5,8 +5,10 @@ import { z } from "zod";
  * campaign.send, review log #47): one message, written by the salon, to the clients of a segment (or every client), by
  * one channel, now or at a time it picks. Marketing: it goes only to clients who consent (CASL, review log #44). On
  * WhatsApp, only to clients who opted in to it, as an approved template, under Meta's daily limit (review log #70).
+ * Phase 13 ("campaign dialer"): `voice`, an AI call to each client. Its body is the call's purpose and instructions for
+ * the AI (no subject, no {{words}}: the AI knows whom it calls); the outbound dialer places the calls.
  */
-export const CAMPAIGN_CHANNELS = ["email", "sms", "telegram", "viber", "whatsapp"] as const;
+export const CAMPAIGN_CHANNELS = ["email", "sms", "telegram", "viber", "whatsapp", "voice"] as const;
 export type CampaignChannel = (typeof CAMPAIGN_CHANNELS)[number];
 
 /** draft → scheduled (or straight to sending) → sending → sent. A scheduled one can go back to draft. */
@@ -17,7 +19,9 @@ export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 export const CAMPAIGN_WORDS = ["first_name", "client_name", "salon"] as const;
 
 /** An email's subject; an email's text; a text message's (4 SMS parts before the salon's details and the way out). */
-export const CAMPAIGN_LIMITS = { name: 120, subject: 150, email: 5000, text: 640 } as const;
+export const CAMPAIGN_LIMITS = { name: 120, subject: 150, email: 5000, text: 640, voice: 1000 } as const;
+/** The most a campaign's body may hold on a channel. */
+export const campaignBodyLimit = (channel: CampaignChannel) => (channel === "email" ? CAMPAIGN_LIMITS.email : channel === "voice" ? CAMPAIGN_LIMITS.voice : CAMPAIGN_LIMITS.text);
 /** How far ahead one can be scheduled. */
 export const CAMPAIGN_MAX_AHEAD_DAYS = 365;
 
@@ -52,14 +56,18 @@ export const campaignSaveSchema = z
   })
   .superRefine((c, ctx) => {
     if (c.channel === "email" && !c.subject) ctx.addIssue({ code: "custom", path: ["subject"], message: "An email needs a subject" });
-    const max = c.channel === "email" ? CAMPAIGN_LIMITS.email : CAMPAIGN_LIMITS.text;
+    const max = campaignBodyLimit(c.channel);
     if (c.body.length > max) ctx.addIssue({ code: "custom", path: ["body"], message: `At most ${max} characters` });
+    if (c.channel === "voice") {
+      if (/\{\{|\}\}/.test(c.body)) ctx.addIssue({ code: "custom", path: ["body"], message: "Write the call's purpose plainly, without {{words}}: the AI knows whom it is calling" });
+      return;
+    }
     for (const [field, text] of [["subject", c.subject ?? ""], ["body", c.body]] as const) {
       const bad = campaignUnknownWords(text);
       if (bad.length) ctx.addIssue({ code: "custom", path: [field], message: `Unknown words: ${bad.join(", ")}. Use ${CAMPAIGN_WORDS.map((w) => `{{${w}}}`).join(", ")}` });
     }
   })
-  .transform((c) => ({ ...c, subject: c.channel === "email" ? c.subject : null }));
+  .transform((c) => ({ ...c, subject: c.channel === "email" ? c.subject : null, templateId: c.channel === "voice" ? null : c.templateId }));
 export type CampaignSave = z.infer<typeof campaignSaveSchema>;
 
 /** POST /campaigns/:id/send: now (at null), or at a time to come. */

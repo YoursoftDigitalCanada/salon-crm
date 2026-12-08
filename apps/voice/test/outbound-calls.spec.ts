@@ -101,6 +101,33 @@ describe("the call is answered", () => {
     expect(await outbound(p.outboundId)).toMatchObject({ status: "completed", outcome: "voicemail" });
   });
 
+  it("review item 4: answered but the AI can't take it: the outbound call failed, with why, then a hang-up", async () => {
+    // No receptionist in this voice service.
+    let p = await placed();
+    const none = new IncomingCalls({ prisma: app, tokens: redisStreamTokens(redis), publicBaseUrl: PUBLIC, twilioAuthToken: TWILIO, exotelSecret: "x", now: () => NOW, jobs });
+    expect(await none.outboundAnswer(DEMO.glow.id, p.callId, { CallSid: p.callSid, AnsweredBy: "human" })).toBe(hangupTwiml());
+    expect(await outbound(p.outboundId)).toMatchObject({ status: "failed", statusReason: "The AI couldn't take the call (no receptionist)" });
+    // The salon no longer takes calls.
+    p = await placed();
+    await admin.tenant.update({ where: { id: DEMO.glow.id }, data: { status: "suspended" } });
+    try {
+      expect(await calls().outboundAnswer(DEMO.glow.id, p.callId, { CallSid: p.callSid, AnsweredBy: "human" })).toBe(hangupTwiml());
+    } finally {
+      await admin.tenant.update({ where: { id: DEMO.glow.id }, data: { status: "active" } });
+    }
+    expect(await outbound(p.outboundId)).toMatchObject({ status: "failed", statusReason: "The salon doesn't take calls now" });
+    // Its agent deleted since it was dialled.
+    const gone = await admin.agent.create({ data: { tenantId: DEMO.glow.id, name: "Gone", status: "live" } });
+    p = await placed();
+    await admin.call.update({ where: { id: p.callId }, data: { agentId: gone.id } });
+    await admin.agent.update({ where: { id: gone.id }, data: { deletedAt: NOW } });
+    expect(await calls().outboundAnswer(DEMO.glow.id, p.callId, { CallSid: p.callSid, AnsweredBy: "human" })).toBe(hangupTwiml());
+    expect(await outbound(p.outboundId)).toMatchObject({ status: "failed", statusReason: "The AI agent was deleted" });
+    expect(jobs.messages).toEqual([]);
+    await admin.call.deleteMany({ where: { agentId: gone.id } });
+    await admin.agent.deleteMany({ where: { id: gone.id } });
+  });
+
   it("takes Twilio's CallSid when Twilio asks before the worker saved it", async () => {
     const p = await placed({ callSid: null });
     expect(isStream(await calls().outboundAnswer(DEMO.glow.id, p.callId, { CallSid: p.callSid, AnsweredBy: "human" }))).toBe(true);

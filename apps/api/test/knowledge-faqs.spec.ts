@@ -104,8 +104,14 @@ describe("GET /kb", () => {
 
   it("says the last sync failed when the AI couldn't read the salon, and the previous knowledge stays shown", async () => {
     const s = await salon();
+    // First the sync sign-up queued (it runs within KNOWLEDGE_SYNC_DELAY_MS), so no sync of this salon is left to
+    // land after `ok` is read and move "last synced" (the flake this test once had: see the next test).
+    const first = await until(() => overview(s), (x) => x.body.status === "synced" && x.body.lastSyncedAt !== null);
+    expect(first.body.status).toBe("synced");
     expect((await call(h, "POST", "/kb/sync-from-crm", { token: s.token })).status).toBe(200);
     const ok = await until(() => overview(s), (x) => x.body.status === "synced");
+    expect(ok.body.status).toBe("synced");
+    expect(await h.app.get(KnowledgeSyncQueue).waiting(s.tenantId)).toBe(0);
     await h.redis.set(FAKE_EMBED_DOWN + s.tenantId, "1");
     try {
       // A new FAQ needs embedding, which is down.
@@ -121,6 +127,36 @@ describe("GET /kb", () => {
     const back = await overview(s);
     expect(back.body).toMatchObject({ status: "synced", failedAt: null });
     expect(back.body.documents.filter((d: Doc) => d.source === "faq").map((d: Doc) => d.title)).toEqual(["Do you have parking?"]);
+  });
+
+  it("never says synced while a queued sync has been taken by the worker but hasn't started yet", async () => {
+    // The race behind the flake above: a job BullMQ has moved to active, before the knowledge sync inside it marks the
+    // salon as syncing. Made wide here: the worker's sync waits 1.5 s before it starts.
+    const kn = h.app.get(KnowledgeService);
+    const real = kn.sync.bind(kn);
+    let entered = false;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const spy = jest.spyOn(kn, "sync").mockImplementationOnce(async (tenantId: string) => {
+      entered = true;
+      await Promise.race([gate, new Promise((r) => setTimeout(r, 1500))]);
+      return real(tenantId);
+    });
+    try {
+      const s = await salon(); // sign-up queues this salon's first sync
+      await until(async () => entered, (e) => e, 10_000);
+      expect(entered).toBe(true);
+      const during = await overview(s);
+      expect(during.body.status).not.toBe("synced");
+      expect(["queued", "syncing"]).toContain(during.body.status);
+      release();
+      const after = await until(() => overview(s), (x) => x.body.status === "synced");
+      expect(after.body.status).toBe("synced");
+      expect(after.body.lastSyncedAt).not.toBeNull();
+    } finally {
+      release();
+      spy.mockRestore();
+    }
   });
 });
 

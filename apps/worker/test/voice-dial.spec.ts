@@ -61,6 +61,11 @@ afterAll(async () => {
   await admin.call.deleteMany({ where: { fromE164: { in: [GLOW_NUMBER, URBAN_NUMBER] } } });
   await admin.call.deleteMany({ where: { toE164: { in: [GLOW_NUMBER] } } });
   await admin.dndCache.deleteMany({ where: { e164: "+919800000904" } });
+  // Its numbers and agents go too: another file's salon line (the oldest number is used) must not be one of these.
+  const numbers = await admin.phoneNumber.findMany({ where: { e164: { in: [GLOW_NUMBER, URBAN_NUMBER] } }, select: { id: true, agentId: true } });
+  await admin.call.deleteMany({ where: { phoneNumberId: { in: numbers.map((n) => n.id) } } });
+  await admin.phoneNumber.deleteMany({ where: { id: { in: numbers.map((n) => n.id) } } });
+  await admin.agent.deleteMany({ where: { id: { in: numbers.map((n) => n.agentId).filter((x): x is string => !!x) } } });
   await Promise.all([admin.$disconnect(), app.$disconnect()]);
 });
 beforeEach(async () => {
@@ -250,11 +255,21 @@ describe("skips, with the reason", () => {
     expect(await row(cb)).toMatchObject({ status: "skipped", statusReason: "The client called again" });
   });
 
-  it("a salon without a Twilio number with a live agent", async () => {
+  it("a salon without a Twilio number with a live agent: the call waits an hour at a time, skipped 24 hours after it was first due (review item 3)", async () => {
     await admin.agent.updateMany({ where: { tenantId: DEMO.urban.id, name: "Dialler urban" }, data: { status: "paused" } });
     try {
-      const id = await queue(DEMO.urban.id, clients.u!);
-      await dialDue(deps(new Date("2026-12-08T15:00:00Z")));
+      // Due long ago (over 24 hours): skipped at once, as before.
+      const old = await queue(DEMO.urban.id, clients.u!);
+      const at = new Date("2026-12-08T15:00:00Z");
+      await dialDue(deps(at));
+      expect(await row(old)).toMatchObject({ status: "skipped", statusReason: "No Twilio number with a live AI agent" });
+      // Due now: pending, an hour later, until 24 hours after it was first due.
+      const id = await queue(DEMO.urban.id, clients.u!, "REMINDER", at);
+      expect(await dialDue(deps(at))).toMatchObject({ rescheduled: 1, skipped: 0 });
+      expect(await row(id)).toMatchObject({ status: "pending", scheduledAt: new Date(at.getTime() + 3_600_000), noLineSince: at, statusReason: "No Twilio number with a live AI agent" });
+      await dialDue(deps(new Date(at.getTime() + 3_600_000)));
+      expect(await row(id)).toMatchObject({ status: "pending", scheduledAt: new Date(at.getTime() + 2 * 3_600_000), noLineSince: at });
+      await dialDue(deps(new Date(at.getTime() + 24 * 3_600_000)));
       expect(await row(id)).toMatchObject({ status: "skipped", statusReason: "No Twilio number with a live AI agent" });
     } finally {
       await admin.agent.updateMany({ where: { tenantId: DEMO.urban.id, name: "Dialler urban" }, data: { status: "live" } });

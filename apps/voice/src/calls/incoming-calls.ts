@@ -380,7 +380,19 @@ export class IncomingCalls {
         const message: VoiceMessageJob = { tenantId, kind: "call_voicemail", phone: c.toE164, clientId: o.clientId, callId, dedupeKey: `call_voicemail:${o.id}` };
         return { xml: unavailableTwiml(VOICEMAIL_MESSAGE), message };
       }
-      if (!this.d.starter || !c.agent || c.agent.deletedAt || !(await salonOpen(tx, tenantId))) return null;
+      // Phase 13 review item 4: the AI can't take it (no receptionist here, its agent deleted, or the salon no longer
+      // takes calls): the outbound call failed, with why, before we hang up, so it never counts as answered.
+      const cannot = !this.d.starter
+        ? "The AI couldn't take the call (no receptionist)"
+        : !c.agent || c.agent.deletedAt
+          ? "The AI agent was deleted"
+          : !(await salonOpen(tx, tenantId))
+            ? "The salon doesn't take calls now"
+            : null;
+      if (cannot) {
+        await tx.outboundCall.updateMany({ where: { id: o.id, status: "dialing" }, data: { status: "failed", statusReason: cannot } });
+        return null;
+      }
       const won = await tx.outboundCall.updateMany({ where: { id: o.id, status: "dialing" }, data: { status: "in_progress" } });
       return won.count === 1 ? { stream: true as const } : null;
     });

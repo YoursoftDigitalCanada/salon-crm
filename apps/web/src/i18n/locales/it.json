@@ -2680,7 +2680,8 @@
       "sms": "SMS",
       "telegram": "Telegram",
       "viber": "Viber",
-      "whatsapp": "WhatsApp"
+      "whatsapp": "WhatsApp",
+      "voice": "Chiamata IA"
     },
     "col": {
       "when": "Quando",
@@ -3001,7 +3002,8 @@
     "error": {
       "segment_deleted": "Non inviata: il suo segmento è stato eliminato. Scegline un altro e inviala di nuovo.",
       "channel_off": "Non inviata: il canale è stato scollegato. Collegalo e inviala di nuovo.",
-      "template_off": "Non inviata: Meta ha sospeso il messaggio WhatsApp di questa campagna. Invialo di nuovo a Meta."
+      "template_off": "Non inviata: Meta ha sospeso il messaggio WhatsApp di questa campagna. Invialo di nuovo a Meta.",
+      "voice_off": "Non inviata: il salone non ha un numero Twilio con un agente IA attivo. Configuralo e inviala di nuovo."
     },
     "kpi": {
       "sent": "Messaggi inviati",
@@ -3013,7 +3015,13 @@
       "failed": "Non riusciti",
       "skipped": "Saltati",
       "opened": "Aperti",
-      "clicked": "Cliccati"
+      "clicked": "Cliccati",
+      "answered": "Risposte",
+      "voicemail": "Segreteria",
+      "noAnswer": "Nessuna risposta",
+      "toCall": "Da chiamare",
+      "inProgress": "In corso",
+      "cancelled": "Annullate"
     },
     "skippedWhy": "Saltati: {{noConsent}} senza consenso al marketing, {{noContact}} senza indirizzo per questo canale.",
     "results": "Risultati",
@@ -3044,7 +3052,27 @@
         "pending": "Meta sta esaminando il messaggio, di solito in pochi minuti.",
         "approved": "Meta ha approvato questo messaggio: è pronto da inviare."
       }
-    }
+    },
+    "purpose": "Scopo e istruzioni per l'IA",
+    "purposeHint": "Di cosa parla l'IA e come deve andare la chiamata. Scrivilo in modo semplice, senza segnaposto: l'IA sa chi sta chiamando.",
+    "callNote": "L'IA chiama ogni cliente che ha accettato il marketing, dalle 09:00 alle 21:00 nell'ora del salone, pochi alla volta; i numeri nel registro delle opposizioni sono esclusi e a una segreteria segue un WhatsApp.",
+    "voiceNotConnected": "Le chiamate IA richiedono un numero Twilio con un agente IA attivo (Receptionist IA → Numeri di telefono).",
+    "call": {
+      "queued": "Da chiamare",
+      "answered": "Risposta",
+      "voicemail": "Segreteria",
+      "no_answer": "Nessuna risposta",
+      "failed": "Non riuscita",
+      "skipped": "Saltata",
+      "in_progress": "In corso",
+      "cancelled": "Annullata"
+    },
+    "skippedWhyCall": "Saltati: {{noConsent}} senza consenso al marketing, {{noContact}} senza numero di telefono, {{dnd}} nel registro delle opposizioni, {{dialler}} esclusi al momento della chiamata.",
+    "stopCalls": "Ferma le chiamate",
+    "stopTitle": "Fermare le chiamate di {{name}}?",
+    "stopBody": "Le chiamate non ancora fatte vengono annullate. Una chiamata che squilla già o in corso termina. I suoi numeri restano.",
+    "stopped_one": "{{count}} chiamata annullata",
+    "stopped_other": "{{count}} chiamate annullate"
   },
   "inbox": {
     "title": "Posta in arrivo",

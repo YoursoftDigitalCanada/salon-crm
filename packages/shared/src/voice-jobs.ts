@@ -43,6 +43,58 @@ export interface VoiceMessageJob {
 /** Outbound reasons that invite a purchase (CASL-style marketing): consent and DND apply (review log #52, Phase 13). */
 export const MARKETING_CALL_REASONS = ["REACTIVATION", "REBOOK_DUE", "BIRTHDAY", "CAMPAIGN"] as const;
 
+/**
+ * Promotional calls (review items 1 and 8): the marketing reasons, and a workflow's manual / lead follow-up call. Only
+ * these need marketing consent and respect DND: TRAI's DND registry covers promotional calls (PLAN.md:160); a call
+ * about the client's own booking, payment or package is transactional. (Moved here from the worker's dial.ts so the
+ * API can tell a promotional call's voicemail message from a service one's.)
+ */
+export const PROMOTIONAL_WORKFLOW_CALL_REASONS = ["MANUAL", "LEAD_FOLLOW_UP"] as const;
+export function isPromotionalCall(o: { reason: string; source: string }): boolean {
+  if ((MARKETING_CALL_REASONS as readonly string[]).includes(o.reason)) return true;
+  return o.source === "workflow" && (PROMOTIONAL_WORKFLOW_CALL_REASONS as readonly string[]).includes(o.reason);
+}
+
+/**
+ * Coordinator's decision (Phase 13 review, the stricter reading while the CRTC Unsolicited Telecommunications Rules are
+ * to be confirmed with the user): a salon in Canada makes promotional AI calls, and sends the marketing message after
+ * one, only with the client's express consent; implied consent from a paid visit doesn't count. Other countries
+ * (India: TRAI) are unchanged.
+ */
+export const expressConsentOnly = (country: string | null | undefined) => (country ?? "").toUpperCase() === "CA";
+
+/** What a promotional call's consent reads on the client. */
+export interface CallConsentFields {
+  optInMarketing: boolean;
+  marketingUnsubscribedAt: Date | null;
+  lastVisitAt: Date | null;
+}
+export type CallConsent = { ok: true; basis: "express" | "implied" } | { ok: false; reason: string };
+export const NO_EXPRESS_CALL_CONSENT = "No express consent to marketing calls (Canada: a past visit isn't enough)";
+export const NO_CALL_CONSENT = "No consent to marketing: no opt-in, and no purchase in the last two years";
+
+/** s.10(10)(a): a purchase counts from the start of the same day two years before (UTC). */
+export function callImpliedSince(now: number): Date {
+  const d = new Date(now);
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCFullYear(d.getUTCFullYear() - 2);
+  return d;
+}
+
+/**
+ * The one rule for a promotional AI call's consent, read by the API when a voice campaign goes out and by voice.dial
+ * when the call is dialled (Phase 13 review). CASL: express consent (a call has no opt-in of its own, so the general
+ * marketing opt-in), else a paid visit in the last two years, ended by an unsubscribe. In Canada express consent only
+ * (expressConsentOnly, the coordinator's stricter reading, to be confirmed with the user).
+ */
+export function callConsentOf(c: CallConsentFields, now: number, country: string | null | undefined): CallConsent {
+  if (c.optInMarketing) return { ok: true, basis: "express" };
+  if (c.marketingUnsubscribedAt) return { ok: false, reason: "The client unsubscribed" };
+  if (expressConsentOnly(country)) return { ok: false, reason: NO_EXPRESS_CALL_CONSENT };
+  if (c.lastVisitAt && c.lastVisitAt >= callImpliedSince(now)) return { ok: true, basis: "implied" };
+  return { ok: false, reason: NO_CALL_CONSENT };
+}
+
 /** The voice service's Twilio callbacks for calls the AI places (signed by Twilio over the full URL with its query). */
 export const OUTBOUND_TWIML_PATH = "/api/v1/twilio/outbound";
 export const OUTBOUND_STATUS_PATH = "/api/v1/twilio/outbound-status";

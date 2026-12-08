@@ -14,10 +14,9 @@
 import { randomBytes } from "node:crypto";
 import { CALL_NOT_FOUND, ChannelError, type Fetch, twilioFetchCall, twilioFindCalls, twilioStartCall, UNREACHABLE } from "@salon/channels";
 import { type OutboundReason, pgErrorCode, PG, type PrismaClient, type Tx, withTenant } from "@salon/db";
-import { CALL_REASON_TRIGGERS, callReasonAllowed, MARKETING_CALL_REASONS, OUTBOUND_RETRY_AFTER_MS, OUTBOUND_STATUS_PATH, OUTBOUND_TWIML_PATH, outboundCallbackUrl, WORKFLOW_CALL_REASONS, type WorkflowCallReason, type WorkflowTrigger } from "@salon/shared";
+import { CALL_REASON_TRIGGERS, callConsentOf, callReasonAllowed, isPromotionalCall, MARKETING_CALL_REASONS, OUTBOUND_RETRY_AFTER_MS, PROMOTIONAL_WORKFLOW_CALL_REASONS, OUTBOUND_STATUS_PATH, OUTBOUND_TWIML_PATH, outboundCallbackUrl, WORKFLOW_CALL_REASONS, type WorkflowCallReason, type WorkflowTrigger } from "@salon/shared";
 import type { WorkerEnv } from "../env";
-import { inCallingWindow, nextCallingStart } from "./calling-window";
-import { voiceConsentOf } from "./consent";
+import { callingHours, hoursText, inCallingWindow, nextCallingStart } from "./calling-window";
 
 /** A call that has had no word from Twilio for this long no longer counts against the salon's concurrency. */
 export const STALE_DIALING_MS = 60 * 60_000;
@@ -29,6 +28,14 @@ export const IN_PROGRESS_STALE_MS = 4 * 60 * 60_000;
 export const PROVIDER_RETRY_MS = 5 * 60_000;
 /** Due calls looked at per salon per run. */
 const PER_TENANT = 50;
+/** No Twilio number with a live AI agent: the call is tried again this much later (Phase 13 review item 3)… */
+export const NO_LINE_RETRY_MS = 60 * 60_000;
+/** …and skipped once it has waited this long since it was first due without one. */
+export const NO_LINE_GIVE_UP_MS = 24 * 60 * 60_000;
+/** Phase 13 review item 2: promotional calls (isPromotionalCall), as a Prisma filter. */
+const PROMOTIONAL = { OR: [{ reason: { in: [...MARKETING_CALL_REASONS] } }, { source: "workflow", reason: { in: [...PROMOTIONAL_WORKFLOW_CALL_REASONS] } }] };
+/** The lines promotional calls may hold: all but one, so a reminder or callback always finds one (with 2 or more). */
+export const promotionalLines = (concurrency: number) => Math.max(1, concurrency - 1);
 
 export interface DialDeps {
   prisma: PrismaClient;
@@ -79,21 +86,31 @@ export async function dialDue(d: DialDeps): Promise<DialResult> {
   return result;
 }
 
-/** Under the salon's lock: what can go now, claimed, each with its call row. */
+/**
+ * Under the salon's lock: what can go now, claimed, each with its call row. Phase 13 review item 2: service calls
+ * (reminders, callbacks, …) are looked at before promotional ones, each oldest first, and promotional calls hold at
+ * most promotionalLines(concurrency) lines, so a campaign never takes the line a reminder needs.
+ */
 async function claimForTenant(d: DialDeps, tenantId: string, now: Date, result: DialResult): Promise<Placement[]> {
   return withTenant(d.prisma, tenantId, async (tx) => {
     await lock(tx, tenantId);
     const since = new Date(now.getTime() - STALE_DIALING_MS);
-    const active = await tx.outboundCall.count({ where: { tenantId, deletedAt: null, status: { in: ["dialing", "in_progress"] }, claimedAt: { gt: since } } });
+    const live = { tenantId, deletedAt: null, status: { in: ["dialing" as const, "in_progress" as const] }, claimedAt: { gt: since } };
+    const active = await tx.outboundCall.count({ where: live });
+    const activePromo = await tx.outboundCall.count({ where: { ...live, ...PROMOTIONAL } });
     let slots = d.env.VOICE_TENANT_CONCURRENCY - active;
-    const due = await tx.outboundCall.findMany({
-      where: { tenantId, deletedAt: null, status: "pending", scheduledAt: { lte: now } },
-      orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
-      take: PER_TENANT,
-      include: { client: { select: { id: true, phoneE164: true, deletedAt: true, optInMarketing: true, optInEmail: true, optInSms: true, optInWhatsapp: true, marketingUnsubscribedAt: true, lastVisitAt: true } } },
-    });
+    let promoSlots = Math.min(slots, promotionalLines(d.env.VOICE_TENANT_CONCURRENCY) - activePromo);
+    const dueWhere = { tenantId, deletedAt: null, status: "pending" as const, scheduledAt: { lte: now } };
+    const include = {
+      client: { select: { id: true, phoneE164: true, deletedAt: true, optInMarketing: true, optInEmail: true, optInSms: true, optInWhatsapp: true, marketingUnsubscribedAt: true, lastVisitAt: true } },
+      campaign: { select: { deletedAt: true } },
+    } as const;
+    const orderBy = [{ scheduledAt: "asc" as const }, { id: "asc" as const }];
+    const service = await tx.outboundCall.findMany({ where: { ...dueWhere, NOT: PROMOTIONAL }, orderBy, take: PER_TENANT, include });
+    const promo = await tx.outboundCall.findMany({ where: { ...dueWhere, ...PROMOTIONAL }, orderBy, take: PER_TENANT, include });
+    const due = [...service, ...promo];
     if (!due.length) return [];
-    const salon = await salonZone(tx, tenantId);
+    const salon = await salonOf(tx, tenantId);
     const number = await tx.phoneNumber.findFirst({
       where: { tenantId, deletedAt: null, status: "active", provider: "twilio", agent: { is: { deletedAt: null, status: "live" } } },
       orderBy: { createdAt: "asc" },
@@ -107,29 +124,51 @@ async function claimForTenant(d: DialDeps, tenantId: string, now: Date, result: 
         result.failed += f.count;
         continue;
       }
+      const promotional = isPromotionalCall(o);
       const ref = await refOf(tx, tenantId, o);
       // Review item 13: a call about a booking keeps that booking's branch's hours; else the salon's.
-      const zone = ref.zone ?? salon;
-      if (!inCallingWindow(now, zone)) {
-        const moved = await tx.outboundCall.updateMany({ where: { id: o.id, status: "pending" }, data: { scheduledAt: nextCallingStart(now, zone), statusReason: "Outside calling hours (09:00–21:00)" } });
+      const zone = ref.zone ?? salon.zone;
+      const hours = callingHours(salon.country, promotional);
+      if (!inCallingWindow(now, zone, hours)) {
+        const moved = await tx.outboundCall.updateMany({ where: { id: o.id, status: "pending" }, data: { scheduledAt: nextCallingStart(now, zone, hours), statusReason: `Outside calling hours (${hoursText(now, zone, hours)})` } });
         result.rescheduled += moved.count;
         continue;
       }
-      if (slots <= 0) continue;
-      const why = (await skipReason(tx, tenantId, o, ref, now)) ?? (number ? null : "No Twilio number with a live AI agent");
+      if (!number) {
+        // Review item 3: no number or no live agent is the salon's to fix, not the call's: it waits an hour at a time,
+        // and is skipped only 24 hours after it was first due without one (no_line_since). A call that must not go is
+        // skipped as ever.
+        const why = await skipReason(tx, tenantId, o, ref, now, salon.country);
+        const since = o.noLineSince ?? o.scheduledAt;
+        const giveUp = !why && now.getTime() - since.getTime() >= NO_LINE_GIVE_UP_MS;
+        const r = await tx.outboundCall.updateMany({
+          where: { id: o.id, status: "pending" },
+          data: why || giveUp
+            ? { status: "skipped", statusReason: why ?? "No Twilio number with a live AI agent" }
+            : { scheduledAt: new Date(now.getTime() + NO_LINE_RETRY_MS), noLineSince: since, statusReason: "No Twilio number with a live AI agent" },
+        });
+        if (why || giveUp) result.skipped += r.count;
+        else result.rescheduled += r.count;
+        continue;
+      }
+      // A call that must not go is skipped whether or not a line is free (it never takes one): with service calls
+      // looked at first, a due row behind a busy line is still settled in this run.
+      const why = await skipReason(tx, tenantId, o, ref, now, salon.country);
       if (why) {
         const s = await tx.outboundCall.updateMany({ where: { id: o.id, status: "pending" }, data: { status: "skipped", statusReason: why } });
         result.skipped += s.count;
         continue;
       }
-      const won = await tx.outboundCall.updateMany({ where: { id: o.id, status: "pending" }, data: { status: "dialing", attempts: { increment: 1 }, claimedAt: now, statusReason: null } });
+      if (slots <= 0 || (promotional && promoSlots <= 0)) continue;
+      const won = await tx.outboundCall.updateMany({ where: { id: o.id, status: "pending" }, data: { status: "dialing", attempts: { increment: 1 }, claimedAt: now, statusReason: null, noLineSince: null } });
       if (won.count !== 1) continue;
       const call = await tx.call.create({
-        data: { tenantId, agentId: number!.agentId, phoneNumberId: number!.id, direction: "outbound", fromE164: number!.e164, toE164: o.client.phoneE164!, clientId: o.clientId, provider: "twilio", status: "ringing", startedAt: now },
+        data: { tenantId, agentId: number.agentId, phoneNumberId: number.id, direction: "outbound", fromE164: number.e164, toE164: o.client.phoneE164!, clientId: o.clientId, provider: "twilio", status: "ringing", startedAt: now },
       });
       await tx.outboundCall.update({ where: { id: o.id }, data: { callId: call.id } });
-      placements.push({ tenantId, outboundId: o.id, callId: call.id, from: number!.e164, to: o.client.phoneE164! });
+      placements.push({ tenantId, outboundId: o.id, callId: call.id, from: number.e164, to: o.client.phoneE164! });
       slots--;
+      if (promotional) promoSlots--;
     }
     return placements;
   });
@@ -145,6 +184,7 @@ type DueRow = {
   refId: string | null;
   dedupeKey: string | null;
   createdAt: Date;
+  campaign: { deletedAt: Date | null } | null;
   client: { id: string; phoneE164: string | null; deletedAt: Date | null; optInMarketing: boolean; optInEmail: boolean; optInSms: boolean; optInWhatsapp: boolean; marketingUnsubscribedAt: Date | null; lastVisitAt: Date | null };
 };
 
@@ -179,22 +219,17 @@ async function refOf(tx: Tx, tenantId: string, o: DueRow): Promise<Ref> {
   return ref;
 }
 
-/**
- * Promotional calls (review items 1 and 8): the marketing reasons, and a workflow's manual / lead follow-up call. Only
- * these need marketing consent and respect DND: TRAI's DND registry covers promotional calls (PLAN.md:160); a call
- * about the client's own booking, payment or package is transactional.
- */
-export function isPromotionalCall(o: { reason: OutboundReason; source: string }): boolean {
-  if ((MARKETING_CALL_REASONS as readonly string[]).includes(o.reason)) return true;
-  return o.source === "workflow" && (o.reason === "MANUAL" || o.reason === "LEAD_FOLLOW_UP");
-}
+/** Promotional calls (review items 1 and 8): now in @salon/shared, so the API can tell them apart too. */
+export { isPromotionalCall };
 
 const LIVE_BOOKING = ["pending", "confirmed"];
 
 /** Why this call must not go (null: it may). */
-async function skipReason(tx: Tx, tenantId: string, o: DueRow, ref: Ref, now: Date): Promise<string | null> {
+async function skipReason(tx: Tx, tenantId: string, o: DueRow, ref: Ref, now: Date, country: string): Promise<string | null> {
   const phone = o.client.phoneE164;
   if (o.client.deletedAt || !phone || !phone.startsWith("+")) return "The client has no phone number";
+  // Phase 13 review item 1: a deleted campaign's calls don't go (remove() cancels them; this covers a race).
+  if (o.reason === "CAMPAIGN" && o.campaign?.deletedAt) return "The campaign was deleted";
   if (o.reason === "MISSED_CALL_CALLBACK") {
     // The client rang again (and got through), or we already called them back and got through, after the missed call.
     const missed = o.refType === "call" && o.refId ? await tx.call.findFirst({ where: { id: o.refId }, select: { createdAt: true } }) : null;
@@ -213,7 +248,8 @@ async function skipReason(tx: Tx, tenantId: string, o: DueRow, ref: Ref, now: Da
     // The national do-not-call registry (TRAI DND, dnd_registry_cache).
     const dnd = await tx.dndCache.findUnique({ where: { e164: phone }, select: { isDnd: true } });
     if (dnd?.isDnd) return "The number is on the do-not-call registry (DND)";
-    const c = voiceConsentOf(o.client, now.getTime());
+    // Review item 5: in Canada only express consent (the stricter reading, to be confirmed with the user).
+    const c = callConsentOf(o.client, now.getTime(), country);
     if (!c.ok) return c.reason;
   }
   // Review item 8 / log #67: a package or membership ending is not marketing, but an unsubscribe still stops it.
@@ -271,11 +307,11 @@ async function staffAbsenceStale(tx: Tx, tenantId: string, o: DueRow, ref: Ref, 
   return clash ? null : "The booking no longer clashes with the time off";
 }
 
-/** The salon's zone: its default (else oldest active) branch's, as the booking page and salon-hours.ts use; else the salon's. */
-async function salonZone(tx: Tx, tenantId: string): Promise<string> {
+/** The salon's zone: its default (else oldest active) branch's, as the booking page and salon-hours.ts use; else the salon's. And its country. */
+async function salonOf(tx: Tx, tenantId: string): Promise<{ zone: string; country: string }> {
+  const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { timezone: true, country: true } });
   const b = await tx.branch.findFirst({ where: { tenantId, deletedAt: null, isActive: true }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { timezone: true } });
-  if (b) return b.timezone;
-  return (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { timezone: true } })).timezone;
+  return { zone: b?.timezone ?? t.timezone, country: t.country };
 }
 
 /**

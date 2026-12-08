@@ -18,7 +18,7 @@ import type { CallLeg } from "../realtime/call";
 import type { CallProvider } from "../telephony/media-streams";
 import { type CallContext, type CallStarter, onSharedPhone } from "./incoming-calls";
 import { buildMemoryContext, personalizedGreeting, sharedPhonePrompt } from "./customer-memory";
-import { buildCallPrompt } from "./prompt";
+import { buildCallPrompt, campaignBrief } from "./prompt";
 import { type CallToolSet, remoteCallTools } from "./remote-tools";
 
 export interface ReceptionistDeps {
@@ -147,8 +147,12 @@ async function outboundReasonText(tx: Tx, tenantId: string, o: NonNullable<CallC
       return "Their package or membership is ending soon.";
     case "BIRTHDAY":
       return "Wishing them a happy birthday.";
-    case "CAMPAIGN":
-      return "Sharing the salon's news or offer.";
+    case "CAMPAIGN": {
+      // A voice campaign's call: its purpose, as the salon wrote it (a marked data block).
+      const row = await tx.outboundCall.findFirst({ where: { tenantId, id: o.id }, select: { campaign: { select: { body: true, channel: true, deletedAt: true } } } });
+      const c = row?.campaign;
+      return campaignBrief(c && c.channel === "voice" && !c.deletedAt ? c.body : null);
+    }
     default:
       return about ? `About their booking: ${about}.` : "The salon asked you to call them.";
   }

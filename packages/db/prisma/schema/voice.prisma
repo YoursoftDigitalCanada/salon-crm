@@ -116,6 +116,8 @@ model OutboundCall {
   /// Phase 13: why it was skipped, rescheduled or failed.
   statusReason  String?        @map("status_reason")
   claimedAt     DateTime?      @map("claimed_at") @db.Timestamptz(3)
+  /// Phase 13 review: when it was first due with no Twilio number and live agent to call from (skipped 24 h later).
+  noLineSince   DateTime?      @map("no_line_since") @db.Timestamptz(3)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)

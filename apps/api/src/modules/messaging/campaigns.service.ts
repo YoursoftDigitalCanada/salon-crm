@@ -15,10 +15,18 @@
 //
 // Stats: the audience, those skipped (no contact, no consent), and of those sent to: queued, sent, failed, opened (an
 // email's pixel loaded, which mail apps that load images ahead count too), clicked (the booking link in it).
+//
+// Phase 13, voice (the campaign dialer): an AI call to each client instead of a message. Its body is the call's purpose
+// for the AI. Sending queues one outbound_calls row per client (reason CAMPAIGN, source "campaign", dedupe
+// campaign:<campaign>:<client>), which the worker's voice.dial places under its own rules: the salon's lines
+// (VOICE_TENANT_CONCURRENCY), 09:00-21:00 in the salon's zone, consent and DND again, retries, and a WhatsApp after a
+// voicemail. Marketing consent is the dialer's (consent.ts: the general marketing opt-in, else a paid visit in two
+// years, an unsubscribe ending it); a number on the DND registry is skipped. It goes out only from a salon with a
+// Twilio number whose AI agent is live. Its numbers come from its calls: queued, answered, voicemail, no answer, failed.
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { CAMPAIGN_EVENT, marketingFooter, messageLocale, renderTemplate, toWaCampaignBody, waDailyLimit, waParams } from "@salon/domain";
 import { Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
-import { CAMPAIGN_MAX_AHEAD_DAYS, type CampaignAudienceQuery, type CampaignChannel, type CampaignRecipientsQuery, type CampaignSave, type CampaignSend, type CampaignStatus } from "@salon/shared";
+import { CAMPAIGN_MAX_AHEAD_DAYS, callConsentOf, type CampaignAudienceQuery, type CampaignChannel, type CampaignRecipientsQuery, type CampaignSave, type CampaignSend, type CampaignStatus } from "@salon/shared";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
 import { RealtimeService } from "../../common/realtime.service";
@@ -32,6 +40,7 @@ import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { campaignDedupeKey, CampaignLinks } from "./campaign-links";
 import { CONSENT_FIELDS, consentOf, MarketingConsentService } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
+import { queueOutboundCallTx } from "../outbound/outbound.service";
 
 const QUEUE = "campaigns";
 const TICK_EVERY_MS = 60_000;
@@ -51,6 +60,8 @@ export interface CampaignStats {
   queued?: number;
   startedAt?: string;
   finishedAt?: string;
+  /** voice: numbers on the do-not-call registry (DND), not called. */
+  dnd?: number;
   /** WhatsApp (review log #70): how many wait for room under Meta's messaging limit (sent as it frees up). */
   waiting?: number;
   /** Why it went back to draft without sending (template_off: its WhatsApp template isn't approved any more). */
@@ -62,6 +73,18 @@ export const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAA
 
 type Row = Prisma.CampaignGetPayload<{ include: { segment: { select: { id: true; name: true; deletedAt: true } } } }>;
 type Counts = { total: number; queued: number; sent: number; failed: number; opened: number; clicked: number };
+/** A voice campaign's calls (outbound_calls), by how each went. */
+export type CallCounts = { queued: number; answered: number; voicemail: number; noAnswer: number; failed: number; skipped: number };
+/**
+ * Phase 13 review item 8, beside CallCounts (whose buckets add up to the calls): of `queued`, those still to call
+ * (pending, scheduled) and those being called now (dialing, in progress); of `failed`, those cancelled (stopped, or the
+ * campaign deleted).
+ */
+export type CallProgress = { toCall: number; inProgress: number; cancelled: number };
+
+/** outbound_calls.status_reason of a voice campaign's calls cancelled with it. */
+export const CAMPAIGN_DELETED = "campaign deleted";
+export const CAMPAIGN_STOPPED = "campaign stopped";
 
 const notFound = () => new NotFoundException({ code: "NOT_FOUND", message: "Campaign not found" });
 const invalid = (field: string, message: string) => new BadRequestException({ code: "VALIDATION", message, fields: { [field]: [message] } });
@@ -124,8 +147,41 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
     return new Map(rows.map((r) => [r.campaign_id, { total: Number(r.total), queued: Number(r.queued), sent: Number(r.sent), failed: Number(r.failed), opened: Number(r.opened), clicked: Number(r.clicked) }]));
   }
 
-  private view(c: Row, n?: Counts, whatsapp?: Awaited<ReturnType<WaTemplatesService["campaignStatus"]>>) {
+  /** A voice campaign's calls by how they went (a no answer or busy line still being retried counts as queued). */
+  private async callCounts(tx: Tx, tenantId: string, ids: string[]): Promise<Map<string, CallCounts & { progress: CallProgress }>> {
+    if (!ids.length) return new Map();
+    const rows = await tx.$queryRaw<{ campaign_id: string; to_call: bigint; in_progress: bigint; answered: bigint; voicemail: bigint; no_answer: bigint; failed: bigint; skipped: bigint; cancelled: bigint }[]>`
+      SELECT campaign_id,
+             count(*) FILTER (WHERE status IN ('pending', 'scheduled')) AS to_call,
+             count(*) FILTER (WHERE status IN ('dialing', 'in_progress')) AS in_progress,
+             count(*) FILTER (WHERE status = 'completed' AND outcome IS DISTINCT FROM 'voicemail') AS answered,
+             count(*) FILTER (WHERE status = 'completed' AND outcome = 'voicemail') AS voicemail,
+             count(*) FILTER (WHERE status = 'failed' AND (status_reason LIKE 'no-answer%' OR status_reason LIKE 'busy%')) AS no_answer,
+             count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+             count(*) FILTER (WHERE status = 'cancelled' OR (status = 'failed' AND NOT (coalesce(status_reason, '') LIKE 'no-answer%' OR coalesce(status_reason, '') LIKE 'busy%'))) AS failed,
+             count(*) FILTER (WHERE status = 'skipped') AS skipped
+        FROM outbound_calls WHERE tenant_id = ${tenantId}::uuid AND campaign_id = ANY (${ids}::uuid[]) AND deleted_at IS NULL
+       GROUP BY campaign_id`;
+    return new Map(
+      rows.map((r) => [
+        r.campaign_id,
+        {
+          queued: Number(r.to_call) + Number(r.in_progress),
+          answered: Number(r.answered),
+          voicemail: Number(r.voicemail),
+          noAnswer: Number(r.no_answer),
+          failed: Number(r.failed),
+          skipped: Number(r.skipped),
+          progress: { toCall: Number(r.to_call), inProgress: Number(r.in_progress), cancelled: Number(r.cancelled) },
+        },
+      ]),
+    );
+  }
+
+  private view(c: Row, n?: Counts, whatsapp?: Awaited<ReturnType<WaTemplatesService["campaignStatus"]>>, calls?: CallCounts & { progress: CallProgress }) {
     const s = (c.stats ?? {}) as CampaignStats;
+    const voice = c.channel === "voice";
+    const { progress, ...k } = calls ?? { queued: 0, answered: 0, voicemail: 0, noAnswer: 0, failed: 0, skipped: 0, progress: { toCall: 0, inProgress: 0, cancelled: 0 } };
     return {
       id: c.id,
       name: c.name,
@@ -143,15 +199,20 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
         noContact: s.noContact ?? 0,
         noConsent: s.noConsent ?? 0,
         recipients: n?.total ?? 0,
-        queued: n?.queued ?? 0,
-        sent: n?.sent ?? 0,
-        failed: n?.failed ?? 0,
+        // A voice campaign's are its calls': sent is those that reached someone (answered or a voicemail).
+        queued: voice ? k.queued : (n?.queued ?? 0),
+        sent: voice ? k.answered + k.voicemail : (n?.sent ?? 0),
+        failed: voice ? k.failed + k.noAnswer : (n?.failed ?? 0),
         opened: n?.opened ?? 0,
         clicked: n?.clicked ?? 0,
         startedAt: s.startedAt ?? null,
         finishedAt: s.finishedAt ?? null,
         waiting: s.waiting ?? 0,
         error: s.error ?? null,
+        dnd: s.dnd ?? 0,
+        // voice: each call by how it went (skipped: also those the dialler left out when it came to call them).
+        calls: voice ? k : undefined,
+        callProgress: voice ? progress : undefined,
       },
       // A WhatsApp campaign's own template at Meta (review log #70): null until sent for review.
       whatsapp: c.channel === "whatsapp" ? (whatsapp ? { name: whatsapp.name, status: whatsapp.status, rejectedReason: whatsapp.rejectedReason, current: whatsapp.text === c.body.trim() } : null) : undefined,
@@ -174,28 +235,44 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
         take: 200,
       });
       const n = await this.counts(tx, a.tenantId, rows.map((r) => r.id));
+      const calls = await this.callCounts(tx, a.tenantId, rows.filter((r) => r.channel === "voice").map((r) => r.id));
       const wa = new Map<string, Awaited<ReturnType<WaTemplatesService["campaignStatus"]>>>();
       for (const r of rows) if (r.channel === "whatsapp") wa.set(r.id, await this.waTemplates.campaignStatus(tx, a.tenantId, r.id));
-      return { data: rows.map((r) => this.view(r, n.get(r.id), wa.get(r.id))) };
+      return { data: rows.map((r) => this.view(r, n.get(r.id), wa.get(r.id), calls.get(r.id))) };
     });
   }
 
   get(a: TenantAuth, id: string) {
     return this.tx(a, async (tx) => {
       const c = await this.find(tx, a.tenantId, id);
-      return this.view(c, (await this.counts(tx, a.tenantId, [id])).get(id), c.channel === "whatsapp" ? await this.waTemplates.campaignStatus(tx, a.tenantId, id) : null);
+      const calls = c.channel === "voice" ? (await this.callCounts(tx, a.tenantId, [id])).get(id) : undefined;
+      return this.view(c, (await this.counts(tx, a.tenantId, [id])).get(id), c.channel === "whatsapp" ? await this.waTemplates.campaignStatus(tx, a.tenantId, id) : null, calls);
     });
   }
 
   /** A client's address for a channel, or null. */
   private address(c: { email: string | null; phoneE164: string | null; telegramChatId: string | null; viberUserId: string | null }, channel: CampaignChannel) {
+    if (channel === "voice") return c.phoneE164?.startsWith("+") ? c.phoneE164 : null;
     return channel === "email" ? c.email : channel === "sms" || channel === "whatsapp" ? c.phoneE164 : channel === "telegram" ? c.telegramChatId : c.viberUserId;
   }
 
-  /** May this client get marketing by this channel now? WhatsApp also needs their WhatsApp opt-in (Meta's rule). */
-  private may(p: Parameters<typeof consentOf>[0], channel: CampaignChannel, now: number) {
+  /**
+   * May this client get marketing by this channel now? WhatsApp also needs their WhatsApp opt-in (Meta's rule). voice:
+   * as the dialler checks a promotional call (apps/worker/src/voice/consent.ts voiceConsentOf; a call has no opt-in of
+   * its own: the general marketing opt-in). Since the Phase 13 review both read @salon/shared callConsentOf, which in
+   * Canada takes express consent only.
+   */
+  private may(p: Parameters<typeof consentOf>[0], channel: CampaignChannel, now: number, country?: string) {
     if (channel === "whatsapp" && !p.optInWhatsapp) return false;
+    // An AI call: the dialler's own rule (@salon/shared callConsentOf), so send and dial agree.
+    if (channel === "voice") return callConsentOf(p, now, country).ok;
     return consentOf(p, channel, now).ok;
+  }
+
+  /** voice: the numbers among these on the do-not-call registry (dnd_registry_cache, as voice.dial reads it). */
+  private async dndOf(tx: Tx, phones: string[]): Promise<Set<string>> {
+    if (!phones.length) return new Set();
+    return new Set((await tx.dndCache.findMany({ where: { e164: { in: phones }, isDnd: true }, select: { e164: true } })).map((r) => r.e164));
   }
 
   /**
@@ -234,12 +311,16 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       if (!where) throw invalid("segmentId", "Segment not found");
       const rows = await tx.client.findMany({ where, select: { email: true, phoneE164: true, telegramChatId: true, viberUserId: true, ...CONSENT_FIELDS }, take: MAX_AUDIENCE });
       const now = Date.now();
+      const country = (await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { country: true } })).country;
       let reachable = 0;
       let consenting = 0;
+      const dnd = q.channel === "voice" ? await this.dndOf(tx, rows.map((r) => this.address(r, "voice")).filter((p): p is string => Boolean(p))) : new Set<string>();
       for (const r of rows) {
-        if (!this.address(r, q.channel)) continue;
+        const to = this.address(r, q.channel);
+        if (!to) continue;
         reachable++;
-        if (this.may(r, q.channel, now)) consenting++;
+        // voice: a DND number isn't called (counted with those without consent).
+        if (this.may(r, q.channel, now, country) && !dnd.has(to)) consenting++;
       }
       const out = { total: rows.length, reachable, consenting, connected: await this.channelOn(tx, a.tenantId, q.channel) };
       if (q.channel !== "whatsapp" || !out.connected) return out;
@@ -249,8 +330,13 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Telegram and Viber need the salon's own bot; email and texts have the platform's sender. */
+  /**
+   * Telegram and Viber need the salon's own bot; email and texts have the platform's sender. voice: a Twilio number of
+   * the salon's whose AI agent is live (what voice.dial calls from).
+   */
   private async channelOn(tx: Tx, tenantId: string, channel: CampaignChannel) {
+    if (channel === "voice")
+      return Boolean(await tx.phoneNumber.findFirst({ where: { tenantId, deletedAt: null, status: "active", provider: "twilio", agent: { is: { deletedAt: null, status: "live" } } }, select: { id: true } }));
     if (channel === "whatsapp") return Boolean(await tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { id: true } }));
     return channel === "email" || channel === "sms" ? true : Boolean(await this.channels.account(tx, tenantId, channel));
   }
@@ -258,7 +344,8 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
   /** GET /campaigns/:id/recipients: who it went to and how each did. */
   recipients(a: TenantAuth, id: string, q: CampaignRecipientsQuery) {
     return this.tx(a, async (tx) => {
-      await this.find(tx, a.tenantId, id);
+      const c = await this.find(tx, a.tenantId, id);
+      if (c.channel === "voice") return this.callRecipients(tx, a.tenantId, id, q);
       const rows = await tx.$queryRaw<
         { id: string; client_id: string; first_name: string; last_name: string | null; recipient: string | null; status: string; error: string | null; sent_at: Date | null; opened_at: Date | null; clicked_at: Date | null }[]
       >`
@@ -285,6 +372,46 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
         page: q.page,
       };
     });
+  }
+
+  /**
+   * A voice campaign's recipients: its calls, each with how it went (queued, answered, voicemail, no_answer, failed,
+   * skipped) and why, from outbound_calls (the dialler and the call keep those up to date).
+   */
+  private async callRecipients(tx: Tx, tenantId: string, id: string, q: CampaignRecipientsQuery) {
+    // The number actually dialled when there is a call (calls.to_e164), else the client's number now. A row's status keeps
+    // the six buckets of stats.calls (QA's edge spec pins them): being dialled is queued, cancelled is failed with its
+    // reason ("campaign stopped" / "campaign deleted"); the to-call / in-progress split is in stats.callProgress.
+    const rows = await tx.$queryRaw<{ id: string; client_id: string; first_name: string; last_name: string | null; phone: string | null; status: string; reason: string | null; at: Date | null }[]>`
+      SELECT o.id, o.client_id, c.first_name, c.last_name, coalesce(k.to_e164, c.phone_e164) AS phone,
+             CASE WHEN o.status IN ('pending', 'scheduled', 'dialing', 'in_progress') THEN 'queued'
+                  WHEN o.status = 'completed' AND o.outcome = 'voicemail' THEN 'voicemail'
+                  WHEN o.status = 'completed' THEN 'answered'
+                  WHEN o.status = 'skipped' THEN 'skipped'
+                  WHEN o.status = 'failed' AND (o.status_reason LIKE 'no-answer%' OR o.status_reason LIKE 'busy%') THEN 'no_answer'
+                  ELSE 'failed' END AS status,
+             o.status_reason AS reason, k.started_at AS at
+        FROM outbound_calls o
+        JOIN clients c ON c.id = o.client_id
+        LEFT JOIN calls k ON k.id = o.call_id
+       WHERE o.tenant_id = ${tenantId}::uuid AND o.campaign_id = ${id}::uuid AND o.deleted_at IS NULL
+       ORDER BY c.first_name, c.last_name NULLS LAST, o.id
+       LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
+    const total = await tx.outboundCall.count({ where: { tenantId, campaignId: id, deletedAt: null } });
+    return {
+      data: rows.map((r) => ({
+        id: r.id,
+        client: { id: r.client_id, name: [r.first_name, r.last_name].filter(Boolean).join(" ") },
+        recipient: r.phone,
+        status: r.status,
+        error: r.status === "answered" || r.status === "queued" ? null : r.reason,
+        sentAt: r.at?.toISOString() ?? null,
+        openedAt: null,
+        clickedAt: null,
+      })),
+      total,
+      page: q.page,
+    };
   }
 
   /* ---------------- changing ---------------- */
@@ -352,7 +479,29 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       const c = await this.lock(tx, a.tenantId, id);
       if (c.status === "sending") throw new ConflictException({ code: "CAMPAIGN_SENDING", message: "It's going out now; delete it when it's done" });
       await tx.campaign.update({ where: { id }, data: { deletedAt: new Date() } });
+      // Phase 13 review item 1: an AI call campaign's calls not yet dialled go with it (one being dialled finishes).
+      await this.cancelCalls(tx, a.tenantId, id, CAMPAIGN_DELETED);
       return { out: { ok: true }, entityId: id, diff: { name: c.name, status: c.status } };
+    });
+  }
+
+  /** Its calls not yet dialled (pending or scheduled), cancelled with why. How many. */
+  private async cancelCalls(tx: Tx, tenantId: string, id: string, why: string) {
+    return (await tx.outboundCall.updateMany({ where: { tenantId, campaignId: id, deletedAt: null, status: { in: ["pending", "scheduled"] } }, data: { status: "cancelled", statusReason: why } })).count;
+  }
+
+  /**
+   * POST /campaigns/:id/stop (Phase 13 review item 1): an AI call campaign that went out stops calling: its calls not
+   * yet dialled are cancelled ("campaign stopped"); those being dialled finish; the campaign and its numbers stay.
+   */
+  stop(a: TenantAuth, id: string) {
+    return this.change(a, "campaign.stop", id, async (tx) => {
+      const c = await this.lock(tx, a.tenantId, id);
+      if (c.channel !== "voice") throw invalid("channel", "Only an AI call campaign has calls to stop");
+      if (c.status !== "sent") throw new ConflictException({ code: "CAMPAIGN_NOT_SENT", message: c.status === "sending" ? "It's going out now; stop its calls when it's done" : "It hasn't gone out: there are no calls to stop" });
+      const stopped = await this.cancelCalls(tx, a.tenantId, id, CAMPAIGN_STOPPED);
+      const calls = (await this.callCounts(tx, a.tenantId, [id])).get(id);
+      return { out: { ...this.view(c, (await this.counts(tx, a.tenantId, [id])).get(id), null, calls), stopped }, entityId: id, diff: { stopped } };
     });
   }
 
@@ -366,7 +515,13 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       if (c.status !== "draft" && c.status !== "scheduled") throw new ConflictException({ code: "CAMPAIGN_SENT", message: "This campaign has gone out already" });
       if (!c.body.trim()) throw invalid("body", "Write the message");
       if (!(await this.audienceWhere(tx, a.tenantId, c))) throw invalid("segmentId", "Its segment was deleted: choose another");
-      if (!(await this.channelOn(tx, a.tenantId, c.channel as CampaignChannel))) throw invalid("channel", `Connect ${c.channel === "telegram" ? "Telegram" : c.channel === "whatsapp" ? "WhatsApp" : "Viber"} first (Settings → Channels)`);
+      if (!(await this.channelOn(tx, a.tenantId, c.channel as CampaignChannel)))
+        throw invalid(
+          "channel",
+          c.channel === "voice"
+            ? "AI calls need a Twilio number with a live AI agent first (AI receptionist → Phone numbers)"
+            : `Connect ${c.channel === "telegram" ? "Telegram" : c.channel === "whatsapp" ? "WhatsApp" : "Viber"} first (Settings → Channels)`,
+        );
       // WhatsApp starts a conversation only with a template Meta approved (review log #70).
       if (c.channel === "whatsapp" && !(await this.waTemplates.campaignApproved(tx, a.tenantId, id)))
         throw new ConflictException({ code: "WA_TEMPLATE_NOT_APPROVED", message: "Meta hasn't approved this campaign's message yet. Send it to Meta and wait for the approval." });
@@ -437,7 +592,7 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
            AND ((status = 'scheduled' AND scheduled_at <= ${new Date(now)}) OR (status = 'sending' AND updated_at < ${new Date(now - 10 * 60_000)}))
            FOR UPDATE SKIP LOCKED`;
       if (!rows.length) return null;
-      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { enabledModules: true, status: true, locale: true } });
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { enabledModules: true, status: true, locale: true, country: true } });
       if (!t.enabledModules.includes("notifications") || !["trial", "active", "past_due"].includes(t.status)) return null;
       const c = await this.find(tx, tenantId, id);
       const where = await this.audienceWhere(tx, tenantId, c);
@@ -453,13 +608,13 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
       const prev = (c.stats ?? {}) as CampaignStats;
       await tx.campaign.update({ where: { id }, data: { status: "sending", stats: { ...prev, startedAt: prev.startedAt ?? new Date(now).toISOString() } } });
       const ids = (await tx.client.findMany({ where, select: { id: true }, orderBy: { id: "asc" }, take: MAX_AUDIENCE })).map((r) => r.id);
-      return { c, ids, locale: messageLocale(t.locale), wa, done };
+      return { c, ids, locale: messageLocale(t.locale), wa, done, country: t.country };
     });
     this.realtime.toTenant(tenantId, "campaigns.changed", { id });
     if (!claim) return;
-    const { c, ids, locale, wa, done } = claim;
+    const { c, ids, locale, wa, done, country } = claim;
     const channel = c.channel as CampaignChannel;
-    const tally = { audience: ids.length, noContact: 0, noConsent: 0, queued: 0, waiting: 0 };
+    const tally = { audience: ids.length, noContact: 0, noConsent: 0, queued: 0, waiting: 0, ...(channel === "voice" ? { dnd: 0 } : {}) };
     // WhatsApp: the number's limit as Meta has it now, and who may be started a message today (review log #70).
     if (wa) await this.wa.health(tenantId);
     const room = wa ? await withTenant(this.prisma, tenantId, (tx) => this.waRoom(tx, tenantId, now)) : null;
@@ -477,14 +632,32 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
             select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, telegramChatId: true, viberUserId: true, ...CONSENT_FIELDS },
           });
           const out: string[] = [];
+          const dnd = channel === "voice" ? await this.dndOf(tx, people.map((p) => this.address(p, "voice")).filter((x): x is string => Boolean(x))) : null;
           for (const p of people) {
+            // Phase 13 review item 8: one already sent to in an earlier run (picked up again after a stop, or waiting
+            // under WhatsApp's limit) has its message or call; it counts as queued, never as skipped this time.
+            if (done.has(p.id)) {
+              tally.queued++;
+              continue;
+            }
             const to = this.address(p, channel);
             if (!to) {
               tally.noContact++;
               continue;
             }
-            if (!this.may(p, channel, now)) {
+            if (!this.may(p, channel, now, country)) {
               tally.noConsent++;
+              continue;
+            }
+            if (dnd) {
+              if (dnd.has(to)) {
+                tally.dnd = (tally.dnd ?? 0) + 1;
+                continue;
+              }
+              // An AI call: one row for voice.dial, which places it under its own rules (and checks consent and DND again).
+              await tx.campaignRecipient.createMany({ data: [{ tenantId, campaignId: id, clientId: p.id }], skipDuplicates: true });
+              await queueOutboundCallTx(tx, tenantId, { clientId: p.id, reason: "CAMPAIGN", source: "campaign", campaignId: id, dedupeKey: campaignDedupeKey(id, p.id), scheduledAt: new Date(now) });
+              tally.queued++;
               continue;
             }
             // Under Meta's limit: someone new to message outside their 24-hour window takes room; with none left they
