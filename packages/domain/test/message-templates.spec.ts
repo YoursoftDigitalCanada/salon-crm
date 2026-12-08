@@ -11,8 +11,8 @@ import {
 } from "../src/message-templates";
 
 describe("message templates", () => {
-  it("has the twelve events PLAN.md lists plus rebook_due (review log #66), package_expiring and membership_ending (#67), a default for each in every language, using only the event's words", () => {
-    expect(MESSAGE_EVENT_KEYS).toHaveLength(15);
+  it("has the twelve events PLAN.md lists plus rebook_due (review log #66), package_expiring and membership_ending (#67), waitlist_offer (#68), a default for each in every language, using only the event's words", () => {
+    expect(MESSAGE_EVENT_KEYS).toHaveLength(16);
     for (const l of MESSAGE_LOCALES)
       for (const e of MESSAGE_EVENT_KEYS) {
         const t = DEFAULT_TEMPLATES[l][e];

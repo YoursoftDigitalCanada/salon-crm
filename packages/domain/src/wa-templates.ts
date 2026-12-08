@@ -46,10 +46,24 @@ export const WA_RATING_BUTTONS: Record<MessageLocale, [five: string, four: strin
 /** Events whose WhatsApp template carries the rating buttons. */
 export const WA_RATING_EVENTS: readonly MessageEvent[] = ["review_request"];
 
+/** A waitlist offer's answers (review log #68): take the time, or keep waiting for another. */
+export const WA_WAITLIST_BUTTONS: Record<MessageLocale, [yes: string, no: string]> = {
+  en: ["Book it", "No thanks"],
+  fr: ["Je le prends", "Non merci"],
+  es: ["La quiero", "No, gracias"],
+  pt: ["Quero", "Não, obrigado"],
+  it: ["Lo prendo", "No, grazie"],
+  hi: ["बुक करें", "नहीं, धन्यवाद"],
+};
+
+/** Events whose WhatsApp template carries the waitlist answers. */
+export const WA_WAITLIST_EVENTS: readonly MessageEvent[] = ["waitlist_offer"];
+
 /** The quick-reply buttons of an event's template, in the language's words (none for most events). */
 export function waTemplateButtons(event: MessageEvent, locale: MessageLocale): string[] {
   if (WA_BUTTON_EVENTS.includes(event)) return [...WA_REMINDER_BUTTONS[locale]];
   if (WA_RATING_EVENTS.includes(event)) return [...WA_RATING_BUTTONS[locale]];
+  if (WA_WAITLIST_EVENTS.includes(event)) return [...WA_WAITLIST_BUTTONS[locale]];
   return [];
 }
 
@@ -118,10 +132,26 @@ export function parseWaRating(payload: string | null | undefined): { rating: num
   return m ? { rating: Number(m[1]), appointmentId: m[2]!.toLowerCase() } : null;
 }
 
-/** What each of an event's template buttons sends back when tapped, in the order waTemplateButtons shows them. */
-export function waButtonPayloads(event: MessageEvent, appointmentId: string): string[] {
-  if (WA_BUTTON_EVENTS.includes(event)) return WA_BUTTON_ACTIONS.map((x) => waButtonPayload(x, appointmentId));
-  if (WA_RATING_EVENTS.includes(event)) return [5, 4, 3, 2, 1].map((n) => waRatingPayload(n, appointmentId));
+const WAITLIST = /^wl:(yes|no):([0-9a-f-]{36}):([0-9a-z]{1,12})$/i;
+/**
+ * A waitlist offer's button payload: the answer, the waitlist entry and the time offered (base 36 milliseconds), so a
+ * tap on an older offer of the same entry can't take a newer one.
+ */
+export const waWaitlistRef = (waitlistId: string, startsAt: number) => `${waitlistId}:${startsAt.toString(36)}`;
+/** A tapped waitlist answer back, or null when it isn't one. */
+export function parseWaWaitlist(payload: string | null | undefined): { yes: boolean; waitlistId: string; startsAt: number } | null {
+  const m = payload ? WAITLIST.exec(payload) : null;
+  return m ? { yes: m[1]!.toLowerCase() === "yes", waitlistId: m[2]!.toLowerCase(), startsAt: parseInt(m[3]!, 36) } : null;
+}
+
+/**
+ * What each of an event's template buttons sends back when tapped, in the order waTemplateButtons shows them. `ref` is
+ * the appointment, or for a waitlist offer `waWaitlistRef(...)`.
+ */
+export function waButtonPayloads(event: MessageEvent, ref: string): string[] {
+  if (WA_BUTTON_EVENTS.includes(event)) return WA_BUTTON_ACTIONS.map((x) => waButtonPayload(x, ref));
+  if (WA_RATING_EVENTS.includes(event)) return [5, 4, 3, 2, 1].map((n) => waRatingPayload(n, ref));
+  if (WA_WAITLIST_EVENTS.includes(event)) return [`wl:yes:${ref}`, `wl:no:${ref}`];
   return [];
 }
 
@@ -220,8 +250,8 @@ export const WA_REPLIES: Record<MessageLocale, WaReplies> = {
 };
 
 /** The payloads to send with an approved template that has `count` quick replies: none unless they match ours. */
-export function waPayloadsFor(event: MessageEvent, appointmentId: string, count: number): string[] {
-  const p = waButtonPayloads(event, appointmentId);
+export function waPayloadsFor(event: MessageEvent, ref: string, count: number): string[] {
+  const p = waButtonPayloads(event, ref);
   return p.length === count ? p : [];
 }
 
@@ -278,5 +308,60 @@ export const WA_RATING_REPLIES: Record<MessageLocale, WaRatingReplies> = {
     sorry: "हमें खेद है, {{first_name}}। {{salon}} से कोई आपसे संपर्क करके इसे ठीक करेगा। आप यहाँ भी बता सकते हैं कि क्या हुआ।",
     already: "आप इस विज़िट को पहले ही रेटिंग दे चुके हैं। धन्यवाद!",
     gone: "इस विज़िट को अब रेटिंग नहीं दी जा सकती। फिर भी धन्यवाद!",
+  },
+};
+
+/** Our answers to a waitlist offer's buttons (review log #68), sent as free text inside the 24 hours. */
+export interface WaWaitlistReplies {
+  booked: string;
+  already: string;
+  declined: string;
+  /** The offer ran out, or went to someone else, or the entry was changed or removed. */
+  gone: string;
+  /** Booked by someone else in the meantime: back to waiting. */
+  taken: string;
+}
+export const WA_WAITLIST_REPLIES: Record<MessageLocale, WaWaitlistReplies> = {
+  en: {
+    booked: "You're booked, {{first_name}}! See you on {{date}} at {{time}} with {{staff}}.",
+    already: "You've already booked this time. See you on {{date}} at {{time}}!",
+    declined: "No problem, {{first_name}}. You're still on our waitlist, and we'll message you when another time opens up.",
+    gone: "Sorry, {{first_name}}, this time is no longer held for you. If you're still on our waitlist, we'll message you when another time opens up.",
+    taken: "Sorry, {{first_name}}, that time has just been booked by someone else. You're still on our waitlist, and we'll message you about the next one.",
+  },
+  fr: {
+    booked: "C'est réservé, {{first_name}} ! À {{date}} à {{time}} avec {{staff}}.",
+    already: "Vous avez déjà réservé ce créneau. À {{date}} à {{time}} !",
+    declined: "Pas de souci, {{first_name}}. Vous restez sur notre liste d'attente et nous vous écrirons dès qu'un autre créneau se libère.",
+    gone: "Désolé, {{first_name}}, ce créneau ne vous est plus réservé. Si vous êtes toujours sur notre liste d'attente, nous vous écrirons dès qu'un autre se libère.",
+    taken: "Désolé, {{first_name}}, ce créneau vient d'être réservé par quelqu'un d'autre. Vous restez sur notre liste d'attente et nous vous écrirons pour le prochain.",
+  },
+  es: {
+    booked: "¡Reservado, {{first_name}}! Te esperamos el {{date}} a las {{time}} con {{staff}}.",
+    already: "Ya reservaste esta hora. ¡Te esperamos el {{date}} a las {{time}}!",
+    declined: "Sin problema, {{first_name}}. Sigues en nuestra lista de espera y te escribiremos cuando se libere otra hora.",
+    gone: "Lo sentimos, {{first_name}}, esta hora ya no está guardada para ti. Si sigues en nuestra lista de espera, te escribiremos cuando se libere otra.",
+    taken: "Lo sentimos, {{first_name}}, otra persona acaba de reservar esa hora. Sigues en nuestra lista de espera y te escribiremos con la próxima.",
+  },
+  pt: {
+    booked: "Agendado, {{first_name}}! Até {{date}} às {{time}} com {{staff}}.",
+    already: "Você já agendou este horário. Até {{date}} às {{time}}!",
+    declined: "Sem problema, {{first_name}}. Você continua na nossa lista de espera e avisaremos quando abrir outro horário.",
+    gone: "Desculpe, {{first_name}}, este horário não está mais reservado para você. Se ainda estiver na nossa lista de espera, avisaremos quando abrir outro.",
+    taken: "Desculpe, {{first_name}}, outra pessoa acabou de agendar esse horário. Você continua na nossa lista de espera e avisaremos sobre o próximo.",
+  },
+  it: {
+    booked: "Prenotato, {{first_name}}! Ti aspettiamo {{date}} alle {{time}} con {{staff}}.",
+    already: "Hai già prenotato questo orario. Ti aspettiamo {{date}} alle {{time}}!",
+    declined: "Nessun problema, {{first_name}}. Resti nella nostra lista d'attesa e ti scriveremo quando si libera un altro posto.",
+    gone: "Ci dispiace, {{first_name}}, questo posto non è più riservato per te. Se sei ancora nella nostra lista d'attesa, ti scriveremo quando se ne libera un altro.",
+    taken: "Ci dispiace, {{first_name}}, qualcun altro ha appena prenotato quell'orario. Resti nella nostra lista d'attesa e ti scriveremo per il prossimo.",
+  },
+  hi: {
+    booked: "बुक हो गया, {{first_name}}! {{date}} को {{time}} बजे {{staff}} के साथ मिलते हैं।",
+    already: "आप यह समय पहले ही बुक कर चुके हैं। {{date}} को {{time}} बजे मिलते हैं!",
+    declined: "कोई बात नहीं, {{first_name}}। आप हमारी वेटलिस्ट में बने रहेंगे, और कोई दूसरा समय खाली होते ही हम आपको मैसेज करेंगे।",
+    gone: "माफ़ कीजिए, {{first_name}}, यह समय अब आपके लिए नहीं रखा गया है। अगर आप अब भी हमारी वेटलिस्ट में हैं, तो दूसरा समय खाली होते ही हम आपको मैसेज करेंगे।",
+    taken: "माफ़ कीजिए, {{first_name}}, यह समय अभी किसी और ने बुक कर लिया। आप हमारी वेटलिस्ट में बने रहेंगे, और अगले समय के बारे में हम आपको मैसेज करेंगे।",
   },
 };

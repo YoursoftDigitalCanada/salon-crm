@@ -6,6 +6,8 @@
 //   Confirm is noted in the audit log; Cancel and Reschedule follow the booking page's rules (PublicService.byMessage).
 //   The answer goes back as free text: the client has just written, so the 24 hours are open. A tap Meta sends twice is
 //   acted on and answered once (the answer's dedupe key is Meta's message id).
+// - a tap on a waitlist offer's "Book it" / "No thanks" (review log #68): only from the entry's own client, for the time
+//   that message offered; booked or passed on as the desk would (WaitlistService.fromWhatsApp), and answered;
 // - "Hi" and the menu it opens, and the booking Flow's own completion message: the assistant (WaFlowService, review
 //   log #60); "Talk to us" goes to the Inbox as well, for the team.
 // - while a chat is with the team (the bot paused, review log #62), even "Hi" goes to them rather than the menu;
@@ -14,7 +16,18 @@
 //   (review log #59), where the team answers within Meta's 24 hours; a reaction (an emoji on a message) doesn't.
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { type PrismaClient, withTenant } from "@salon/db";
-import { messageLocale, parseWaButton, parseWaMenu, parseWaRating, renderTemplate, WA_RATING_REPLIES, WA_REPLIES, type WaReplies } from "@salon/domain";
+import {
+  messageLocale,
+  parseWaButton,
+  parseWaMenu,
+  parseWaRating,
+  parseWaWaitlist,
+  renderTemplate,
+  WA_RATING_REPLIES,
+  WA_REPLIES,
+  WA_WAITLIST_REPLIES,
+  type WaReplies,
+} from "@salon/domain";
 import type { WaIncoming, WaStatus } from "@salon/whatsapp";
 import { AuditService } from "../../common/audit.service";
 import { RealtimeService } from "../../common/realtime.service";
@@ -25,6 +38,7 @@ import { InboxService } from "../messaging/inbox.service";
 import { PublicService } from "../public/public.service";
 import { ReviewsService } from "../reviews/reviews.service";
 import { WaAiService } from "../ai/wa-ai.service";
+import { WaitlistService } from "../appointments/waitlist.service";
 import { WaFlowService } from "./wa-flow.service";
 
 const ORDER = { queued: 0, sent: 1, delivered: 2, read: 3 } as const;
@@ -56,6 +70,7 @@ export class WaInboundService {
     private readonly bot: WaFlowService,
     private readonly ai: WaAiService,
     private readonly reviews: ReviewsService,
+    private readonly waitlist: WaitlistService,
   ) {}
 
   /** Each item for its salon. Never throws: Meta must get its 200, or it sends everything again. */
@@ -65,6 +80,7 @@ export class WaInboundService {
         if (item.kind === "status") await this.status(tenantId, item);
         else if (parseWaButton(item.buttonId)) await this.button(tenantId, item);
         else if (parseWaRating(item.buttonId)) await this.rating(tenantId, item);
+        else if (parseWaWaitlist(item.buttonId)) await this.waitlistTap(tenantId, item);
         else if (item.type !== "reaction") await this.message(tenantId, item);
       } catch (err) {
         this.log.warn(`WhatsApp ${item.kind} ${item.id} not handled: ${String(err)}`);
@@ -203,6 +219,35 @@ export class WaInboundService {
       body: renderTemplate(WA_RATING_REPLIES[locale][r.kind], { first_name: r.client.firstName, salon: t.name, link: r.link }),
       clientId: r.client.id,
       appointmentId: tap.appointmentId,
+    });
+  }
+
+  /** "Book it" / "No thanks" on a waitlist offer (review log #68). A tap Meta sends twice is acted on and answered once. */
+  private async waitlistTap(tenantId: string, m: WaIncoming) {
+    const tap = parseWaWaitlist(m.buttonId)!;
+    const key = `wa-button:${m.id}`;
+    if (!m.from) return;
+    const seen = await withTenant(this.prisma, tenantId, (tx) => tx.notificationLog.findFirst({ where: { tenantId, dedupeKey: key }, select: { id: true } }));
+    if (seen) return;
+    const r = await this.waitlist.fromWhatsApp(tenantId, { ...tap, from: m.from });
+    if (r.kind === "not_theirs") {
+      this.log.warn(`WhatsApp waitlist answer for ${tap.waitlistId} from a number that isn't its client's: ignored`);
+      return;
+    }
+    const t = await withTenant(this.prisma, tenantId, async (tx) => {
+      const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true, timezone: true } });
+      const w = await tx.waitlist.findFirst({ where: { tenantId, id: tap.waitlistId }, select: { branchId: true } });
+      const b = await tx.branch.findFirst({ where: { tenantId, deletedAt: null, ...(w?.branchId ? { id: w.branchId } : {}) }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { timezone: true } });
+      return { ...tenant, tz: b?.timezone ?? tenant.timezone };
+    });
+    const locale = messageLocale(r.client.locale, t.locale);
+    await this.notify.notify(tenantId, {
+      event: WA_BUTTON_REPLY,
+      channel: "whatsapp",
+      recipient: r.client.phoneE164,
+      dedupeKey: key,
+      body: renderTemplate(WA_WAITLIST_REPLIES[locale][r.kind], { first_name: r.client.firstName, salon: t.name, staff: r.staff, ...visitWhen(r.startsAt, t.tz, locale, t.country) }),
+      clientId: r.client.id,
     });
   }
 }

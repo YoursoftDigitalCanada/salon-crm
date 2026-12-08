@@ -13,6 +13,7 @@ import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { openQueue, type OpenQueue } from "../../infra/queues";
+import { EventsService } from "../messaging/events.service";
 import { AvailabilityService } from "./availability.service";
 
 const QUEUE = "waitlist";
@@ -61,8 +62,9 @@ interface Job {
  * waitlist is offered the same stylist at the same time meanwhile. An offer not taken by then goes back to waiting and
  * the time passes to the next client. Entries whose last day has gone by are marked expired.
  *
- * The messages that tell the client (WhatsApp, a call) come with Phase 11 and 13: MOCKED until then, the offer shows on
- * the Waitlist page and the front desk calls the client.
+ * The client is told at once (review log #68): on WhatsApp with "Book it" / "No thanks" (a tap books it or passes it
+ * on, WaitlistService.fromWhatsApp), else by email and text; the offer also shows on the Waitlist page for the desk. A
+ * call (the voice agent) comes with Phase 13.
  */
 @Injectable()
 export class WaitlistOffersService implements OnModuleInit, OnModuleDestroy {
@@ -75,6 +77,7 @@ export class WaitlistOffersService implements OnModuleInit, OnModuleDestroy {
     private readonly availability: AvailabilityService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly events: EventsService,
   ) {}
 
   onModuleInit() {
@@ -101,6 +104,7 @@ export class WaitlistOffersService implements OnModuleInit, OnModuleDestroy {
   /** One pass over a salon's waitlist. Runs under a per-salon lock, so two passes never offer the same time twice. */
   async scan(tenantId: string): Promise<void> {
     const now = Date.now();
+    const offered: string[] = [];
     const changed = await withTenant(this.prisma, tenantId, async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tenantId}::text || 'waitlist', 0))`;
       const ids: string[] = [];
@@ -234,11 +238,10 @@ export class WaitlistOffersService implements OnModuleInit, OnModuleDestroy {
             startsAt: new Date(offer.start).toISOString(),
             staffId: offer.staffId,
             expiresAt: expires.toISOString(),
-            // MOCKED: the client isn't messaged yet (needs WhatsApp, Phase 11).
-            notified: false,
           },
         });
         ids.push(w.id);
+        offered.push(w.id);
       };
 
       // Clients looked at earlier in this pass for whom nothing fitted.
@@ -289,6 +292,8 @@ export class WaitlistOffersService implements OnModuleInit, OnModuleDestroy {
     });
 
     if (changed.length) this.realtime.toTenant(tenantId, "waitlist.changed", { ids: changed });
+    // Each client offered a time hears of it now (after the pass has committed, so a quick "Book it" finds it).
+    for (const id of offered) await this.events.waitlistOffer(tenantId, id);
     // Come back when the next offer runs out.
     const next = await withTenant(this.prisma, tenantId, (tx) =>
       tx.waitlist.findFirst({

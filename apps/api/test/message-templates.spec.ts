@@ -38,6 +38,7 @@ describe("message templates", () => {
       "rebook_due",
       "package_expiring",
       "membership_ending",
+      "waitlist_offer",
       "payment_receipt",
       "new_booking",
       "low_stock",

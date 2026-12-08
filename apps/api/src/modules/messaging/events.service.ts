@@ -18,6 +18,7 @@ import {
   type TemplateChannel,
   waPayloadsFor,
   waParams,
+  waWaitlistRef,
 } from "@salon/domain";
 import { type PrismaClient, type Tx, withTenant } from "@salon/db";
 import type { Env } from "../../env";
@@ -194,6 +195,88 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       if (id) ids.push(id);
     }
     return ids;
+  }
+
+  /**
+   * A time held for a client on the waitlist (review log #68): by the same channels as a booking message, so WhatsApp
+   * with "Book it" / "No thanks" for a client who opted in when the salon's template is approved, else email and a
+   * text (Telegram, Viber); the desk sees the offer on the Waitlist page either way. Once per offered time. Never throws.
+   */
+  async waitlistOffer(tenantId: string, waitlistId: string): Promise<number> {
+    try {
+      const ids = await withTenant(this.prisma, tenantId, async (tx) => {
+        const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true, timezone: true, enabledModules: true, status: true } });
+        if (!tenant.enabledModules.includes("notifications") || !["trial", "active", "past_due"].includes(tenant.status)) return [];
+        const w = await tx.waitlist.findFirst({
+          where: { tenantId, id: waitlistId, deletedAt: null, status: "offered" },
+          include: {
+            service: { select: { name: true } },
+            offerStaff: { select: { name: true } },
+            client: {
+              select: { id: true, firstName: true, lastName: true, email: true, phoneE164: true, locale: true, telegramChatId: true, viberUserId: true, optInWhatsapp: true, deletedAt: true },
+            },
+          },
+        });
+        if (!w?.offerStartsAt || !w.offerExpiresAt || !w.client || w.client.deletedAt) return [];
+        const branch = await tx.branch.findFirst({
+          where: { tenantId, deletedAt: null, ...(w.branchId ? { id: w.branchId } : {}) },
+          orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+          select: { timezone: true, address: true, city: true },
+        });
+        const tz = branch?.timezone ?? tenant.timezone;
+        const c = w.client;
+        const locale = messageLocale(c.locale, tenant.locale);
+        const vars = {
+          first_name: c.firstName,
+          client_name: [c.firstName, c.lastName].filter(Boolean).join(" "),
+          salon: tenant.name,
+          service: w.service.name,
+          staff: w.offerStaff?.name ?? "",
+          ...visitWhen(w.offerStartsAt, tz, locale, tenant.country),
+          until: visitWhen(w.offerExpiresAt, tz, locale, tenant.country).time,
+          address: [branch?.address, branch?.city].filter(Boolean).join(", "),
+        };
+        const event = "waitlist_offer" as const;
+        const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c);
+        const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
+        if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
+        const key = `${event}:${w.id}:${w.offerStartsAt.getTime()}`;
+        const out: string[] = [];
+        for (const t of to) {
+          const id =
+            t.channel === "whatsapp"
+              ? wa
+                ? await this.notify.add(tx, tenantId, {
+                    event,
+                    channel: "whatsapp",
+                    recipient: t.recipient,
+                    dedupeKey: `${key}:whatsapp`,
+                    body: renderTemplate(wa.text, vars),
+                    clientId: c.id,
+                    payload: { template: wa.name, language: wa.language, params: waParams(wa.params, vars), buttons: waPayloadsFor(event, waWaitlistRef(w.id, w.offerStartsAt.getTime()), wa.buttons) },
+                  })
+                : null
+              : await this.templates.compose(tx, tenantId, event, t.channel, locale, vars).then((text) =>
+                  this.notify.add(tx, tenantId, {
+                    event,
+                    channel: t.channel as TemplateChannel,
+                    recipient: t.recipient,
+                    dedupeKey: `${key}:${t.channel}`,
+                    subject: t.channel === "email" ? text.subject : null,
+                    body: text.body,
+                    clientId: c.id,
+                  }),
+                );
+          if (id) out.push(id);
+        }
+        return out;
+      });
+      for (const id of ids) await this.notify.kick(tenantId, id);
+      return ids.length;
+    } catch (err) {
+      this.log.warn(`waitlist_offer for ${waitlistId} not queued: ${String(err)}`);
+      return 0;
+    }
   }
 
   /** A booking from the booking page: the salon's owners hear of it by email (pending or confirmed). Never throws. */

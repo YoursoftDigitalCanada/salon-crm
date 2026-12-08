@@ -36,6 +36,11 @@ export const MESSAGE_EVENTS = {
    */
   package_expiring: { audience: "client", marketing: false, notice: true, vars: [...CLIENT, "package", "left", "date"] },
   membership_ending: { audience: "client", marketing: false, notice: true, vars: [...CLIENT, "plan", "date"] },
+  /**
+   * Phase 11 (review log #68): a time has come free for a client on the waitlist and is held for them until {{until}}
+   * (a time of day). An answer to their own request, not marketing; on WhatsApp it carries "Book it" / "No thanks".
+   */
+  waitlist_offer: { audience: "client", marketing: false, vars: [...VISIT, "until"] },
   payment_receipt: { audience: "client", marketing: false, vars: [...CLIENT, "invoice", "amount"] },
   new_booking: { audience: "team", marketing: false, vars: ["client_name", "salon", "service", "staff", "date", "time"] },
   low_stock: { audience: "team", marketing: false, vars: ["salon", "items"] },
@@ -95,6 +100,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     membership_ending: {
       subject: "Your {{plan}} membership at {{salon}} ends on {{date}}",
       body: "Hi {{first_name}}, your {{plan}} membership at {{salon}} ends on {{date}}. Renew at your next visit to keep your member prices.",
+    },
+    waitlist_offer: {
+      subject: "A time has opened up at {{salon}}",
+      body: "Hi {{first_name}}, a time has opened up for your {{service}} at {{salon}}: {{date}} at {{time}} with {{staff}}. We're holding it for you until {{until}}. Would you like it?",
     },
     birthday: {
       subject: "Happy Birthday from {{salon}}! 🎂",
@@ -158,6 +167,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Votre abonnement {{plan}} chez {{salon}} se termine le {{date}}",
       body: "Bonjour {{first_name}}, votre abonnement {{plan}} chez {{salon}} se termine le {{date}}. Renouvelez-le lors de votre prochaine visite pour garder vos prix membres.",
     },
+    waitlist_offer: {
+      subject: "Un créneau s'est libéré chez {{salon}}",
+      body: "Bonjour {{first_name}}, un créneau s'est libéré pour votre {{service}} chez {{salon}} : {{date}} à {{time}} avec {{staff}}. Nous vous le réservons jusqu'à {{until}}. Le voulez-vous ?",
+    },
     birthday: {
       subject: "Joyeux anniversaire de la part de {{salon}} ! 🎂",
       body: "Bonjour {{first_name}}, toute l'équipe de {{salon}} vous souhaite un merveilleux anniversaire ! Pour fêter ça, venez vous faire plaisir.",
@@ -219,6 +232,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     membership_ending: {
       subject: "Tu membresía {{plan}} en {{salon}} termina el {{date}}",
       body: "Hola {{first_name}}, tu membresía {{plan}} en {{salon}} termina el {{date}}. Renuévala en tu próxima visita para mantener tus precios de socio.",
+    },
+    waitlist_offer: {
+      subject: "Se ha liberado una hora en {{salon}}",
+      body: "Hola {{first_name}}, se ha liberado una hora para tu {{service}} en {{salon}}: el {{date}} a las {{time}} con {{staff}}. Te la guardamos hasta las {{until}}. ¿La quieres?",
     },
     birthday: {
       subject: "¡Feliz cumpleaños de parte de {{salon}}! 🎂",
@@ -282,6 +299,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Sua assinatura {{plan}} no {{salon}} termina em {{date}}",
       body: "Olá {{first_name}}, sua assinatura {{plan}} no {{salon}} termina em {{date}}. Renove na sua próxima visita para manter seus preços de membro.",
     },
+    waitlist_offer: {
+      subject: "Abriu um horário em {{salon}}",
+      body: "Olá {{first_name}}, abriu um horário para o seu {{service}} em {{salon}}: {{date}} às {{time}} com {{staff}}. Guardamos para você até às {{until}}. Você quer?",
+    },
     birthday: {
       subject: "Feliz aniversário de {{salon}}! 🎂",
       body: "Olá {{first_name}}, toda a equipe de {{salon}} deseja a você um feliz aniversário! Para comemorar, venha se presentear.",
@@ -344,6 +365,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Il tuo abbonamento {{plan}} da {{salon}} scade il {{date}}",
       body: "Ciao {{first_name}}, il tuo abbonamento {{plan}} da {{salon}} scade il {{date}}. Rinnovalo alla prossima visita per mantenere i prezzi riservati ai membri.",
     },
+    waitlist_offer: {
+      subject: "Si è liberato un posto da {{salon}}",
+      body: "Ciao {{first_name}}, si è liberato un posto per il tuo {{service}} da {{salon}}: {{date}} alle {{time}} con {{staff}}. Lo teniamo per te fino alle {{until}}. Lo vuoi?",
+    },
     birthday: {
       subject: "Buon compleanno da {{salon}}! 🎂",
       body: "Ciao {{first_name}}, tutto il team di {{salon}} ti augura un felice compleanno! Per festeggiare, vieni a concederti una coccola.",
@@ -405,6 +430,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     membership_ending: {
       subject: "{{salon}} में आपकी {{plan}} सदस्यता {{date}} को खत्म हो रही है",
       body: "नमस्ते {{first_name}}, {{salon}} में आपकी {{plan}} सदस्यता {{date}} को खत्म हो रही है। सदस्य कीमतें बनाए रखने के लिए अगली विज़िट पर इसे रिन्यू करें।",
+    },
+    waitlist_offer: {
+      subject: "{{salon}} में एक समय खाली हुआ है",
+      body: "नमस्ते {{first_name}}, {{salon}} में आपके {{service}} के लिए एक समय खाली हुआ है: {{date}} को {{time}} बजे, {{staff}} के साथ। हम इसे {{until}} बजे तक आपके लिए रखेंगे। क्या आप इसे लेना चाहेंगे?",
     },
     birthday: {
       subject: "{{salon}} की ओर से जन्मदिन की शुभकामनाएँ! 🎂",
@@ -531,6 +560,7 @@ export const SAMPLE_VARS: Record<MessageLocale, Record<string, string>> = Object
       package: { en: "5 blow-dries", fr: "5 brushings", es: "5 peinados", pt: "5 escovas", it: "5 pieghe", hi: "5 ब्लो-ड्राई" }[l],
       left: sessionsLeft(2, l),
       plan: "Gold",
+      until: "",
       items: { en: "Argan oil (3 left)", fr: "Huile d'argan (3 restants)", es: "Aceite de argán (quedan 3)", pt: "Óleo de argan (restam 3)", it: "Olio di argan (3 rimasti)", hi: "आर्गन ऑयल (3 बचे)" }[l],
     },
   ]),

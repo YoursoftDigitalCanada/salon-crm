@@ -23,6 +23,13 @@ const notFound = (what = "Waitlist entry") =>
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const asDate = (s: string) => new Date(`${s}T00:00:00Z`);
 
+/** An answer for one offered time (`startsAt`, ms), and where it came from (the audit log's `via`). */
+type Answer = { startsAt?: number; via?: string };
+/** What a WhatsApp tap on an offer came to. */
+export type WaitlistTap =
+  | { kind: "not_theirs" }
+  | { kind: "booked" | "already" | "declined" | "gone" | "taken"; client: { id: string; firstName: string; phoneE164: string; locale: string | null }; startsAt: Date; staff: string };
+
 /** The waitlist is the front desk's: it needs every diary. */
 function manager(a: TenantAuth) {
   if (!a.perms.includes("appointments.all"))
@@ -294,10 +301,11 @@ export class WaitlistService {
   }
 
   /** The client said no to the time offered: they keep waiting, and that time goes to the next client. */
-  async decline(a: TenantAuth, id: string) {
+  async decline(a: TenantAuth, id: string, opts: Answer = {}) {
     manager(a);
     const out = await this.tx(a, async (tx) => {
       const w = await this.row(tx, a, id, true);
+      this.sameOffer(w, opts);
       this.offered(w);
       const next = await tx.waitlist.update({
         where: { id: w.id },
@@ -317,7 +325,7 @@ export class WaitlistService {
         entity: "waitlist",
         entityId: w.id,
         ip: a.ip,
-        diff: { startsAt: w.offerStartsAt!.toISOString(), staffId: w.offerStaffId },
+        diff: { startsAt: w.offerStartsAt!.toISOString(), staffId: w.offerStaffId, ...(opts.via ? { via: opts.via } : {}) },
       });
       return presentWaitlist(next);
     });
@@ -330,10 +338,11 @@ export class WaitlistService {
    * The client said yes: book the time offered. The entry is claimed first (only one "yes" can win); if the time has
    * been booked by someone else meanwhile, the client goes back to waiting and is offered the next free time.
    */
-  async book(a: TenantAuth, id: string) {
+  async book(a: TenantAuth, id: string, opts: Answer = {}) {
     manager(a);
     const claimed = await this.tx(a, async (tx) => {
       const w = await this.row(tx, a, id, true);
+      this.sameOffer(w, opts);
       if (w.status === "booked" && w.appointmentId) return { done: presentWaitlist(w) };
       this.offered(w);
       if (w.offerExpiresAt!.getTime() <= Date.now())
@@ -408,6 +417,7 @@ export class WaitlistService {
           appointmentId: appointment.id,
           startsAt: w.offerStartsAt!.toISOString(),
           staffId: w.offerStaffId,
+          ...(opts.via ? { via: opts.via } : {}),
         },
       });
       return presentWaitlist(next);
@@ -434,6 +444,46 @@ export class WaitlistService {
         message: `This entry is ${w.status} and can't be changed`,
         details: { status: w.status },
       });
+  }
+
+  /** An answer to one offered time (a WhatsApp tap) is for that time only, not a later offer to the same entry. */
+  private sameOffer(w: Row, opts: Answer) {
+    if (opts.startsAt !== undefined && w.offerStartsAt?.getTime() !== opts.startsAt)
+      throw new ConflictException({ code: "OFFER_GONE", message: "This offer is no longer open" });
+  }
+
+  /**
+   * "Book it" / "No thanks" on the offer's WhatsApp message (review log #68): only from the entry's own client (the
+   * number it went to), for the time that message offered. Books or passes it on as the desk would, and says what
+   * happened so the client can be told.
+   */
+  async fromWhatsApp(tenantId: string, t: { waitlistId: string; startsAt: number; yes: boolean; from: string }): Promise<WaitlistTap> {
+    const caller = { userId: "", sessionId: "", tenantId, membershipId: "", role: "staff", perms: ["appointments.all"], staffId: null, modules: [], ip: "" } as unknown as TenantAuth;
+    const w = await withTenant(this.prisma, tenantId, (tx) =>
+      tx.waitlist.findFirst({
+        where: { tenantId, id: t.waitlistId },
+        select: {
+          id: true,
+          offerStaff: { select: { name: true } },
+          client: { select: { id: true, firstName: true, phoneE164: true, locale: true } },
+        },
+      }),
+    );
+    if (!w?.client?.phoneE164 || w.client.phoneE164 !== t.from) return { kind: "not_theirs" };
+    const base = { client: { ...w.client, phoneE164: w.client.phoneE164 }, startsAt: new Date(t.startsAt), staff: w.offerStaff?.name ?? "" };
+    try {
+      if (!t.yes) {
+        await this.decline(caller, w.id, { startsAt: t.startsAt, via: "whatsapp" });
+        return { kind: "declined", ...base };
+      }
+      const r = await this.book(caller, w.id, { startsAt: t.startsAt, via: "whatsapp" });
+      return { kind: r.appointment ? "booked" : "already", ...base };
+    } catch (err) {
+      const code = err instanceof HttpException ? (err.getResponse() as { code?: string }).code : undefined;
+      if (code === "SLOT_TAKEN") return { kind: "taken", ...base };
+      if (code === "OFFER_GONE" || code === "OFFER_EXPIRED" || code === "INVALID_STATUS" || code === "NOT_FOUND") return { kind: "gone", ...base };
+      throw err;
+    }
   }
 
   private offered(w: Row) {

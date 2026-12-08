@@ -113,7 +113,6 @@ describe("waitlist: offers", () => {
     expect(audit[1].diff).toMatchObject({
       startsAt: at(TUESDAY, "12:00"),
       staffId: s.staff[0],
-      notified: false,
     });
   });
 

@@ -158,6 +158,8 @@ export class TemplatesService {
       salon: t.name,
       date: new Intl.DateTimeFormat(tag, { timeZone: t.timezone, weekday: "long", day: "numeric", month: "long" }).format(local),
       time: new Intl.DateTimeFormat(tag, { timeZone: t.timezone, hour: "numeric", minute: "2-digit" }).format(local),
+      // A waitlist offer held for two hours from 08:00 (review log #68).
+      until: new Intl.DateTimeFormat(tag, { timeZone: t.timezone, hour: "numeric", minute: "2-digit" }).format(new Date(local.getTime() - 7_200_000)),
       amount: new Intl.NumberFormat(tag, { style: "currency", currency: t.currency }).format(85),
     };
   }

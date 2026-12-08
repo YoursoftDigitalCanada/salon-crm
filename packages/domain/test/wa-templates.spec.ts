@@ -19,6 +19,10 @@ import {
   waPayloadsFor,
   waRatingPayload,
   waTemplateButtons,
+  parseWaWaitlist,
+  WA_WAITLIST_BUTTONS,
+  WA_WAITLIST_REPLIES,
+  waWaitlistRef,
 } from "../src";
 
 describe("WhatsApp templates from the salon's words", () => {
@@ -105,5 +109,25 @@ describe("WhatsApp templates from the salon's words", () => {
     const vars = { first_name: "Asha", salon: "Glow", link: "https://g.page/glow" };
     for (const l of MESSAGE_LOCALES)
       for (const [k, text] of Object.entries(WA_RATING_REPLIES[l])) expect([l, k, /\{\{/.test(renderTemplate(text, vars))]).toEqual([l, k, false]);
+  });
+
+  it("a waitlist offer (review log #68): Book it / No thanks, each answer naming the entry and the time it offered", () => {
+    const id = "5b1f6c2e-8f3a-4c1d-9e2b-7a6d5c4b3a21";
+    const start = Date.parse("2027-06-15T06:30:00Z");
+    for (const l of MESSAGE_LOCALES) {
+      expect(waTemplateButtons("waitlist_offer", l)).toEqual(WA_WAITLIST_BUTTONS[l]);
+      for (const b of WA_WAITLIST_BUTTONS[l]) expect(b.length).toBeLessThanOrEqual(25);
+    }
+    const payloads = waPayloadsFor("waitlist_offer", waWaitlistRef(id, start), 2);
+    expect(payloads.map(parseWaWaitlist)).toEqual([
+      { yes: true, waitlistId: id, startsAt: start },
+      { yes: false, waitlistId: id, startsAt: start },
+    ]);
+    expect(waPayloadsFor("waitlist_offer", waWaitlistRef(id, start), 3)).toEqual([]);
+    for (const bad of [null, `wl:maybe:${id}:abc`, "wl:yes:nope:abc", `rate:5:${id}`]) expect(parseWaWaitlist(bad)).toBeNull();
+    expect(parseWaRating(payloads[0])).toBeNull();
+    const vars = { first_name: "Asha", salon: "Glow", staff: "Bela", date: "Tuesday 15 June", time: "12:00" };
+    for (const l of MESSAGE_LOCALES)
+      for (const [k, text] of Object.entries(WA_WAITLIST_REPLIES[l])) expect([l, k, /\{\{/.test(renderTemplate(text, vars))]).toEqual([l, k, false]);
   });
 });
