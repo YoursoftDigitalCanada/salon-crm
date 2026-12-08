@@ -121,12 +121,13 @@ export class TeamService {
   }
 
   private async assertNotLastOwner(tx: Tx, tenantId: string, exceptMembershipId: string): Promise<void> {
-    // Lock the salon's owner rows so two simultaneous demotions can't both pass.
-    const others = await tx.$queryRaw<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM (
-        SELECT id FROM memberships WHERE tenant_id = ${tenantId}::uuid AND role = 'owner' AND status = 'active' AND id <> ${exceptMembershipId}::uuid FOR UPDATE
-      ) s`;
-    if ((others[0]?.n ?? 0) === 0) throw new ConflictException({ code: "LAST_OWNER", message: "A salon needs at least one active owner" });
+    // Lock ALL the salon's owner rows, the one being changed too, in one order (by id), so two simultaneous demotions
+    // can't both pass. Locking only the others let two owners demoting each other lock each other's row first and
+    // deadlock (Postgres then aborted one: a 500 instead of LAST_OWNER). Now the second waits, re-reads the first's
+    // change and is refused.
+    const owners = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM memberships WHERE tenant_id = ${tenantId}::uuid AND role = 'owner' AND status = 'active' ORDER BY id FOR UPDATE`;
+    if (owners.filter((o) => o.id !== exceptMembershipId).length === 0) throw new ConflictException({ code: "LAST_OWNER", message: "A salon needs at least one active owner" });
   }
 
   // ---------------------------------------------------------------- invitations
