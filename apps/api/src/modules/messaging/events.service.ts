@@ -11,6 +11,8 @@
 // New online bookings also tell the salon's owners by email (new_booking).
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import {
+  CALL_LINK_WHAT,
+  type CallLinkKind,
   type MessageEvent,
   messageLocale,
   type MessageLocale,
@@ -200,6 +202,42 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       if (id) ids.push(id);
     }
     return ids;
+  }
+
+  /**
+   * A link the caller asked the phone receptionist for (review log #75, event call_link): to the caller's own number,
+   * by WhatsApp when they said yes to it and the salon's call_link template is approved, else a text. Once per call
+   * and link. A transactional answer to the caller's own request, so no marketing consent is needed.
+   */
+  async callLink(tenantId: string, d: { phone: string; kind: CallLinkKind; link: string; callId: string }): Promise<{ sent: boolean; channel: "whatsapp" | "sms" | null; reason?: string }> {
+    const out = await withTenant(this.prisma, tenantId, async (tx) => {
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, enabledModules: true, status: true } });
+      if (!t.enabledModules.includes("notifications") || !["trial", "active", "past_due"].includes(t.status)) return { id: null, channel: null, reason: "This salon doesn't send messages right now" };
+      const c = await tx.client.findFirst({ where: { tenantId, phoneE164: d.phone, deletedAt: null }, select: { id: true, firstName: true, lastName: true, locale: true, optInWhatsapp: true } });
+      const locale = messageLocale(c?.locale, t.locale);
+      const vars = { first_name: c?.firstName ?? "", client_name: c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : "", salon: t.name, what: CALL_LINK_WHAT[locale][d.kind], link: d.link };
+      const key = `call_link:${d.callId}:${d.kind}`;
+      const wa = c?.optInWhatsapp ? await this.waTemplates.approved(tx, tenantId, "call_link", locale) : null;
+      if (wa) {
+        const id = await this.notify.add(tx, tenantId, {
+          event: "call_link",
+          channel: "whatsapp",
+          recipient: d.phone,
+          dedupeKey: `${key}:whatsapp`,
+          body: renderTemplate(wa.text, vars),
+          clientId: c?.id ?? null,
+          payload: { template: wa.name, language: wa.language, params: waParams(wa.params, vars), buttons: [] },
+        });
+        return { id, channel: "whatsapp" as const };
+      }
+      const text = await this.templates.compose(tx, tenantId, "call_link", "sms", locale, vars);
+      const id = await this.notify.add(tx, tenantId, { event: "call_link", channel: "sms", recipient: d.phone, dedupeKey: `${key}:sms`, body: text.body, clientId: c?.id ?? null });
+      return { id, channel: "sms" as const };
+    });
+    if (!out.channel) return { sent: false, channel: null, reason: out.reason };
+    // Already sent on this call (the model asked twice): it went, once.
+    if (out.id) await this.notify.kick(tenantId, out.id);
+    return { sent: true, channel: out.channel };
   }
 
   /**

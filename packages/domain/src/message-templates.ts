@@ -43,6 +43,11 @@ export const MESSAGE_EVENTS = {
   waitlist_offer: { audience: "client", marketing: false, vars: [...VISIT, "until"] },
   /** Phase 11 (review log #69): the stylist replied "late 10" to the team bot; their next client is told. */
   running_late: { audience: "client", marketing: false, vars: [...VISIT, "minutes"] },
+  /**
+   * Phase 12 (review log #75): a link the caller asked the phone receptionist for (the booking page, their booking's
+   * change link, the deposit link, directions). {{what}} names it in the client's language (CALL_LINK_WHAT).
+   */
+  call_link: { audience: "client", marketing: false, vars: [...CLIENT, "what", "link"] },
   payment_receipt: { audience: "client", marketing: false, vars: [...CLIENT, "invoice", "amount"] },
   new_booking: { audience: "team", marketing: false, vars: ["client_name", "salon", "service", "staff", "date", "time"] },
   low_stock: { audience: "team", marketing: false, vars: ["salon", "items"] },
@@ -114,6 +119,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     running_late: {
       subject: "{{staff}} is running a little late",
       body: "Hi {{first_name}}, {{staff}} is running about {{minutes}} minutes late for your {{service}} at {{time}} today. Sorry for the wait, see you soon at {{salon}}.",
+    },
+    call_link: {
+      subject: "Your link from {{salon}}",
+      body: "Hello from {{salon}}! Here is the {{what}} you asked for on the phone: {{link}} Thank you for calling.",
     },
     birthday: {
       subject: "Happy Birthday from {{salon}}! 🎂",
@@ -193,6 +202,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "{{staff}} a un peu de retard",
       body: "Bonjour {{first_name}}, {{staff}} a environ {{minutes}} minutes de retard pour votre {{service}} de {{time}} aujourd'hui. Désolés pour l'attente, à tout de suite chez {{salon}}.",
     },
+    call_link: {
+      subject: "Votre lien de {{salon}}",
+      body: "Bonjour de la part de {{salon}} ! Voici le {{what}} demandé au téléphone : {{link}} Merci de votre appel.",
+    },
     birthday: {
       subject: "Joyeux anniversaire de la part de {{salon}} ! 🎂",
       body: "Bonjour {{first_name}}, toute l'équipe de {{salon}} vous souhaite un merveilleux anniversaire ! Pour fêter ça, venez vous faire plaisir.",
@@ -270,6 +283,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     running_late: {
       subject: "{{staff}} va con un poco de retraso",
       body: "Hola {{first_name}}, {{staff}} va con unos {{minutes}} minutos de retraso para tu {{service}} de las {{time}} de hoy. Perdona la espera, nos vemos pronto en {{salon}}.",
+    },
+    call_link: {
+      subject: "Tu enlace de {{salon}}",
+      body: "¡Hola de parte de {{salon}}! Aquí tienes el {{what}} que pediste por teléfono: {{link}} Gracias por llamar.",
     },
     birthday: {
       subject: "¡Feliz cumpleaños de parte de {{salon}}! 🎂",
@@ -349,6 +366,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Um pequeno atraso em {{salon}}",
       body: "Olá {{first_name}}, {{staff}} está com cerca de {{minutes}} minutos de atraso para o seu {{service}} das {{time}} de hoje. Desculpe a espera, até já em {{salon}}.",
     },
+    call_link: {
+      subject: "O seu link de {{salon}}",
+      body: "Olá, aqui é {{salon}}! Aqui está o {{what}} que pediu ao telefone: {{link}} Obrigado pela chamada.",
+    },
     birthday: {
       subject: "Feliz aniversário de {{salon}}! 🎂",
       body: "Olá {{first_name}}, toda a equipe de {{salon}} deseja a você um feliz aniversário! Para comemorar, venha se presentear.",
@@ -427,6 +448,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Un piccolo ritardo da {{salon}}",
       body: "Ciao {{first_name}}, {{staff}} ha circa {{minutes}} minuti di ritardo per il tuo {{service}} delle {{time}} di oggi. Scusa per l'attesa, a presto da {{salon}}.",
     },
+    call_link: {
+      subject: "Il tuo link da {{salon}}",
+      body: "Ciao da {{salon}}! Ecco il {{what}} che hai chiesto al telefono: {{link}} Grazie per la chiamata.",
+    },
     birthday: {
       subject: "Buon compleanno da {{salon}}! 🎂",
       body: "Ciao {{first_name}}, tutto il team di {{salon}} ti augura un felice compleanno! Per festeggiare, vieni a concederti una coccola.",
@@ -504,6 +529,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     running_late: {
       subject: "{{salon}} में थोड़ी देरी",
       body: "नमस्ते {{first_name}}, आज {{time}} बजे के आपके {{service}} के लिए {{staff}} लगभग {{minutes}} मिनट देर से हैं। इंतज़ार के लिए माफ़ी, {{salon}} में जल्द मिलते हैं।",
+    },
+    call_link: {
+      subject: "{{salon}} से आपका लिंक",
+      body: "नमस्ते, यह {{salon}} है! फ़ोन पर आपने जो {{what}} माँगा था, वह यह है: {{link}} कॉल करने के लिए धन्यवाद।",
     },
     birthday: {
       subject: "{{salon}} की ओर से जन्मदिन की शुभकामनाएँ! 🎂",
@@ -650,3 +679,15 @@ export const SAMPLE_VARS: Record<MessageLocale, Record<string, string>> = Object
     },
   ]),
 ) as unknown as Record<MessageLocale, Record<string, string>>;
+
+/** Phase 12 (review log #75): the {{what}} of a call_link message, by link and language. */
+export const CALL_LINK_KINDS = ["booking_link", "manage_link", "deposit_link", "location"] as const;
+export type CallLinkKind = (typeof CALL_LINK_KINDS)[number];
+export const CALL_LINK_WHAT: Record<MessageLocale, Record<CallLinkKind, string>> = {
+  en: { booking_link: "booking page", manage_link: "link to change or cancel your booking", deposit_link: "deposit payment link", location: "map to the salon" },
+  fr: { booking_link: "lien de réservation", manage_link: "lien pour modifier ou annuler votre rendez-vous", deposit_link: "lien de paiement de l'acompte", location: "plan d'accès au salon" },
+  es: { booking_link: "enlace para reservar", manage_link: "enlace para cambiar o cancelar tu cita", deposit_link: "enlace para pagar el depósito", location: "mapa para llegar al salón" },
+  pt: { booking_link: "link de marcação", manage_link: "link para alterar ou cancelar a sua marcação", deposit_link: "link de pagamento do sinal", location: "mapa para chegar ao salão" },
+  it: { booking_link: "link per prenotare", manage_link: "link per cambiare o annullare l'appuntamento", deposit_link: "link per pagare l'acconto", location: "link della mappa per arrivare al salone" },
+  hi: { booking_link: "बुकिंग पेज", manage_link: "अपनी बुकिंग बदलने या रद्द करने का लिंक", deposit_link: "डिपॉज़िट भुगतान लिंक", location: "सैलून तक पहुँचने का नक्शा" },
+};

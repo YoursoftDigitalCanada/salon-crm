@@ -113,10 +113,55 @@ describe("call tools for the voice service", () => {
     expect(await run(s, callId, "check_availability", { service_ids: ["not-a-uuid"], staff_id: "any", date: DAY })).toMatchObject({ success: false });
   });
 
-  it("says the tools not wired up yet can't be used, and the AI can still end the call", async () => {
+  it("texts the caller one of the salon's own links, once per call, and says why when it can't", async () => {
+    const s = await salonIn(h);
+    const mobile = phone();
+    const callId = await aCall(s, mobile);
+    const log = () => q("SELECT event, channel, recipient, body FROM notification_log WHERE tenant_id = $1 AND event = 'call_link' ORDER BY created_at", [s.tenantId]);
+
+    expect(await run(s, callId, "send_whatsapp", { kind: "booking_link" })).toMatchObject({ success: true, data: { channel: "sms" } });
+    // Asked twice on the same call: sent once.
+    expect((await run(s, callId, "send_whatsapp", { kind: "booking_link" })).success).toBe(true);
+    const [slug] = await q("SELECT slug FROM tenants WHERE id = $1", [s.tenantId]);
+    expect(await log()).toEqual([{ event: "call_link", channel: "sms", recipient: mobile, body: expect.stringContaining(`booking page you asked for on the phone: ${h.env.BOOKING_URL}/${slug.slug}`) }]);
+
+    // A booking's own links: only the caller's, only what it has.
+    expect(await run(s, callId, "send_whatsapp", { kind: "manage_link" })).toMatchObject({ success: false, message: expect.stringContaining("booking reference") });
+    expect(await run(s, callId, "send_whatsapp", { kind: "manage_link", ref: "NOPE12" })).toMatchObject({ success: false, message: expect.stringContaining("no upcoming booking") });
+    const booked = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "10:00"), name: "Lee" });
+    expect(await run(s, callId, "send_whatsapp", { kind: "manage_link", ref: booked.data.ref })).toMatchObject({ success: true });
+    expect((await log()).at(-1)!.body).toContain(`/manage/${booked.data.ref}`);
+    expect(await run(s, callId, "send_whatsapp", { kind: "deposit_link", ref: booked.data.ref })).toMatchObject({ success: false, message: expect.stringContaining("no deposit") });
+
+    const hidden = await aCall(s, "anonymous");
+    expect(await run(s, hidden, "send_whatsapp", { kind: "location" })).toMatchObject({ success: false, message: expect.stringContaining("hidden") });
+    expect((await log()).length).toBe(2);
+  });
+
+  it("sends the link on WhatsApp to a client who said yes to it, with the salon's approved template", async () => {
+    const s = await salonIn(h);
+    const su = (await call(h, "POST", "/dev/whatsapp/signup", { origin: null, body: {} })).body as { code: string; wabaId: string; phoneNumberId: string };
+    expect((await call(h, "POST", "/whatsapp/embedded-signup", { token: s.token, body: su })).status).toBe(200);
+    expect((await call(h, "POST", "/whatsapp/templates/call_link/submit?locale=en", { token: s.token })).status).toBe(200);
+    expect((await call(h, "POST", "/dev/whatsapp/template-review", { origin: null, body: { wabaId: su.wabaId, name: "call_link_v1", language: "en", event: "APPROVED" } })).status).toBe(200);
+    const mobile = phone();
+    expect((await call(h, "POST", "/clients", { token: s.token, body: { firstName: "Zoe", phone: mobile, optInWhatsapp: true } })).status).toBe(201);
+    const callId = await aCall(s, mobile);
+    expect(await run(s, callId, "send_whatsapp", { kind: "booking_link" })).toMatchObject({ success: true, data: { channel: "whatsapp" } });
+    const [row] = await q("SELECT channel, recipient, payload->>'template' AS template FROM notification_log WHERE tenant_id = $1 AND event = 'call_link'", [s.tenantId]);
+    expect(row).toEqual({ channel: "whatsapp", recipient: mobile, template: "call_link_v1" });
+  });
+
+  it("puts the caller through to the salon's transfer number only while the branch is open", async () => {
     const s = await salonIn(h);
     const callId = await aCall(s, phone());
-    expect(await run(s, callId, "send_whatsapp", { kind: "booking_link" })).toMatchObject({ success: false, message: expect.stringContaining("isn't available on calls yet") });
+    expect(await run(s, callId, "transfer_call", { reason: "wants a person" })).toMatchObject({ success: false, message: expect.stringContaining("no transfer number") });
+    const [agent] = await q("INSERT INTO agents (tenant_id, name, transfer_number) VALUES ($1, 'Desk', '+14165550000') RETURNING id", [s.tenantId]);
+    await q("UPDATE calls SET agent_id = $1 WHERE id = $2", [agent.id, callId]);
+    await q("UPDATE business_hours SET is_closed = false, open_time = '00:00', close_time = '23:59', break_start = NULL, break_end = NULL WHERE tenant_id = $1", [s.tenantId]);
+    expect(await run(s, callId, "transfer_call", { reason: "wants a person" })).toMatchObject({ success: true, message: expect.stringContaining("Transferring") });
+    await q("UPDATE business_hours SET is_closed = true WHERE tenant_id = $1", [s.tenantId]);
+    expect(await run(s, callId, "transfer_call", { reason: "wants a person" })).toMatchObject({ success: false, message: expect.stringContaining("right now") });
     expect((await run(s, callId, "end_call", { reason: "done" })).success).toBe(true);
   });
 

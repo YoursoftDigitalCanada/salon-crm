@@ -40,6 +40,7 @@ describe("message templates", () => {
       "membership_ending",
       "waitlist_offer",
       "running_late",
+      "call_link",
       "payment_receipt",
       "new_booking",
       "low_stock",

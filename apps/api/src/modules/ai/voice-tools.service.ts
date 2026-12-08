@@ -11,11 +11,12 @@ import { type PrismaClient, withTenant } from "@salon/db";
 import { messageLocale } from "@salon/domain";
 import { AuditService } from "../../common/audit.service";
 import { PRISMA } from "../../infra/infra.module";
+import { EventsService } from "../messaging/events.service";
 import { ReviewsService } from "../reviews/reviews.service";
 import { PublicService } from "../public/public.service";
 import { SalonPorts } from "./salon-port";
 
-/** Not wired to the salon yet (the next Phase 12 checkpoint): the tool answers that it can't, and the AI moves on. */
+
 // The waitlist's times of day (waitlist-offers.service.ts WINDOWS), to read the caller's "between" as one of them.
 const WINDOWS = [["morning", "00:00", "12:00"], ["afternoon", "12:00", "17:00"], ["evening", "17:00", "24:00"]] as const;
 function timePref(from?: string, to?: string): "any" | "morning" | "afternoon" | "evening" {
@@ -24,9 +25,6 @@ function timePref(from?: string, to?: string): "any" | "morning" | "afternoon" |
   const t = to ?? "24:00";
   return WINDOWS.find(([, a, b]) => f >= a && t <= b)?.[0] ?? "any";
 }
-const notYet = (what: string) => async (): Promise<never> => {
-  throw new Error(`${what} isn't available on calls yet: take a message for the team instead.`);
-};
 
 @Injectable()
 export class VoiceToolsService {
@@ -36,12 +34,13 @@ export class VoiceToolsService {
     private readonly ports: SalonPorts,
     private readonly reviews: ReviewsService,
     private readonly audit: AuditService,
+    private readonly events: EventsService,
   ) {}
 
   /** Runs one tool the model called on this call. */
   async run(tenantId: string, callId: string, tool: string, args: unknown): Promise<ToolResult> {
     const ctx = await withTenant(this.prisma, tenantId, async (tx) => {
-      const call = await tx.call.findFirst({ where: { tenantId, id: callId, deletedAt: null }, select: { id: true, status: true, direction: true, fromE164: true, toE164: true } });
+      const call = await tx.call.findFirst({ where: { tenantId, id: callId, deletedAt: null }, select: { id: true, status: true, direction: true, fromE164: true, toE164: true, agent: { select: { transferNumber: true } } } });
       if (!call || call.status !== "in_progress") return null;
       const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { slug: true, locale: true } });
       // The caller: inbound, the number that rang; a call the AI makes (Phase 13), the number it rang.
@@ -117,7 +116,28 @@ export class VoiceToolsService {
         if (!ctx.phone.startsWith("+")) throw new Error("The caller's number is hidden: take a message instead");
         return this.reviews.fromCall(tenantId, { phone: ctx.phone, ref: d.ref, rating: d.rating, comment: d.comment });
       },
-      sendLink: notYet("Sending a link"),
+      // One of the salon's own links, to the caller's own number (events.service.ts callLink): never free text.
+      sendLink: async (d) => {
+        if (!ctx.phone.startsWith("+")) return { sent: false, channel: null, reason: "The caller's number is hidden, so nothing can be sent: give the link in words or take a message" };
+        let link: string | null = null;
+        if (d.kind === "booking_link" || d.kind === "location") {
+          const info = await port.info();
+          link = (d.kind === "booking_link" ? info.booking_page : info.map) as string | null;
+          if (!link) return { sent: false, channel: null, reason: "The salon has no address to send a map of" };
+        } else {
+          const list = await mine(d.ref);
+          if (!list.length) return { sent: false, channel: null, reason: d.ref ? "The caller has no upcoming booking with that reference" : "The caller has no upcoming booking" };
+          if (list.length > 1 && !d.ref) return { sent: false, channel: null, reason: "The caller has more than one booking: ask which one (my_appointments) and give its ref" };
+          const a = list[0]!;
+          if (d.kind === "manage_link") link = view(a).manageUrl;
+          else {
+            const dep = await withTenant(this.prisma, tenantId, (tx) => tx.appointment.findFirst({ where: { tenantId, id: a.id }, select: { depositStatus: true, depositCheckoutUrl: true } }));
+            if (dep?.depositStatus !== "pending" || !dep.depositCheckoutUrl) return { sent: false, channel: null, reason: "That booking has no deposit waiting to be paid" };
+            link = dep.depositCheckoutUrl;
+          }
+        }
+        return this.events.callLink(tenantId, { phone: ctx.phone, kind: d.kind, link: link!, callId });
+      },
       // A message for the team, as a task on the Tasks page (a callback is high priority), with the caller's number.
       takeMessage: async (d) => {
         const who = d.name ?? name ?? (ctx.phone.startsWith("+") ? ctx.phone : "A caller with a hidden number");
@@ -137,7 +157,19 @@ export class VoiceToolsService {
         });
         return { taskId: task.id };
       },
-      transfer: notYet("Putting the caller through"),
+      // The salon's transfer number (AI Agent page) while the branch is open; the voice service then dials it.
+      transfer: async () => {
+        const to = ctx.call.agent?.transferNumber;
+        if (!to) return { result: "no_number" };
+        const b = page.branches[0];
+        const tz = b?.timezone ?? page.salon.timezone;
+        const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+        const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday ?? "");
+        const now = `${parts.hour}:${parts.minute}`;
+        const h = b?.hours.find((x) => x.weekday === weekday);
+        const open = h && !h.isClosed && h.openTime && h.closeTime && now >= h.openTime && now < h.closeTime && !(h.breakStart && h.breakEnd && now >= h.breakStart && now < h.breakEnd);
+        return open ? { result: "transferring", to } : { result: "closed" };
+      },
       // The voice service says the closing sentence and hangs up; it saves how the call ended.
       end: async () => undefined,
     };
