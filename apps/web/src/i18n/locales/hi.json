@@ -1695,6 +1695,7 @@
     "with": "{{name}} के साथ",
     "visit": "{{date}} की विज़िट",
     "viaWhatsapp": "WhatsApp से",
+    "viaPhone": "फ़ोन पर (AI रिसेप्शनिस्ट)",
     "noComment": "कोई टिप्पणी नहीं",
     "yourReply": "आपका जवाब",
     "replyTo": "{{name}} को जवाब दें",

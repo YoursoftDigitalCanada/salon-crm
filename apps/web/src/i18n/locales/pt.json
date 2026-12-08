@@ -1695,6 +1695,7 @@
     "with": "com {{name}}",
     "visit": "visita em {{date}}",
     "viaWhatsapp": "pelo WhatsApp",
+    "viaPhone": "por telefone (recepcionista IA)",
     "noComment": "Sem comentário",
     "yourReply": "Sua resposta",
     "replyTo": "Responder a {{name}}",

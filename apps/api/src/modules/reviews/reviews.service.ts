@@ -363,6 +363,36 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Feedback told to the phone receptionist (review log #75): the caller's own visit (the one they name, else their
+   * last finished one), rated like a WhatsApp button would be: not published, and an unhappy one is a task for the
+   * manager and an alert for the owners.
+   */
+  async fromCall(tenantId: string, d: { phone: string; ref?: string; rating: number; comment?: string }): Promise<{ saved: boolean; followUp: boolean }> {
+    try {
+      const out = await withTenant(this.prisma, tenantId, async (tx) => {
+        const client = await tx.client.findFirst({ where: { tenantId, phoneE164: d.phone, deletedAt: null }, select: { id: true } });
+        if (!client) throw new Error("The caller has no visit at this salon to rate");
+        const a = await tx.appointment.findFirst({
+          where: { tenantId, clientId: client.id, deletedAt: null, ...(d.ref ? { refCode: d.ref } : { status: "completed" }) },
+          orderBy: { startsAt: "desc" },
+          select: VISIT_SELECT,
+        });
+        if (!a) throw new Error(d.ref ? "No visit of the caller's has that reference" : "The caller has no finished visit to rate");
+        const state = this.state(a);
+        if (state === "reviewed") throw new Error("That visit has already been rated");
+        if (state !== "open") throw new Error(state === "not_yet" ? "That visit hasn't happened yet" : "That visit was too long ago to rate");
+        await this.record(tx, tenantId, a, { rating: d.rating, comment: d.comment?.trim() || null, isPublic: false, source: "voice", ip: null });
+        return { saved: true, followUp: d.rating <= REVIEW_UNHAPPY_MAX };
+      });
+      if (out.followUp) this.realtime.toTenant(tenantId, "notifications.changed", { type: "review_unhappy" });
+      return out;
+    } catch (err) {
+      if (pgErrorCode(err) === PG.uniqueViolation) throw new Error("That visit has already been rated");
+      throw err;
+    }
+  }
+
+  /**
    * A review for a visit, from the review page or WhatsApp: audited; an unhappy one (1–2 stars) is a task for the
    * manager and an alert in the owners' bell (PLAN.md §2I "≤2 → task for manager + owner alert"); a happy one is
    * offered the salon's Google page.
@@ -371,7 +401,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
     tx: Tx,
     tenantId: string,
     a: Visit,
-    r: { rating: number; comment: string | null; isPublic: boolean; source: "web" | "whatsapp"; ip: string | null },
+    r: { rating: number; comment: string | null; isPublic: boolean; source: "web" | "whatsapp" | "voice"; ip: string | null },
   ) {
     const staffId = a.appointmentItems[0]?.staffId ?? null;
     const review = await tx.review.create({

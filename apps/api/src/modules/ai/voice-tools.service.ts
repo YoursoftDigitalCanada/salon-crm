@@ -2,16 +2,28 @@
 // booking tools as the WhatsApp bot (salon-port.ts), plus find_client and the call's own tools (packages/ai-tools
 // callTools). The call row says whose call it is: the salon, and the caller's number from caller ID, so a tool can
 // only reach that salon and that caller, whatever the voice service sends. Only a call the AI is on (in progress) runs
-// tools. Each run is kept in tool_executions against the call, as the WhatsApp bot keeps its own.
+// tools. Each run is kept in tool_executions against the call, as the WhatsApp bot keeps its own. Moving and
+// cancelling follow the booking page's rules for the client; feedback is a review like a WhatsApp rating; a message is
+// a task for the team.
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { type CallPort, callTools, type ToolResult, ToolRegistry } from "@salon/ai-tools";
 import { type PrismaClient, withTenant } from "@salon/db";
 import { messageLocale } from "@salon/domain";
+import { AuditService } from "../../common/audit.service";
 import { PRISMA } from "../../infra/infra.module";
+import { ReviewsService } from "../reviews/reviews.service";
 import { PublicService } from "../public/public.service";
 import { SalonPorts } from "./salon-port";
 
 /** Not wired to the salon yet (the next Phase 12 checkpoint): the tool answers that it can't, and the AI moves on. */
+// The waitlist's times of day (waitlist-offers.service.ts WINDOWS), to read the caller's "between" as one of them.
+const WINDOWS = [["morning", "00:00", "12:00"], ["afternoon", "12:00", "17:00"], ["evening", "17:00", "24:00"]] as const;
+function timePref(from?: string, to?: string): "any" | "morning" | "afternoon" | "evening" {
+  if (!from && !to) return "any";
+  const f = from ?? "00:00";
+  const t = to ?? "24:00";
+  return WINDOWS.find(([, a, b]) => f >= a && t <= b)?.[0] ?? "any";
+}
 const notYet = (what: string) => async (): Promise<never> => {
   throw new Error(`${what} isn't available on calls yet: take a message for the team instead.`);
 };
@@ -22,6 +34,8 @@ export class VoiceToolsService {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly pub: PublicService,
     private readonly ports: SalonPorts,
+    private readonly reviews: ReviewsService,
+    private readonly audit: AuditService,
   ) {}
 
   /** Runs one tool the model called on this call. */
@@ -42,7 +56,7 @@ export class VoiceToolsService {
     const page = await this.pub.page(ctx.t.slug);
     const locale = messageLocale(ctx.client?.locale, ctx.t.locale);
     const name = ctx.client ? [ctx.client.firstName, ctx.client.lastName].filter(Boolean).join(" ") : null;
-    const { port, when } = this.ports.forClient(tenantId, page, { source: "voice", phone: ctx.phone, name, fallbackName: "Caller", locale });
+    const { port, when, mine, view } = this.ports.forClient(tenantId, page, { source: "voice", phone: ctx.phone, name, fallbackName: "Caller", locale });
     const callPort: CallPort = {
       ...port,
       caller: async () => {
@@ -71,12 +85,58 @@ export class VoiceToolsService {
           };
         });
       },
-      reschedule: notYet("Moving a booking"),
-      confirm: notYet("Confirming a booking"),
-      waitlist: notYet("The waitlist"),
-      feedback: notYet("Saving feedback"),
+      // The booking page's rules, as the client (public.service.ts rescheduleByPhone).
+      reschedule: async (d) => {
+        const [a] = await mine(d.ref);
+        if (!a) return { result: "not_found" };
+        const r = await this.pub.rescheduleByPhone(tenantId, a.id, d.startsAt);
+        if (r.kind !== "moved") return { result: r.kind === "taken" ? "taken" : r.kind === "tooLate" ? "too_late" : "not_found" };
+        const [b] = await mine(d.ref);
+        return { result: "moved", when: b ? view(b).when : undefined, manageUrl: b ? view(b).manageUrl : undefined };
+      },
+      // As a reminder's Confirm button (wa-inbound.service.ts): the client says they're coming, kept in the audit log.
+      confirm: async (ref) => {
+        const [a] = await mine(ref);
+        if (!a) return { result: "not_found" };
+        return withTenant(this.prisma, tenantId, async (tx) => {
+          const before = await tx.auditLog.findFirst({ where: { tenantId, action: "appointment.client_confirmed", entity: "appointment", entityId: a.id }, select: { id: true } });
+          if (before) return { result: "already_confirmed" as const };
+          await this.audit.write(tx, { tenantId, userId: null, action: "appointment.client_confirmed", entity: "appointment", entityId: a.id, diff: { via: "voice", callId } });
+          return { result: "confirmed" as const };
+        });
+      },
+      waitlist: async (d) => {
+        if (!ctx.phone.startsWith("+")) throw new Error("The caller's number is hidden: take a message instead");
+        const names = d.serviceIds.slice(1).map((id) => page.services.find((x) => x.id === id)?.name).filter(Boolean);
+        const notes = [d.from || d.to ? `Between ${d.from ?? "opening"} and ${d.to ?? "closing"}` : null, names.length ? `Also: ${names.join(", ")}` : null, "Added by the phone receptionist"].filter(Boolean).join(". ");
+        const w = await this.pub.waitlistByPhone(tenantId, ctx.phone, d.name ?? name, { serviceIds: d.serviceIds, staffId: d.staffId, date: d.date, timePref: timePref(d.from, d.to), notes });
+        // A waitlist place has no booking reference; the caller is told by its start (the salon finds it by their number).
+        return { ref: w.id.slice(0, 8).toUpperCase() };
+      },
+      feedback: async (d) => {
+        if (!ctx.phone.startsWith("+")) throw new Error("The caller's number is hidden: take a message instead");
+        return this.reviews.fromCall(tenantId, { phone: ctx.phone, ref: d.ref, rating: d.rating, comment: d.comment });
+      },
       sendLink: notYet("Sending a link"),
-      takeMessage: notYet("Taking a message"),
+      // A message for the team, as a task on the Tasks page (a callback is high priority), with the caller's number.
+      takeMessage: async (d) => {
+        const who = d.name ?? name ?? (ctx.phone.startsWith("+") ? ctx.phone : "A caller with a hidden number");
+        const task = await withTenant(this.prisma, tenantId, async (tx) => {
+          const t = await tx.task.create({
+            data: {
+              tenantId,
+              title: `${who}: ${d.callback ? "please call back" : "message"} (phone receptionist)`.slice(0, 200),
+              description: [d.message, ctx.phone.startsWith("+") ? `Caller: ${ctx.phone}` : "Caller ID hidden"].join("\n"),
+              priority: d.callback ? "high" : "normal",
+              clientId: ctx.client?.id ?? null,
+            },
+            select: { id: true },
+          });
+          await this.audit.write(tx, { tenantId, userId: null, action: "task.create", entity: "task", entityId: t.id, diff: { via: "voice", callId, callback: d.callback } });
+          return t;
+        });
+        return { taskId: task.id };
+      },
       transfer: notYet("Putting the caller through"),
       // The voice service says the closing sentence and hangs up; it saves how the call ended.
       end: async () => undefined,

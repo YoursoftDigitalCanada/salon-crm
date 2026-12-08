@@ -27,6 +27,7 @@ import type {
   PublicManage,
   PublicOtp,
   PublicWaitlist,
+  WaitlistCreate,
 } from "@salon/shared";
 import type { TenantAuth } from "../../common/auth-context";
 import { AuditService } from "../../common/audit.service";
@@ -720,6 +721,61 @@ export class PublicService {
     }
     if (!allowed.canReschedule) return { kind: CHANGEABLE.includes(a.status) && a.startsAt.getTime() > Date.now() ? ("tooLateReschedule" as const) : ("gone" as const) };
     return { kind: "reschedule" as const, link: this.manageLinkFor(tenantId, a) };
+  }
+
+  /**
+   * The phone receptionist moves one of the caller's own bookings (review log #75): the same rules as the booking page
+   * (the salon's change window, one stylist, no deposit waiting, a time the booking page offers), as the client.
+   */
+  async rescheduleByPhone(tenantId: string, appointmentId: string, startsAt: string): Promise<{ kind: "moved" | "taken" | "tooLate" | "gone" }> {
+    const r = await withTenant(this.prisma, tenantId, async (tx) => ({
+      t: await tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true } }),
+      a: await tx.appointment.findFirst({
+        where: { tenantId, id: appointmentId, deletedAt: null },
+        select: { id: true, status: true, startsAt: true, depositStatus: true, appointmentItems: { where: { deletedAt: null }, select: { staffId: true } }, classAttendees: { where: { deletedAt: null }, select: { id: true } } },
+      }),
+      settings: await tx.bookingSettings.findFirst({ where: { tenantId } }),
+    }));
+    if (!r.t || !OPEN.includes(r.t.status) || !r.a || !CHANGEABLE.includes(r.a.status)) return { kind: "gone" };
+    if (!this.rules(r.a, r.settings, r.t.status).canReschedule) return { kind: "tooLate" };
+    try {
+      await this.appointments.move(publicCaller(tenantId, ""), r.a.id, { startsAt, staffId: undefined, force: false }, { mode: "online" });
+    } catch (err) {
+      if (err instanceof ConflictException && (err.getResponse() as { code?: string }).code === "SLOT_TAKEN") return { kind: "taken" };
+      throw err;
+    }
+    return { kind: "moved" };
+  }
+
+  /**
+   * The phone receptionist puts the caller on the waitlist (review log #75): as the booking page's waitlist, for the
+   * caller's own number (caller ID), one day, the services' first as the one to offer (any others in the notes).
+   */
+  async waitlistByPhone(
+    tenantId: string,
+    phone: string,
+    name: string | null,
+    d: { serviceIds: string[]; staffId: string; date: string; timePref: WaitlistCreate["timePref"]; notes: string | null },
+  ) {
+    const t0 = await withTenant(this.prisma, tenantId, (tx) => tx.tenant.findFirst({ where: { id: tenantId, deletedAt: null }, select: { status: true } }));
+    if (!t0 || !OPEN.includes(t0.status) || t0.status === "read_only") throw new ForbiddenException({ code: "BOOKINGS_CLOSED", message: "This salon isn't taking bookings right now" });
+    const { settings } = await this.salon(tenantId);
+    if (settings && !settings.waitlistEnabled) throw new NotFoundException({ code: "NOT_FOUND", message: "This salon doesn't keep a waitlist" });
+    await this.bf.consume("voice-waitlist", phone, { max: 10, windowS: 600 });
+    await withTenant(this.prisma, tenantId, (tx) => this.checkChoice(tx, tenantId, { serviceIds: d.serviceIds, staffId: d.staffId }));
+    const known = await withTenant(this.prisma, tenantId, (tx) => tx.client.findFirst({ where: { tenantId, phoneE164: phone, deletedAt: null }, select: { id: true } }));
+    if (!known && !name) throw new BadRequestException({ code: "VALIDATION_ERROR", message: "Ask the caller's name first" });
+    const [firstName, ...rest] = (name ?? "").trim().split(/\s+/);
+    const clientId = known?.id ?? (await this.clientFor(tenantId, phone, { firstName: firstName || "Caller", lastName: rest.join(" ") || undefined, email: undefined, optInMarketing: false }, ""));
+    return this.waitlist.create(publicCaller(tenantId, ""), {
+      clientId,
+      serviceId: d.serviceIds[0]!,
+      staffId: d.staffId,
+      dateFrom: d.date,
+      dateTo: d.date,
+      timePref: d.timePref,
+      notes: d.notes,
+    });
   }
 
   /**

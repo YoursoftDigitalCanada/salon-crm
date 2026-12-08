@@ -116,8 +116,88 @@ describe("call tools for the voice service", () => {
   it("says the tools not wired up yet can't be used, and the AI can still end the call", async () => {
     const s = await salonIn(h);
     const callId = await aCall(s, phone());
-    expect(await run(s, callId, "take_message", { message: "Call me back", callback: true })).toMatchObject({ success: false, message: expect.stringContaining("isn't available on calls yet") });
+    expect(await run(s, callId, "send_whatsapp", { kind: "booking_link" })).toMatchObject({ success: false, message: expect.stringContaining("isn't available on calls yet") });
     expect((await run(s, callId, "end_call", { reason: "done" })).success).toBe(true);
+  });
+
+  it("moves the caller's booking to a free time by the booking page's rules, and says when a time is taken", async () => {
+    const s = await salonIn(h);
+    const mobile = phone();
+    const callId = await aCall(s, mobile);
+    const booked = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "10:00"), name: "Ravi K" });
+    expect(booked.success).toBe(true);
+    // Someone else has Asha at 15:00.
+    const other = await aCall(s, phone());
+    expect((await run(s, other, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "15:00"), name: "Other" })).success).toBe(true);
+
+    expect(await run(s, callId, "reschedule_appointment", { ref: booked.data.ref, starts_at: at(DAY, "15:00") })).toMatchObject({ success: false });
+    const moved = await run(s, callId, "reschedule_appointment", { ref: booked.data.ref, starts_at: at(DAY, "16:00") });
+    expect(moved).toMatchObject({ success: true, data: { manage_link: expect.stringContaining("/manage/") } });
+    const [row] = await q("SELECT starts_at FROM appointments WHERE tenant_id = $1 AND ref_code = $2", [s.tenantId, booked.data.ref]);
+    expect(new Date(row.starts_at).toISOString()).toBe(at(DAY, "16:00"));
+    // Another caller can't move it.
+    expect(await run(s, other, "reschedule_appointment", { ref: booked.data.ref, starts_at: at(DAY, "17:00") })).toMatchObject({ success: false });
+    // Inside the salon's change window (4 hours by default): too late on the phone too.
+    const soon = await q("UPDATE appointments SET starts_at = now() + interval '2 hours', ends_at = now() + interval '150 minutes' WHERE tenant_id = $1 AND ref_code = $2 RETURNING id", [s.tenantId, booked.data.ref]);
+    expect(soon).toHaveLength(1);
+    await q("UPDATE appointment_items SET starts_at = now() + interval '2 hours', ends_at = now() + interval '150 minutes' WHERE appointment_id = $1", [soon[0].id]);
+    expect(await run(s, callId, "reschedule_appointment", { ref: booked.data.ref, starts_at: at(DAY, "17:00") })).toMatchObject({ success: false, message: expect.stringMatching(/late|window|call/i) });
+  });
+
+  it("confirms the caller is coming once, in the audit log", async () => {
+    const s = await salonIn(h);
+    const callId = await aCall(s, phone());
+    const booked = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[1], starts_at: at(DAY, "10:30"), name: "Mira" });
+    const first = await run(s, callId, "confirm_appointment", { ref: booked.data.ref });
+    const again = await run(s, callId, "confirm_appointment", { ref: booked.data.ref });
+    expect([first.success, again.success]).toEqual([true, true]);
+    expect(first.message).not.toBe(again.message);
+    expect(await q("SELECT diff->>'via' AS via FROM audit_logs WHERE tenant_id = $1 AND action = 'appointment.client_confirmed'", [s.tenantId])).toEqual([{ via: "voice" }]);
+    expect(await run(s, callId, "confirm_appointment", { ref: "NOPE99" })).toMatchObject({ success: false });
+  });
+
+  it("puts the caller on the waitlist for the day and time of day they want", async () => {
+    const s = await salonIn(h);
+    const mobile = phone();
+    const callId = await aCall(s, mobile);
+    // A new caller must give a name.
+    expect(await run(s, callId, "add_to_waitlist", { service_ids: [s.svc.cut], staff_id: "any", date: DAY })).toMatchObject({ success: false, message: expect.stringContaining("name") });
+    const r = await run(s, callId, "add_to_waitlist", { service_ids: [s.svc.cut, s.svc.colour], staff_id: s.staff[0], date: DAY, earliest: "09:00", latest: "11:30", name: "Asha Patel" });
+    expect(r.success).toBe(true);
+    const [w] = await q("SELECT w.date_from::text AS from, w.date_to::text AS to, w.time_pref, w.notes, w.staff_id, c.first_name, c.phone_e164 FROM waitlist w JOIN clients c ON c.id = w.client_id WHERE w.tenant_id = $1", [s.tenantId]);
+    expect(w).toMatchObject({ from: DAY, to: DAY, time_pref: "morning", staff_id: s.staff[0], first_name: "Asha", phone_e164: mobile });
+    expect(w.notes).toContain("Between 09:00 and 11:30");
+    expect(w.notes).toContain("Also: Colour");
+  });
+
+  it("saves feedback on the caller's last visit as a review; an unhappy one is a task for the manager", async () => {
+    const s = await salonIn(h);
+    const mobile = phone();
+    const callId = await aCall(s, mobile);
+    // No visit yet: nothing to rate.
+    expect(await run(s, callId, "record_feedback", { rating: 5 })).toMatchObject({ success: false });
+    const booked = await run(s, callId, "book_appointment", { service_ids: [s.svc.cut], staff_id: s.staff[0], starts_at: at(DAY, "11:00"), name: "Kiran" });
+    await q("UPDATE appointments SET status = 'completed' WHERE tenant_id = $1 AND ref_code = $2", [s.tenantId, booked.data.ref]);
+    const fb = await run(s, callId, "record_feedback", { rating: 2, comment: "Waited 30 minutes" });
+    expect(fb).toMatchObject({ success: true, data: { follow_up: true } });
+    expect(await q("SELECT rating, comment, source, is_public FROM reviews WHERE tenant_id = $1", [s.tenantId])).toEqual([{ rating: 2, comment: "Waited 30 minutes", source: "voice", is_public: false }]);
+    expect((await q("SELECT title, priority FROM tasks WHERE tenant_id = $1", [s.tenantId]))[0]).toMatchObject({ title: expect.stringContaining("2★"), priority: "high" });
+    expect(await run(s, callId, "record_feedback", { rating: 5 })).toMatchObject({ success: false, message: expect.stringContaining("already") });
+  });
+
+  it("takes a message for the team as a task with the caller's number", async () => {
+    const s = await salonIn(h);
+    const mobile = phone();
+    expect((await call(h, "POST", "/clients", { token: s.token, body: { firstName: "Dev", phone: mobile } })).status).toBe(201);
+    const callId = await aCall(s, mobile);
+    expect((await run(s, callId, "take_message", { message: "Is parking free on Sundays?", callback: true })).success).toBe(true);
+    const hidden = await aCall(s, "anonymous");
+    expect((await run(s, hidden, "take_message", { message: "Thanks for the great cut", callback: false, name: "Sam" })).success).toBe(true);
+    const tasks = await q("SELECT t.title, t.description, t.priority, c.first_name FROM tasks t LEFT JOIN clients c ON c.id = t.client_id WHERE t.tenant_id = $1 ORDER BY t.created_at", [s.tenantId]);
+    expect(tasks).toEqual([
+      { title: "Dev: please call back (phone receptionist)", description: `Is parking free on Sundays?\nCaller: ${mobile}`, priority: "high", first_name: "Dev" },
+      { title: "Sam: message (phone receptionist)", description: "Thanks for the great cut\nCaller ID hidden", priority: "normal", first_name: null },
+    ]);
   });
 
   it("is refused outright when the API has no internal token set", async () => {
