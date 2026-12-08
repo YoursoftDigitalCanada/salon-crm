@@ -39,6 +39,7 @@ import { PublicService } from "../public/public.service";
 import { ReviewsService } from "../reviews/reviews.service";
 import { WaAiService } from "../ai/wa-ai.service";
 import { WaitlistService } from "../appointments/waitlist.service";
+import { TeamBotService } from "./team-bot.service";
 import { WaFlowService } from "./wa-flow.service";
 
 const ORDER = { queued: 0, sent: 1, delivered: 2, read: 3 } as const;
@@ -71,6 +72,7 @@ export class WaInboundService {
     private readonly ai: WaAiService,
     private readonly reviews: ReviewsService,
     private readonly waitlist: WaitlistService,
+    private readonly team: TeamBotService,
   ) {}
 
   /** Each item for its salon. Never throws: Meta must get its 200, or it sends everything again. */
@@ -90,6 +92,8 @@ export class WaInboundService {
 
   /** What the client wrote: the menu's, the AI's (words) or the team's (everything lands in the Inbox but the menu's). */
   private async message(tenantId: string, m: WaIncoming) {
+    // A team member's link code or command ("today", "late 10") is the team bot's, not a client's message (review log #69).
+    if (await this.team.onMessage(tenantId, m)) return;
     // While the chat is with the team, even "Hi" goes to them rather than the menu (review log #62).
     const withTeam = m.type === "text" && (await this.ai.pausedFor(tenantId, m.from ?? m.userId ?? ""));
     if (!withTeam && (await this.bot.onMessage(tenantId, m))) return;

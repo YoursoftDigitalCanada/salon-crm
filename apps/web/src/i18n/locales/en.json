@@ -803,6 +803,29 @@
           "off": "Off"
         }
       }
+    },
+    "waAlerts": {
+      "title": "WhatsApp alerts",
+      "sub": "Your salon's bot on your own phone: summaries, your schedule, and quick replies like \"late 10\".",
+      "connected": "Connected",
+      "unavailable": "Connect the salon's WhatsApp first (Settings → Channels).",
+      "how": "Connect your phone",
+      "howSub": "Get a one-time code and send it to the salon's WhatsApp number from your phone.",
+      "connect": "Connect my WhatsApp",
+      "newCode": "New code",
+      "send": "Send \"{{text}}\" to {{number}} on WhatsApp",
+      "until": "The code works once, until {{time}}.",
+      "open": "Open WhatsApp",
+      "commands": "Write \"help\" to the salon's number to see what the bot can do.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect your WhatsApp?",
+      "disconnectBody": "The bot stops writing to this phone. You can connect again any time.",
+      "dailySummary": "Morning summary",
+      "dailySummarySub": "Today's bookings and how yesterday went, at about 8:00.",
+      "newBookings": "New online bookings",
+      "newBookingsSub": "Each booking made on your booking page.",
+      "schedule": "My schedule for tomorrow",
+      "scheduleSub": "Your appointments for the next day, in the evening."
     }
   },
   "clients": {
@@ -2570,13 +2593,17 @@
       "package_expiring": "Package running out",
       "membership_ending": "Membership ending",
       "waitlist_offer": "Waitlist offer",
+      "running_late": "Running late",
       "payment_receipt": "Receipt",
       "new_booking": "New booking (team)",
       "low_stock": "Low stock (team)",
+      "daily_summary": "Morning summary (team)",
+      "staff_schedule": "Tomorrow's schedule (team)",
       "channel_test": "Test text",
       "campaign": "Campaign",
       "inbox_reply": "Inbox reply",
-      "whatsapp_reply": "WhatsApp answer"
+      "whatsapp_reply": "WhatsApp answer",
+      "team_bot": "Team bot answer"
     },
     "nextTry_one": "Trying again {{time}} (tried once)",
     "nextTry_other": "Trying again {{time}} (tried {{count}} times)",

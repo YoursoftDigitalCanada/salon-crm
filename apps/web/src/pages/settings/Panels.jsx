@@ -5,6 +5,7 @@ import { useApp } from '../../app/store'
 import { BILLING_HISTORY, PLANS } from '../../data/config'
 import { cx, dateLong, money, num } from '../../lib/format'
 import { saveFile } from '../../lib/files'
+import WhatsAppAlertsCard from './WhatsAppAlertsCard'
 
 /* ============================================================
    Profile
@@ -288,6 +289,7 @@ export function NotificationsPanel() {
   }
   return (
     <>
+      <WhatsAppAlertsCard />
       <Card className="st-card" d={120}>
         <CardHead title="Notifications" sub={`${total} of ${Object.keys(on).length} alerts on`}>
           <button type="button" className="btn outline sm" onClick={test}>

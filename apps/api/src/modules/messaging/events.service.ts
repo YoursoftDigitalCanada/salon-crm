@@ -37,7 +37,7 @@ export const REMINDER_WINDOWS = {
 const SCAN_EVERY_MS = 5 * 60_000;
 const QUEUE = "reminders";
 
-export type BookingEvent = "booking_confirmed" | "booking_rescheduled" | "booking_cancelled" | "reminder_24h" | "reminder_1h";
+export type BookingEvent = "booking_confirmed" | "booking_rescheduled" | "booking_cancelled" | "reminder_24h" | "reminder_1h" | "running_late";
 
 /** A date and a time as a client reads them, in the branch's time zone and the message's language. */
 export function visitWhen(at: Date, timezone: string, locale: MessageLocale, country: string) {
@@ -108,7 +108,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
    * Tells the client about their booking. Called after the change has committed; never throws (a message must never
    * undo a booking). Returns how many messages were queued.
    */
-  async booking(tenantId: string, appointmentId: string, event: BookingEvent, opts: { online?: boolean; now?: number } = {}): Promise<number> {
+  async booking(tenantId: string, appointmentId: string, event: BookingEvent, opts: { online?: boolean; now?: number; minutes?: number } = {}): Promise<number> {
     try {
       const ids = await withTenant(this.prisma, tenantId, (tx) => this.compose(tx, tenantId, appointmentId, event, opts));
       for (const id of ids) await this.notify.kick(tenantId, id);
@@ -119,7 +119,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async compose(tx: Tx, tenantId: string, appointmentId: string, event: BookingEvent, opts: { online?: boolean; now?: number }): Promise<string[]> {
+  private async compose(tx: Tx, tenantId: string, appointmentId: string, event: BookingEvent, opts: { online?: boolean; now?: number; minutes?: number }): Promise<string[]> {
     const now = opts.now ?? Date.now();
     const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, locale: true, country: true, enabledModules: true, status: true } });
     if (!tenant.enabledModules.includes("notifications") || !["trial", "active", "past_due"].includes(tenant.status)) return [];
@@ -134,8 +134,11 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!a || a.deletedAt || !a.client || a.client.deletedAt) return [];
-    // Only what still holds: a cancellation for a cancelled booking, the rest for one still ahead and not cancelled.
-    if (event === "booking_cancelled" ? a.status !== "cancelled" : a.status !== "confirmed" || a.startsAt.getTime() <= now) return [];
+    // Only what still holds: a cancellation for a cancelled booking; "running late" (the stylist's "late 10" to the team
+    // bot, review log #69) for a visit not yet begun; the rest for one still ahead and not cancelled.
+    if (event === "running_late") {
+      if (!["pending", "confirmed", "checked_in"].includes(a.status) || !opts.minutes) return [];
+    } else if (event === "booking_cancelled" ? a.status !== "cancelled" : a.status !== "confirmed" || a.startsAt.getTime() <= now) return [];
 
     const c = a.client;
     const locale = messageLocale(c.locale, tenant.locale);
@@ -149,6 +152,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       date,
       time,
       address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
+      ...(event === "running_late" ? { minutes: String(opts.minutes) } : {}),
     };
 
     const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c, { email: !(event === "booking_confirmed" && opts.online) });
@@ -158,7 +162,8 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
 
     // A move is a new message for each new time; the rest once per booking.
-    const key = event === "booking_rescheduled" ? `${event}:${a.id}:${a.startsAt.getTime()}` : `${event}:${a.id}`;
+    const key =
+      event === "booking_rescheduled" ? `${event}:${a.id}:${a.startsAt.getTime()}` : event === "running_late" ? `${event}:${a.id}:${opts.minutes}` : `${event}:${a.id}`;
     const ids: string[] = [];
     for (const t of to) {
       if (t.channel === "whatsapp" && wa) {
@@ -311,8 +316,31 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** A message to the salon's owners, by email, in the salon's language. */
+  /**
+   * A message to the salon's owners, by email, in the salon's language; and on WhatsApp to the owners and managers who
+   * linked their phone to the team bot and want new bookings there (review log #69), when the salon's template for it is
+   * approved (Meta's rule for a message nobody has just written for).
+   */
   private async toOwners(tx: Tx, tenantId: string, event: MessageEvent, key: string, vars: Record<string, string>, locale: MessageLocale, appointmentId: string | null): Promise<string[]> {
+    const team = await tx.teamWhatsapp.findMany({
+      where: { tenantId, linkedAt: { not: null }, newBookings: true, membership: { status: "active", role: { in: ["owner", "manager"] } } },
+      select: { phoneE164: true },
+    });
+    const wa = team.length ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
+    const viaWa: string[] = [];
+    if (wa)
+      for (const m of team) {
+        const id = await this.notify.add(tx, tenantId, {
+          event,
+          channel: "whatsapp",
+          recipient: m.phoneE164!,
+          dedupeKey: `${key}:wa:${m.phoneE164}`,
+          body: renderTemplate(wa.text, vars),
+          appointmentId,
+          payload: { template: wa.name, language: wa.language, params: waParams(wa.params, vars), buttons: [] },
+        });
+        if (id) viaWa.push(id);
+      }
     const owners = await tx.membership.findMany({ where: { tenantId, status: "active", role: "owner" }, select: { user: { select: { email: true } } } });
     const text = await this.templates.compose(tx, tenantId, event, "email", locale, vars);
     const ids: string[] = [];
@@ -330,6 +358,6 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
       });
       if (id) ids.push(id);
     }
-    return ids;
+    return [...ids, ...viaWa];
   }
 }

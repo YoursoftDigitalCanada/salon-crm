@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import { MESSAGE_EVENT_KEYS, type MessageEvent } from "@salon/domain";
 import { type WaAiSave, waAiSaveSchema, waSignupSchema, type WaSignupInput, type WaTemplateKind, waTemplateKindSchema, type WaTemplateSave, waTemplateSaveSchema } from "@salon/shared";
@@ -14,6 +14,7 @@ import { WaAiService } from "../ai/wa-ai.service";
 import { FAKE_WA, FAKE_WA_MEDIA } from "../channels/fake";
 import { WaFlowError } from "@salon/whatsapp";
 import { WaFlowService } from "./wa-flow.service";
+import { TeamBotService } from "./team-bot.service";
 import { WaInboundService } from "./wa-inbound.service";
 import { WaTemplatesService } from "./wa-templates.service";
 import { WhatsAppService } from "./whatsapp.service";
@@ -301,5 +302,52 @@ export class DevWhatsAppController {
     const id = String(Date.now()) + String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
     await this.redis.set(FAKE_WA_MEDIA + id, JSON.stringify(d), "EX", 3600);
     return { id };
+  }
+}
+
+const teamPrefsSchema = z.object({ dailySummary: z.boolean().optional(), newBookings: z.boolean().optional(), schedule: z.boolean().optional() }).strict();
+
+/** Settings → Notifications → WhatsApp alerts (review log #69): each team member links their own phone to the salon's
+ * bot. Anyone in the salon, for themselves only. */
+@Controller("me/whatsapp-alerts")
+export class TeamWhatsAppController {
+  constructor(private readonly bot: TeamBotService) {}
+
+  @Get()
+  view(@Auth() a: AuthContext) {
+    return this.bot.view(a as TenantAuth);
+  }
+
+  @Post("code")
+  @HttpCode(200)
+  code(@Auth() a: AuthContext) {
+    return this.bot.code(a as TenantAuth);
+  }
+
+  @Patch()
+  prefs(@Auth() a: AuthContext, @Body(new ZodPipe(teamPrefsSchema)) d: z.infer<typeof teamPrefsSchema>) {
+    return this.bot.prefs(a as TenantAuth, d);
+  }
+
+  @Delete()
+  unlink(@Auth() a: AuthContext) {
+    return this.bot.unlink(a as TenantAuth);
+  }
+}
+
+/** Runs the team bot's 15-minute tick at a chosen time (tests). Not in production. */
+@Public()
+@Controller("dev/team-bot")
+export class DevTeamBotController {
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    private readonly bot: TeamBotService,
+  ) {}
+
+  @Post("tick")
+  @HttpCode(200)
+  tick(@Body(new ZodPipe(z.object({ at: z.string().datetime().optional() }))) d: { at?: string }) {
+    if (this.env.NODE_ENV === "production") throw new NotFoundException();
+    return this.bot.tick(d.at ? Date.parse(d.at) : Date.now());
   }
 }

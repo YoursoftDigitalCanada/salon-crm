@@ -41,9 +41,15 @@ export const MESSAGE_EVENTS = {
    * (a time of day). An answer to their own request, not marketing; on WhatsApp it carries "Book it" / "No thanks".
    */
   waitlist_offer: { audience: "client", marketing: false, vars: [...VISIT, "until"] },
+  /** Phase 11 (review log #69): the stylist replied "late 10" to the team bot; their next client is told. */
+  running_late: { audience: "client", marketing: false, vars: [...VISIT, "minutes"] },
   payment_receipt: { audience: "client", marketing: false, vars: [...CLIENT, "invoice", "amount"] },
   new_booking: { audience: "team", marketing: false, vars: ["client_name", "salon", "service", "staff", "date", "time"] },
   low_stock: { audience: "team", marketing: false, vars: ["salon", "items"] },
+  /** Phase 11 (review log #69): the owner's and managers' morning summary on WhatsApp. */
+  daily_summary: { audience: "team", marketing: false, vars: ["salon", "date", "count", "first", "done", "no_shows", "sales"] },
+  /** Phase 11 (review log #69): a stylist's appointments tomorrow, the evening before, on WhatsApp. */
+  staff_schedule: { audience: "team", marketing: false, vars: ["staff", "salon", "date", "count", "list"] },
 } as const satisfies Record<string, { audience: "client" | "team"; marketing: boolean; notice?: boolean; vars: readonly string[] }>;
 export type MessageEvent = keyof typeof MESSAGE_EVENTS;
 export const MESSAGE_EVENT_KEYS = Object.keys(MESSAGE_EVENTS) as MessageEvent[];
@@ -105,6 +111,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "A time has opened up at {{salon}}",
       body: "Hi {{first_name}}, a time has opened up for your {{service}} at {{salon}}: {{date}} at {{time}} with {{staff}}. We're holding it for you until {{until}}. Would you like it?",
     },
+    running_late: {
+      subject: "{{staff}} is running a little late",
+      body: "Hi {{first_name}}, {{staff}} is running about {{minutes}} minutes late for your {{service}} at {{time}} today. Sorry for the wait, see you soon at {{salon}}.",
+    },
     birthday: {
       subject: "Happy Birthday from {{salon}}! 🎂",
       body: "Hi {{first_name}}, wishing you a wonderful birthday from the whole team at {{salon}}! To celebrate, come in and treat yourself.",
@@ -120,6 +130,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     low_stock: {
       subject: "Running low at {{salon}}",
       body: "Running low at {{salon}}: {{items}}.",
+    },
+    daily_summary: {
+      subject: "Today at {{salon}}: {{count}} appointments",
+      body: "Good morning! Today at {{salon}} ({{date}}): {{count}} appointments, the first at {{first}}. Yesterday: {{done}} finished, {{no_shows}} no-shows, {{sales}} in sales.",
+    },
+    staff_schedule: {
+      subject: "Your schedule tomorrow at {{salon}}",
+      body: "Hi {{staff}}, your schedule for tomorrow ({{date}}) at {{salon}}: {{count}} appointments. {{list}}. Reply \"tomorrow\" any time to see it again.",
     },
   },
   fr: {
@@ -171,6 +189,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Un créneau s'est libéré chez {{salon}}",
       body: "Bonjour {{first_name}}, un créneau s'est libéré pour votre {{service}} chez {{salon}} : {{date}} à {{time}} avec {{staff}}. Nous vous le réservons jusqu'à {{until}}. Le voulez-vous ?",
     },
+    running_late: {
+      subject: "{{staff}} a un peu de retard",
+      body: "Bonjour {{first_name}}, {{staff}} a environ {{minutes}} minutes de retard pour votre {{service}} de {{time}} aujourd'hui. Désolés pour l'attente, à tout de suite chez {{salon}}.",
+    },
     birthday: {
       subject: "Joyeux anniversaire de la part de {{salon}} ! 🎂",
       body: "Bonjour {{first_name}}, toute l'équipe de {{salon}} vous souhaite un merveilleux anniversaire ! Pour fêter ça, venez vous faire plaisir.",
@@ -186,6 +208,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     low_stock: {
       subject: "Stock bas chez {{salon}}",
       body: "Stock bas chez {{salon}} : {{items}}.",
+    },
+    daily_summary: {
+      subject: "Aujourd'hui chez {{salon}} : {{count}} rendez-vous",
+      body: "Bonjour ! Aujourd'hui chez {{salon}} ({{date}}) : {{count}} rendez-vous, le premier à {{first}}. Hier : {{done}} terminés, {{no_shows}} absences, {{sales}} de ventes.",
+    },
+    staff_schedule: {
+      subject: "Votre planning de demain chez {{salon}}",
+      body: "Bonjour {{staff}}, votre planning de demain ({{date}}) chez {{salon}} : {{count}} rendez-vous. {{list}}. Répondez « demain » pour le revoir.",
     },
   },
   es: {
@@ -237,6 +267,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Se ha liberado una hora en {{salon}}",
       body: "Hola {{first_name}}, se ha liberado una hora para tu {{service}} en {{salon}}: el {{date}} a las {{time}} con {{staff}}. Te la guardamos hasta las {{until}}. ¿La quieres?",
     },
+    running_late: {
+      subject: "{{staff}} va con un poco de retraso",
+      body: "Hola {{first_name}}, {{staff}} va con unos {{minutes}} minutos de retraso para tu {{service}} de las {{time}} de hoy. Perdona la espera, nos vemos pronto en {{salon}}.",
+    },
     birthday: {
       subject: "¡Feliz cumpleaños de parte de {{salon}}! 🎂",
       body: "Hola {{first_name}}, ¡todo el equipo de {{salon}} te desea un feliz cumpleaños! Para celebrarlo, ven y date un capricho.",
@@ -252,6 +286,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     low_stock: {
       subject: "Stock bajo en {{salon}}",
       body: "Stock bajo en {{salon}}: {{items}}.",
+    },
+    daily_summary: {
+      subject: "Hoy en {{salon}}: {{count}} citas",
+      body: "¡Buenos días! Hoy en {{salon}} ({{date}}): {{count}} citas, la primera a las {{first}}. Ayer: {{done}} terminadas, {{no_shows}} ausencias, {{sales}} en ventas.",
+    },
+    staff_schedule: {
+      subject: "Tu agenda de mañana en {{salon}}",
+      body: "Hola {{staff}}, tu agenda de mañana ({{date}}) en {{salon}}: {{count}} citas. {{list}}. Responde \"mañana\" para verla de nuevo.",
     },
   },
   pt: {
@@ -303,6 +345,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Abriu um horário em {{salon}}",
       body: "Olá {{first_name}}, abriu um horário para o seu {{service}} em {{salon}}: {{date}} às {{time}} com {{staff}}. Guardamos para você até às {{until}}. Você quer?",
     },
+    running_late: {
+      subject: "Um pequeno atraso em {{salon}}",
+      body: "Olá {{first_name}}, {{staff}} está com cerca de {{minutes}} minutos de atraso para o seu {{service}} das {{time}} de hoje. Desculpe a espera, até já em {{salon}}.",
+    },
     birthday: {
       subject: "Feliz aniversário de {{salon}}! 🎂",
       body: "Olá {{first_name}}, toda a equipe de {{salon}} deseja a você um feliz aniversário! Para comemorar, venha se presentear.",
@@ -318,6 +364,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     low_stock: {
       subject: "Estoque baixo em {{salon}}",
       body: "Estoque baixo em {{salon}}: {{items}}.",
+    },
+    daily_summary: {
+      subject: "Hoje em {{salon}}: {{count}} horários",
+      body: "Bom dia! Hoje em {{salon}} ({{date}}): {{count}} horários, o primeiro às {{first}}. Ontem: {{done}} concluídos, {{no_shows}} faltas, {{sales}} em vendas.",
+    },
+    staff_schedule: {
+      subject: "Sua agenda de amanhã em {{salon}}",
+      body: "Olá {{staff}}, sua agenda de amanhã ({{date}}) em {{salon}}: {{count}} horários. {{list}}. Responda \"amanhã\" para ver de novo.",
     },
   },
   it: {
@@ -369,6 +423,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "Si è liberato un posto da {{salon}}",
       body: "Ciao {{first_name}}, si è liberato un posto per il tuo {{service}} da {{salon}}: {{date}} alle {{time}} con {{staff}}. Lo teniamo per te fino alle {{until}}. Lo vuoi?",
     },
+    running_late: {
+      subject: "Un piccolo ritardo da {{salon}}",
+      body: "Ciao {{first_name}}, {{staff}} ha circa {{minutes}} minuti di ritardo per il tuo {{service}} delle {{time}} di oggi. Scusa per l'attesa, a presto da {{salon}}.",
+    },
     birthday: {
       subject: "Buon compleanno da {{salon}}! 🎂",
       body: "Ciao {{first_name}}, tutto il team di {{salon}} ti augura un felice compleanno! Per festeggiare, vieni a concederti una coccola.",
@@ -384,6 +442,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     low_stock: {
       subject: "Scorte basse da {{salon}}",
       body: "Scorte basse da {{salon}}: {{items}}.",
+    },
+    daily_summary: {
+      subject: "Oggi da {{salon}}: {{count}} appuntamenti",
+      body: "Buongiorno! Oggi da {{salon}} ({{date}}): {{count}} appuntamenti, il primo alle {{first}}. Ieri: {{done}} completati, {{no_shows}} assenze, {{sales}} di vendite.",
+    },
+    staff_schedule: {
+      subject: "La tua agenda di domani da {{salon}}",
+      body: "Ciao {{staff}}, la tua agenda di domani ({{date}}) da {{salon}}: {{count}} appuntamenti. {{list}}. Rispondi \"domani\" per rivederla.",
     },
   },
   hi: {
@@ -435,6 +501,10 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
       subject: "{{salon}} में एक समय खाली हुआ है",
       body: "नमस्ते {{first_name}}, {{salon}} में आपके {{service}} के लिए एक समय खाली हुआ है: {{date}} को {{time}} बजे, {{staff}} के साथ। हम इसे {{until}} बजे तक आपके लिए रखेंगे। क्या आप इसे लेना चाहेंगे?",
     },
+    running_late: {
+      subject: "{{salon}} में थोड़ी देरी",
+      body: "नमस्ते {{first_name}}, आज {{time}} बजे के आपके {{service}} के लिए {{staff}} लगभग {{minutes}} मिनट देर से हैं। इंतज़ार के लिए माफ़ी, {{salon}} में जल्द मिलते हैं।",
+    },
     birthday: {
       subject: "{{salon}} की ओर से जन्मदिन की शुभकामनाएँ! 🎂",
       body: "नमस्ते {{first_name}}, {{salon}} की पूरी टीम की ओर से जन्मदिन की ढेरों शुभकामनाएँ! इस खुशी में आइए और खुद को कुछ खास दीजिए।",
@@ -450,6 +520,14 @@ export const DEFAULT_TEMPLATES: Record<MessageLocale, Record<MessageEvent, Messa
     low_stock: {
       subject: "{{salon}} में स्टॉक कम है",
       body: "स्टॉक कम है — {{salon}}: {{items}}।",
+    },
+    daily_summary: {
+      subject: "आज {{salon}} में: {{count}} अपॉइंटमेंट",
+      body: "सुप्रभात! आज {{salon}} में ({{date}}): {{count}} अपॉइंटमेंट, पहला {{first}} बजे। कल: {{done}} पूरे हुए, {{no_shows}} नहीं आए, {{sales}} की बिक्री।",
+    },
+    staff_schedule: {
+      subject: "कल का आपका शेड्यूल — {{salon}}",
+      body: "नमस्ते {{staff}}, {{salon}} में कल ({{date}}) का आपका शेड्यूल: {{count}} अपॉइंटमेंट। {{list}}। दोबारा देखने के लिए \"कल\" लिखें।",
     },
   },
 };
@@ -561,6 +639,13 @@ export const SAMPLE_VARS: Record<MessageLocale, Record<string, string>> = Object
       left: sessionsLeft(2, l),
       plan: "Gold",
       until: "",
+      minutes: "10",
+      count: "8",
+      first: "10:00",
+      done: "9",
+      no_shows: "1",
+      sales: "",
+      list: { en: "10:00 Haircut (Maya) · 11:30 Colour (Priya)", fr: "10:00 Coupe (Maya) · 11:30 Couleur (Priya)", es: "10:00 Corte (Maya) · 11:30 Color (Priya)", pt: "10:00 Corte (Maya) · 11:30 Coloração (Priya)", it: "10:00 Taglio (Maya) · 11:30 Colore (Priya)", hi: "10:00 हेयरकट (Maya) · 11:30 कलर (Priya)" }[l],
       items: { en: "Argan oil (3 left)", fr: "Huile d'argan (3 restants)", es: "Aceite de argán (quedan 3)", pt: "Óleo de argan (restam 3)", it: "Olio di argan (3 rimasti)", hi: "आर्गन ऑयल (3 बचे)" }[l],
     },
   ]),

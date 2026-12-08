@@ -101,3 +101,25 @@ model WaMessageCost {
   @@index([tenantId])
   @@map("wa_message_costs")
 }
+
+/// A team member's own WhatsApp for the salon's bot (review log #69): linked by a one-time code sent from that phone.
+model TeamWhatsapp {
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String     @map("tenant_id") @db.Uuid
+  membershipId  String     @unique @map("membership_id") @db.Uuid
+  membership    Membership @relation("TeamWhatsapp_membershipId", fields: [membershipId], references: [id], onDelete: Cascade)
+  phoneE164     String?    @map("phone_e164")
+  linkedAt      DateTime?  @map("linked_at") @db.Timestamptz(3)
+  codeHash      String?    @unique @map("code_hash")
+  codeExpiresAt DateTime?  @map("code_expires_at") @db.Timestamptz(3)
+  dailySummary  Boolean    @default(true) @map("daily_summary")
+  newBookings   Boolean    @default(true) @map("new_bookings")
+  schedule      Boolean    @default(true)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, phoneE164])
+  @@index([tenantId])
+  @@map("team_whatsapp")
+}

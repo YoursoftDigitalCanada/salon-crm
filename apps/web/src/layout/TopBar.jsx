@@ -50,7 +50,7 @@ function Bell() {
   const close = useCallback(() => setOpen(false), [])
   // The server's (low stock…) and this tab's own, newest first.
   const notifications = [
-    ...server.items.map((n) => ({ id: n.id, kind: n.type === 'low_stock' ? 'stock' : n.type === 'review_unhappy' ? 'review' : 'server', server: true, title: n.title, sub: n.body ?? '', link: n.link, time: Date.parse(n.at), unread: !n.read })),
+    ...server.items.map((n) => ({ id: n.id, kind: n.type === 'low_stock' ? 'stock' : n.type === 'review_unhappy' ? 'review' : n.type === 'staff_late' ? 'task' : 'server', server: true, title: n.title, sub: n.body ?? '', link: n.link, time: Date.parse(n.at), unread: !n.read })),
     ...local,
   ].sort((a, b) => b.time - a.time)
   const unread = notifications.filter((n) => n.unread).length

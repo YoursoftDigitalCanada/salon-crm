@@ -57,6 +57,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     s.on('inventory.changed', () => void qc.invalidateQueries({ queryKey: ['inventory'] }))
     // The bell: something new for someone in this salon (low stock).
     s.on('notifications.changed', () => void qc.invalidateQueries({ queryKey: ['notifications'] }))
+    // A team member linked or unlinked their phone from WhatsApp itself (review log #69).
+    s.on('team_whatsapp.changed', () => void qc.invalidateQueries({ queryKey: ['me', 'whatsapp-alerts'] }))
     // The message log: a message sent, failed or tried again.
     s.on('notifications.log', () => void qc.invalidateQueries({ queryKey: ['messaging'] }))
     // Workflows changed or one ran: the list, its counts and the open run log refetch.

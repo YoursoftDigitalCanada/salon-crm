@@ -39,9 +39,12 @@ describe("message templates", () => {
       "package_expiring",
       "membership_ending",
       "waitlist_offer",
+      "running_late",
       "payment_receipt",
       "new_booking",
       "low_stock",
+      "daily_summary",
+      "staff_schedule",
     ]);
     const r24 = en.find((r) => r.event === "reminder_24h")!;
     expect(r24).toMatchObject({ custom: false, audience: "client", marketing: false, subject: "Reminder: {{service}} tomorrow at {{time}}" });

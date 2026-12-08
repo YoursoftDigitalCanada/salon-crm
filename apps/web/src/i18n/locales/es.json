@@ -803,6 +803,29 @@
           "off": "Desactivado"
         }
       }
+    },
+    "waAlerts": {
+      "title": "Alertas de WhatsApp",
+      "sub": "El bot del salón en tu propio teléfono: resúmenes, tu agenda y respuestas rápidas como «tarde 10».",
+      "connected": "Conectado",
+      "unavailable": "Primero conecta el WhatsApp del salón (Ajustes → Canales).",
+      "how": "Conecta tu teléfono",
+      "howSub": "Obtén un código de un solo uso y envíalo desde tu teléfono al número de WhatsApp del salón.",
+      "connect": "Conectar mi WhatsApp",
+      "newCode": "Nuevo código",
+      "send": "Envía «{{text}}» al {{number}} por WhatsApp",
+      "until": "El código sirve una vez, hasta las {{time}}.",
+      "open": "Abrir WhatsApp",
+      "commands": "Escribe «ayuda» al número del salón para ver lo que puede hacer el bot.",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar tu WhatsApp?",
+      "disconnectBody": "El bot dejará de escribir a este teléfono. Puedes volver a conectarlo cuando quieras.",
+      "dailySummary": "Resumen de la mañana",
+      "dailySummarySub": "Las citas de hoy y cómo fue ayer, hacia las 8:00.",
+      "newBookings": "Nuevas reservas en línea",
+      "newBookingsSub": "Cada reserva hecha en tu página de reservas.",
+      "schedule": "Mi agenda de mañana",
+      "scheduleSub": "Tus citas del día siguiente, por la tarde."
     }
   },
   "clients": {
@@ -2570,13 +2593,17 @@
       "package_expiring": "Bono a punto de vencer",
       "membership_ending": "Membresía a punto de terminar",
       "waitlist_offer": "Oferta de la lista de espera",
+      "running_late": "Retraso",
       "payment_receipt": "Recibo",
       "new_booking": "Nueva cita (equipo)",
       "low_stock": "Stock bajo (equipo)",
+      "daily_summary": "Resumen de la mañana (equipo)",
+      "staff_schedule": "Agenda de mañana (equipo)",
       "channel_test": "SMS de prueba",
       "campaign": "Campaña",
       "inbox_reply": "Respuesta de la bandeja",
-      "whatsapp_reply": "Respuesta de WhatsApp"
+      "whatsapp_reply": "Respuesta de WhatsApp",
+      "team_bot": "Respuesta del bot del equipo"
     },
     "nextTry_one": "Nuevo intento {{time}} (1 intento)",
     "nextTry_other": "Nuevo intento {{time}} ({{count}} intentos)",

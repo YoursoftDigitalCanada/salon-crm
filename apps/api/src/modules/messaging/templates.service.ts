@@ -161,6 +161,9 @@ export class TemplatesService {
       // A waitlist offer held for two hours from 08:00 (review log #68).
       until: new Intl.DateTimeFormat(tag, { timeZone: t.timezone, hour: "numeric", minute: "2-digit" }).format(new Date(local.getTime() - 7_200_000)),
       amount: new Intl.NumberFormat(tag, { style: "currency", currency: t.currency }).format(85),
+      // The morning summary's yesterday (review log #69).
+      sales: new Intl.NumberFormat(tag, { style: "currency", currency: t.currency }).format(1240),
+      first: new Intl.DateTimeFormat(tag, { timeZone: t.timezone, hour: "numeric", minute: "2-digit" }).format(local),
     };
   }
 }

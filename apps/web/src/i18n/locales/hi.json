@@ -803,6 +803,29 @@
           "off": "बंद"
         }
       }
+    },
+    "waAlerts": {
+      "title": "WhatsApp अलर्ट",
+      "sub": "आपके अपने फ़ोन पर सैलून का बॉट: सारांश, आपका शेड्यूल और \"देर 10\" जैसे झटपट जवाब।",
+      "connected": "जुड़ा हुआ",
+      "unavailable": "पहले सैलून का WhatsApp जोड़ें (सेटिंग्स → चैनल)।",
+      "how": "अपना फ़ोन जोड़ें",
+      "howSub": "एक बार चलने वाला कोड लें और उसे अपने फ़ोन से सैलून के WhatsApp नंबर पर भेजें।",
+      "connect": "मेरा WhatsApp जोड़ें",
+      "newCode": "नया कोड",
+      "send": "WhatsApp पर {{number}} को \"{{text}}\" भेजें",
+      "until": "कोड एक बार, {{time}} तक चलता है।",
+      "open": "WhatsApp खोलें",
+      "commands": "बॉट क्या कर सकता है, यह देखने के लिए सैलून के नंबर पर \"मदद\" लिखें।",
+      "disconnect": "हटाएँ",
+      "disconnectTitle": "अपना WhatsApp हटाएँ?",
+      "disconnectBody": "बॉट इस फ़ोन पर लिखना बंद कर देगा। आप कभी भी फिर से जोड़ सकते हैं।",
+      "dailySummary": "सुबह का सारांश",
+      "dailySummarySub": "आज की बुकिंग और कल कैसा रहा, लगभग 8:00 बजे।",
+      "newBookings": "नई ऑनलाइन बुकिंग",
+      "newBookingsSub": "आपके बुकिंग पेज पर हुई हर बुकिंग।",
+      "schedule": "कल का मेरा शेड्यूल",
+      "scheduleSub": "अगले दिन की आपकी अपॉइंटमेंट, शाम को।"
     }
   },
   "clients": {
@@ -2570,13 +2593,17 @@
       "package_expiring": "पैकेज खत्म होने वाला है",
       "membership_ending": "सदस्यता खत्म होने वाली है",
       "waitlist_offer": "वेटलिस्ट ऑफ़र",
+      "running_late": "देर से",
       "payment_receipt": "रसीद",
       "new_booking": "नई बुकिंग (टीम)",
       "low_stock": "स्टॉक कम (टीम)",
+      "daily_summary": "सुबह का सारांश (टीम)",
+      "staff_schedule": "कल का शेड्यूल (टीम)",
       "channel_test": "टेस्ट SMS",
       "campaign": "कैंपेन",
       "inbox_reply": "इनबॉक्स जवाब",
-      "whatsapp_reply": "WhatsApp जवाब"
+      "whatsapp_reply": "WhatsApp जवाब",
+      "team_bot": "टीम बॉट का जवाब"
     },
     "nextTry_one": "{{time}} फिर कोशिश (1 बार कोशिश हुई)",
     "nextTry_other": "{{time}} फिर कोशिश ({{count}} बार कोशिश हुई)",

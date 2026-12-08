@@ -9,9 +9,9 @@ beforeAll(async () => {
 afterAll(() => closeHarness(h));
 
 describe("schema meta-checks", () => {
-  it("has the expected number of tables (119 models) and every migration applied", async () => {
+  it("has the expected number of tables (120 models) and every migration applied", async () => {
     const t = await h.owner.query(`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_prisma_migrations'`);
-    expect(t.rows[0].n).toBe(119);
+    expect(t.rows[0].n).toBe(120);
     const m = await h.owner.query(`SELECT count(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`);
     expect(m.rows[0].n).toBeGreaterThanOrEqual(2);
   });
