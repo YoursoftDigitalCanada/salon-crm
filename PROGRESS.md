@@ -1,11 +1,11 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot), 12 (Voice agent port), 13 (Voice use cases + UI), 14 (Leads, tasks, chat, activity)**
-- Current phase: **15 — Dashboard & analytics**, started 2026-12-08 17:45 (0 of its deliverables done). Phase 14 (Leads, tasks, chat, activity) was approved at 17:45; see `## Phase 14 — APPROVED` below.
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot), 12 (Voice agent port), 13 (Voice use cases + UI), 14 (Leads, tasks, chat, activity), 15 (Dashboard & analytics)**
+- Current phase: **16 — SaaS billing & super-admin**, started 2026-12-08 20:55 (0 of its deliverables done). Phase 15 (Dashboard & analytics) was approved at 20:55; see `## Phase 15 — APPROVED` below.
 - **WhatsApp is in the Canada launch (your decision, 2026-12-08)**: Phase 11 joined the Canada launch gate. Start Meta Business Verification and the WhatsApp Tech Provider application soon; they take days to weeks.
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
-- Tests (last full `pnpm verify`, end of Phase 14): 1082 API, 92 database on real Postgres, 231 shared, 125 domain, 208 voice, 178 worker, 125 web, 10 booking site, 145 other packages + 313 E2E, all green
+- Tests (last full `pnpm verify`, end of Phase 15, cache off): 1233 API, 98 database on real Postgres, 231 shared, 133 domain, 208 voice, 192 worker, 170 web, 10 booking site, 145 other packages + 338 E2E, all green
 - Mocked until go-live (each switches to the real service by `.env` alone; see GO_LIVE.md):
   - **Email sending (Resend)**: mails are captured locally (open http://localhost:4000/api/v1/dev/mail). Needs a Resend API key + a sending domain.
   - **Sign in with Google**: tested against a fake Google server. Needs a Google OAuth client id/secret (redirect URI in README).
@@ -248,6 +248,7 @@
   - Phase 15's own new tests changed before commit, each to a decision recorded above (revenue fields, typed export columns,
     outbound "answered", "not sent", lines on test sales), and QA's module-off E2E now clears the suite's own Redis cache
     (DB 6) when no private Redis is given, instead of skipping the clear.
+- 2026-12-08 20:55 IST: **Phase 15 approved; Phase 16 (SaaS billing & super-admin) started.** Deliverables: plans (CAD placeholders from §0, edited by the platform owner), trial, Stripe subscription checkout and webhooks (Razorpay adapter for India), yearly = 2 months free, change/cancel, invoice PDFs, limits and usage counters (AI call minutes, SMS, WhatsApp conversations, phone number rental as add-ons), dunning/read-only/suspend, and the super-admin panel (tenants, impersonate, plans, metrics, voice/WA usage, announcements, flags). First step: mapping each to the plan, Pronto and the agent's billing code, so the developers copy rather than guess.
 
 ## Phase 0 — APPROVED 2026-12-07
 - Monorepo: pnpm 12 + Turborepo; apps: web (theme), booking, api, voice, worker; package: server-kit.
@@ -261,6 +262,30 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 15 — APPROVED 2026-12-08 20:55
+- Commit `phase 15: Dashboard & analytics` with annotated tag `phase-15-done`; tracker ticked (`tracker: phase 15 done`).
+- Built: Home on real data (today's appointments, revenue today + 7-day sparkline, KPIs, notifications, my tasks, week
+  calendar, goals; money only with reports.all and POS; staff see their own day); every §2K report (revenue by day, service,
+  staff, branch and payment method; top services and products; staff utilisation and monthly targets; client lifetime value
+  and visit frequency; retention and rebooking; no-shows; lead funnel; campaign results; CSAT; commissions; Z-report) on the
+  Analytics page; call analytics (volume, answer rate, outbound reach, AI-booked visits and their revenue, outcomes,
+  sentiment) and WhatsApp analytics (sent, delivered and read rates, bot replies, bookings by AI, form or staff, cost as Meta
+  reports it); CSV and XLSX export on every report; SQL views plus a nightly materialised view (`stats.rebuild`).
+  Decisions: PLAN.md review log #78.
+- `pnpm verify` green on the final tree with the build cache off (TURBO_FORCE): API 1233, db 98, shared 231, domain 133,
+  voice 208, worker 192, web 170, ai-tools 49, channels 28, server-kit 30, whatsapp 38, booking 10 (2420 unit/integration)
+  and 338 E2E (every phase so far). Built by two developer agents, checked by two code reviewers and two QA agents.
+- MOCKED: nothing new; call analytics read calls made against the Phase 12–13 stand-ins until Twilio and OpenAI are live.
+- To be confirmed: the nightly rebuild hour (03:15 UTC); a salon-wide sales goal (today: the stylists' targets added up);
+  the rebooking definition; campaign return on spend (no sending cost is stored, so revenue per message is shown); whether
+  branches can have their own time zones; whether calls get their own module switch; the WITH DATA fill under a non-superuser
+  migration role in production; 25 database connections per API process (20 + 5 for reports) against `max_connections`.
+- Known limits: an AI booking that times out (10 s) is not counted as AI-booked; a Meta status arriving before our own send
+  is saved can still be missed (later statuses land); the clients report reads the salon's whole history (fine to about
+  1M sales, then a further materialised view).
+- Push check: `git diff origin/main --stat` reviewed (96 files, all Phase 14 progress and Phase 15 work). The secret scan
+  found only known false positives ("mask-image", "task-" in a comment) and PROGRESS text. Pushed `main` and `phase-15-done`.
 
 ## Phase 14 — APPROVED 2026-12-08 17:45
 - Commit `phase 14: Leads, tasks, chat, activity` with annotated tag `phase-14-done`; tracker ticked (`tracker: phase 14 done`).
