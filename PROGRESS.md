@@ -1,8 +1,8 @@
 # Build progress
 
 ## Morning summary
-- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot)**
-- Current phase: **12 — Voice agent port**: all 9 deliverables built and `pnpm verify` green; approving now (see `## Phase 12 — APPROVED` below once written).
+- Phases approved: **0 (Foundation), 1 (Database), 2 (Auth & tenancy), 3 (Web foundation), 4 (Setup modules), 5 (Clients CRM), 6 (Appointments & calendar), 7 (Public booking), 8 (POS & payments), 9 (Inventory), 10 (Messaging & automations), 11 (WhatsApp automation & bot), 12 (Voice agent port)**
+- Current phase: **13 — Voice use cases + UI**, started 2026-12-08 13:35 (0 of 6 deliverables done). Phase 12 (Voice agent port) was approved at 13:35; see `## Phase 12 — APPROVED` below.
 - **WhatsApp is in the Canada launch (your decision, 2026-12-08)**: Phase 11 joined the Canada launch gate. Start Meta Business Verification and the WhatsApp Tech Provider application soon; they take days to weeks.
 - **Launch market changed (your decision): Canada first, India second.** Recorded in PLAN.md §0 and review log #25. Stripe becomes the main payment provider (Razorpay stays as the second), Canadian GST/HST/PST/QST alongside Indian GST, French (fr-CA) added, Twilio SMS is the main client channel (CASL rules), Twilio numbers first for voice, new salons default to CAD / a Canadian time zone / en-CA. Nothing finished was thrown away; India support stays.
 - Tests (last full `pnpm verify`, end of Phase 12): 754 API, 92 database on real Postgres, 215 shared, 125 domain, 101 voice, 72 web, 10 booking site, 124 other packages + 257 E2E, all green
@@ -20,6 +20,9 @@
   - **Text messages (OTP codes, receipt links)**: captured locally, not sent. Needs Twilio (Canada) or MSG91 (India).
   - **Online deposits (Stripe / Razorpay)**: a local test checkout (`PAYMENTS_MODE=fake`). Each salon connects its own account in Settings → Payments; for the live check you need a Stripe test-mode key (and Razorpay test keys for India) in `.env`.
   - **Salon subdomains and custom domains**: DNS checks read records set locally (`DNS_MODE=fake`); certificates come from Caddy on the server. Needs the domain on Cloudflare with a `*` record, `CUSTOM_DOMAIN_TARGET` / `CUSTOM_DOMAIN_IPV4`, and Caddy's `DOMAIN` + `ACME_EMAIL` (GO_LIVE.md). No account to buy beyond the domain.
+- **Two voice decisions for you (Phase 12):** caller ID can be faked, yet the AI may move or cancel a known caller's booking on
+  caller ID alone, as the AI calling agent does; I suggest sending the manage link instead. And test calls from the browser run the
+  real tools, so a message or task taken in a test call is real. Both stay as built until you say.
 - Needs your decision (you've handed remaining decisions to me: I make the sensible choice, record it in PLAN.md's review log and keep going; these stand as made unless you say otherwise):
   - **Provincial tax on salon services (BC, Manitoba, Saskatchewan).** Official sources disagree or are out of date: Manitoba has
     exempted personal services (hair, esthetics) from RST since 1 Dec 2021; an older Saskatchewan bulletin says hairdressing isn't
@@ -187,6 +190,28 @@
   two ESM-only deps (path-to-regexp, cookie). E2E servers use ports 4173/4174 so they never clash with dev servers.
 - Not run locally: Docker compose (Docker not installed). The CI workflow will exercise the build on GitHub.
 - Your own theme dev server is still running from `Downloads/Dashboard 26` on port 5174; I left it alone.
+
+## Phase 12 — APPROVED 2026-12-08 13:35
+- Commit `phase 12: Voice agent port` with annotated tag `phase-12-done`; tracker ticked (`tracker: phase 12 done`).
+- Built: `apps/voice` from the AI calling agent (live voice core on OpenAI Realtime, Twilio and Exotel audio streams, incoming-call
+  routing per salon with RLS on `tenant_id`), its duplicate auth/billing/CRM left out; the call tools in `packages/ai-tools` on the
+  salon's real data through the API (find_client, list_services, check_availability, book/reschedule/cancel/confirm, waitlist,
+  record_feedback, send_whatsapp, take_message, transfer_call, end_call, plus search_knowledge); the receptionist prompt (English
+  and Hindi) with today's date in the salon's zone; warm transfer on Twilio lines; the knowledge base synced from services, prices,
+  staff, hours, closures and business details with per-salon search; the browser test call from Settings → AI receptionist; the
+  voice service in docker-compose.
+- `pnpm verify` green on the final tree: API 754, db 92, shared 215, domain 125, voice 101, web 72, ai-tools 24, channels 24,
+  server-kit 30, whatsapp 38, worker 8, booking 10 (1493 unit/integration) and 257 E2E (every phase so far).
+- MOCKED: phone calls run against local stand-ins for Twilio/Exotel and OpenAI Realtime (`AI_MODE=fake`) (needs Twilio numbers
+  and `TWILIO_ACCOUNT_SID`, Exotel for India, `OPENAI_API_KEY`, `VOICE_INTERNAL_TOKEN`, a public HTTPS `VOICE_PUBLIC_URL`).
+- MOCKED: knowledge-base embeddings use a local stand-in (needs `OPENAI_API_KEY`; model `text-embedding-3-small`).
+- To be confirmed: transferring a call on Exotel (the agent has no code for it); the numeric 'withheld' caller IDs some carriers
+  send; the 350 ms knowledge-search limit measured on live calls; what happens when no one answers a transfer (Twilio ends the call).
+- Known limits: Docker files are written but not run here (no Docker); the knowledge base has no FAQ editor yet (Phase 13's
+  Knowledge base page); the 'AI receptionist' tab label is English in every language for now.
+- Open for your decision: whether caller ID alone may move or cancel a booking (suggested: send the manage link); whether test
+  calls should create real messages and tasks.
+- Push check: see the next line once pushed.
 
 ## Phase 11 — APPROVED 2026-12-08 09:47
 - Commit `phase 11: WhatsApp automation & bot` with annotated tag `phase-11-done`; tracker ticked (`tracker: phase 11 done`).
