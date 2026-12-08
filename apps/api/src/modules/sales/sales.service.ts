@@ -225,7 +225,8 @@ export class SalesService {
   ) {}
 
   private tx<T>(a: TenantAuth, fn: (tx: Tx) => Promise<T>) {
-    return withTenant(this.prisma, a.tenantId, fn, { userId: a.userId });
+    // No user for the system (a provider's webhook paying a "Pay balance" link).
+    return withTenant(this.prisma, a.tenantId, fn, a.userId ? { userId: a.userId } : {});
   }
 
   /** The next invoice number of the salon: gap-free, because it is taken in the same transaction as the sale it numbers. */
@@ -1066,7 +1067,8 @@ export class SalesService {
   }
 
   /** POST /sales/:id/payments: pay the rest of an open or part-paid sale (one or more ways). */
-  async addPayments(a: TenantAuth, id: string, payments: SalePaymentInput[]) {
+  /** `online`: paid through the salon's provider (a "Pay balance" link), so a refund goes back through it too. */
+  async addPayments(a: TenantAuth, id: string, payments: SalePaymentInput[], online?: { provider: string; paymentId: string | null }) {
     let changeCents = 0;
     let completeVisit: string | null = null;
     const out = await this.tx(a, async (tx) => {
@@ -1118,6 +1120,7 @@ export class SalesService {
             amount: dec(r.cents),
             reference: r.reference,
             receivedBy: a.userId || null,
+            ...(online ? { provider: online.provider, providerPaymentId: online.paymentId } : {}),
           })),
         });
       await tx.sale.update({

@@ -2122,6 +2122,23 @@
       "saved": "Guardada sin conexión",
       "savedBody": "{{amount}}: recibe su número de factura al sincronizarse.",
       "payInFull": "Sin conexión, una venta se paga completa."
+    },
+    "payLink": {
+      "title": "Enlace para pagar el saldo",
+      "hint": "Un enlace para pagar en línea los {{amount}} pendientes. Un enlace nuevo sustituye al abierto.",
+      "make": "Crear enlace",
+      "again": "Nuevo enlace",
+      "send": {
+        "email": "Enviar por correo",
+        "sms": "Enviar por SMS",
+        "whatsapp": "Enviar por WhatsApp"
+      },
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "open": "Abierto por {{amount}}, hasta que se pague o se sustituya",
+      "paid": "{{amount}} pagados en línea",
+      "made": "Enlace de pago listo",
+      "sent": "Enlace de pago enviado a {{to}}"
     }
   },
   "commissions": {

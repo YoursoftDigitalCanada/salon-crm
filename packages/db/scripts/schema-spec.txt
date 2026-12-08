@@ -918,6 +918,21 @@ model Message messages tenant nosoft file=messaging
   @@index([conversationId, createdAt])
   @@index([providerMessageId])
 
+model PaymentLink payment_links tenant nosoft file=pos
+  sale_id uuid -> Sale cascade
+  provider text
+  checkout_id text
+  url text
+  amount decimal(12,2)
+  currency text
+  status text default=open
+  payment_id text?
+  created_by uuid?
+  expires_at timestamptz
+  paid_at timestamptz?
+  @@index([tenantId, saleId])
+  @@index([checkoutId])
+
 model QuickReply quick_replies tenant file=messaging
   title text
   body text

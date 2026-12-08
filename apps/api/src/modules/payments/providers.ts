@@ -24,7 +24,11 @@ export interface CheckoutInput {
   description: string;
   reference: string;
   tenantId: string;
-  appointmentId: string;
+  /** What is paid for: a booking's deposit, or what a sale still owes ("Pay balance", review log #61). */
+  appointmentId?: string;
+  saleId?: string;
+  /** Unique per checkout: the provider's idempotency key (Stripe) or reference (Razorpay) is made from it. */
+  key: string;
   customer: { name: string; email: string | null; phone: string | null };
   successUrl: string;
   cancelUrl: string;
@@ -40,6 +44,7 @@ export interface DepositEvent {
   kind: "paid" | "expired" | "ignored";
   checkoutId: string | null;
   appointmentId: string | null;
+  saleId: string | null;
   tenantId: string | null;
   paymentId: string | null;
   amountCents: number | null;
@@ -124,7 +129,7 @@ export class StripeDeposits implements DepositProvider {
   }
 
   async createCheckout(cfg: ProviderConfig, i: CheckoutInput): Promise<Checkout> {
-    const metadata = { tenantId: i.tenantId, appointmentId: i.appointmentId, ref: i.reference };
+    const metadata = { tenantId: i.tenantId, ...(i.appointmentId ? { appointmentId: i.appointmentId } : {}), ...(i.saleId ? { saleId: i.saleId } : {}), ref: i.reference };
     const s = await this.client(cfg).checkout.sessions.create(
       {
         mode: "payment",
@@ -138,7 +143,7 @@ export class StripeDeposits implements DepositProvider {
             },
           },
         ],
-        client_reference_id: i.appointmentId,
+        client_reference_id: i.appointmentId ?? i.saleId,
         ...(i.customer.email ? { customer_email: i.customer.email } : {}),
         metadata,
         payment_intent_data: { metadata, description: i.description },
@@ -146,8 +151,8 @@ export class StripeDeposits implements DepositProvider {
         cancel_url: i.cancelUrl,
         expires_at: Math.floor(i.expiresAt.getTime() / 1000),
       },
-      // One checkout per booking: a retried call gets the same session back.
-      { idempotencyKey: `deposit-${i.appointmentId}` },
+      // One checkout per booking (or link): a retried call gets the same session back.
+      { idempotencyKey: i.key },
     );
     if (!s.url)
       throw new ServiceUnavailableException({
@@ -201,6 +206,7 @@ export class StripeDeposits implements DepositProvider {
       id: event.id,
       checkoutId: null,
       appointmentId: null,
+      saleId: null,
       tenantId: null,
       paymentId: null,
       amountCents: null,
@@ -218,7 +224,8 @@ export class StripeDeposits implements DepositProvider {
       ...base,
       kind,
       checkoutId: s.id,
-      appointmentId: str(meta.appointmentId) ?? str(s.client_reference_id),
+      appointmentId: str(meta.appointmentId) ?? (str(meta.saleId) ? null : str(s.client_reference_id)),
+      saleId: str(meta.saleId),
       tenantId: str(meta.tenantId),
       paymentId:
         typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null),
@@ -271,7 +278,7 @@ export class RazorpayDeposits implements DepositProvider {
       accept_partial: false,
       description: i.description.slice(0, 2048),
       // Unique per account and at most 40 characters.
-      reference_id: `${i.reference}-${i.appointmentId.slice(0, 8)}`.slice(0, 40),
+      reference_id: `${i.reference}-${i.appointmentId ? i.appointmentId.slice(0, 8) : i.key.slice(-8)}`.slice(0, 40),
       expire_by: Math.floor(i.expiresAt.getTime() / 1000),
       customer: {
         name: i.customer.name,
@@ -280,7 +287,7 @@ export class RazorpayDeposits implements DepositProvider {
       },
       notify: { sms: false, email: false },
       reminder_enable: false,
-      notes: { tenantId: i.tenantId, appointmentId: i.appointmentId, ref: i.reference },
+      notes: { tenantId: i.tenantId, ...(i.appointmentId ? { appointmentId: i.appointmentId } : {}), ...(i.saleId ? { saleId: i.saleId } : {}), ref: i.reference },
       callback_url: i.successUrl,
       callback_method: "get",
     });
@@ -350,6 +357,7 @@ export class RazorpayDeposits implements DepositProvider {
       kind,
       checkoutId: str(link.id),
       appointmentId: str(notes.appointmentId),
+      saleId: str(notes.saleId),
       tenantId: str(notes.tenantId),
       paymentId: str(payment.id),
       amountCents: amount != null && currency ? fromMinor(amount, currency) : null,

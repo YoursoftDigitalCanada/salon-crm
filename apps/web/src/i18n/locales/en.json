@@ -2122,6 +2122,23 @@
       "saved": "Saved offline",
       "savedBody": "{{amount}}: it gets its invoice number when it syncs.",
       "payInFull": "Offline a sale is paid in full."
+    },
+    "payLink": {
+      "title": "Pay balance link",
+      "hint": "A link to pay the {{amount}} still owed online. A new link replaces the open one.",
+      "make": "Make a link",
+      "again": "New link",
+      "send": {
+        "email": "Send by email",
+        "sms": "Send by text",
+        "whatsapp": "Send on WhatsApp"
+      },
+      "copy": "Copy",
+      "copied": "Copied",
+      "open": "Open for {{amount}}, until paid or replaced",
+      "paid": "{{amount}} paid online",
+      "made": "Pay link ready",
+      "sent": "Pay link sent to {{to}}"
     }
   },
   "commissions": {

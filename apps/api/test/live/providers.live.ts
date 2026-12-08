@@ -188,6 +188,7 @@ describe("Payments", () => {
       const c = await stripe.createCheckout(cfg, {
         ...checkout(ref, "CAD"),
         appointmentId: crypto.randomUUID(),
+        key: `deposit-live-${ref}`,
       });
       expect(c.url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
       await stripe.cancelCheckout(cfg, c.id);
@@ -218,6 +219,7 @@ describe("Payments", () => {
       const c = await rz.createCheckout(cfg, {
         ...checkout(`LT${stamp().slice(-6)}`, "INR"),
         appointmentId: crypto.randomUUID(),
+        key: `deposit-live-${stamp()}`,
       });
       expect(c.url).toMatch(/^https:\/\/rzp\.io\//);
       await rz.cancelCheckout(cfg, c.id);

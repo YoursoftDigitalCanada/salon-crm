@@ -12,6 +12,8 @@ import {
 } from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import {
+  type PayLinkCreate,
+  payLinkCreateSchema,
   type SaleCreate,
   saleCreateSchema,
   type SaleListQuery,
@@ -39,6 +41,7 @@ import {
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
 import { IdempotencyService } from "../../common/idempotency.service";
+import { PayLinksService } from "../payments/pay-links.service";
 import { ReceiptService } from "./receipt.service";
 import { SalesService } from "./sales.service";
 
@@ -62,6 +65,7 @@ export class SalesController {
     private readonly sales: SalesService,
     private readonly idem: IdempotencyService,
     private readonly receipts: ReceiptService,
+    private readonly payLinks: PayLinksService,
   ) {}
 
   /** Ring up a sale; an Idempotency-Key makes a double tap or a retry give the same sale, not two. */
@@ -125,6 +129,17 @@ export class SalesController {
     @Body(new ZodPipe(saleSendSchema)) body: SaleSendInput,
   ) {
     return this.receipts.send(a as TenantAuth, saleId, body);
+  }
+
+  /** "Pay balance": a link to the salon's own online checkout for what's left, sent to the client when asked (review log #61). */
+  @Post(":id/pay-link")
+  createPayLink(@Auth() a: AuthContext, @Param("id", id) saleId: string, @Body(new ZodPipe(payLinkCreateSchema)) body: PayLinkCreate) {
+    return this.payLinks.create(a as TenantAuth, saleId, body);
+  }
+
+  @Get(":id/pay-links")
+  payLinksOf(@Auth() a: AuthContext, @Param("id", id) saleId: string) {
+    return this.payLinks.list(a as TenantAuth, saleId);
   }
 
   @Get(":id")

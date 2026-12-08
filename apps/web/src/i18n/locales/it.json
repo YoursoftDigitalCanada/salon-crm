@@ -2122,6 +2122,23 @@
       "saved": "Salvata offline",
       "savedBody": "{{amount}}: riceve il numero di fattura alla sincronizzazione.",
       "payInFull": "Offline una vendita si paga per intero."
+    },
+    "payLink": {
+      "title": "Link per pagare il saldo",
+      "hint": "Un link per pagare online i {{amount}} ancora dovuti. Un nuovo link sostituisce quello aperto.",
+      "make": "Crea link",
+      "again": "Nuovo link",
+      "send": {
+        "email": "Invia per email",
+        "sms": "Invia per SMS",
+        "whatsapp": "Invia su WhatsApp"
+      },
+      "copy": "Copia",
+      "copied": "Copiato",
+      "open": "Aperto per {{amount}}, finché non è pagato o sostituito",
+      "paid": "{{amount}} pagati online",
+      "made": "Link di pagamento pronto",
+      "sent": "Link di pagamento inviato a {{to}}"
     }
   },
   "commissions": {

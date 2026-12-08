@@ -98,7 +98,8 @@ export function stripeEvent(
     amountCents: number;
     currency: string;
     tenantId: string;
-    appointmentId: string;
+    appointmentId?: string;
+    saleId?: string;
     reference: string;
   },
   type: "checkout.session.completed" | "checkout.session.expired" = "checkout.session.completed",
@@ -120,8 +121,8 @@ export function stripeEvent(
         payment_intent: paid ? paymentIntent : null,
         amount_total: toMinor(s.amountCents, s.currency),
         currency: s.currency.toLowerCase(),
-        client_reference_id: s.appointmentId,
-        metadata: { tenantId: s.tenantId, appointmentId: s.appointmentId, ref: s.reference },
+        client_reference_id: s.appointmentId ?? s.saleId,
+        metadata: { tenantId: s.tenantId, ...(s.appointmentId ? { appointmentId: s.appointmentId } : {}), ...(s.saleId ? { saleId: s.saleId } : {}), ref: s.reference },
       },
     },
   });
@@ -143,14 +144,15 @@ export function razorpayEvent(
     amountCents: number;
     currency: string;
     tenantId: string;
-    appointmentId: string;
+    appointmentId?: string;
+    saleId?: string;
     reference: string;
   },
   type: "payment_link.paid" | "payment_link.expired" = "payment_link.paid",
   paymentId = `pay_fake_${randomToken(9)}`,
 ) {
   const amount = toMinor(s.amountCents, s.currency);
-  const notes = { tenantId: s.tenantId, appointmentId: s.appointmentId, ref: s.reference };
+  const notes = { tenantId: s.tenantId, ...(s.appointmentId ? { appointmentId: s.appointmentId } : {}), ...(s.saleId ? { saleId: s.saleId } : {}), ref: s.reference };
   const payload = JSON.stringify({
     entity: "event",
     event: type,

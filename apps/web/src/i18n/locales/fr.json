@@ -2122,6 +2122,23 @@
       "saved": "Enregistrée hors ligne",
       "savedBody": "{{amount}} : elle reçoit son numéro de facture à la synchronisation.",
       "payInFull": "Hors ligne, une vente est payée en entier."
+    },
+    "payLink": {
+      "title": "Lien de paiement du solde",
+      "hint": "Un lien pour payer en ligne les {{amount}} restants. Un nouveau lien remplace celui en cours.",
+      "make": "Créer un lien",
+      "again": "Nouveau lien",
+      "send": {
+        "email": "Envoyer par courriel",
+        "sms": "Envoyer par texto",
+        "whatsapp": "Envoyer sur WhatsApp"
+      },
+      "copy": "Copier",
+      "copied": "Copié",
+      "open": "Ouvert pour {{amount}}, jusqu'au paiement ou remplacement",
+      "paid": "{{amount}} payés en ligne",
+      "made": "Lien de paiement prêt",
+      "sent": "Lien de paiement envoyé à {{to}}"
     }
   },
   "commissions": {

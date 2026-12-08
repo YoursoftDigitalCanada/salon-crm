@@ -31,6 +31,7 @@ import { MailService } from "../mail/mail.service";
 import { emailDate, emailMoney, emailTime, mails } from "../mail/templates";
 import { FakeDeposits } from "./fake";
 import {
+  type CheckoutInput,
   type DepositEvent,
   type DepositProvider,
   type ProviderConfig,
@@ -359,6 +360,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         reference: o.reference,
         tenantId,
         appointmentId,
+        key: `deposit-${appointmentId}`,
         customer: o.customer,
         successUrl: `${o.manageBase}/manage/${o.reference}?paid=1`,
         cancelUrl: `${o.manageBase}/manage/${o.reference}?paid=0`,
@@ -490,6 +492,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         message: "Webhook signature doesn't match",
       });
     const e = this.adapters[act.provider].parseWebhook(act.cfg, raw, headers);
+    // A sale's "Pay balance" link (review log #61), not a booking's deposit.
+    if (e.saleId && UUID.test(e.saleId) && (!e.tenantId || e.tenantId === tenantId) && e.kind !== "ignored") {
+      const handled = this.saleHandler ? await this.saleHandler(tenantId, act.provider, e) : false;
+      return { received: true, handled };
+    }
     if (
       e.kind === "ignored" ||
       !e.appointmentId ||
@@ -663,6 +670,28 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return true;
     }
     return false;
+  }
+
+  private saleHandler?: (tenantId: string, provider: PaymentProviderName, e: DepositEvent) => Promise<boolean>;
+
+  /** Who handles a verified webhook for a sale's payment link (PayLinksService; registered, so there's no import cycle). */
+  onSaleEvent(fn: (tenantId: string, provider: PaymentProviderName, e: DepositEvent) => Promise<boolean>) {
+    this.saleHandler = fn;
+  }
+
+  /** A checkout on the salon's own provider account (a sale's payment link). Null when payments aren't connected. */
+  async checkout(tenantId: string, input: CheckoutInput): Promise<{ provider: PaymentProviderName; id: string; url: string } | null> {
+    const act = await withTenant(this.prisma, tenantId, (tx) => this.active(tx, tenantId));
+    if (!act) return null;
+    const c = await this.adapters[act.provider].createCheckout(act.cfg, input);
+    return { provider: act.provider, ...c };
+  }
+
+  /** Best effort: the checkout can't be paid any more (a newer link replaced it). */
+  async cancelCheckout(tenantId: string, provider: string, checkoutId: string) {
+    const act = await withTenant(this.prisma, tenantId, (tx) => this.active(tx, tenantId));
+    if (!act || act.provider !== provider) return;
+    await this.adapters[act.provider].cancelCheckout(act.cfg, checkoutId).catch((err: unknown) => this.log.warn(`checkout ${checkoutId} not cancelled: ${String(err)}`));
   }
 
   /**

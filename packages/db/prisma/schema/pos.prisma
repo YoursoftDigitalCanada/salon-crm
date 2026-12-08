@@ -88,6 +88,7 @@ model Sale {
   deletedAt         DateTime?          @map("deleted_at") @db.Timestamptz(3)
   saleItems         SaleItem[]         @relation("SaleItem_saleId")
   payments          Payment[]          @relation("Payment_saleId")
+  paymentLinks      PaymentLink[]      @relation("PaymentLink_saleId")
   clientPackages    ClientPackage[]    @relation("ClientPackage_saleId")
   clientMemberships ClientMembership[] @relation("ClientMembership_saleId")
   giftCards         GiftCard[]         @relation("GiftCard_saleId")
@@ -387,3 +388,30 @@ model Commission {
   @@index([tenantId, saleId])
   @@map("commissions")
 }
+
+/// "Pay balance": a link to the salon's own Stripe or Razorpay checkout for what a sale still owes (review log #61).
+model PaymentLink {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  saleId     String    @map("sale_id") @db.Uuid
+  sale       Sale      @relation("PaymentLink_saleId", fields: [saleId], references: [id], onDelete: Cascade)
+  provider   String
+  checkoutId String    @map("checkout_id")
+  url        String
+  amount     Decimal   @db.Decimal(12, 2)
+  currency   String
+  status     String    @default("open")
+  paymentId  String?   @map("payment_id")
+  createdBy  String?   @map("created_by") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  paidAt     DateTime? @map("paid_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, saleId])
+  @@index([checkoutId])
+  @@map("payment_links")
+}
+

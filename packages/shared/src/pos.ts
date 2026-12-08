@@ -548,3 +548,24 @@ export const saleSyncSchema = z.object({
     .max(SYNC_BATCH_MAX, `At most ${SYNC_BATCH_MAX} sales at a time`),
 });
 export type SaleSyncInput = z.infer<typeof saleSyncSchema>;
+
+/**
+ * POST /sales/:id/pay-link ("Pay balance", review log #61): a link to the salon's own Stripe or Razorpay checkout for
+ * what the sale still owes, sent to the client now when `send` is given (WhatsApp only inside Meta's 24 hours).
+ */
+export const PAY_LINK_CHANNELS = ["whatsapp", "sms", "email"] as const;
+export const payLinkCreateSchema = z.object({ send: z.enum(PAY_LINK_CHANNELS).nullable().optional() }).default({});
+export type PayLinkCreate = z.infer<typeof payLinkCreateSchema>;
+export interface PayLinkView {
+  id: string;
+  url: string;
+  amount: string;
+  currency: string;
+  status: "open" | "paid" | "expired" | "cancelled" | "refunded" | "refund_failed";
+  expiresAt: string;
+  paidAt: string | null;
+  createdAt: string;
+  /** Where it was sent, when it was. */
+  sentTo?: { channel: (typeof PAY_LINK_CHANNELS)[number]; to: string };
+}
+

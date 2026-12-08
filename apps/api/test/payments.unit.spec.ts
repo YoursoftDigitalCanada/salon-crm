@@ -119,6 +119,7 @@ describe("Razorpay", () => {
     const expiresAt = new Date("2026-12-08T10:31:00Z");
     const out = await rz.createCheckout(cfg, {
       ...sess,
+      key: `deposit-${sess.appointmentId}`,
       currency: "INR",
       description: "Deposit for Cut at Glow (A00042)",
       customer: { name: "Ann", email: "ann@example.com", phone: "+919800000001" },

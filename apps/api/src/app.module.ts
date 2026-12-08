@@ -107,6 +107,7 @@ import { ChannelHooksController, ChannelsController, DevChannelsController } fro
 import { ChannelsService } from "./modules/channels/channels.service";
 import { DevWhatsAppController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
+import { PayLinksService } from "./modules/payments/pay-links.service";
 import { EbillService } from "./modules/whatsapp/ebill.service";
 import { WaInboundService } from "./modules/whatsapp/wa-inbound.service";
 import { WaTemplatesService } from "./modules/whatsapp/wa-templates.service";
@@ -278,6 +279,7 @@ export class AppModule {
         WaTemplatesService,
         WaInboundService,
         WaFlowService,
+        PayLinksService,
         EbillService,
         NotifyService,
         TemplatesService,
