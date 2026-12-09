@@ -159,7 +159,9 @@ describe("WhatsApp with the salon's own Meta app: connecting", () => {
     const logged = JSON.stringify(warn.mock.calls);
     for (const secret of [app.appSecret, app.accessToken, other.accessToken, narrow.accessToken, moved.accessToken]) expect(logged).not.toContain(secret);
     warn.mockRestore();
-    // Bad shapes never reach Meta.
+    // Bad shapes never reach Meta. (This salon has used up its 10 connects an hour above: the limit is reset here; it is
+    // tested in phase18-review-fixes.spec.ts.)
+    await h.redis.del(`bf:rl-wa-own-app:${s.tenantId}`);
     for (const over of [{ appId: "abc" }, { appSecret: "short" }, { accessToken: "has spaces in it that are not allowed" }, { wabaId: "12" }, { phoneNumberId: "+14165550100" }]) {
       const r = await connect(h, s, form(app, over));
       expect(r.status).toBe(400);

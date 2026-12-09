@@ -97,8 +97,10 @@ export class WaAiService {
         const acct = await this.aiState(tx, a.tenantId);
         if (!acct) throw new ConflictException({ code: "WHATSAPP_NOT_CONNECTED", message: "Connect WhatsApp first" });
         if (acct.aiReplies === enabled) return;
-        if (acct.provider === "twilio") await this.channels.updateWaTwilio(tx, a.tenantId, (cfg) => ({ ...cfg, aiReplies: enabled }));
-        else await tx.waAccount.update({ where: { id: acct.id }, data: { aiReplies: enabled } });
+        if (acct.provider === "twilio") {
+          // Disconnected meanwhile: nothing is written back onto the let-go account.
+          if (!(await this.channels.updateWaTwilio(tx, a.tenantId, (cfg) => ({ ...cfg, aiReplies: enabled })))) throw new ConflictException({ code: "WHATSAPP_NOT_CONNECTED", message: "Connect WhatsApp first" });
+        } else await tx.waAccount.update({ where: { id: acct.id }, data: { aiReplies: enabled } });
         await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: enabled ? "whatsapp.ai_on" : "whatsapp.ai_off", entity: acct.provider === "twilio" ? "channel_account" : "wa_account", entityId: acct.id, ip: a.ip });
       },
       { userId: a.userId },

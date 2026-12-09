@@ -59,7 +59,7 @@ export class MailService {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
   ) {
     const fake = env.CHANNELS_MODE === "fake";
-    this.transport = senderTransport({ fake, redis, fetch: fake ? fakeChannels(redis) : liveFetch });
+    this.transport = senderTransport({ fake, redis, fetch: fake ? fakeChannels(redis) : liveFetch, deadlineMs: env.SMTP_SEND_DEADLINE_MS });
   }
 
   /** Keeps a mail in the dev mailbox. Attachments as name and size only: the dev mailbox lives in Redis. */

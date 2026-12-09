@@ -170,7 +170,7 @@ async function claimForTenant(d: DialDeps, tenantId: string, now: Date, result: 
       const won = await tx.outboundCall.updateMany({ where: { id: o.id, status: "pending" }, data: { status: "dialing", attempts: { increment: 1 }, claimedAt: now, statusReason: null, noLineSince: null } });
       if (won.count !== 1) continue;
       const call = await tx.call.create({
-        data: { tenantId, agentId: number.agentId, phoneNumberId: number.id, direction: "outbound", fromE164: number.e164, toE164: o.client.phoneE164!, clientId: o.clientId, provider: "twilio", status: "ringing", startedAt: now },
+        data: { tenantId, agentId: number.agentId, phoneNumberId: number.id, ownAccount: number.ownAccount, direction: "outbound", fromE164: number.e164, toE164: o.client.phoneE164!, clientId: o.clientId, provider: "twilio", status: "ringing", startedAt: now },
       });
       await tx.outboundCall.update({ where: { id: o.id }, data: { callId: call.id } });
       placements.push({ tenantId, outboundId: o.id, callId: call.id, from: number.e164, to: o.client.phoneE164!, ownAccount: number.ownAccount });
@@ -389,6 +389,7 @@ async function sweepStuck(d: DialDeps, now: Date, result: DialResult, keys: Keys
   const liveBefore = new Date(now.getTime() - IN_PROGRESS_STALE_MS);
   // Phase 18A: each call is read back from the account it was placed with (its number's: the salon's own or the
   // platform's; the platform's as before, even when not set: Twilio refuses and the row is asked again next run).
+  // Phase 18 review: as kept on the call (calls.own_account), so a number removed since doesn't change it.
   const acctOf = async (tenantId: string, ownAccount: boolean) => (ownAccount ? keys(tenantId, true) : { accountSid: d.env.TWILIO_ACCOUNT_SID ?? "", authToken: d.env.TWILIO_AUTH_TOKEN ?? "" });
   const tenants = await d.prisma.$queryRaw<Array<{ tenant_id: string }>>`SELECT tenant_id FROM app_outbound_stuck(${noSidBefore}, ${liveBefore}, 500)`;
   for (const { tenant_id: tenantId } of tenants) {
@@ -396,13 +397,13 @@ async function sweepStuck(d: DialDeps, now: Date, result: DialResult, keys: Keys
       await lock(tx, tenantId);
       const rows = await tx.outboundCall.findMany({
         where: { tenantId, deletedAt: null, OR: [{ status: "dialing", claimedAt: { lt: noSidBefore } }, { status: "in_progress", updatedAt: { lt: liveBefore } }] },
-        select: { id: true, status: true, attempts: true, maxAttempts: true, claimedAt: true, callId: true, call: { select: { id: true, providerCallSid: true, toE164: true, fromE164: true, phoneNumber: { select: { ownAccount: true } } } } },
+        select: { id: true, status: true, attempts: true, maxAttempts: true, claimedAt: true, callId: true, call: { select: { id: true, providerCallSid: true, toE164: true, fromE164: true, ownAccount: true } } },
         take: PER_TENANT,
       });
       const fetchLater: Stuck[] = [];
       const lookFor: Array<Stuck & { to: string; from: string; since: Date }> = [];
       for (const o of rows) {
-        const base = { outboundId: o.id, callId: o.callId ?? "", attempts: o.attempts, maxAttempts: o.maxAttempts, from_: o.status as "dialing" | "in_progress", ownAccount: Boolean(o.call?.phoneNumber?.ownAccount) };
+        const base = { outboundId: o.id, callId: o.callId ?? "", attempts: o.attempts, maxAttempts: o.maxAttempts, from_: o.status as "dialing" | "in_progress", ownAccount: Boolean(o.call?.ownAccount) };
         const sid = o.call?.providerCallSid;
         if (sid) {
           if (o.status === "in_progress" || o.claimedAt! < sidBefore) fetchLater.push({ ...base, sid });

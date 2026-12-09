@@ -21,7 +21,7 @@ import { campaignOfKey, openPixelFor } from "./campaign-links";
 import { ChannelsService, type WaTwilioConfig } from "../channels/channels.service";
 import { waTwilioHookUrl, waWindowOpen } from "../whatsapp/wa-provider";
 import { MailService } from "../mail/mail.service";
-import { mails } from "../mail/templates";
+import { type Mail, mails } from "../mail/templates";
 import { SmsService } from "../sms/sms.service";
 import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
 import { planRoomNow } from "../billing/limits";
@@ -57,6 +57,22 @@ type Job = { tenantId: string; id: string };
 export type FailedMessage = { tenantId: string; id: string; event: string; channel: string; dedupeKey: string };
 type FailedListener = (m: FailedMessage) => Promise<unknown>;
 type Outcome = { status: MessageStatus; error: string | null; providerId: string | null };
+type LogRow = Prisma.NotificationLogGetPayload<object>;
+/** A try's outcome as recorded, and what to tell once it is committed. */
+type Recorded = { o: Outcome; retryIn: number | null; campaignId: string | null; conversationId: string | null; m: LogRow };
+/** An email claimed for sending (see attempt()). */
+type Claim = { token: string; mail: Mail; tries: number; release: () => Promise<void>; m: LogRow };
+
+/** provider_id of an email being sent (claimed): "sending:" and the claim's token. */
+const SENDING = "sending:";
+const claimOf = (providerId: string | null) => (providerId?.startsWith(SENDING) ? providerId : null);
+/**
+ * How long a claim holds: far longer than one email can take (the salon's SMTP server SMTP_SEND_DEADLINE_MS at most,
+ * then the platform's sender 10 s). An older claim means the process stopped between sending and recording.
+ */
+export const SEND_LEASE_MS = 5 * 60_000;
+/** The outcome of a claim that was never recorded. */
+export const UNRECORDED_SEND = "The email was being sent when the server stopped; it may or may not have arrived. Send it again if needed.";
 
 /** Why a send failed, in words for the log; and whether trying again can help. */
 class SendFailure extends Error {
@@ -67,6 +83,13 @@ class SendFailure extends Error {
     super(message);
   }
 }
+
+/** A provider's error as a SendFailure: a ChannelError says whether trying again can help; anything else can. */
+const asFailure = (err: unknown): never => {
+  if (err instanceof SendFailure) throw err;
+  if (err instanceof ChannelError) throw new SendFailure(err.message, err.retryable);
+  throw new SendFailure(err instanceof Error ? err.message : String(err), true);
+};
 
 @Injectable()
 export class NotifyService implements OnModuleInit, OnModuleDestroy {
@@ -134,6 +157,22 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return id;
   }
 
+  /** The email a message in the log becomes (read inside the row's transaction, sent after it: see attempt()). */
+  private async emailOf(tx: Tx, tenantId: string, m: { channel: Channel; recipient: string; subject: string | null; body: string; link: string | null; event: string }) {
+    const salon = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } })).name;
+    return mails.message(`notify:${m.event}`, m.recipient, salon, m.subject ?? salon, m.body, m.link, m.event === CAMPAIGN_EVENT ? openPixelFor(m.link) : null);
+  }
+
+  /**
+   * Sends an email (outside any transaction). Phase 18B: to a client, from the salon's own sender when it has one
+   * (falling back to the platform's when it fails; a send that may have arrived is a SenderError that isn't retried).
+   * The team's notices (new_booking…) stay on the platform's sender.
+   */
+  private async deliverEmail(tenantId: string, m: { id: string; event: string; clientId: string | null }, mail: Mail): Promise<void> {
+    if (clientFacing(m.event, m.clientId)) await this.mail.sendAsSalon(tenantId, mail, { idempotencyKey: `notify-${m.id}` }).catch(asFailure);
+    else await this.mail.send(mail).catch(asFailure);
+  }
+
   /** Where it goes and how: the salon's own channel, or the platform's sender. */
   private async send(
     tx: Tx,
@@ -146,16 +185,9 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       throw new SendFailure(err instanceof Error ? err.message : String(err), true);
     };
     switch (m.channel) {
-      case "email": {
-        const salon = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } })).name;
-        const mail = mails.message(`notify:${m.event}`, m.recipient, salon, m.subject ?? salon, m.body, m.link, m.event === CAMPAIGN_EVENT ? openPixelFor(m.link) : null);
-        // Phase 18B: to a client, from the salon's own sender when it has one (falling back to the platform's when it
-        // fails; a send that may have arrived is a SenderError that isn't retried). The team's notices (new_booking…)
-        // stay on the platform's sender.
-        if (clientFacing(m.event, m.clientId)) await this.mail.sendAsSalon(tenantId, mail, { idempotencyKey: `notify-${m.id}` }).catch(failed);
-        else await this.mail.send(mail).catch(failed);
-        return { providerId: null };
-      }
+      case "email":
+        // Sent outside the row's transaction (emailOf, then deliverEmail): see attempt().
+        throw new SendFailure("An email is sent through deliverEmail", false);
       case "sms": {
         // Phase 16: the plan's monthly text messages (packs add more).
         if (!(await planRoomNow(tx, tenantId, "sms")).ok) throw new SendFailure("Not sent: this month's text messages on the salon's plan are used up (Settings → Billing)", false);
@@ -241,18 +273,32 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   /**
    * One try at a message still waiting (or failed, when sent again by hand): under a row lock, so two workers never send
    * it twice. Returns what happened, or null when there was nothing to do.
+   *
+   * Texts and chat messages are sent inside the row's transaction (their providers answer within 10 seconds). An email
+   * is not (review of Phase 18B): a salon's SMTP server can be slow, and a send that outlived the transaction would
+   * leave the row queued to be sent again. So an email is claimed instead: the row is marked as being sent (status
+   * queued, provider_id "sending:<token>") and committed, the email goes with no transaction open, and what happened is
+   * recorded in a fresh one. A claimed row is never sent again: another job (or resume() after a restart) waits for
+   * the claim, and once it is older than SEND_LEASE_MS (the process stopped between sending and recording) the message
+   * ends failed as "may or may not have arrived", like an ambiguous delivery, and can be sent again by hand.
    */
   async attempt(tenantId: string, id: string, opts: { byHand?: boolean; once?: boolean } = {}): Promise<Outcome | null> {
     const byHand = opts.byHand ?? false;
-    const out = await withTenant(
+    const first = await withTenant(
       this.prisma,
       tenantId,
-      async (tx) => {
+      async (tx): Promise<{ done: Recorded } | { claim: Claim } | { wait: number } | null> => {
         const rows = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM notification_log WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid
             AND status = ${byHand ? "failed" : "queued"}::"MessageStatus" FOR UPDATE SKIP LOCKED`;
         if (!rows.length) return null;
         const m = await tx.notificationLog.findUniqueOrThrow({ where: { id } });
+        if (claimOf(m.providerId)) {
+          const age = Date.now() - m.updatedAt.getTime();
+          if (age < SEND_LEASE_MS) return { wait: SEND_LEASE_MS - age + 1_000 };
+          this.log.warn(`message ${id} (${m.event}) was being sent when it was last seen, with no outcome recorded: not sent again`);
+          return { done: await this.record(tx, tenantId, m, { status: "failed", error: UNRECORDED_SEND, providerId: null }, null, m.attempts) };
+        }
         const tries = m.attempts + 1;
         let o: Outcome;
         let retryIn: number | null = null;
@@ -297,6 +343,13 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
             held = true;
             retryIn = Math.max(0, gate.until.getTime() - Date.now());
             o = { status: "queued", error: gate.reason, providerId: null };
+          } else if (m.channel === "email") {
+            // Claimed and committed; sent after the transaction (see above). A row sent by hand leaves 'failed', so a
+            // second press of "send again" finds nothing to send.
+            const mail = await this.emailOf(tx, tenantId, m);
+            const token = `${SENDING}${randomUUID()}`;
+            await tx.notificationLog.update({ where: { id }, data: { status: "queued", providerId: token, attempts: tries, nextAttemptAt: null } });
+            return { claim: { token, mail, tries, release: gate.release, m } };
           } else {
             const r = await this.send(tx, tenantId, m).catch(async (err: unknown) => {
               await gate.release();
@@ -310,40 +363,17 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
           if (f.retryable && !opts.once && tries < MAX_TRIES) retryIn = RETRY_AFTER_MS[tries - 1] ?? null;
           o = { status: retryIn !== null ? "queued" : "failed", error: f.message.slice(0, 500), providerId: null };
         }
-        // Our "sent" save never moves a status Meta already reported (delivered / read) back, nor replaces a sent_at
-        // already set (the earlier one stays; Phase 15 review: Meta's webhook can beat this save).
-        const ahead = o.status === "sent" && (m.status === "delivered" || m.status === "read");
-        await tx.notificationLog.update({
-          where: { id },
-          data: {
-            status: ahead ? m.status : o.status,
-            error: o.error,
-            providerId: o.providerId,
-            attempts: held ? m.attempts : tries,
-            ...(o.status === "sent" ? { sentAt: m.sentAt ?? new Date() } : {}),
-            nextAttemptAt: retryIn !== null ? new Date(Date.now() + retryIn) : null,
-          },
-        });
-        // A campaign's recipient follows its message (review log #47).
-        const c = m.event === CAMPAIGN_EVENT ? campaignOfKey(m.dedupeKey) : null;
-        if (c)
-          await tx.campaignRecipient.updateMany({
-            where: { tenantId, campaignId: c.campaignId, clientId: c.clientId },
-            data: { status: o.status, ...(o.status === "sent" ? { sentAt: new Date() } : {}) },
-          });
-        // An Inbox reply's message follows its message in the log (review log #49).
-        const replyId = replyOfKey(m.dedupeKey);
-        const reply = replyId ? await tx.message.findFirst({ where: { tenantId, id: replyId }, select: { conversationId: true } }) : null;
-        // Forward only, as the webhook: a reply Meta already marked delivered / read keeps that tick.
-        if (reply) {
-          const cur = await tx.message.findFirst({ where: { tenantId, id: replyId! }, select: { status: true } });
-          const keep = o.status === "sent" && (cur?.status === "delivered" || cur?.status === "read");
-          await tx.message.update({ where: { id: replyId! }, data: { status: keep ? cur!.status : o.status, error: o.error, providerMessageId: o.providerId } });
-        }
-        return { o, retryIn, campaignId: c?.campaignId ?? null, conversationId: reply?.conversationId ?? null, m };
+        return { done: await this.record(tx, tenantId, m, o, retryIn, held ? m.attempts : tries) };
       },
       { timeout: 30_000 },
     );
+    if (!first) return null;
+    if ("wait" in first) {
+      // Another job is sending it now (or was, and stopped): asked again when its claim runs out.
+      await this.kick(tenantId, id, first.wait);
+      return null;
+    }
+    const out = "claim" in first ? await this.sendClaimed(tenantId, id, first.claim, opts) : first.done;
     if (!out) return null;
     if (out.retryIn !== null) await this.kick(tenantId, id, out.retryIn);
     this.realtime.toTenant(tenantId, "notifications.log", { id, status: out.o.status });
@@ -351,6 +381,73 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     if (out.conversationId) this.realtime.toTenant(tenantId, "inbox.message", { conversationId: out.conversationId });
     if (out.o.status === "failed") await this.failed({ tenantId, id, event: out.m.event, channel: out.m.channel, dedupeKey: out.m.dedupeKey });
     return out.o;
+  }
+
+  /** A claimed email: sent with no transaction open, then its outcome recorded in a fresh one (while the claim is still its). */
+  private async sendClaimed(tenantId: string, id: string, c: Claim, opts: { once?: boolean }): Promise<Recorded | null> {
+    let o: Outcome;
+    let retryIn: number | null = null;
+    try {
+      await this.deliverEmail(tenantId, c.m, c.mail);
+      o = { status: "sent", error: null, providerId: null };
+    } catch (err) {
+      await c.release();
+      const f = err instanceof SendFailure ? err : new SendFailure(String(err), true);
+      if (f.retryable && !opts.once && c.tries < MAX_TRIES) retryIn = RETRY_AFTER_MS[c.tries - 1] ?? null;
+      o = { status: retryIn !== null ? "queued" : "failed", error: f.message.slice(0, 500), providerId: null };
+    }
+    return withTenant(
+      this.prisma,
+      tenantId,
+      async (tx) => {
+        const rows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM notification_log WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND provider_id = ${c.token} FOR UPDATE`;
+        if (!rows.length) {
+          // Its claim ran out and was settled meanwhile (failed, "may or may not have arrived"): left as it is.
+          this.log.warn(`message ${id}: its outcome (${o.status}) came after its claim ran out; not recorded`);
+          return null;
+        }
+        const m = await tx.notificationLog.findUniqueOrThrow({ where: { id } });
+        return this.record(tx, tenantId, m, o, retryIn, c.tries);
+      },
+      { timeout: 30_000 },
+    );
+  }
+
+  /** Writes a try's outcome on its row (and on its campaign recipient or Inbox reply), inside the row's transaction. */
+  private async record(tx: Tx, tenantId: string, m: LogRow, o: Outcome, retryIn: number | null, attempts: number): Promise<Recorded> {
+    const id = m.id;
+    // Our "sent" save never moves a status Meta already reported (delivered / read) back, nor replaces a sent_at
+    // already set (the earlier one stays; Phase 15 review: Meta's webhook can beat this save).
+    const ahead = o.status === "sent" && (m.status === "delivered" || m.status === "read");
+    await tx.notificationLog.update({
+      where: { id },
+      data: {
+        status: ahead ? m.status : o.status,
+        error: o.error,
+        providerId: o.providerId,
+        attempts,
+        ...(o.status === "sent" ? { sentAt: m.sentAt ?? new Date() } : {}),
+        nextAttemptAt: retryIn !== null ? new Date(Date.now() + retryIn) : null,
+      },
+    });
+    // A campaign's recipient follows its message (review log #47).
+    const c = m.event === CAMPAIGN_EVENT ? campaignOfKey(m.dedupeKey) : null;
+    if (c)
+      await tx.campaignRecipient.updateMany({
+        where: { tenantId, campaignId: c.campaignId, clientId: c.clientId },
+        data: { status: o.status, ...(o.status === "sent" ? { sentAt: new Date() } : {}) },
+      });
+    // An Inbox reply's message follows its message in the log (review log #49).
+    const replyId = replyOfKey(m.dedupeKey);
+    const reply = replyId ? await tx.message.findFirst({ where: { tenantId, id: replyId }, select: { conversationId: true } }) : null;
+    // Forward only, as the webhook: a reply Meta already marked delivered / read keeps that tick.
+    if (reply) {
+      const cur = await tx.message.findFirst({ where: { tenantId, id: replyId! }, select: { status: true } });
+      const keep = o.status === "sent" && (cur?.status === "delivered" || cur?.status === "read");
+      await tx.message.update({ where: { id: replyId! }, data: { status: keep ? cur!.status : o.status, error: o.error, providerMessageId: o.providerId } });
+    }
+    return { o, retryIn, campaignId: c?.campaignId ?? null, conversationId: reply?.conversationId ?? null, m };
   }
 
   /** Called back (once committed) for every message that ends failed, e.g. the e-bill's email fallback (acceptance #17). */

@@ -111,13 +111,24 @@ export class ChannelsService {
     return cfg.provider === "twilio" ? { id: row.id, cfg, updatedAt: row.updatedAt } : null;
   }
 
-  /** Changes the salon's WhatsApp-through-Twilio settings (AI replies, Content templates), kept encrypted with its keys. */
+  /**
+   * Changes the salon's WhatsApp-through-Twilio settings (AI replies, Content templates), kept encrypted with its keys.
+   * Null when it isn't connected. The connected row is locked first (FOR UPDATE), so a disconnect or a new connect at
+   * the same moment either goes first (this then finds nothing connected) or waits for this change: the keys are never
+   * written back onto a row a disconnect let go, and two changes at once don't undo each other. The write itself is
+   * kept to a row still connected.
+   */
   async updateWaTwilio(tx: Tx, tenantId: string, change: (cfg: WaTwilioConfig) => WaTwilioConfig): Promise<WaTwilioConfig | null> {
+    await tx.$queryRaw`
+      SELECT id FROM channel_accounts WHERE tenant_id = ${tenantId}::uuid AND channel = 'whatsapp' AND status = 'connected' AND deleted_at IS NULL FOR UPDATE`;
     const cur = await this.waTwilio(tx, tenantId);
     if (!cur) return null;
     const cfg = change(structuredClone(cur.cfg));
-    await tx.channelAccount.update({ where: { id: cur.id }, data: { configEnc: encrypt(this.env.ENCRYPTION_KEY, JSON.stringify(cfg)) } });
-    return cfg;
+    const { count } = await tx.channelAccount.updateMany({
+      where: { tenantId, id: cur.id, status: "connected", deletedAt: null },
+      data: { configEnc: encrypt(this.env.ENCRYPTION_KEY, JSON.stringify(cfg)) },
+    });
+    return count === 1 ? cfg : null;
   }
 
   private describe(channel: OwnChannel, a: Awaited<ReturnType<ChannelsService["account"]>>) {
