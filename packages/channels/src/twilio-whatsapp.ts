@@ -14,17 +14,7 @@ function twilioFailure(status: number, json: unknown) {
   return new ChannelError(msgText, retryableStatus(status), p.code !== undefined ? String(p.code) : undefined);
 }
 
-/**
- * The account the keys open: GET /2010-04-01/Accounts/{Sid}.json (Account resource, "Fetch an Account resource",
- * twilio.com/docs/iam/api/account: sid, friendly_name, status active | suspended | closed). Wrong keys: Twilio answers
- * 401, a ChannelError that isn't retryable.
- */
-export async function twilioFetchAccount(fetchImpl: Fetch, acct: Pick<TwilioAccount, "accountSid" | "authToken">, base = "https://api.twilio.com"): Promise<{ sid: string; friendlyName: string | null; status: string }> {
-  const { status, json } = await call(fetchImpl, "Twilio", `${base}/2010-04-01/Accounts/${encodeURIComponent(acct.accountSid)}.json`, { method: "GET", headers: { authorization: basic(acct) } });
-  const p = (json ?? {}) as { sid?: string; friendly_name?: string | null; status?: string };
-  if (status >= 400 || !p.sid || !p.status) throw twilioFailure(status, json);
-  return { sid: p.sid, friendlyName: p.friendly_name ?? null, status: p.status };
-}
+// The account check (GET /2010-04-01/Accounts/{Sid}.json) is twilio.ts's twilioFetchAccount (Phase 18A), shared.
 
 /**
  * A Messaging Service of the account: GET https://messaging.twilio.com/v1/Services/{Sid} (Service resource, "Fetch a

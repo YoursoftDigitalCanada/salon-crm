@@ -25,6 +25,7 @@ import { mails } from "../mail/templates";
 import { SmsService } from "../sms/sms.service";
 import { type MarketingChannel, MarketingConsentService } from "./marketing-consent.service";
 import { planRoomNow } from "../billing/limits";
+import { MessagingRulesService } from "./rules.service";
 
 const QUEUE = "notifications";
 /** An Inbox reply's dedupe key in the log, and back (review log #49). */
@@ -83,6 +84,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     private readonly realtime: RealtimeService,
     private readonly consent: MarketingConsentService,
     private readonly wa: WhatsAppService,
+    private readonly rules: MessagingRulesService,
   ) {}
 
   onModuleInit() {
@@ -254,6 +256,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         const tries = m.attempts + 1;
         let o: Outcome;
         let retryIn: number | null = null;
+        let held = false;
         try {
           // Phase 16 review (item 12): a read-only or suspended salon sends nothing to its clients, decided by the
           // message's audience rather than its client id (a call link to a caller not on file yet has none). The team's
@@ -286,8 +289,21 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
             const c = await tx.client.findFirst({ where: { tenantId, id: m.clientId }, select: { marketingUnsubscribedAt: true } });
             if (c?.marketingUnsubscribedAt) throw new SendFailure("Not sent: The client unsubscribed", false);
           }
-          const r = await this.send(tx, tenantId, m);
-          o = { status: "sent", error: null, providerId: r.providerId };
+          // Phase 18F: the owner's messaging rules (the main switch, the SMS hours and limits; rules.service.ts).
+          const gate = await this.rules.gate(tx, tenantId, { ...m, toClient: clientFacing(m.event, m.clientId) });
+          if (gate.act === "skip") throw new SendFailure(gate.reason, false);
+          if (gate.act === "defer") {
+            // Waiting for the hours is not a try: it is decided again then.
+            held = true;
+            retryIn = Math.max(0, gate.until.getTime() - Date.now());
+            o = { status: "queued", error: gate.reason, providerId: null };
+          } else {
+            const r = await this.send(tx, tenantId, m).catch(async (err: unknown) => {
+              await gate.release();
+              throw err;
+            });
+            o = { status: "sent", error: null, providerId: r.providerId };
+          }
         } catch (err) {
           const f = err instanceof SendFailure ? err : new SendFailure(String(err), true);
           // By hand: one try now, then the automatic ones if they're left.
@@ -303,7 +319,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
             status: ahead ? m.status : o.status,
             error: o.error,
             providerId: o.providerId,
-            attempts: tries,
+            attempts: held ? m.attempts : tries,
             ...(o.status === "sent" ? { sentAt: m.sentAt ?? new Date() } : {}),
             nextAttemptAt: retryIn !== null ? new Date(Date.now() + retryIn) : null,
           },

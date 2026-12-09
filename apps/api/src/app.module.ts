@@ -140,6 +140,8 @@ import { WorkflowsService } from "./modules/messaging/workflows.service";
 import { TemplatesService } from "./modules/messaging/templates.service";
 import { EventsService } from "./modules/messaging/events.service";
 import { NotifyService } from "./modules/messaging/notify.service";
+import { MessagingRulesService } from "./modules/messaging/rules.service";
+import { MessagingRulesController } from "./modules/messaging/rules.controller";
 import { MarketingConsentService } from "./modules/messaging/marketing-consent.service";
 import { MarketingConsentController, UnsubscribeController } from "./modules/messaging/marketing-consent.controller";
 import { InventoryIoService } from "./modules/inventory/inventory-io.service";
@@ -246,6 +248,7 @@ export class AppModule {
         WaFlowHookController,
         DevWhatsAppController,
         MessagingController,
+        MessagingRulesController,
         TemplatesController,
         WorkflowsController,
         DevWorkflowsController,
@@ -377,6 +380,7 @@ export class AppModule {
         PayLinksService,
         EbillService,
         NotifyService,
+        MessagingRulesService,
         NotifyUserService,
         PushService,
         ChatService,

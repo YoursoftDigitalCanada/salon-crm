@@ -14,6 +14,7 @@ import { cx } from '../../lib/format'
 import { useMedia, useNow } from '../../lib/hooks'
 import { type Client, hueOf, type Page, useNav } from '../clients/data'
 import { Confirm } from '../settings/common'
+import AutomationOffBanner from '../../components/AutomationOffBanner'
 import '../../styles/pages/inbox.css'
 import './inbox.css'
 
@@ -168,6 +169,7 @@ export default function InboxPage({ param }: { param?: string }) {
           <Icon name="edit" size={17} /> {t('inbox.new')}
         </button>
       </PageHead>
+      <AutomationOffBanner />
       {list.error ? <Alert tone="error">{errorText(list.error)}</Alert> : null}
 
       <div className={cx('ib', narrow && openId && 'reading')}>
