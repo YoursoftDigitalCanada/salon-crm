@@ -112,7 +112,7 @@ Every webhook refuses an unsigned or wrongly signed request before doing anythin
 | Meta lead ads | `X-Hub-Signature-256`; leads/meta-leads.controller.ts | meta-leads.spec.ts |
 | Telegram, Viber, Twilio SMS | secret-token header, `X-Viber-Content-Signature`, `X-Twilio-Signature`; channels.controller.ts | channels.spec.ts |
 | Google Calendar push | channel token compared to its hash; gcal.controller.ts | gcal.spec.ts |
-| Voice: Twilio, Exotel, media streams | apps/voice/src/calls/signatures.ts, stream-tokens.ts | apps/voice/test/incoming-calls.spec.ts, media-streams.spec.ts |
+| Voice: Twilio, Exotel, media streams | apps/voice/src/calls/signatures.ts, stream-tokens.ts; Phase 18A: a number in a salon's own Twilio account is checked with that salon's Auth Token (channel_accounts, channel voice), every other number with the platform's (incoming-calls.ts, twilio-accounts.ts) | apps/voice/test/incoming-calls.spec.ts, media-streams.spec.ts, own-twilio.spec.ts |
 
 Accepted: Twilio and Meta signatures carry no timestamp, so there is no replay window (provider limit); handlers are
 idempotent on the provider's message id. To be confirmed: Exotel's check accepts three payload shapes and has no

@@ -17,6 +17,7 @@ import { type OutboundReason, pgErrorCode, PG, planUsage, type PrismaClient, typ
 import { CALL_REASON_TRIGGERS, callConsentOf, callReasonAllowed, isPromotionalCall, MARKETING_CALL_REASONS, OUTBOUND_RETRY_AFTER_MS, PROMOTIONAL_WORKFLOW_CALL_REASONS, OUTBOUND_STATUS_PATH, OUTBOUND_TWIML_PATH, outboundCallbackUrl, WORKFLOW_CALL_REASONS, type WorkflowCallReason, type WorkflowTrigger } from "@salon/shared";
 import type { WorkerEnv } from "../env";
 import { callingHours, hoursText, inCallingWindow, nextCallingStart } from "./calling-window";
+import { NO_PLATFORM_TWILIO, NO_SALON_TWILIO, type TwilioKeys, twilioKeysFor } from "./twilio-account";
 
 /** A call that has had no word from Twilio for this long no longer counts against the salon's concurrency. */
 export const STALE_DIALING_MS = 60 * 60_000;
@@ -39,7 +40,8 @@ export const promotionalLines = (concurrency: number) => Math.max(1, concurrency
 
 export interface DialDeps {
   prisma: PrismaClient;
-  env: Pick<WorkerEnv, "VOICE_PUBLIC_URL" | "TWILIO_ACCOUNT_SID" | "TWILIO_AUTH_TOKEN" | "TWILIO_MACHINE_DETECTION" | "TWILIO_MACHINE_DETECTION_TIMEOUT" | "VOICE_TENANT_CONCURRENCY">;
+  /** ENCRYPTION_KEY (Phase 18A): reads a salon's own Twilio account for the calls from its own numbers. */
+  env: Pick<WorkerEnv, "VOICE_PUBLIC_URL" | "TWILIO_ACCOUNT_SID" | "TWILIO_AUTH_TOKEN" | "TWILIO_MACHINE_DETECTION" | "TWILIO_MACHINE_DETECTION_TIMEOUT" | "VOICE_TENANT_CONCURRENCY" | "ENCRYPTION_KEY">;
   /** Twilio (CHANNELS_MODE=live) or a stand-in. */
   fetch: Fetch;
   now?: () => Date;
@@ -63,14 +65,18 @@ interface Placement {
   callId: string;
   from: string;
   to: string;
+  /** Phase 18A: the number is in the salon's own Twilio account (placed with its keys), else the platform's. */
+  ownAccount: boolean;
 }
 
 /** One run: first the calls stuck dialing (sweepStuck), then every salon with due calls, each up to its free lines. */
 export async function dialDue(d: DialDeps): Promise<DialResult> {
   const now = (d.now ?? (() => new Date()))();
   const result: DialResult = { dialled: 0, skipped: 0, rescheduled: 0, failed: 0, swept: 0 };
+  // Phase 18A: whose keys place a call (the salon's own Twilio for its own numbers, else the platform's), read once per run.
+  const keys = twilioKeysFor(d);
   try {
-    await sweepStuck(d, now, result);
+    await sweepStuck(d, now, result, keys);
   } catch (err) {
     d.log?.(`voice.dial sweep: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -78,7 +84,7 @@ export async function dialDue(d: DialDeps): Promise<DialResult> {
   for (const { tenant_id: tenantId } of tenants) {
     try {
       const placements = await claimForTenant(d, tenantId, now, result);
-      for (const p of placements) await place(d, p, now, result);
+      for (const p of placements) await place(d, p, now, result, keys);
     } catch (err) {
       d.log?.(`voice.dial ${tenantId}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -113,8 +119,9 @@ async function claimForTenant(d: DialDeps, tenantId: string, now: Date, result: 
     const salon = await salonOf(tx, tenantId);
     const number = await tx.phoneNumber.findFirst({
       where: { tenantId, deletedAt: null, status: "active", provider: "twilio", agent: { is: { deletedAt: null, status: "live" } } },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, e164: true, agentId: true },
+      // Phase 18A: the salon's own Twilio numbers first (its own account places its calls), then the oldest.
+      orderBy: [{ ownAccount: "desc" }, { createdAt: "asc" }],
+      select: { id: true, e164: true, agentId: true, ownAccount: true },
     });
     const placements: Placement[] = [];
     for (const o of due) {
@@ -166,7 +173,7 @@ async function claimForTenant(d: DialDeps, tenantId: string, now: Date, result: 
         data: { tenantId, agentId: number.agentId, phoneNumberId: number.id, direction: "outbound", fromE164: number.e164, toE164: o.client.phoneE164!, clientId: o.clientId, provider: "twilio", status: "ringing", startedAt: now },
       });
       await tx.outboundCall.update({ where: { id: o.id }, data: { callId: call.id } });
-      placements.push({ tenantId, outboundId: o.id, callId: call.id, from: number.e164, to: o.client.phoneE164! });
+      placements.push({ tenantId, outboundId: o.id, callId: call.id, from: number.e164, to: o.client.phoneE164!, ownAccount: number.ownAccount });
       slots--;
       if (promotional) promoSlots--;
     }
@@ -323,14 +330,16 @@ async function salonOf(tx: Tx, tenantId: string): Promise<{ zone: string; countr
  * row is left dialing for sweepStuck rather than requeued (a requeue could ring the client twice). Saving the CallSid
  * is outside the try: a database error there must not requeue a call Twilio placed.
  */
-async function place(d: DialDeps, p: Placement, now: Date, result: DialResult): Promise<void> {
+async function place(d: DialDeps, p: Placement, now: Date, result: DialResult, keys: KeysFor): Promise<void> {
   const url = (path: string) => outboundCallbackUrl(d.env.VOICE_PUBLIC_URL, path, p.tenantId, p.callId);
   let sid: string;
   try {
-    if (!d.env.TWILIO_ACCOUNT_SID || !d.env.TWILIO_AUTH_TOKEN) throw new ChannelError("Twilio isn't set up for calls (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)", false);
+    // Phase 18A: the account the number is in: the salon's own Twilio, or the platform's.
+    const acct = await keys(p.tenantId, p.ownAccount);
+    if (!acct) throw new ChannelError(p.ownAccount ? NO_SALON_TWILIO : NO_PLATFORM_TWILIO, false);
     const r = await twilioStartCall(
       d.fetch,
-      { accountSid: d.env.TWILIO_ACCOUNT_SID, authToken: d.env.TWILIO_AUTH_TOKEN },
+      acct,
       { to: p.to, from: p.from, url: url(OUTBOUND_TWIML_PATH), statusCallback: url(OUTBOUND_STATUS_PATH), machineDetection: d.env.TWILIO_MACHINE_DETECTION, machineDetectionTimeout: d.env.TWILIO_MACHINE_DETECTION_TIMEOUT },
     );
     sid = r.sid;
@@ -372,24 +381,28 @@ async function place(d: DialDeps, p: Placement, now: Date, result: DialResult): 
  * (twilioFetchCall) and settled as the status callback would have (incoming-calls.ts outboundStatus). Either way the
  * call row left ringing is closed. Salons come from app_outbound_stuck (ids only).
  */
-async function sweepStuck(d: DialDeps, now: Date, result: DialResult): Promise<void> {
+type KeysFor = (tenantId: string, ownAccount: boolean) => Promise<TwilioKeys | null>;
+
+async function sweepStuck(d: DialDeps, now: Date, result: DialResult, keys: KeysFor): Promise<void> {
   const noSidBefore = new Date(now.getTime() - NO_SID_STALE_MS);
   const sidBefore = new Date(now.getTime() - STALE_DIALING_MS);
   const liveBefore = new Date(now.getTime() - IN_PROGRESS_STALE_MS);
-  const acct = { accountSid: d.env.TWILIO_ACCOUNT_SID ?? "", authToken: d.env.TWILIO_AUTH_TOKEN ?? "" };
+  // Phase 18A: each call is read back from the account it was placed with (its number's: the salon's own or the
+  // platform's; the platform's as before, even when not set: Twilio refuses and the row is asked again next run).
+  const acctOf = async (tenantId: string, ownAccount: boolean) => (ownAccount ? keys(tenantId, true) : { accountSid: d.env.TWILIO_ACCOUNT_SID ?? "", authToken: d.env.TWILIO_AUTH_TOKEN ?? "" });
   const tenants = await d.prisma.$queryRaw<Array<{ tenant_id: string }>>`SELECT tenant_id FROM app_outbound_stuck(${noSidBefore}, ${liveBefore}, 500)`;
   for (const { tenant_id: tenantId } of tenants) {
     const { fetchLater, lookFor } = await withTenant(d.prisma, tenantId, async (tx) => {
       await lock(tx, tenantId);
       const rows = await tx.outboundCall.findMany({
         where: { tenantId, deletedAt: null, OR: [{ status: "dialing", claimedAt: { lt: noSidBefore } }, { status: "in_progress", updatedAt: { lt: liveBefore } }] },
-        select: { id: true, status: true, attempts: true, maxAttempts: true, claimedAt: true, callId: true, call: { select: { id: true, providerCallSid: true, toE164: true, fromE164: true } } },
+        select: { id: true, status: true, attempts: true, maxAttempts: true, claimedAt: true, callId: true, call: { select: { id: true, providerCallSid: true, toE164: true, fromE164: true, phoneNumber: { select: { ownAccount: true } } } } },
         take: PER_TENANT,
       });
       const fetchLater: Stuck[] = [];
       const lookFor: Array<Stuck & { to: string; from: string; since: Date }> = [];
       for (const o of rows) {
-        const base = { outboundId: o.id, callId: o.callId ?? "", attempts: o.attempts, maxAttempts: o.maxAttempts, from_: o.status as "dialing" | "in_progress" };
+        const base = { outboundId: o.id, callId: o.callId ?? "", attempts: o.attempts, maxAttempts: o.maxAttempts, from_: o.status as "dialing" | "in_progress", ownAccount: Boolean(o.call?.phoneNumber?.ownAccount) };
         const sid = o.call?.providerCallSid;
         if (sid) {
           if (o.status === "in_progress" || o.claimedAt! < sidBefore) fetchLater.push({ ...base, sid });
@@ -400,6 +413,8 @@ async function sweepStuck(d: DialDeps, now: Date, result: DialResult): Promise<v
     });
     for (const f of lookFor) {
       try {
+        const acct = await acctOf(tenantId, Boolean(f.ownAccount));
+        if (!acct) throw new Error(NO_SALON_TWILIO);
         const found = await twilioFindCalls(d.fetch, acct, { to: f.to, from: f.from, since: f.since });
         // Twilio did place it: the first of its calls not already ours under another row gets its CallSid kept, and
         // the row is settled from Twilio's status. None: it never went out.
@@ -426,6 +441,8 @@ async function sweepStuck(d: DialDeps, now: Date, result: DialResult): Promise<v
     }
     for (const f of fetchLater) {
       try {
+        const acct = await acctOf(tenantId, Boolean(f.ownAccount));
+        if (!acct) throw new Error(NO_SALON_TWILIO);
         const c = await twilioFetchCall(d.fetch, acct, f.sid);
         result.swept += await settle(d, tenantId, f, c.status, c.duration, now);
       } catch (err) {
@@ -446,6 +463,8 @@ interface Stuck {
   maxAttempts: number;
   /** The status the row is stuck in: settle only moves it from there. */
   from_: "dialing" | "in_progress";
+  /** Phase 18A: its number is in the salon's own Twilio account. */
+  ownAccount?: boolean;
 }
 
 /** A call Twilio has no record of: its call row closed, the row tried again (due now) or failed at its cap. */

@@ -109,7 +109,7 @@ describe("receptionist", () => {
   });
 
   describe("putting the caller through", () => {
-    const transferring = async (dial?: (sid: string, to: string) => Promise<void>, o: Partial<CallContext> = {}) => {
+    const transferring = async (dial?: (sid: string, to: string, ctx: CallContext) => Promise<void>, o: Partial<CallContext> = {}) => {
       const ai = new FakeRealtime([{ say: "Hello!" }, { tool: "transfer_call", args: { reason: "wants a stylist" } }, { say: "I'm putting you through now." }]);
       const runs: string[] = [];
       const defs = callToolDefinitions();
@@ -179,6 +179,19 @@ describe("receptionist", () => {
       }
       const { runs } = await transferring(undefined);
       expect(runs).toEqual([]);
+    });
+
+    it("Phase 18A: dials with the call's own Twilio account (the salon's, or the platform's), and not without one", async () => {
+      const salon = { accountSid: `AC${"a".repeat(32)}`, authToken: "b".repeat(32) };
+      const used: Array<CallContext["twilioAccount"]> = [];
+      const { c } = await transferring(async (_sid, _to, call) => void used.push(call.twilioAccount), { twilioAccount: salon });
+      expect(used).toEqual([salon]);
+      expect(c.ended[0]).toBe("transferred");
+      // The call's account isn't there (the salon's own account was disconnected, or no platform account): no transfer.
+      const none = await transferring(async () => void used.push(null), { twilioAccount: null });
+      expect(none.runs).toEqual([]);
+      expect(none.output[0]).toMatchObject({ success: false, message: expect.stringContaining("offer to take a message") });
+      expect(used).toHaveLength(1);
     });
 
     it("dials with Twilio's <Dial>", () => {

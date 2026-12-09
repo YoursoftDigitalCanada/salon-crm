@@ -40,6 +40,9 @@ model PhoneNumber {
   forwardTo   String?       @map("forward_to")
   status      String        @default("active")
   monthlyCost Decimal       @default(0) @map("monthly_cost") @db.Decimal(12, 2)
+  /// Phase 18A: in the salon's own Twilio account (added by the owner, checked there); false: the platform's account.
+  /// Says whose Auth Token signs the number's webhooks and whose keys place and transfer its calls.
+  ownAccount  Boolean       @default(false) @map("own_account")
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(3)

@@ -213,3 +213,62 @@ export async function twilioFindCalls(fetchImpl: Fetch, acct: Pick<TwilioAccount
       return { sid: c.sid!, status: c.status!, duration: d !== null && Number.isFinite(d) ? d : null, answeredBy: c.answered_by ?? null };
     });
 }
+
+/** A Twilio account as its Account resource gives it (status: active, suspended or closed). */
+export interface TwilioAccountInfo {
+  sid: string;
+  friendlyName: string | null;
+  status: string;
+}
+
+/** ChannelError.code when Twilio refused the keys (HTTP 401, Twilio's error 20003 "Authenticate"). */
+export const TWILIO_AUTH_FAILED = "auth_failed";
+
+const twilioFailure = (status: number, p: { message?: string; code?: number | string }) => {
+  const msgText = p.message ? (p.code ? `${p.message} (Twilio ${p.code})` : p.message) : `Twilio answered ${status}`;
+  return new ChannelError(msgText, retryableStatus(status), status === 401 ? TWILIO_AUTH_FAILED : p.code !== undefined ? String(p.code) : undefined);
+};
+
+/**
+ * Checks a salon's keys: GET /2010-04-01/Accounts/{Sid}.json with Basic auth (the SID and the Auth Token), Twilio's
+ * Account resource reference ("Fetch an Account resource", twilio.com/docs/iam/api/account: the answer carries sid,
+ * friendly_name and status, one of active, suspended or closed). Ours (Phase 18A: a salon's own Twilio for calls).
+ * Wrong or revoked keys are HTTP 401 (Twilio's error 20003): a ChannelError with code TWILIO_AUTH_FAILED, not retryable.
+ */
+export async function twilioFetchAccount(fetchImpl: Fetch, acct: Pick<TwilioAccount, "accountSid" | "authToken">, base = "https://api.twilio.com"): Promise<TwilioAccountInfo> {
+  const { status, json } = await call(fetchImpl, "Twilio", `${base}/2010-04-01/Accounts/${encodeURIComponent(acct.accountSid)}.json`, {
+    method: "GET",
+    headers: { authorization: `Basic ${Buffer.from(`${acct.accountSid}:${acct.authToken}`).toString("base64")}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  const p = (json ?? {}) as { sid?: string; friendly_name?: string | null; status?: string; message?: string; code?: number | string };
+  if (status >= 400 || !p.sid || !p.status) throw twilioFailure(status, p);
+  return { sid: p.sid, friendlyName: p.friendly_name ?? null, status: p.status };
+}
+
+/** One of an account's numbers, as its IncomingPhoneNumber resource gives it. */
+export interface TwilioIncomingNumber {
+  /** PN… */
+  sid: string;
+  phoneNumber: string;
+}
+
+/**
+ * Is this number in the account? GET /2010-04-01/Accounts/{AccountSid}/IncomingPhoneNumbers.json?PhoneNumber=…
+ * (Twilio's IncomingPhoneNumber resource reference, "Read multiple IncomingPhoneNumber resources",
+ * twilio.com/docs/phone-numbers/api/incomingphonenumber-resource: PhoneNumber filters the list, which comes under
+ * incoming_phone_numbers, each with its sid and phone_number in E.164). PhoneNumber also matches part of a number, so
+ * only an exact match counts. Null when the account doesn't have it.
+ */
+export async function twilioFindIncomingNumber(fetchImpl: Fetch, acct: Pick<TwilioAccount, "accountSid" | "authToken">, e164: string, base = "https://api.twilio.com"): Promise<TwilioIncomingNumber | null> {
+  const qs = new URLSearchParams({ PhoneNumber: e164, PageSize: "20" }).toString();
+  const { status, json } = await call(fetchImpl, "Twilio", `${base}/2010-04-01/Accounts/${encodeURIComponent(acct.accountSid)}/IncomingPhoneNumbers.json?${qs}`, {
+    method: "GET",
+    headers: { authorization: `Basic ${Buffer.from(`${acct.accountSid}:${acct.authToken}`).toString("base64")}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  const p = (json ?? {}) as { incoming_phone_numbers?: Array<{ sid?: string; phone_number?: string }>; message?: string; code?: number | string };
+  if (status >= 400 || !Array.isArray(p.incoming_phone_numbers)) throw twilioFailure(status, p);
+  const hit = p.incoming_phone_numbers.find((n) => n.sid && n.phone_number === e164);
+  return hit ? { sid: hit.sid!, phoneNumber: hit.phone_number! } : null;
+}

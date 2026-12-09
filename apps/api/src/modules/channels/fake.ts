@@ -90,7 +90,24 @@ export function fakeChannels(redis: Redis): Fetch {
       const auth = Buffer.from((init?.headers?.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
       if (/^0+$/.test(auth.split(":")[1] ?? ""))
         return answer(401, { code: 20003, message: "Authenticate", status: 401 });
+      // Phase 18A: the keys' check (the Account resource) and a number's (IncomingPhoneNumbers). Every number is in the
+      // account but one ending in 9999, which isn't, so that path can be tried too.
+      const own = /^\/2010-04-01\/Accounts\/([^/]+)\.json$/.exec(u.pathname);
+      if ((init?.method ?? "POST") === "GET" && own) return answer(200, { sid: decodeURIComponent(own[1]!), friendly_name: "Salon (test mode)", status: "active", type: "Full" });
+      if ((init?.method ?? "POST") === "GET" && u.pathname.endsWith("/IncomingPhoneNumbers.json")) {
+        const e164 = u.searchParams.get("PhoneNumber") ?? "";
+        const found = /^\+[1-9]\d{6,14}$/.test(e164) && !e164.endsWith("9999");
+        const pn = `PN${createHash("sha256").update(`${sid}:${e164}`).digest("hex").slice(0, 32)}`;
+        return answer(200, { incoming_phone_numbers: found ? [{ sid: pn, phone_number: e164, voice_url: null }] : [], page: 0, page_size: 20 });
+      }
       const body = Object.fromEntries(new URLSearchParams(init?.body ?? ""));
+      // Phase 18A: the owner's test call (Twilio's Call resource, as the worker's fakeTwilioCalls answers). A To ending
+      // in 9999 is refused as Twilio refuses a number it can't call (error 21211), so that path can be tried.
+      if (u.pathname.endsWith("/Calls.json")) {
+        if ((body.To ?? "").endsWith("9999")) return answer(400, { code: 21211, message: `The 'To' number ${body.To} is not a valid phone number.`, status: 400 });
+        await keep({ provider: "twilio", method: "Calls", account: sid, body });
+        return answer(201, { sid: `CA${randomUUID().replace(/-/g, "")}`, status: "queued" });
+      }
       await keep({ provider: "twilio", method: "Messages", account: sid, body });
       return answer(201, { sid: `SM${randomUUID().replace(/-/g, "")}`, status: "queued" });
     }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { e164Schema } from "./validation";
 
 /**
  * Messaging channels a salon connects itself (PLAN.md §2I "Per-tenant credentials", §5.9 channel_accounts, Phase 10).
@@ -59,6 +60,48 @@ export const channelConnectSchema = z
       if (!need.includes(k) && d[k] !== undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: `Not used with ${d.provider === "twilio" ? "Twilio" : "MSG91"}` });
   });
 export type ChannelConnectInput = z.infer<typeof channelConnectSchema>;
+
+/**
+ * PUT /channels/voice (Phase 18A): the salon's own Twilio account for AI phone calls, the same keys as for texts. Either
+ * the SID and Auth Token, or `reuseSms` to use the Twilio account the salon's texts already go through (the API copies
+ * its keys; the token never comes to the browser).
+ */
+export const voiceConnectSchema = z
+  .object({
+    reuseSms: z.literal(true).optional(),
+    accountSid: twilioFields.accountSid.optional(),
+    authToken: twilioFields.authToken.optional(),
+  })
+  .strict()
+  .superRefine((d, ctx) => {
+    if (d.reuseSms) {
+      for (const k of ["accountSid", "authToken"] as const)
+        if (d[k] !== undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: "Not used with your texting account" });
+      return;
+    }
+    for (const k of ["accountSid", "authToken"] as const) if (!d[k]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: "Required" });
+  });
+export type VoiceConnectInput = z.infer<typeof voiceConnectSchema>;
+
+/** POST /phone-numbers (Phase 18A): one of the salon's own Twilio numbers, and how it is answered (as PATCH takes it). */
+export const PHONE_NUMBER_MODES = ["ai_always", "after_hours", "overflow", "no_answer", "forward_only"] as const;
+export const phoneNumberAddSchema = z.object({
+  e164: e164Schema,
+  mode: z.enum(PHONE_NUMBER_MODES, { message: "Pick how calls are answered" }).optional(),
+  forwardTo: z
+    .union([e164Schema, z.literal("").transform(() => null)])
+    .nullable()
+    .optional(),
+  agentId: z.string().uuid("Pick a receptionist").nullable().optional(),
+});
+export type PhoneNumberAdd = z.infer<typeof phoneNumberAddSchema>;
+
+/** POST /channels/voice/test-call (Phase 18A): the AI receptionist rings this phone from one of the salon's own numbers. */
+export const voiceTestCallSchema = z.object({
+  to: e164Schema,
+  numberId: z.string().uuid("Pick one of your numbers"),
+});
+export type VoiceTestCall = z.infer<typeof voiceTestCallSchema>;
 
 /** POST /channels/sms/test: one text to this number. */
 export const channelTestSchema = z.object({
