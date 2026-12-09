@@ -276,7 +276,14 @@ describe("waitlist: answering an offer", () => {
       ann.id,
     ]);
     const late = await call(h, "POST", `/waitlist/${ann.id}/book`, { token: s.token });
-    expect([late.status, late.body.error.code]).toEqual([409, "OFFER_EXPIRED"]);
+    // Refused either way. If the background offer pass (started by the cancel) ran in between, it has already moved
+    // the run-out offer on, so the entry is no longer "offered" and the refusal says so instead.
+    if (late.body.error?.code === "INVALID_STATUS") {
+      const [row] = await q("SELECT status FROM waitlist WHERE id = $1", [ann.id]);
+      expect([late.status, row.status === "offered"]).toEqual([409, false]);
+    } else {
+      expect([late.status, late.body.error.code]).toEqual([409, "OFFER_EXPIRED"]);
+    }
     // the next pass (any change starts one) moves it on
     const ben = (
       await join(s, { clientId: await client(s, "Ben"), staffId: s.staff[0], timePref: "morning" })
