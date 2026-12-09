@@ -77,6 +77,9 @@ model Call {
   endedAt                DateTime?               @map("ended_at") @db.Timestamptz(3)
   durationS              Int?                    @map("duration_s")
   cost                   Decimal                 @default(0) @db.Decimal(12, 2)
+  /// Phase 18 review: on the salon's own Twilio account (its number's, when the call was made); false: the platform's.
+  /// Kept on the call so removing the number mid-call doesn't move its callbacks and read-backs to the platform's account.
+  ownAccount             Boolean                 @default(false) @map("own_account")
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt              DateTime?               @map("deleted_at") @db.Timestamptz(3)

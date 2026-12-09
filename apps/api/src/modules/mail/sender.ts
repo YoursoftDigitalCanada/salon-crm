@@ -2,11 +2,11 @@
 // as the platform sender uses it). Used by MailService to send as the salon, and by Settings → Channels to check the
 // keys when they are saved. Errors carry our own words, never a password, key or the server's full answer.
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
 import { ChannelError, type Fetch } from "@salon/channels";
 import type { SmtpSecurity } from "@salon/shared";
 import type { Redis } from "ioredis";
 import { createTransport } from "nodemailer";
+import { isPublicAddress } from "../../common/public-address";
 import { FAKE_BOX, FAKE_MAIL_DOWN, type FakeCall } from "../channels/fake";
 import type { Mail } from "./templates";
 
@@ -38,8 +38,10 @@ export class SenderError extends ChannelError {
   }
 }
 
-/** Short limits: a notification is sent inside a 30-second transaction (notify.service), and a slow server must not outlast it. */
+/** Each step's own limit (connecting, the greeting); the whole send has its deadline too (SMTP_SEND_DEADLINE_MS). */
 const TIMEOUT = 8_000;
+/** The whole send or check, from the name lookup to the last answer, unless the caller sets another (env SMTP_SEND_DEADLINE_MS). */
+export const SMTP_DEADLINE_MS = 20_000;
 
 /** `"Name" <address>`, the name quoted (the schema keeps quotes, angle brackets and line breaks out of it). */
 export function formatFrom(name: string, email: string): string {
@@ -57,21 +59,12 @@ export const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
 /* ---------------------------------------------------------------- SMTP */
 
-/** Loopback, private, link-local, CGNAT, multicast and reserved ranges: the salon's server must be on the internet. */
-export function isPrivateAddress(ip: string): boolean {
-  const v = isIP(ip);
-  if (v === 4) {
-    const [a = 0, b = 0] = ip.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
-  }
-  if (v === 6) {
-    const x = ip.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x);
-    if (mapped) return isPrivateAddress(mapped[1]!);
-    return x === "::" || x === "::1" || /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || /^ff/.test(x) || x.startsWith("64:ff9b:") || x.startsWith("2001:db8");
-  }
-  return true;
-}
+/**
+ * Not an address a server on the internet has: loopback, private, link-local, CGNAT, multicast, reserved and
+ * documentation ranges, and their IPv6 forms (IPv4-mapped and NAT64 judged by their IPv4 part; IPv4-compatible, 6to4
+ * and Teredo refused). The same list as the knowledge base's website fetch (common/public-address.ts).
+ */
+export const isPrivateAddress = (ip: string): boolean => !isPublicAddress(ip);
 
 /**
  * The server's address, looked up once and checked: a name that leads to this machine or a private network is refused
@@ -117,12 +110,17 @@ export function smtpError(err: unknown, cfg: { host: string; port: number }, dat
 
 type Smtp = Extract<EmailSenderConfig, { provider: "smtp" }>;
 
-/** Connect, sign in and (with a mail) send it; without one, sign in and quit (the check when saving). */
-async function liveSmtp(cfg: Smtp, mail: Mail | null, resolve: (host: string) => Promise<string> = publicAddress): Promise<void> {
-  const ip = await resolve(cfg.host);
+/**
+ * Connect, sign in and (with a mail) send it; without one, sign in and quit (the check when saving). Each step has its
+ * own timeout, and the whole of it (the name lookup included, which has none of its own) `deadlineMs`: past it the
+ * connection is closed and the send given up, as not sent before DATA went, else as "may or may not have arrived".
+ */
+async function liveSmtp(cfg: Smtp, mail: Mail | null, resolve: (host: string) => Promise<string> = publicAddress, deadlineMs = SMTP_DEADLINE_MS): Promise<void> {
   // nodemailer tells the logger every SMTP command it sends: once DATA has gone, a dropped connection leaves the
   // message's fate unknown. The logger sees nothing else and writes nothing (its AUTH lines are masked anyway).
   let dataSent = false;
+  let over = false;
+  let t: ReturnType<typeof createTransport> | null = null;
   const quiet = () => undefined;
   const logger = {
     debug: (entry: { tnx?: string } | undefined, msg?: unknown) => {
@@ -134,24 +132,27 @@ async function liveSmtp(cfg: Smtp, mail: Mail | null, resolve: (host: string) =>
     error: quiet,
     fatal: quiet,
   };
-  const t = createTransport({
-    host: ip,
-    port: cfg.port,
-    secure: cfg.security === "tls",
-    requireTLS: cfg.security === "starttls",
-    servername: cfg.host,
-    tls: { servername: cfg.host, minVersion: "TLSv1.2" },
-    auth: { user: cfg.user, pass: cfg.password },
-    connectionTimeout: TIMEOUT,
-    greetingTimeout: TIMEOUT,
-    socketTimeout: 12_000,
-    dnsTimeout: 5_000,
-    logger,
-    transactionLog: true,
-    disableFileAccess: true,
-    disableUrlAccess: true,
-  });
-  try {
+  const where = `${cfg.host}:${cfg.port}`;
+  const work = (async () => {
+    const ip = await resolve(cfg.host);
+    if (over) return;
+    t = createTransport({
+      host: ip,
+      port: cfg.port,
+      secure: cfg.security === "tls",
+      requireTLS: cfg.security === "starttls",
+      servername: cfg.host,
+      tls: { servername: cfg.host, minVersion: "TLSv1.2" },
+      auth: { user: cfg.user, pass: cfg.password },
+      connectionTimeout: TIMEOUT,
+      greetingTimeout: TIMEOUT,
+      socketTimeout: 12_000,
+      dnsTimeout: 5_000,
+      logger,
+      transactionLog: true,
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    });
     if (!mail) await t.verify();
     else
       await t.sendMail({
@@ -163,10 +164,27 @@ async function liveSmtp(cfg: Smtp, mail: Mail | null, resolve: (host: string) =>
         text: mail.text,
         attachments: mail.attachments?.map((a) => ({ filename: a.filename, content: a.content, encoding: "base64" })),
       });
+  })();
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      over = true;
+      reject(
+        dataSent
+          ? new SenderError(`${where} took too long to confirm the message; it may or may not have arrived.`, "ambiguous")
+          : new SenderError(`${where} didn't answer in time. Check the server name, port and security setting.`, "unreachable"),
+      );
+    }, deadlineMs);
+  });
+  // Given up at the deadline: what the abandoned send does after that is of no interest.
+  work.catch(() => undefined);
+  try {
+    await Promise.race([work, deadline]);
   } catch (err) {
     throw smtpError(err, cfg, dataSent);
   } finally {
-    t.close();
+    clearTimeout(timer);
+    (t as ReturnType<typeof createTransport> | null)?.close();
   }
 }
 
@@ -288,9 +306,12 @@ export interface SenderTransport {
   send(cfg: EmailSenderConfig, mail: Mail, idempotencyKey?: string): Promise<void>;
 }
 
-/** `resolve` (tests only) replaces the public-address lookup, to reach a stand-in server on this machine. */
-export function senderTransport(o: { fake: boolean; redis: Redis; fetch: Fetch; resolve?: (host: string) => Promise<string> }): SenderTransport {
-  const smtp = (cfg: Smtp, mail: Mail | null) => (o.fake ? fakeSmtp(o.redis, cfg, mail) : liveSmtp(cfg, mail, o.resolve));
+/**
+ * `resolve` (tests only) replaces the public-address lookup, to reach a stand-in server on this machine. `deadlineMs`:
+ * the most one SMTP send or check may take in all (SMTP_DEADLINE_MS by default).
+ */
+export function senderTransport(o: { fake: boolean; redis: Redis; fetch: Fetch; resolve?: (host: string) => Promise<string>; deadlineMs?: number }): SenderTransport {
+  const smtp = (cfg: Smtp, mail: Mail | null) => (o.fake ? fakeSmtp(o.redis, cfg, mail) : liveSmtp(cfg, mail, o.resolve, o.deadlineMs));
   return {
     async check(cfg) {
       if (cfg.provider === "smtp") {

@@ -92,6 +92,8 @@ describe("connecting a salon's email sender", () => {
     const s = await salon();
     const from = `a-${unique()}@salon.test`;
     const field = async (body: unknown) => {
+      // 13 saves on one salon: past the 10-an-hour limit on PUT /channels/email (rate-limit.guard.ts, phase18-review-fixes.spec.ts).
+      await h.redis.del(`bf:rl-email-sender:${s.tenantId}`);
       const r = await connect(s, body);
       expect(r.status).toBe(400);
       return r.body.error.fields as Record<string, string[]>;

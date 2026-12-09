@@ -34,6 +34,11 @@ The address is the TCP peer unless the peer is a trusted proxy: loopback and pri
 | Platform admin | 300 per admin / min; impersonation 20 / hour | [admin.guard.ts](apps/api/src/modules/admin/admin.guard.ts) | apps/api/test/admin.spec.ts |
 | Custom-domain checks, TLS ask | 20 per salon / 10 min; 600 per address / min | domains.service.ts | apps/api/test/domains.spec.ts |
 | Test WhatsApp through Twilio (Phase 18E) | 10 per salon / hour | `wa-twilio-test` in rate-limit.guard.ts | apps/api/test/phase18-whatsapp-twilio.spec.ts |
+| Salon email sender: save (`PUT /channels/email`, signs in to the SMTP server or checks the Resend key) | 10 per salon / hour | `email-sender` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| Salon email sender: test email (`POST /channels/email/test`) | 10 per salon / hour | `email-sender-test` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| Own Twilio for calls: save (`PUT /channels/voice`, checks the keys with Twilio) | 10 per salon / hour | `voice-account` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| WhatsApp through Twilio: connect (`PUT /whatsapp/twilio`, checks the keys with Twilio) | 10 per salon / hour | `wa-twilio-connect` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| WhatsApp with the salon's own Meta app: connect (`POST /whatsapp/own-app`, checks the token with Meta) | 10 per salon / hour | `wa-own-app` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
 | **Inbound webhooks** (new) | 6000 / min per address, route and salon/channel in the path, and 12000 / min per address and route whatever the path says (so rotating the salon id doesn't give a fresh bucket); both to be confirmed | [rate-limit.guard.ts](apps/api/src/common/rate-limit.guard.ts) | security-pass.spec.ts |
 | **Voice: a call is ringing** (new) | 600 per address (IPv6 /64) per provider / min, before the signature check (to be confirmed) | apps/voice/src/calls/incoming-call.controller.ts | apps/voice/test/flood-cap.spec.ts |
 | **Booking page reads** (new) | 600 per address / min, one counter for the salon page, availability and its published reviews (reviews at this cap: to be confirmed); a review link's page keeps 60 / 10 min | rate-limit.guard.ts, reviews.service.ts | security-pass.spec.ts |

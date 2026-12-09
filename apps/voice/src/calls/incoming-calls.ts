@@ -244,8 +244,9 @@ export class IncomingCalls {
   /** Phase 18A: the salon whose own Twilio account a call is on (its number's), or null for the platform's account. */
   private async callOnOwnAccount(tenantId: string, callId: string): Promise<string | null> {
     if (!UUID.test(tenantId) || !UUID.test(callId)) return null;
-    const c = await withTenant(this.d.prisma, tenantId, (tx) => tx.call.findFirst({ where: { id: callId }, select: { phoneNumber: { select: { ownAccount: true } } } }));
-    return c?.phoneNumber?.ownAccount ? tenantId : null;
+    // Kept on the call when it was made (Phase 18 review): its number may have been removed since.
+    const c = await withTenant(this.d.prisma, tenantId, (tx) => tx.call.findFirst({ where: { id: callId }, select: { ownAccount: true } }));
+    return c?.ownAccount ? tenantId : null;
   }
 
   /** Phase 18A: the account a Twilio call is on (to put it through), or null. */
@@ -290,6 +291,8 @@ export class IncomingCalls {
           tenantId,
           agentId: agent?.id ?? null,
           phoneNumberId: number.id,
+          // Whose Twilio account it is on, for its callbacks and transfers (even if the number is removed meanwhile).
+          ownAccount: number.ownAccount,
           direction: "inbound",
           fromE164: caller,
           toE164: called,

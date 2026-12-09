@@ -2,7 +2,7 @@
 // errors are worded and classed (sent or not, so the platform can stand in without sending a message twice).
 import { createServer, type Server, type Socket } from "node:net";
 import type { Redis } from "ioredis";
-import { type EmailSenderConfig, formatFrom, SenderError, senderTransport, smtpError } from "../src/modules/mail/sender";
+import { type EmailSenderConfig, formatFrom, isPrivateAddress, SenderError, senderTransport, smtpError } from "../src/modules/mail/sender";
 
 const cfg = (port: number, over: Partial<Extract<EmailSenderConfig, { provider: "smtp" }>> = {}): EmailSenderConfig => ({
   channel: "email",
@@ -92,5 +92,89 @@ describe("From header", () => {
     expect(formatFrom("Studio Nova", "a@salon.test")).toBe('"Studio Nova" <a@salon.test>');
     expect(formatFrom('Nova"\r\nBcc: x@y.z <z>', "a@salon.test")).toBe('"Nova Bcc: x@y.z z" <a@salon.test>');
     expect(formatFrom("", "a@salon.test")).toBe("a@salon.test");
+  });
+});
+
+describe("Phase 18 review: one deadline for the whole SMTP send", () => {
+  const quick = (deadlineMs: number, resolve: (host: string) => Promise<string> = async () => "127.0.0.1") =>
+    senderTransport({ fake: false, redis: null as unknown as Redis, fetch: () => Promise.reject(new Error("no network")), resolve, deadlineMs });
+  const mail = { kind: "t", to: "a@example.org", subject: "Hi", html: "<p>hi</p>", text: "hi" };
+  // The stand-ins speak plain SMTP (no TLS).
+  const plain = (port: number) => cfg(port, { security: "none" as unknown as "tls" });
+
+  it("a name lookup that never answers is given up at the deadline: not sent", async () => {
+    const started = Date.now();
+    const err = await quick(1000, () => new Promise<string>(() => undefined))
+      .send(cfg(25), mail)
+      .catch((e: unknown) => e);
+    expect(Date.now() - started).toBeLessThan(2500);
+    expect(err).toMatchObject({ kind: "unreachable", delivery: "not_sent" });
+  });
+
+  it("a server slow at every step (each under its own timeout, tens of seconds in all) is given up at the deadline, before the message: not sent", async () => {
+    const { port, srv } = await server((s) => {
+      const later = (line: string) => setTimeout(() => !s.destroyed && s.write(line), 2_500);
+      later("220 slow ESMTP\r\n");
+      s.on("data", () => later("250 ok\r\n"));
+      s.on("error", () => undefined);
+    });
+    const started = Date.now();
+    const err = await quick(1000)
+      .send(plain(port), mail)
+      .catch((e: unknown) => e);
+    expect(Date.now() - started).toBeLessThan(2500);
+    expect(err).toMatchObject({ kind: "unreachable", delivery: "not_sent" });
+    await close(srv);
+  });
+
+  it("a server that never confirms the message once handed over: given up at the deadline as 'may or may not have arrived'", async () => {
+    const { port, srv } = await server((s) => {
+      s.write("220 stand-in ESMTP\r\n");
+      let data = false;
+      s.on("data", (d) => {
+        const line = d.toString();
+        if (data) return; // the message itself, and then nothing
+        if (/^EHLO/i.test(line)) s.write("250-stand-in\r\n250 AUTH PLAIN\r\n");
+        else if (/^AUTH/i.test(line)) s.write("235 ok\r\n");
+        else if (/^DATA/i.test(line)) {
+          data = true;
+          s.write("354 go on\r\n");
+        } else s.write("250 ok\r\n");
+      });
+      s.on("error", () => undefined);
+    });
+    const started = Date.now();
+    const err = await quick(1000)
+      .send(plain(port), mail)
+      .catch((e: unknown) => e);
+    expect(Date.now() - started).toBeLessThan(2500);
+    expect(err).toBeInstanceOf(SenderError);
+    expect(err).toMatchObject({ kind: "ambiguous", delivery: "unknown" });
+    await close(srv);
+  });
+});
+
+describe("Phase 18 review: the SMTP server's address (the same list as the website fetch)", () => {
+  it("refuses IPv4 written inside IPv6 (compatible, 6to4, Teredo), the discard prefix, and the IETF and documentation IPv4 ranges", () => {
+    for (const ip of [
+      "::7f00:1", // IPv4-compatible ::127.0.0.1
+      "::808:808", // IPv4-compatible, even of a public address
+      "::127.0.0.1",
+      "2002:c0a8:101::1", // 6to4 (192.168.1.1)
+      "2002:808:808::1", // 6to4 of a public address: refused all the same
+      "2001:0:4136:e378:8000:63bf:3fff:fdd2", // Teredo
+      "2001::1",
+      "100::1", // discard
+      "100::ffff:1",
+      "192.0.0.8", // IETF protocol assignments
+      "192.0.2.10", // TEST-NET-1
+      "198.51.100.1",
+      "203.0.113.9",
+      "::ffff:192.0.2.1",
+      "64:ff9b::a00:1", // NAT64 of 10.0.0.1
+      "not-an-ip",
+    ])
+      expect([ip, isPrivateAddress(ip)]).toEqual([ip, true]);
+    for (const ip of ["8.8.8.8", "142.250.72.14", "192.0.1.1", "2607:f8b0:4005:80b::200e", "::ffff:8.8.8.8", "64:ff9b::808:808"]) expect([ip, isPrivateAddress(ip)]).toEqual([ip, false]);
   });
 });

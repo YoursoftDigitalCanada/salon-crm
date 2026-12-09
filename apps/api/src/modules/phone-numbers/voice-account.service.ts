@@ -249,7 +249,7 @@ export class VoiceAccountService {
       a.tenantId,
       async (tx) => {
         const c = await tx.call.create({
-          data: { tenantId: a.tenantId, agentId: prep.agentId, phoneNumberId: prep.numberId, direction: "outbound", fromE164: prep.from, toE164: d.to, provider: "twilio", status: "ringing", startedAt: new Date() },
+          data: { tenantId: a.tenantId, agentId: prep.agentId, phoneNumberId: prep.numberId, ownAccount: true, direction: "outbound", fromE164: prep.from, toE164: d.to, provider: "twilio", status: "ringing", startedAt: new Date() },
           select: { id: true },
         });
         await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: "voice.test_call", entity: "call", entityId: c.id, ip: a.ip, diff: { from: prep.from, to: d.to } });

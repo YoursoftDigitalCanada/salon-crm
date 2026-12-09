@@ -109,11 +109,57 @@ describe("voice.dial with the salon's own Twilio", () => {
     const s = await salon("sweep", [{ e164: own, own: true }], true);
     const id = await queue(s);
     const sid = `CA${"e".repeat(32)}`;
-    const call = await admin.call.create({ data: { tenantId: s.tenantId, agentId: s.agentId, phoneNumberId: s.numberIds[own]!, direction: "outbound", fromE164: own, toE164: "+14165550100", provider: "twilio", providerCallSid: sid, status: "ringing", startedAt: NOW } });
+    // The account is kept on the call when it is placed (calls.own_account, Phase 18 review), as the dialler does.
+    const call = await admin.call.create({ data: { tenantId: s.tenantId, agentId: s.agentId, phoneNumberId: s.numberIds[own]!, ownAccount: true, direction: "outbound", fromE164: own, toE164: "+14165550100", provider: "twilio", providerCallSid: sid, status: "ringing", startedAt: NOW } });
     await admin.outboundCall.update({ where: { id }, data: { status: "dialing", attempts: 1, callId: call.id, claimedAt: new Date(NOW.getTime() - STALE_DIALING_MS - 60_000) } });
     await dialDue(deps());
     const read = requests.filter((q) => q.method === "GET" && q.url.includes(sid));
     expect(read.map((q) => [q.url, q.auth])).toEqual([[`https://api.twilio.com/2010-04-01/Accounts/${OWN.accountSid}/Calls/${sid}.json`, auth(OWN)]]);
     expect(await row(id)).toMatchObject({ status: "completed" });
+  });
+
+  it("Phase 18 review: a placed call keeps its account on the call; the number removed mid-call, the sweep still reads it back from the salon's account", async () => {
+    const own = num(8);
+    const s = await salon("removed", [{ e164: own, own: true }], true);
+    const id = await queue(s);
+    await dialDue(deps());
+    const placed = await row(id);
+    expect(placed).toMatchObject({ status: "dialing", call: { fromE164: own, phoneNumberId: s.numberIds[own], ownAccount: true } });
+    const sid = placed.call!.providerCallSid!;
+    // The owner removes the number while the call is going (the row is deleted; the call's phone_number_id goes NULL).
+    await admin.phoneNumber.delete({ where: { id: s.numberIds[own]! } });
+    expect((await row(id)).call).toMatchObject({ phoneNumberId: null, ownAccount: true });
+    await admin.outboundCall.update({ where: { id }, data: { claimedAt: new Date(NOW.getTime() - STALE_DIALING_MS - 60_000) } });
+    requests = [];
+    await dialDue(deps());
+    const read = requests.filter((q) => q.method === "GET" && q.url.includes(sid));
+    expect(read.map((q) => [q.url, q.auth])).toEqual([[`https://api.twilio.com/2010-04-01/Accounts/${OWN.accountSid}/Calls/${sid}.json`, auth(OWN)]]);
+    expect(await row(id)).toMatchObject({ status: "completed" });
+    expect(requests.filter((q) => q.auth === auth(PLATFORM))).toEqual([]);
+  });
+
+  it("Phase 18 review: an unplaced call (no CallSid) on a removed own number is looked for in the salon's account, never re-dialled on the platform's", async () => {
+    const own = num(9);
+    const s = await salon("lookfor", [{ e164: own, own: true }], true);
+    const id = await queue(s);
+    const call = await admin.call.create({ data: { tenantId: s.tenantId, agentId: s.agentId, phoneNumberId: s.numberIds[own]!, ownAccount: true, direction: "outbound", fromE164: own, toE164: "+14165550100", provider: "twilio", status: "ringing", startedAt: NOW } });
+    await admin.outboundCall.update({ where: { id }, data: { status: "dialing", attempts: 1, callId: call.id, claimedAt: new Date(NOW.getTime() - STALE_DIALING_MS - 60_000) } });
+    await admin.phoneNumber.delete({ where: { id: s.numberIds[own]! } });
+    await dialDue(deps());
+    const looked = requests.filter((q) => q.method === "GET" && q.url.includes("/Calls.json"));
+    expect(looked.length).toBeGreaterThan(0);
+    for (const q of looked) {
+      expect(q.url.startsWith(`https://api.twilio.com/2010-04-01/Accounts/${OWN.accountSid}/Calls.json`)).toBe(true);
+      expect(q.auth).toBe(auth(OWN));
+    }
+    expect(requests.filter((q) => q.auth === auth(PLATFORM))).toEqual([]);
+  });
+
+  it("Phase 18 review: a call from a platform number is kept on the platform's account", async () => {
+    const plat = num(10);
+    const s = await salon("platkeep", [{ e164: plat, own: false }], true);
+    const id = await queue(s);
+    await dialDue(deps());
+    expect(await row(id)).toMatchObject({ status: "dialing", call: { fromE164: plat, ownAccount: false } });
   });
 });

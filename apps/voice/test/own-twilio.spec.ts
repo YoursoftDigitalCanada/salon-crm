@@ -163,6 +163,43 @@ describe("the call's stream and callbacks use the call's account", () => {
     ok.s.close();
   });
 
+  it("Phase 18 review: the number removed mid-call, the call keeps the salon's account (its callbacks, stream and transfers)", async () => {
+    const D = { accountSid: `AC${hex("d")}`, authToken: hex("4") };
+    const e164 = num(6);
+    const td = await salon("d", [e164], [], D);
+    const CallSid = sid();
+    const params = { CallSid, From: "+14165550126", To: e164, Direction: "inbound" };
+    const res = await app.inject({ method: "POST", url: "/api/v1/twilio/incoming", headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": twilioSignature(D.authToken, INCOMING, params) }, payload: new URLSearchParams(params).toString() });
+    const url = streamUrl(res.body)!;
+    const c = await admin.call.findFirstOrThrow({ where: { providerCallSid: CallSid } });
+    // Kept on the call when it came in.
+    expect(c).toMatchObject({ tenantId: td, phoneNumberId: numberIds[e164], ownAccount: true });
+    // The owner removes the number (the row is deleted; the call's phone_number_id goes NULL).
+    await admin.phoneNumber.delete({ where: { id: numberIds[e164]! } });
+    expect(await admin.call.findUniqueOrThrow({ where: { id: c.id } })).toMatchObject({ phoneNumberId: null, ownAccount: true });
+    // The stream: signed with the salon's token; the AI gets the salon's keys (for a transfer).
+    expect(await stream(url, PLATFORM.authToken).opened).toBe(403);
+    const ok = stream(url, D.authToken);
+    expect(await ok.opened).toBe("open");
+    ok.s.send(JSON.stringify({ event: "start", start: { streamSid: "MZ20", callSid: CallSid } }));
+    await until(() => started.some((x) => x.providerCallSid === CallSid));
+    expect(started.find((x) => x.providerCallSid === CallSid)!.twilioAccount).toEqual(D);
+    ok.s.close();
+    // A callback naming the call is still checked with the salon's token, never the platform's.
+    const path = `/api/v1/twilio/dial-result?tenant=${td}&call=${c.id}`;
+    const cb = { CallSid, DialCallStatus: "busy" };
+    const post = (token: string) =>
+      app.inject({ method: "POST", url: path, headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": twilioSignature(token, `${PUBLIC}${path}`, cb) }, payload: new URLSearchParams(cb).toString() });
+    expect((await post(PLATFORM.authToken)).statusCode).toBe(403);
+    expect((await post(D.authToken)).statusCode).not.toBe(403);
+  });
+
+  it("Phase 18 review: a call to a platform number is kept on the platform's account", async () => {
+    const CallSid = sid();
+    expect((await ring(N.aPlatform, PLATFORM.authToken, { CallSid })).statusCode).toBe(200);
+    expect(await admin.call.findFirstOrThrow({ where: { providerCallSid: CallSid } })).toMatchObject({ ownAccount: false });
+  });
+
   it("a platform number's call is put through with the platform's keys", async () => {
     const CallSid = sid();
     const params = { CallSid, From: "+14165550125", To: N.aPlatform, Direction: "inbound" };
@@ -179,7 +216,8 @@ describe("the call's stream and callbacks use the call's account", () => {
 
   it("status callbacks of an outbound call: the account of the call's number, named by the URL's salon and call", async () => {
     const mk = async (tenantId: string, e164: string) =>
-      (await admin.call.create({ data: { tenantId, phoneNumberId: numberIds[e164]!, direction: "outbound", fromE164: e164, toE164: "+14165550199", provider: "twilio", status: "ringing" } })).id;
+      // The account is kept on the call when it is made (calls.own_account, Phase 18 review), as the dialler does.
+      (await admin.call.create({ data: { tenantId, phoneNumberId: numberIds[e164]!, ownAccount: (await admin.phoneNumber.findUniqueOrThrow({ where: { id: numberIds[e164]! } })).ownAccount, direction: "outbound", fromE164: e164, toE164: "+14165550199", provider: "twilio", status: "ringing" } })).id;
     const post = (tenantId: string, callId: string, token: string) => {
       const path = `/api/v1/twilio/outbound-status?tenant=${tenantId}&call=${callId}`;
       const params = { CallSid: sid(), CallStatus: "ringing" };
@@ -210,7 +248,7 @@ describe("the owner's test call (placed by the API from the salon's own number)"
     app.inject({ method: "POST", url: path, headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": twilioSignature(token, `${PUBLIC}${path}`, params) }, payload: new URLSearchParams(params).toString() });
 
   it("answered: the AI receptionist starts on a stream signed by the salon's account; never with another account's signature", async () => {
-    const callId = (await admin.call.create({ data: { tenantId: t.a, agentId: (await admin.phoneNumber.findUniqueOrThrow({ where: { id: numberIds[N.aOwn]! } })).agentId, phoneNumberId: numberIds[N.aOwn]!, direction: "outbound", fromE164: N.aOwn, toE164: "+14165550142", provider: "twilio", status: "ringing" } })).id;
+    const callId = (await admin.call.create({ data: { tenantId: t.a, agentId: (await admin.phoneNumber.findUniqueOrThrow({ where: { id: numberIds[N.aOwn]! } })).agentId, phoneNumberId: numberIds[N.aOwn]!, ownAccount: true, direction: "outbound", fromE164: N.aOwn, toE164: "+14165550142", provider: "twilio", status: "ringing" } })).id;
     const path = `/api/v1/twilio/test-call?tenant=${t.a}&call=${callId}`;
     const CallSid = sid();
     expect((await signedPost(path, { CallSid }, PLATFORM.authToken)).statusCode).toBe(403);
@@ -230,7 +268,7 @@ describe("the owner's test call (placed by the API from the salon's own number)"
 
   it("a call with an outbound row (a client's) is not a test call: hung up", async () => {
     const client = await admin.client.create({ data: { tenantId: t.a, firstName: "Test", phoneE164: "+14165550143" } });
-    const c = await admin.call.create({ data: { tenantId: t.a, phoneNumberId: numberIds[N.aOwn]!, direction: "outbound", fromE164: N.aOwn, toE164: "+14165550143", provider: "twilio", status: "ringing" } });
+    const c = await admin.call.create({ data: { tenantId: t.a, phoneNumberId: numberIds[N.aOwn]!, ownAccount: true, direction: "outbound", fromE164: N.aOwn, toE164: "+14165550143", provider: "twilio", status: "ringing" } });
     await admin.outboundCall.create({ data: { tenantId: t.a, clientId: client.id, reason: "REMINDER", scheduledAt: new Date(), status: "dialing", callId: c.id } });
     const r = await signedPost(`/api/v1/twilio/test-call?tenant=${t.a}&call=${c.id}`, { CallSid: sid() }, A.authToken);
     expect(r.statusCode).toBe(200);

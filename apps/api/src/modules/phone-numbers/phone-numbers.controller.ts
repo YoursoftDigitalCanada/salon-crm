@@ -37,6 +37,8 @@ export const phoneNumberUpdateSchema = z
 export type PhoneNumberUpdate = z.infer<typeof phoneNumberUpdateSchema>;
 
 const id = new ParseUUIDPipe();
+/** A call on a number still holds it this long after its last change at most (as the dialler's sweep: IN_PROGRESS_STALE_MS). */
+const CALL_IN_USE_MS = 4 * 60 * 60_000;
 const select = {
   id: true,
   e164: true,
@@ -216,6 +218,14 @@ export class PhoneNumbersController {
         const n = await tx.phoneNumber.findFirst({ where: { tenantId: t.tenantId, id: nid, deletedAt: null }, select: { id: true, e164: true, ownAccount: true } });
         if (!n) throw new NotFoundException({ code: "NOT_FOUND", message: "Phone number not found" });
         if (!n.ownAccount) throw new BadRequestException({ code: "NUMBER_NOT_OWN", message: "This number was set up for the salon by support: ask them to remove it." });
+        // Phase 18 review: not while a call on it is going (ringing, being dialled or in progress): wait for it to end. A
+        // call keeps its own account (calls.own_account) either way; a row stuck longer than the dialler's sweep waits
+        // (IN_PROGRESS_STALE_MS in apps/worker/src/voice/dial.ts) doesn't hold the number.
+        const since = new Date(Date.now() - CALL_IN_USE_MS);
+        const busy =
+          (await tx.call.count({ where: { tenantId: t.tenantId, phoneNumberId: n.id, deletedAt: null, status: { in: ["queued", "ringing", "in_progress"] }, updatedAt: { gt: since } } })) +
+          (await tx.outboundCall.count({ where: { tenantId: t.tenantId, deletedAt: null, status: { in: ["dialing", "in_progress"] }, updatedAt: { gt: since }, call: { is: { phoneNumberId: n.id } } } }));
+        if (busy > 0) throw new ConflictException({ code: "VOICE_NUMBER_IN_USE", message: "A call on this number is still going. Remove it once the call has ended." });
         await tx.phoneNumber.delete({ where: { id: n.id } });
         await this.audit.write(tx, { tenantId: t.tenantId, userId: t.userId, action: "phone_number.remove", entity: "phone_number", entityId: n.id, ip: t.ip, diff: { e164: n.e164, ownAccount: true } });
         return { removed: true };
