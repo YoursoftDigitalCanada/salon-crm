@@ -1246,6 +1246,37 @@ model FaqEntry faq_entries tenant file=voice
   answer text
   is_active bool default=true
 
+model KnowledgeUpload knowledge_uploads tenant nosoft file=voice
+  file_name text
+  kind text
+  size_bytes int
+  storage_key text
+  status Enum:JobStatus default=queued
+  error text?
+  text text?
+  chars int default=0
+
+model WebsiteSource website_sources tenant nosoft file=voice
+  url text
+  site_url text?
+  status Enum:JobStatus default=queued
+  error text?
+  pages_found int default=0
+  limited text?
+  imported_at ts?
+  @@unique([tenantId])
+
+model WebsitePage website_pages tenant nosoft file=voice
+  website_id uuid -> WebsiteSource cascade
+  url text
+  title text
+  text text
+  @@index([websiteId])
+
+model KnowledgeNote knowledge_notes tenant file=voice
+  title text
+  body text
+
 model MemoryFact memory_facts tenant file=voice
   client_id uuid -> Client cascade
   fact text

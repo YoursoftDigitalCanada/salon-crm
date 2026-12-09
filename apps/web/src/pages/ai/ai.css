@@ -71,3 +71,41 @@
   flex-wrap: wrap;
   gap: 8px 18px;
 }
+/* Phase 18D: the owner's own knowledge sources. */
+.ai-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 18px;
+  margin: 0 0 12px;
+  border: 1.5px dashed var(--line-2);
+  border-radius: 14px;
+  color: var(--muted);
+}
+.ai-drop.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ai-drop small {
+  flex-basis: 100%;
+}
+.ai-progress {
+  width: 90px;
+}
+.ai-site-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+.ai-site-form .field {
+  flex: 1;
+  margin: 0;
+}
+.ai-note-body {
+  white-space: pre-wrap;
+}
+.ai-note-form {
+  padding: 12px 0;
+}

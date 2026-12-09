@@ -32,6 +32,7 @@ import { ENV, PRISMA, REDIS } from "../../infra/infra.module";
 import { ChunkingService, estimateTokenCount } from "./chunking";
 import { crmDocuments, type SourceDoc } from "./crm-source";
 import { EMBEDDING_DIMENSIONS, embeddingModel, type EmbeddingProvider, embeddingProvider, EmbeddingUnavailableError } from "./embeddings";
+import { isOwnerKey, liveOwnerKeys, ownerDocuments } from "./owner-source";
 
 /** The knowledge base a salon's CRM fills (one per salon, made on the first sync). */
 export const CRM_KNOWLEDGE_BASE = "Services, hours and policies (from the CRM)";
@@ -123,8 +124,12 @@ export class KnowledgeService {
 
   private async syncNow(tenantId: string): Promise<SyncResult> {
     const model = embeddingModel(this.env);
-    const docs = await crmDocuments(this.prisma, this.env, tenantId);
-    const plan: Planned[] = docs.map((doc) => ({
+    // The CRM's documents, then what the owner added (uploaded documents, website pages, notes; Phase 18D).
+    const docs = [
+      ...(await crmDocuments(this.prisma, this.env, tenantId)),
+      ...(await ownerDocuments(this.prisma, tenantId)),
+    ];
+    const planned: Planned[] = docs.map((doc) => ({
       doc,
       chunks:
         doc.sourceType === "faq"
@@ -134,7 +139,7 @@ export class KnowledgeService {
 
     // What the salon already has a vector for (with this model); only the rest is embedded.
     const known = await withTenant(this.prisma, tenantId, (tx) => this.vectorsByText(tx, tenantId, model));
-    const missing = [...new Set(plan.flatMap((p) => p.chunks.map((c) => c.text)))].filter((t) => !known.has(t));
+    const missing = [...new Set(planned.flatMap((p) => p.chunks.map((c) => c.text)))].filter((t) => !known.has(t));
     const fresh = new Map<string, string>();
     for (let i = 0; i < missing.length; i += EMBEDDING_BATCH_SIZE) {
       const batch = missing.slice(i, i + EMBEDDING_BATCH_SIZE);
@@ -151,6 +156,9 @@ export class KnowledgeService {
       tenantId,
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tenantId}::text || 'knowledge', 0))`;
+        // An upload, website page or note removed while this sync was embedding stays removed (Phase 18D).
+        const live = await liveOwnerKeys(tx, tenantId);
+        const plan = planned.filter((p) => !isOwnerKey(p.doc.key) || live.has(p.doc.key));
         let kb = await tx.knowledgeBase.findFirst({ where: { tenantId, name: CRM_KNOWLEDGE_BASE, deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true } });
         kb ??= await tx.knowledgeBase.create({ data: { tenantId, name: CRM_KNOWLEDGE_BASE }, select: { id: true } });
         const existing = await tx.knowledgeDocument.findMany({

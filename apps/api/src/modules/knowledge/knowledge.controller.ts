@@ -23,10 +23,13 @@ import { KnowledgeSyncQueue } from "./knowledge-sync";
 /** How long the request waits for the sync (under a 30 s request limit); past it, 202 and the sync goes on. */
 export const SYNC_WAIT_MS = 20_000;
 
-/** Where a document came from, by its key (crm-source.ts): salon, branch, service, policies or faq. */
+/** Where a document came from, by its key (crm-source.ts, owner-source.ts): salon, branch, service, policies, faq, upload, website or note. */
 export function sourceOf(key: string | null): string {
   if (!key) return "other";
   if (key.startsWith("faq:")) return "faq";
+  if (key.startsWith("upload:")) return "upload";
+  if (key.startsWith("web:")) return "website";
+  if (key.startsWith("note:")) return "note";
   const kind = key.split(":")[1] ?? "";
   return ["salon", "branch", "service", "policies"].includes(kind) ? kind : "other";
 }
