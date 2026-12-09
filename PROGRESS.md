@@ -19,6 +19,7 @@ Your request (2026-12-09): "give this option in crm bussiness owner will configu
   - `email-sender.spec.ts` and `whatsapp-own-app.spec.ts`: the rate-limit counter is reset between their many bad-shape saves (the new 10/h limit); assertions unchanged.
   - Voice and worker `own-twilio.spec.ts`: hand-made call rows set `ownAccount`, as the real code now does.
   - `e2e/phase-18/own-email.spec.ts`: the "no line breaks in From name" step types a tab, because a single-line text box drops typed line breaks itself (the same rule refuses both).
+  - `phase17-b-edges.spec.ts`: before comparing a salon's rows (export and purge), it now also waits until no knowledge sync of that salon is queued or running. Notes and documents (18D) made the background rebuild longer than the old half-second quiet check; the comparisons are unchanged.
   - `e2e/support/session.ts`: optional `E2E_API` / `E2E_WEB` to run one spec on other ports; defaults unchanged.
 - Flaky once in the full run, not Phase 18 code: `auth.spec.ts` two-step sign-in (a code crossing a 30 s boundary); passed 31/31 three times alone.
 - Mocked until go-live (local stand-ins, `CHANNELS_MODE=fake` / `AI_MODE=fake`): each salon's Twilio, Meta app, SMTP/Resend and website fetch in tests; nothing to buy, the salon pastes its own keys.
