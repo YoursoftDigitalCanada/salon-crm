@@ -56,6 +56,12 @@ test("connect Twilio for calls, add a number, test call, remove, disconnect", as
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await page.getByTestId("voice-number").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("dialog")).toContainText(`Remove ${number}?`);
+  // The test call is still ringing (the stand-in Twilio never hangs up), so the number can't go yet (review fix).
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("A call on this number is still going");
+  await expect(page.getByTestId("voice-number")).toHaveCount(1);
+  // Twilio reports the call over (what its status callback records); now it can be removed.
+  await sql("UPDATE calls SET status = 'completed', updated_at = now() WHERE tenant_id = $1 AND phone_number_id = (SELECT id FROM phone_numbers WHERE tenant_id = $1 AND e164 = $2)", [owner.tenantId, number]);
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("voice-number")).toHaveCount(0);
   await page.getByTestId("channel-voice").getByRole("button", { name: "Disconnect" }).click();

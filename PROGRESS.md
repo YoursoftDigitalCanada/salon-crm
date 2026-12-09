@@ -20,6 +20,7 @@ Your request (2026-12-09): "give this option in crm bussiness owner will configu
   - Voice and worker `own-twilio.spec.ts`: hand-made call rows set `ownAccount`, as the real code now does.
   - `e2e/phase-18/own-email.spec.ts`: the "no line breaks in From name" step types a tab, because a single-line text box drops typed line breaks itself (the same rule refuses both).
   - `phase17-b-edges.spec.ts`: before comparing a salon's rows (export and purge), it now also waits until no knowledge sync of that salon is queued or running. Notes and documents (18D) made the background rebuild longer than the old half-second quiet check; the comparisons are unchanged.
+  - `e2e/phase-18/own-twilio.spec.ts`: removing the number right after the test call is now refused ("A call on this number is still going", a review fix); the spec checks that refusal, marks the call completed as Twilio's status callback would, then removes it.
   - `e2e/support/session.ts`: optional `E2E_API` / `E2E_WEB` to run one spec on other ports; defaults unchanged.
 - Flaky once in the full run, not Phase 18 code: `auth.spec.ts` two-step sign-in (a code crossing a 30 s boundary); passed 31/31 three times alone.
 - **Your decision (2026-12-09): "Keep salon name".** Emails sent from the platform address show the salon's name as the sender (e.g. "Glow Studio <no-reply@zodo.ca>").
