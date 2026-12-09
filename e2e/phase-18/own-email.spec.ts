@@ -28,9 +28,10 @@ test("connect an SMTP sender, test it, see it fail and recover, try Resend, disc
   await form.getByRole("button", { name: "Connect Email sender" }).click();
   await expect(form.getByRole("alert")).toHaveText("The mail server refused the user name or password (535).");
 
-  // A line break in the name is caught on its field.
+  // A control character in the name is caught on its field. (A single-line text box drops typed line breaks itself, so a
+  // tab stands in: the same rule refuses both, since these values end up in mail headers.)
   await form.getByLabel("Password").fill("a-good-password");
-  await form.getByLabel("From name").fill("Studio\nNova");
+  await form.getByLabel("From name").fill("Studio\tNova");
   await form.getByRole("button", { name: "Connect Email sender" }).click();
   await expect(form.getByText("No line breaks")).toBeVisible();
   await form.getByLabel("From name").fill("Studio Nova");
