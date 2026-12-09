@@ -268,6 +268,7 @@ enum WaConnectedVia {
   embedded_signup
   manual
   platform
+  own_app
 }
 
 enum AgentKind {

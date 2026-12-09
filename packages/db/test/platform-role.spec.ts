@@ -97,6 +97,7 @@ describe("app_platform role", () => {
       ["integrations", "config_enc"],
       ["wa_accounts", "access_token_enc"],
       ["wa_accounts", "flow_key_enc"],
+      ["wa_accounts", "own_app_enc"],
       ["staff", "gcal_refresh_token_enc"],
       ["staff", "ics_token_hash"],
       ["staff", "gcal_channel_token_hash"],
