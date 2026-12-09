@@ -7,7 +7,7 @@ import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth
 import { Card, CardHead, Chip, Icon, Segmented } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm, PanelPending } from './common'
-import WhatsAppCard from './WhatsAppCard'
+import WhatsAppChannel from './WhatsAppTwilioCard'
 import '../../styles/pages/settings-salon.css'
 
 interface Channel {
@@ -60,7 +60,7 @@ export default function ChannelsPanel() {
   return (
     <>
       {q.data.fake ? <Alert>{t('settings.channels.fake')}</Alert> : null}
-      <WhatsAppCard />
+      <WhatsAppChannel />
       {q.data.data.map((c, i) => (
         <Card key={c.channel} className="st-card" d={120 + i * 60}>
           <CardHead title={t(`settings.channels.${c.channel}.title`)} sub={t(`settings.channels.${c.channel}.sub`)} />

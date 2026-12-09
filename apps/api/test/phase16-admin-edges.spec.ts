@@ -564,6 +564,11 @@ describe("impersonation", () => {
       ["PUT", "/channels/telegram", {}],
       ["DELETE", "/channels/telegram"],
       ["POST", "/channels/sms/test", {}],
+      // Phase 18E: WhatsApp through the salon's Twilio account.
+      ["PUT", "/whatsapp/twilio", {}],
+      ["DELETE", "/whatsapp/twilio"],
+      ["PUT", "/whatsapp/twilio/content", {}],
+      ["POST", "/whatsapp/twilio/test", {}],
     ];
     try {
       const got: Array<[string, string, number, string | undefined]> = [];

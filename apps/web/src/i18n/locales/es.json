@@ -856,6 +856,44 @@
           "offboard": "Para desconectar este número, abre la app WhatsApp Business: Ajustes → Cuenta → Business Platform → Desconectar.",
           "ended": "Tu número se desconectó en la app WhatsApp Business ({{reason}}). Vuelve a conectarlo para usarlo aquí.",
           "endedNoReason": "Tu número se desconectó en la app WhatsApp Business. Vuelve a conectarlo para usarlo aquí."
+        },
+        "provider": {
+          "title": "Proveedor de WhatsApp",
+          "sub": "Envía y recibe WhatsApp a través de Meta (tu propio número) o de tu propia cuenta de Twilio. Uno a la vez.",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "WhatsApp va por Meta. Para cambiar a Twilio, primero desconecta el número de abajo.",
+          "locked_twilio": "WhatsApp va por tu cuenta de Twilio. Para cambiar a Meta, primero desconecta Twilio abajo."
+        },
+        "twilio": {
+          "title": "WhatsApp a través de Twilio",
+          "sub": "Tu cuenta de Twilio y su remitente de WhatsApp: recordatorios, mensajes de reserva y la bandeja de entrada.",
+          "connect": "Conectar WhatsApp de Twilio",
+          "replace": "Cambiar claves o remitente",
+          "metaFirst": "WhatsApp va por Meta ahora. Primero desconecta ese número.",
+          "how": "En Twilio, habilita un número para WhatsApp (o usa un servicio de mensajería con un remitente de WhatsApp). Pega el Account SID y el Auth Token de Twilio Console → Account info.",
+          "reuse": "Usar la cuenta de Twilio que ya usan tus SMS",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "Remitente de WhatsApp (número o SID del servicio de mensajería)",
+          "unsupported": "No disponible con Twilio: el catálogo de Meta, WhatsApp Flows y el menú «Hola», compartir un número con la app WhatsApp Business, el gestor de plantillas de Meta, las campañas de WhatsApp y los informes de costos de Meta. Usa Meta para eso.",
+          "disconnectBody": "Los mensajes de WhatsApp dejan de salir por Twilio. Los ya enviados siguen en el registro y la bandeja de entrada.",
+          "test": "Enviar WhatsApp de prueba",
+          "testSent": "WhatsApp de prueba enviado a {{to}}.",
+          "testHint": "WhatsApp solo lo entrega si este número escribió a tu remitente en las últimas 24 horas (o se unió a tu sandbox de Twilio).",
+          "inbound": "Webhook de mensajes entrantes y avisos de estado",
+          "inboundHint": "En Twilio, pega esto en «Webhook URL for incoming messages» y «Status callback URL» de tu remitente de WhatsApp (HTTP POST).",
+          "content": {
+            "title": "Plantillas Content",
+            "how": "Fuera de las 24 horas tras el último mensaje de un cliente, WhatsApp solo entrega plantillas aprobadas. Para cada mensaje, pega el Content SID (HX…) del Content Template Builder de Twilio y escribe las palabras que llenan {{1}}, {{2}}… en orden, separadas por comas. Sin plantilla, ese mensaje sale por SMS.",
+            "invalid": "Revisa los Content SID y las palabras.",
+            "event": "Mensaje",
+            "sid": "Content SID",
+            "variables": "Palabras para {{1}}, {{2}}…",
+            "sidFor": "Content SID de {{name}}",
+            "variablesFor": "Palabras de {{name}}",
+            "save": "Guardar plantillas"
+          }
         }
       }
     },
@@ -2879,7 +2917,8 @@
       "rules": "Una palabra para rellenar no puede empezar ni terminar el mensaje, y dos no pueden ir juntas. Hasta 1024 caracteres.",
       "buttons": "Botones de respuesta",
       "deleteTitle": "¿Eliminar la plantilla de WhatsApp de {{name}}?",
-      "deleteBody": "También se elimina en Meta. Su nombre no se puede reutilizar durante 30 días, así que la nueva lleva el número siguiente."
+      "deleteBody": "También se elimina en Meta. Su nombre no se puede reutilizar durante 30 días, así que la nueva lleva el número siguiente.",
+      "viaTwilio": "Tu salón envía WhatsApp a través de Twilio: asigna cada mensaje a una plantilla Content de Twilio en Ajustes → Canales."
     }
   },
   "workflows": {

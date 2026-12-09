@@ -13,9 +13,9 @@
 import { randomInt } from "node:crypto";
 import { waDailyLimit } from "@salon/domain";
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
-import { ChannelError } from "@salon/channels";
-import { type PrismaClient, tenantByWaPhoneId, tenantsByWabaId, withTenant } from "@salon/db";
-import type { WaAccountView, WaAppSync, WaSignupInput } from "@salon/shared";
+import { ChannelError, isTwilioMediaUrl, type TwilioBytesFetch, twilioDownloadMedia } from "@salon/channels";
+import { type PrismaClient, tenantByWaPhoneId, tenantsByWabaId, type Tx, withTenant } from "@salon/db";
+import type { WaAccountView, WaAppSync, WaProvider, WaSignupInput } from "@salon/shared";
 import {
   GRAPH_VERSION,
   type MetaApp,
@@ -47,8 +47,9 @@ import { decrypt, encrypt } from "../../common/crypto";
 import { RealtimeService } from "../../common/realtime.service";
 import type { Env } from "../../env";
 import { ENV, PRISMA, REDIS } from "../../infra/infra.module";
-import { ChannelsService } from "../channels/channels.service";
+import { ChannelsService, type WaTwilioConfig } from "../channels/channels.service";
 import { FAKE_WA, type FakeWaSignup } from "../channels/fake";
+import { lockWaProvider, waConnection } from "./wa-provider";
 
 /** What `access_token_enc` holds, encrypted: the business token and the number's two-step PIN. */
 export interface WaSecrets {
@@ -159,6 +160,8 @@ export class WhatsAppService {
   async connect(a: TenantAuth, d: WaSignupInput): Promise<WaAccountView> {
     const app = this.app;
     if (!app) throw new BadRequestException({ code: "WA_NOT_SET_UP", message: "WhatsApp isn't set up on this server yet." });
+    // Phase 18E: one WhatsApp provider per salon; switching from Twilio is explicit (disconnect it first).
+    await withTenant(this.prisma, a.tenantId, (tx) => this.refuseOtherProvider(tx, a.tenantId, "meta"), { userId: a.userId });
     const f = this.channels.fetch;
     let token: string;
     try {
@@ -188,6 +191,8 @@ export class WhatsAppService {
         this.prisma,
         a.tenantId,
         async (tx) => {
+          // Phase 18E: checked again under the salon's provider lock (a Twilio connect may have landed meanwhile).
+          await this.refuseOtherProvider(tx, a.tenantId, "meta");
           const now = new Date();
           // One WhatsApp number per salon: any other one is let go (kept, soft-deleted, so its messages still name it).
           await tx.waAccount.updateMany({
@@ -385,8 +390,52 @@ export class WhatsAppService {
     return { id: row.id, wabaId: row.wabaId, phoneNumberId: row.phoneNumberId, displayNumber: row.displayNumber, accessToken: s.token };
   }
 
+  /* ---------------- Phase 18E: Meta or Twilio, through one helper ---------------- */
+
+  /** Does the salon have WhatsApp, and through whom (wa-provider.ts waConnection). */
+  connection(tenantId: string) {
+    return withTenant(this.prisma, tenantId, (tx) => waConnection(tx, tenantId));
+  }
+
+  /**
+   * One WhatsApp provider per salon (Phase 18E): connecting `want` is refused while the other is connected. Holds the
+   * salon's provider lock for the rest of the transaction.
+   */
+  async refuseOtherProvider(tx: Tx, tenantId: string, want: WaProvider) {
+    await lockWaProvider(tx, tenantId);
+    const c = await waConnection(tx, tenantId);
+    if (c && c.provider !== want)
+      throw new ConflictException({
+        code: "WA_PROVIDER_ACTIVE",
+        message: c.provider === "twilio" ? "WhatsApp goes through Twilio now. Disconnect Twilio first to connect a number through Meta." : "WhatsApp goes through Meta now. Disconnect that number first to send WhatsApp through Twilio.",
+      });
+  }
+
+  /**
+   * The salon's WhatsApp sender with its keys, whichever the provider: Meta's number (as account()) or the Twilio
+   * account and sender. Null: WhatsApp isn't connected.
+   */
+  async sender(tenantId: string): Promise<({ provider: "meta" } & NonNullable<Awaited<ReturnType<WhatsAppService["account"]>>>) | { provider: "twilio"; id: string; cfg: WaTwilioConfig } | null> {
+    const c = await this.connection(tenantId);
+    if (c?.provider === "meta") {
+      const acct = await this.account(tenantId);
+      return acct ? { provider: "meta", ...acct } : null;
+    }
+    if (c?.provider === "twilio") {
+      const tw = await withTenant(this.prisma, tenantId, (tx) => this.channels.waTwilio(tx, tenantId));
+      return tw ? { provider: "twilio", id: tw.id, cfg: tw.cfg } : null;
+    }
+    return null;
+  }
+
   /** A file a client sent the salon's number (a voice note, review log #63): its bytes and type, at most 16 MB. */
   async downloadMedia(tenantId: string, mediaId: string) {
+    // Phase 18E: through Twilio, the media id is the message's media URL, fetched with the account's keys (basic auth).
+    if (isTwilioMediaUrl(mediaId)) {
+      const tw = await withTenant(this.prisma, tenantId, (tx) => this.channels.waTwilio(tx, tenantId));
+      if (!tw) throw new Error("WhatsApp through Twilio isn't connected");
+      return twilioDownloadMedia(this.channels.fetchBytes as TwilioBytesFetch, tw.cfg, mediaId);
+    }
     const acct = await this.account(tenantId);
     if (!acct) throw new Error("WhatsApp isn't connected");
     return waDownloadMedia(this.channels.fetchBytes, acct.accessToken, mediaId, { phoneNumberId: acct.phoneNumberId });

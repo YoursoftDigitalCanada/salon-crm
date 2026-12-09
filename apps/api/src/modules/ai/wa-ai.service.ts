@@ -23,6 +23,8 @@ import { InboxService } from "../messaging/inbox.service";
 import { NotifyUserService } from "../notify-user/notify-user.service";
 import { PublicService } from "../public/public.service";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
+import { ChannelsService } from "../channels/channels.service";
+import { waConnection } from "../whatsapp/wa-provider";
 import { type Page, SalonPorts } from "./salon-port";
 import { fakeOpenAi, fakeTranscribe, liveAiFetch, liveTranscribeFetch } from "./fake";
 import { BOT_PAUSE_MS, setPause } from "./pause";
@@ -49,6 +51,7 @@ export class WaAiService {
     private readonly realtime: RealtimeService,
     private readonly wa: WhatsAppService,
     private readonly notifier: NotifyUserService,
+    private readonly channels: ChannelsService,
   ) {}
 
   /** Whether the platform can run the bot at all (fake mode, or OpenAI's key set). */
@@ -58,8 +61,22 @@ export class WaAiService {
 
   /** GET /whatsapp/ai */
   async view(a: TenantAuth): Promise<WaAiView> {
-    const acct = await withTenant(this.prisma, a.tenantId, (tx) => tx.waAccount.findFirst({ where: { tenantId: a.tenantId, deletedAt: null, status: "connected" }, select: { aiReplies: true } }), { userId: a.userId });
+    const acct = await withTenant(this.prisma, a.tenantId, (tx) => this.aiState(tx, a.tenantId), { userId: a.userId });
     return { available: this.available, connected: Boolean(acct), enabled: Boolean(acct?.aiReplies) };
+  }
+
+  /** The salon's WhatsApp (Meta's number or its Twilio sender, Phase 18E) and whether AI replies are on there; null: none. */
+  private async aiState(tx: Tx, tenantId: string): Promise<{ provider: "meta" | "twilio"; id: string; aiReplies: boolean } | null> {
+    const c = await waConnection(tx, tenantId);
+    if (c?.provider === "meta") {
+      const row = await tx.waAccount.findUniqueOrThrow({ where: { id: c.id }, select: { aiReplies: true } });
+      return { ...c, aiReplies: row.aiReplies };
+    }
+    if (c?.provider === "twilio") {
+      const tw = await this.channels.waTwilio(tx, tenantId);
+      return tw ? { ...c, aiReplies: tw.cfg.aiReplies === true } : null;
+    }
+    return null;
   }
 
   /** PUT /whatsapp/ai: on or off for the connected number. */
@@ -69,11 +86,12 @@ export class WaAiService {
       this.prisma,
       a.tenantId,
       async (tx) => {
-        const acct = await tx.waAccount.findFirst({ where: { tenantId: a.tenantId, deletedAt: null, status: "connected" }, select: { id: true, aiReplies: true } });
+        const acct = await this.aiState(tx, a.tenantId);
         if (!acct) throw new ConflictException({ code: "WHATSAPP_NOT_CONNECTED", message: "Connect WhatsApp first" });
         if (acct.aiReplies === enabled) return;
-        await tx.waAccount.update({ where: { id: acct.id }, data: { aiReplies: enabled } });
-        await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: enabled ? "whatsapp.ai_on" : "whatsapp.ai_off", entity: "wa_account", entityId: acct.id, ip: a.ip });
+        if (acct.provider === "twilio") await this.channels.updateWaTwilio(tx, a.tenantId, (cfg) => ({ ...cfg, aiReplies: enabled }));
+        else await tx.waAccount.update({ where: { id: acct.id }, data: { aiReplies: enabled } });
+        await this.audit.write(tx, { tenantId: a.tenantId, userId: a.userId, action: enabled ? "whatsapp.ai_on" : "whatsapp.ai_off", entity: acct.provider === "twilio" ? "channel_account" : "wa_account", entityId: acct.id, ip: a.ip });
       },
       { userId: a.userId },
     );
@@ -92,7 +110,7 @@ export class WaAiService {
       if ((m.type === "text" || m.type === "interactive" || m.type === "button") && keywordOf(m.text ?? "", "whatsapp")) return;
       const [acct, t] = await withTenant(this.prisma, tenantId, (tx) =>
         Promise.all([
-          tx.waAccount.findFirst({ where: { tenantId, deletedAt: null, status: "connected" }, select: { aiReplies: true } }),
+          this.aiState(tx, tenantId),
           tx.tenant.findUnique({ where: { id: tenantId }, select: { status: true } }),
         ]),
       );

@@ -244,7 +244,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c, { email: !(event === "booking_confirmed" && opts.online) });
     // WhatsApp instead of a text (review log #56): the client said yes to WhatsApp (Meta requires their opt-in), and the
     // salon's template for this event and language is approved. A client on Telegram or Viber stays there.
-    const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
+    const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale, c.phoneE164) : null;
     if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
 
     // A move is a new message for each new time; the rest once per booking.
@@ -367,7 +367,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
         };
         const event = "waitlist_offer" as const;
         const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c);
-        const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
+        const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale, c.phoneE164) : null;
         if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
         const key = `${event}:${w.id}:${w.offerStartsAt.getTime()}`;
         const out: string[] = [];

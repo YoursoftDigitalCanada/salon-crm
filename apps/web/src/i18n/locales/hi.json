@@ -856,6 +856,44 @@
           "offboard": "इस नंबर को डिस्कनेक्ट करने के लिए WhatsApp Business ऐप खोलें: Settings → Account → Business Platform → Disconnect।",
           "ended": "आपका नंबर WhatsApp Business ऐप में डिस्कनेक्ट किया गया ({{reason}})। यहाँ इस्तेमाल करने के लिए इसे फिर से कनेक्ट करें।",
           "endedNoReason": "आपका नंबर WhatsApp Business ऐप में डिस्कनेक्ट किया गया। यहाँ इस्तेमाल करने के लिए इसे फिर से कनेक्ट करें।"
+        },
+        "provider": {
+          "title": "WhatsApp प्रदाता",
+          "sub": "WhatsApp Meta (आपका अपना नंबर) या आपके अपने Twilio खाते से भेजें और पाएं। एक समय में एक।",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "WhatsApp Meta से जाता है। Twilio पर जाने के लिए पहले नीचे का नंबर डिस्कनेक्ट करें।",
+          "locked_twilio": "WhatsApp आपके Twilio खाते से जाता है। Meta पर जाने के लिए पहले नीचे Twilio डिस्कनेक्ट करें।"
+        },
+        "twilio": {
+          "title": "Twilio से WhatsApp",
+          "sub": "आपका Twilio खाता और उसका WhatsApp भेजने वाला: रिमाइंडर, बुकिंग संदेश और इनबॉक्स।",
+          "connect": "Twilio WhatsApp जोड़ें",
+          "replace": "कुंजियाँ या भेजने वाला बदलें",
+          "metaFirst": "अभी WhatsApp Meta से जाता है। पहले वह नंबर डिस्कनेक्ट करें।",
+          "how": "Twilio में किसी नंबर को WhatsApp के लिए चालू करें (या WhatsApp भेजने वाले के साथ Messaging Service इस्तेमाल करें)। Twilio Console → Account info से Account SID और Auth Token चिपकाएँ।",
+          "reuse": "वही Twilio खाता इस्तेमाल करें जो आपके SMS में है",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "WhatsApp भेजने वाला (नंबर या Messaging Service SID)",
+          "unsupported": "Twilio से उपलब्ध नहीं: Meta कैटलॉग, WhatsApp Flows और \"Hi\" मेनू, WhatsApp Business ऐप के साथ नंबर साझा करना, Meta टेम्पलेट मैनेजर, WhatsApp कैंपेन और Meta लागत रिपोर्ट। इनके लिए Meta इस्तेमाल करें।",
+          "disconnectBody": "WhatsApp संदेश अब Twilio से नहीं जाएंगे। पहले भेजे गए संदेश लॉग और इनबॉक्स में रहेंगे।",
+          "test": "टेस्ट WhatsApp भेजें",
+          "testSent": "{{to}} को टेस्ट WhatsApp भेजा गया।",
+          "testHint": "WhatsApp इसे तभी पहुँचाता है जब इस नंबर ने पिछले 24 घंटों में आपके भेजने वाले को लिखा हो (या आपके Twilio sandbox से जुड़ा हो)।",
+          "inbound": "आने वाले संदेशों और स्टेटस कॉलबैक का वेबहुक",
+          "inboundHint": "Twilio में इसे अपने WhatsApp भेजने वाले के \"Webhook URL for incoming messages\" और \"Status callback URL\" में चिपकाएँ (HTTP POST)।",
+          "content": {
+            "title": "Content टेम्पलेट",
+            "how": "क्लाइंट के आखिरी संदेश के 24 घंटे बाद WhatsApp सिर्फ़ स्वीकृत टेम्पलेट पहुँचाता है। हर संदेश के लिए Twilio के Content Template Builder से Content SID (HX…) चिपकाएँ और {{1}}, {{2}}… भरने वाले शब्द क्रम से, कॉमा लगाकर लिखें। टेम्पलेट न हो तो वह संदेश SMS से जाता है।",
+            "invalid": "Content SID और शब्द जाँचें।",
+            "event": "संदेश",
+            "sid": "Content SID",
+            "variables": "{{1}}, {{2}}… के शब्द",
+            "sidFor": "{{name}} का Content SID",
+            "variablesFor": "{{name}} के शब्द",
+            "save": "टेम्पलेट सहेजें"
+          }
         }
       }
     },
@@ -2879,7 +2917,8 @@
       "rules": "भरने वाला शब्द मैसेज की शुरुआत या आख़िर में नहीं हो सकता, और दो ऐसे शब्द साथ-साथ नहीं आ सकते। ज़्यादा से ज़्यादा 1024 अक्षर।",
       "buttons": "जवाब के बटन",
       "deleteTitle": "{{name}} का WhatsApp टेम्पलेट हटाएँ?",
-      "deleteBody": "यह Meta पर भी हट जाता है। इसका नाम 30 दिन तक दोबारा इस्तेमाल नहीं हो सकता, इसलिए नए को अगला नंबर मिलता है।"
+      "deleteBody": "यह Meta पर भी हट जाता है। इसका नाम 30 दिन तक दोबारा इस्तेमाल नहीं हो सकता, इसलिए नए को अगला नंबर मिलता है।",
+      "viaTwilio": "आपका सैलून WhatsApp Twilio से भेजता है: सेटिंग्स → चैनल में हर संदेश को Twilio Content टेम्पलेट से जोड़ें।"
     }
   },
   "workflows": {

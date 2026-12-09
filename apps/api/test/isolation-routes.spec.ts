@@ -110,6 +110,7 @@ const BY_SEGMENT: Record<string, string> = {
   "hooks/viber": "tenants",
   webhooks: "tenants",
   "hooks/whatsapp/flow": "tenants",
+  "hooks/whatsapp-twilio": "tenants",
 };
 /** Params that are not row ids: what to send instead (B's where it can be B's). */
 const NOT_IDS: Record<string, (b: World) => string> = {
@@ -258,6 +259,8 @@ const ALLOW: Record<string, { status: number[]; why: string; mixedOnly?: boolean
   "POST /api/v1/hooks/viber/:tenantId": { status: [401], why: UNSIGNED },
   // Meta's WhatsApp Flows protocol: 432 = "request signature authentication fails" (wa-flow.service.ts).
   "POST /api/v1/hooks/whatsapp/flow/:tenant": { status: [432], why: UNSIGNED },
+  // Phase 18E: Twilio's WhatsApp calls, signed with the salon's own auth token (as hooks/sms).
+  "POST /api/v1/hooks/whatsapp-twilio/:tenantId": { status: [401], why: UNSIGNED },
   "POST /api/v1/clients/:id/files": { status: [400], why: "a multipart upload: a JSON call is refused before the client is read (NO_VALID_BODY); client-files.spec.ts covers B's client with a real upload" },
   // :channel is a kind (telegram, viber, sms), not a row: the salon is always the caller's own, so there is no B id to
   // send; a valid body would call the provider for real (Telegram getMe), which this test server can't.

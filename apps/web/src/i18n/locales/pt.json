@@ -856,6 +856,44 @@
           "offboard": "Para desligar este número, abra a app WhatsApp Business: Definições → Conta → Business Platform → Desligar.",
           "ended": "O seu número foi desligado na app WhatsApp Business ({{reason}}). Ligue-o novamente para o usar aqui.",
           "endedNoReason": "O seu número foi desligado na app WhatsApp Business. Ligue-o novamente para o usar aqui."
+        },
+        "provider": {
+          "title": "Provedor de WhatsApp",
+          "sub": "Envie e receba WhatsApp pela Meta (seu próprio número) ou pela sua própria conta Twilio. Um de cada vez.",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "O WhatsApp passa pela Meta. Para mudar para a Twilio, desconecte primeiro o número abaixo.",
+          "locked_twilio": "O WhatsApp passa pela sua conta Twilio. Para mudar para a Meta, desconecte primeiro a Twilio abaixo."
+        },
+        "twilio": {
+          "title": "WhatsApp pela Twilio",
+          "sub": "Sua conta Twilio e o remetente de WhatsApp dela: lembretes, mensagens de agendamento e a caixa de entrada.",
+          "connect": "Conectar WhatsApp da Twilio",
+          "replace": "Trocar chaves ou remetente",
+          "metaFirst": "O WhatsApp passa pela Meta agora. Desconecte esse número primeiro.",
+          "how": "Na Twilio, ative um número para WhatsApp (ou use um serviço de mensagens com remetente de WhatsApp). Cole o Account SID e o Auth Token do Twilio Console → Account info.",
+          "reuse": "Usar a conta Twilio que seus SMS já usam",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "Remetente de WhatsApp (número ou SID do serviço de mensagens)",
+          "unsupported": "Indisponível pela Twilio: o catálogo da Meta, os WhatsApp Flows e o menu \"Oi\", compartilhar um número com o app WhatsApp Business, o gerenciador de modelos da Meta, as campanhas de WhatsApp e os relatórios de custos da Meta. Use a Meta para isso.",
+          "disconnectBody": "As mensagens de WhatsApp deixam de sair pela Twilio. As já enviadas continuam no registro e na caixa de entrada.",
+          "test": "Enviar WhatsApp de teste",
+          "testSent": "WhatsApp de teste enviado para {{to}}.",
+          "testHint": "O WhatsApp só entrega se este número escreveu para o seu remetente nas últimas 24 horas (ou entrou no seu sandbox da Twilio).",
+          "inbound": "Webhook de mensagens recebidas e avisos de status",
+          "inboundHint": "Na Twilio, cole isto em \"Webhook URL for incoming messages\" e \"Status callback URL\" do seu remetente de WhatsApp (HTTP POST).",
+          "content": {
+            "title": "Modelos Content",
+            "how": "Fora das 24 horas após a última mensagem de um cliente, o WhatsApp só entrega modelos aprovados. Para cada mensagem, cole o Content SID (HX…) do Content Template Builder da Twilio e liste as palavras que preenchem {{1}}, {{2}}… em ordem, separadas por vírgulas. Sem modelo, essa mensagem vai por SMS.",
+            "invalid": "Confira os Content SID e as palavras.",
+            "event": "Mensagem",
+            "sid": "Content SID",
+            "variables": "Palavras para {{1}}, {{2}}…",
+            "sidFor": "Content SID de {{name}}",
+            "variablesFor": "Palavras de {{name}}",
+            "save": "Salvar modelos"
+          }
         }
       }
     },
@@ -2879,7 +2917,8 @@
       "rules": "Uma palavra a preencher não pode começar nem terminar a mensagem, e duas não podem ficar lado a lado. Até 1024 caracteres.",
       "buttons": "Botões de resposta",
       "deleteTitle": "Excluir o modelo do WhatsApp de {{name}}?",
-      "deleteBody": "Ele também é excluído na Meta. O nome não pode ser reutilizado por 30 dias, então o novo recebe o número seguinte."
+      "deleteBody": "Ele também é excluído na Meta. O nome não pode ser reutilizado por 30 dias, então o novo recebe o número seguinte.",
+      "viaTwilio": "Seu salão envia WhatsApp pela Twilio: associe cada mensagem a um modelo Content da Twilio em Configurações → Canais."
     }
   },
   "workflows": {

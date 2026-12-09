@@ -6,7 +6,7 @@
 // blocked bot, a channel not connected) fails at once with the reason. A failed message can be sent again by hand.
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { ChannelError, msg91SendSms, telegramEscape, telegramSend, twilioSendSms, viberSend } from "@salon/channels";
+import { ChannelError, msg91SendSms, telegramEscape, telegramSend, twilioSendSms, twilioSendWhatsApp, viberSend } from "@salon/channels";
 import { type Channel, type MessageStatus, Prisma, type PrismaClient, type Tx, withTenant } from "@salon/db";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
@@ -18,7 +18,8 @@ import { CAMPAIGN_EVENT, isMarketingEvent, isNoticeEvent, MESSAGE_EVENTS, type W
 import { type TemplateComponent, waSendInteractive, waSendTemplate, waSendText } from "@salon/whatsapp";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
 import { campaignOfKey, openPixelFor } from "./campaign-links";
-import { ChannelsService } from "../channels/channels.service";
+import { ChannelsService, type WaTwilioConfig } from "../channels/channels.service";
+import { waTwilioHookUrl, waWindowOpen } from "../whatsapp/wa-provider";
 import { MailService } from "../mail/mail.service";
 import { mails } from "../mail/templates";
 import { SmsService } from "../sms/sms.service";
@@ -174,12 +175,14 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       case "whatsapp": {
         // The salon's own number (Embedded Signup). An approved template works any time; free text only in the 24 hours
         // after the client last wrote (Meta refuses it otherwise, and says so).
-        const acct = await this.wa.account(tenantId);
+        // Phase 18E: through Meta (the salon's number) or through the salon's own Twilio account.
+        const acct = await this.wa.sender(tenantId);
         if (!acct) throw new SendFailure("WhatsApp isn't connected (Settings → Channels)", false);
         // Phase 16: the plan's monthly WhatsApp conversations, when it limits them.
         if (!(await planRoomNow(tx, tenantId, "whatsapp")).ok) throw new SendFailure("Not sent: this month's WhatsApp conversations on the salon's plan are used up (Settings → Billing)", false);
-        const to = { phoneNumberId: acct.phoneNumberId, accessToken: acct.accessToken };
         const raw = m.payload as (Partial<WaPayload> & Partial<WaInteractivePayload>) | null;
+        if (acct.provider === "twilio") return this.sendTwilioWhatsApp(tx, tenantId, acct.cfg, m, raw);
+        const to = { phoneNumberId: acct.phoneNumberId, accessToken: acct.accessToken };
         // A list or a Flow (the menu, booking): free-form, so inside the 24 hours only (review log #60).
         if (raw?.interactive) return waSendInteractive(f, to, { to: m.recipient, interactive: raw.interactive }).catch(failed);
         const p = raw as WaPayload | null;
@@ -196,6 +199,36 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       default:
         throw new SendFailure(`Messages can't go by ${m.channel}`, false);
     }
+  }
+
+  /**
+   * WhatsApp through the salon's Twilio account (Phase 18E). Inside the 24 hours after the client last wrote, the words
+   * go as free text (a template's too: the same words, no template needed). Outside them, an event's Content template
+   * (its SID in the payload, its variables {{1}}, {{2}}… in order). A list or a Flow (Meta's interactive messages) isn't sent through Twilio: its words go as free text.
+   * Status callbacks come back to the salon's hook and move the log like Meta's statuses.
+   */
+  private async sendTwilioWhatsApp(
+    tx: Tx,
+    tenantId: string,
+    cfg: WaTwilioConfig,
+    m: { recipient: string; body: string; link: string | null },
+    raw: (Partial<WaPayload> & Partial<WaInteractivePayload>) | null,
+  ): Promise<{ providerId: string | null }> {
+    const failed = (err: unknown): never => {
+      if (err instanceof ChannelError) throw new SendFailure(err.message, err.retryable);
+      throw new SendFailure(err instanceof Error ? err.message : String(err), true);
+    };
+    const f = this.channels.fetch;
+    const statusCallback = waTwilioHookUrl(this.env.API_PUBLIC_URL, tenantId);
+    const text = m.link ? `${m.body}\n${m.link}` : m.body;
+    const p = raw?.interactive ? null : (raw as WaPayload | null);
+    // Free text (a reply, the bot's answer, a test): sent as is; outside the 24 hours WhatsApp refuses it and Twilio's
+    // status callback says so (error 63016), as Meta's webhook does.
+    if (!p?.template || (await waWindowOpen(tx, tenantId, m.recipient))) return twilioSendWhatsApp(f, cfg, { to: m.recipient, body: text, statusCallback }).catch(failed);
+    // A Meta template name (written before the salon moved to Twilio) can't go through Twilio.
+    if (!/^HX[0-9a-fA-F]{32}$/.test(p.template)) throw new SendFailure("Not sent: this message names a Meta template, and WhatsApp now goes through Twilio", false);
+    const contentVariables = Object.fromEntries(p.params.map((v, i) => [String(i + 1), v]));
+    return twilioSendWhatsApp(f, cfg, { to: m.recipient, contentSid: p.template, contentVariables, statusCallback }).catch(failed);
   }
 
   /**
@@ -340,6 +373,42 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     const o = id ? await this.attempt(a.tenantId, id, { once: true }) : null;
     if (o?.status !== "sent") {
       const message = `The text wasn't sent: ${o?.error ?? "the provider didn't answer"}`;
+      throw new BadRequestException({ code: "CHANNEL_SEND_FAILED", message, fields: { to: [message] } });
+    }
+    return { sent: true, providerId: o.providerId, id };
+  }
+
+  /**
+   * POST /whatsapp/twilio/test (Phase 18E): a test WhatsApp message through the salon's Twilio account, sent now and
+   * once, kept in the log like any other. Free text: WhatsApp delivers it only when the number wrote to the sender in
+   * the last 24 hours (or the sender is Twilio's sandbox); Twilio's status callback says when it didn't.
+   */
+  async testWhatsApp(a: TenantAuth, to: string) {
+    const salon = await withTenant(
+      this.prisma,
+      a.tenantId,
+      async (tx) => {
+        if (!(await this.channels.waTwilio(tx, a.tenantId))) throw new ConflictException({ code: "NOT_CONNECTED", message: "Connect WhatsApp through Twilio first" });
+        return (await tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true } })).name;
+      },
+      { userId: a.userId },
+    );
+    const id = await withTenant(
+      this.prisma,
+      a.tenantId,
+      (tx) =>
+        this.add(tx, a.tenantId, {
+          event: "channel_test",
+          channel: "whatsapp",
+          recipient: to,
+          dedupeKey: `channel_test:${randomUUID()}`,
+          body: `${salon}: this test shows WhatsApp messages to your clients will come from this sender.`,
+        }),
+      { userId: a.userId },
+    );
+    const o = id ? await this.attempt(a.tenantId, id, { once: true }) : null;
+    if (o?.status !== "sent") {
+      const message = `The WhatsApp message wasn't sent: ${o?.error ?? "Twilio didn't answer"}`;
       throw new BadRequestException({ code: "CHANNEL_SEND_FAILED", message, fields: { to: [message] } });
     }
     return { sent: true, providerId: o.providerId, id };

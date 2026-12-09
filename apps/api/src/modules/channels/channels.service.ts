@@ -17,7 +17,7 @@ import {
   viberSetWebhook,
 } from "@salon/channels";
 import { type PrismaClient, type Tx, withTenant } from "@salon/db";
-import { type ChannelConnectInput, OWN_CHANNELS, type OwnChannel } from "@salon/shared";
+import { type ChannelConnectInput, OWN_CHANNELS, type OwnChannel, type WaTwilioContentItem } from "@salon/shared";
 import type { Redis } from "ioredis";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
@@ -34,6 +34,21 @@ export type ChannelConfig =
   | { channel: "viber"; authToken: string; name: string; uri: string }
   | { channel: "sms"; provider: "twilio"; accountSid: string; authToken: string; from: string }
   | { channel: "sms"; provider: "msg91"; authKey: string; templateId: string };
+
+/**
+ * WhatsApp through the salon's own Twilio account (Phase 18E; channel_accounts, channel whatsapp): the keys, the
+ * WhatsApp sender, and the salon's choices for it (AI replies, each event's Content template), in the one encrypted config.
+ */
+export interface WaTwilioConfig {
+  channel: "whatsapp";
+  provider: "twilio";
+  accountSid: string;
+  authToken: string;
+  /** A number enabled for WhatsApp in Twilio (E.164) or a Messaging Service SID (MG…). */
+  from: string;
+  aiReplies?: boolean;
+  content?: Record<string, WaTwilioContentItem>;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAMES: Record<OwnChannel, string> = { telegram: "Telegram", viber: "Viber", sms: "Twilio" };
@@ -86,6 +101,23 @@ export class ChannelsService {
     const row = await tx.channelAccount.findFirst({ where: { tenantId, channel, status: "connected", deletedAt: null } });
     if (!row?.configEnc) return null;
     return { id: row.id, cfg: JSON.parse(decrypt(this.env.ENCRYPTION_KEY, row.configEnc)) as ChannelConfig, updatedAt: row.updatedAt };
+  }
+
+  /** The salon's WhatsApp-through-Twilio account with its keys, or null (Phase 18E). */
+  async waTwilio(tx: Tx, tenantId: string): Promise<{ id: string; cfg: WaTwilioConfig; updatedAt: Date } | null> {
+    const row = await tx.channelAccount.findFirst({ where: { tenantId, channel: "whatsapp", status: "connected", deletedAt: null } });
+    if (!row?.configEnc) return null;
+    const cfg = JSON.parse(decrypt(this.env.ENCRYPTION_KEY, row.configEnc)) as WaTwilioConfig;
+    return cfg.provider === "twilio" ? { id: row.id, cfg, updatedAt: row.updatedAt } : null;
+  }
+
+  /** Changes the salon's WhatsApp-through-Twilio settings (AI replies, Content templates), kept encrypted with its keys. */
+  async updateWaTwilio(tx: Tx, tenantId: string, change: (cfg: WaTwilioConfig) => WaTwilioConfig): Promise<WaTwilioConfig | null> {
+    const cur = await this.waTwilio(tx, tenantId);
+    if (!cur) return null;
+    const cfg = change(structuredClone(cur.cfg));
+    await tx.channelAccount.update({ where: { id: cur.id }, data: { configEnc: encrypt(this.env.ENCRYPTION_KEY, JSON.stringify(cfg)) } });
+    return cfg;
   }
 
   private describe(channel: OwnChannel, a: Awaited<ReturnType<ChannelsService["account"]>>) {

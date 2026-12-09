@@ -38,6 +38,7 @@ import { TemplatesService } from "../messaging/templates.service";
 import { sampleReceipt } from "../sales/receipt";
 import { ReceiptPdf } from "../sales/receipt-pdf";
 import { WhatsAppService } from "./whatsapp.service";
+import { waConnection, waWindowOpen } from "./wa-provider";
 
 /** What `wa_templates.components` holds. */
 export interface WaStored {
@@ -87,7 +88,8 @@ export class WaTemplatesService {
   async list(a: TenantAuth, k: WaTemplateKind) {
     const acct = await this.wa.account(a.tenantId);
     const language = WA_LANGUAGE[k.locale];
-    if (!acct) return { connected: false, language, data: [], other: [] };
+    // Phase 18E: through Twilio, Meta's templates aren't managed here (the Content SIDs are mapped in Settings → Channels).
+    if (!acct) return { connected: false, language, data: [], other: [], ...((await this.wa.connection(a.tenantId))?.provider === "twilio" ? { provider: "twilio" as const } : {}) };
     return withTenant(
       this.prisma,
       a.tenantId,
@@ -316,9 +318,11 @@ export class WaTemplatesService {
    * Meta's language, the word behind each slot and the salon's text. Null when WhatsApp isn't connected or the template
    * isn't approved (then the message goes another way).
    */
-  async approved(tx: Tx, tenantId: string, event: MessageEvent, locale: MessageLocale) {
-    const acct = await tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { id: true } });
-    if (!acct) return null;
+  async approved(tx: Tx, tenantId: string, event: MessageEvent, locale: MessageLocale, to?: string | null) {
+    const c = await waConnection(tx, tenantId);
+    if (!c) return null;
+    if (c.provider === "twilio") return this.twilioContent(tx, tenantId, event, locale, to ?? null);
+    const acct = { id: c.id };
     const language = WA_LANGUAGE[locale];
     const row = await tx.waTemplate.findFirst({ where: { tenantId, waAccountId: acct.id, eventKey: event, language, status: "approved", deletedAt: null } });
     const st = row ? asStored(row.components) : null;
@@ -329,6 +333,23 @@ export class WaTemplatesService {
     // A link button ending in a variable: the unsubscribe link of a marketing template (review log #65).
     const link = all.some((b) => b.type === "URL" && /\{\{1\}\}$/.test(b.url ?? ""));
     return { name: row.name, language, params: st.params, text: st.text, buttons, link };
+  }
+
+  /**
+   * Through Twilio (Phase 18E): the event's Content template the owner mapped in Settings (its SID as the template's
+   * name, the words behind {{1}}, {{2}}… as its params), sent outside the 24 hours. No mapping: a client inside the 24
+   * hours (`to` wrote lately) still gets the words as free text (an empty template name); anyone else gets the message
+   * another way, as a Meta template that isn't approved. The words are the salon's text template for the event (else
+   * the default). Quick-reply payloads and link buttons are Meta's: none here.
+   */
+  private async twilioContent(tx: Tx, tenantId: string, event: MessageEvent, locale: MessageLocale, to: string | null) {
+    const tw = await this.channels.waTwilio(tx, tenantId);
+    if (!tw) return null;
+    const map = tw.cfg.content?.[event];
+    if (!map && !(to && (await waWindowOpen(tx, tenantId, to)))) return null;
+    const own = await tx.messageTemplate.findFirst({ where: { tenantId, event, channel: "sms", locale, deletedAt: null }, select: { body: true } });
+    const text = own?.body ?? DEFAULT_TEMPLATES[locale][event].body;
+    return { name: map?.contentSid ?? "", language: WA_LANGUAGE[locale], params: map?.variables ?? [], text, buttons: 0, link: false };
   }
 
   /* ---------------- a WhatsApp campaign's own template (review log #70) ---------------- */

@@ -2,8 +2,9 @@
 // refresh cookie lands in the browser, then finish the setup wizard so the dashboard opens.
 import { expect, type Page } from "@playwright/test";
 
-export const API = "http://localhost:4000/api/v1";
-export const WEB = "http://localhost:4173";
+// E2E_API_ORIGIN / E2E_WEB_ORIGIN: only for running one spec against servers on other ports (the defaults are the suite's).
+export const API = `${process.env.E2E_API_ORIGIN ?? "http://localhost:4000"}/api/v1`;
+export const WEB = process.env.E2E_WEB_ORIGIN ?? "http://localhost:4173";
 export const PASSWORD = "correct horse battery";
 
 let n = 0;

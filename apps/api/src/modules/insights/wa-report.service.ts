@@ -23,6 +23,7 @@ import { REPORTS_DB } from "../../infra/infra.module";
 import { reportTx } from "../reports/report-db";
 import { tallyWaCosts, type WaCostsView } from "../whatsapp/wa-costs.service";
 import { resolveDays } from "./range";
+import { waConnection } from "../whatsapp/wa-provider";
 
 export interface WhatsAppReport {
   from: string;
@@ -117,7 +118,7 @@ export class WaReportService {
           where: { tenantId: tid, day: { gte: new Date(`${r.from}T00:00:00Z`), lte: new Date(`${r.to}T00:00:00Z`) } },
           select: { category: true, cost: true, currency: true, updatedAt: true },
         });
-        const connected = (await tx.waAccount.count({ where: { tenantId: tid, status: "connected", deletedAt: null } })) > 0;
+        const connected = Boolean(await waConnection(tx, tid));
 
         const sent = n(tot?.sent);
         const delivered = n(tot?.delivered);

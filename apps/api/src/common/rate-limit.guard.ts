@@ -55,6 +55,8 @@ export const ROUTE_LIMITS: RouteLimit[] = [
   // A browser test call is a real (paid) AI voice session. (The whole-salon export's 3 a day is counted by
   // TenantDataService.startExport after the owner's proof is accepted, so wrong proofs don't use it up.)
   { name: "test-call", methods: ["POST"], path: /^\/api\/v1\/agents\/:id\/test-call$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  // Phase 18E: a test WhatsApp message through the salon's Twilio account goes to a number typed in (and costs).
+  { name: "wa-twilio-test", methods: ["POST"], path: /^\/api\/v1\/whatsapp\/twilio\/test$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
 ];
 
 /** The counter id of a limit for this request (null: nothing to count it by). */
