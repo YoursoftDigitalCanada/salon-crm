@@ -10,6 +10,7 @@ import { LeadSourcesCard, RevenueCard, SatisfactionCard, TargetsCard } from './d
 import { dashboardKey, dashboardPath, hasGoalCards, REFRESH_MS } from './dashboard/data'
 import { StaleNote } from './analytics/Section'
 import '../styles/pages/dashboard.css'
+import AutomationOffBanner from '../components/AutomationOffBanner'
 
 /** A row of cards: what the member may not see is left out, and the rest share the row. */
 function Row({ className, children }) {
@@ -30,6 +31,7 @@ export default function Dashboard() {
   const d = q.data
   return (
     <div className="dash">
+      <AutomationOffBanner />
       <div className="dash-top">
         <Hero today={d?.today} />
         <Boards />

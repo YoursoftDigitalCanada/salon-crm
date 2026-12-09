@@ -136,6 +136,8 @@ model TenantSettings {
   loyalty                Json     @default("{}")
   recordingRetentionDays Int      @default(90) @map("recording_retention_days")
   misc                   Json     @default("{}")
+  /// Phase 18F: Settings → Messaging rules (packages/shared messaging-rules.ts); {} is the defaults.
+  messagingRules         Json     @default("{}") @map("messaging_rules")
   createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 

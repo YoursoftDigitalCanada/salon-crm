@@ -70,6 +70,15 @@ describe("withTenant", () => {
     await expectPgError(withTenant(h.app, B, (tx) => tx.client.create({ data: { tenantId: A, firstName: "Intruder" } })), PG.rlsViolation);
   });
 
+  it("messaging rules (Phase 18F, tenant_settings.messaging_rules): a salon reads and changes only its own", async () => {
+    const off = { automatedOn: false };
+    await withTenant(h.app, A, (tx) => tx.tenantSettings.upsert({ where: { tenantId: A }, create: { tenantId: A, messagingRules: off }, update: { messagingRules: off } }));
+    expect(await withTenant(h.app, B, (tx) => tx.tenantSettings.findFirst({ where: { tenantId: A }, select: { messagingRules: true } }))).toBeNull();
+    expect(await withTenant(h.app, B, (tx) => tx.tenantSettings.updateMany({ where: { tenantId: A }, data: { messagingRules: { automatedOn: true } } }))).toEqual({ count: 0 });
+    await expectPgError(withTenant(h.app, B, (tx) => tx.tenantSettings.upsert({ where: { tenantId: A }, create: { tenantId: A, messagingRules: {} }, update: {} })), PG.rlsViolation);
+    expect((await withTenant(h.app, A, (tx) => tx.tenantSettings.findFirst({ where: { tenantId: A }, select: { messagingRules: true } })))?.messagingRules).toEqual(off);
+  });
+
   it("cannot move its own row into another tenant", async () => {
     const bClient = h.ids.urban.clientIds[0]!;
     await expectPgError(withTenant(h.app, B, (tx) => tx.client.update({ where: { id: bClient }, data: { tenantId: A } })), PG.rlsViolation);
