@@ -1,0 +1,17 @@
++ .env.example
+- .env
+- .env.*
+- .git/
+- node_modules/
+- .data/
+- .turbo/
+- dist/
+- generated/
+- test-results/
+- playwright-report/
+- coverage/
+- .overnight/
+- .claude/
+- *.log
+- .DS_Store
+- .release

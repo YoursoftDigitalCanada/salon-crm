@@ -1,0 +1,66 @@
+# Deploys main to the VPS (infra/vps/README.md) after CI passes on it, or by hand from the Actions tab (Run workflow).
+# Uploads the code over SSH with rsync, then runs infra/vps/deploy.sh on the server: install, build, migrations,
+# pm2 reload, nginx, smoke test. The server's .env never leaves the server and is never in git.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   VPS_HOST         the server's address, e.g. 66.209.180.172
+#   VPS_USER         the SSH user, e.g. zodo (passwordless sudo)
+#   VPS_SSH_KEY      the private key of a key pair made for this workflow only (its public half in the user's
+#                    ~/.ssh/authorized_keys on the server)
+#   VPS_KNOWN_HOSTS  the server's host key line(s): ssh-keyscan -t ed25519 <host> (so the workflow can't be sent elsewhere)
+name: Deploy to VPS
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the running one instead of cutting it off mid-migration.
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # After CI: only when it passed, and only for a push to main (never a pull request's run).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      APP_DIR: /var/www/salon-crm/app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: SSH key and host
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS" || { echo "Set the VPS_* secrets (see the top of this file)"; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          printf 'Host vps\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' \
+            "${{ secrets.VPS_HOST }}" "${{ secrets.VPS_USER }}" > ~/.ssh/config
+
+      - name: Upload the code
+        # --delete removes files deleted from the repo; excluded paths (.env, node_modules, builds) are left alone.
+        run: rsync -az --delete --filter="merge infra/vps/rsync-filter" ./ "vps:$APP_DIR/"
+
+      - name: Deploy
+        run: ssh vps "cd $APP_DIR && RELEASE=${SHA::7} bash infra/vps/deploy.sh"
+
+      - name: Logs on failure
+        if: failure()
+        run: ssh vps "pm2 logs salon-api salon-worker salon-voice --lines 60 --nostream" || true
