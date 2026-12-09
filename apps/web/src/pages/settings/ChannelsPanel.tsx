@@ -7,6 +7,7 @@ import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth
 import { Card, CardHead, Chip, Icon, Segmented } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm, PanelPending } from './common'
+import VoiceTwilioCard from './VoiceTwilioCard'
 import WhatsAppCard from './WhatsAppCard'
 import '../../styles/pages/settings-salon.css'
 
@@ -88,6 +89,7 @@ export default function ChannelsPanel() {
           {c.channel === 'sms' && c.connected ? <TestText /> : null}
         </Card>
       ))}
+      <VoiceTwilioCard />
       {removing ? (
         <Confirm
           title={t('settings.channels.disconnectTitle', { name: t(`settings.channels.${removing}.title`) })}
