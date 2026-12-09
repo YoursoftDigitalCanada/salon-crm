@@ -888,6 +888,44 @@
           "ended": "Your number was disconnected in the WhatsApp Business app ({{reason}}). Connect it again to use it here.",
           "endedNoReason": "Your number was disconnected in the WhatsApp Business app. Connect it again to use it here."
         },
+        "provider": {
+          "title": "WhatsApp provider",
+          "sub": "Send and receive WhatsApp through Meta (your own number) or through your own Twilio account. One at a time.",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "WhatsApp goes through Meta. To switch to Twilio, disconnect the number below first.",
+          "locked_twilio": "WhatsApp goes through your Twilio account. To switch to Meta, disconnect Twilio below first."
+        },
+        "twilio": {
+          "title": "WhatsApp through Twilio",
+          "sub": "Your Twilio account and its WhatsApp sender: reminders, booking messages and the Inbox.",
+          "connect": "Connect Twilio WhatsApp",
+          "replace": "Replace keys or sender",
+          "metaFirst": "WhatsApp goes through Meta now. Disconnect that number first.",
+          "how": "In Twilio, enable a number for WhatsApp (or use a Messaging Service with a WhatsApp sender). Paste the Account SID and Auth Token from Twilio Console → Account info.",
+          "reuse": "Use the Twilio account your texts already use",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "WhatsApp sender (number or Messaging Service SID)",
+          "unsupported": "Not available through Twilio: Meta's catalog, WhatsApp Flows and the \"Hi\" menu, sharing a number with the WhatsApp Business app, Meta's template manager, WhatsApp campaigns and Meta's cost reports. Use Meta for those.",
+          "disconnectBody": "WhatsApp messages stop going out through Twilio. Messages already sent stay in the log and the Inbox.",
+          "test": "Send test WhatsApp",
+          "testSent": "Test WhatsApp sent to {{to}}.",
+          "testHint": "WhatsApp delivers it only if this number wrote to your sender in the last 24 hours (or joined your Twilio sandbox).",
+          "inbound": "Webhook for incoming messages and status callbacks",
+          "inboundHint": "In Twilio, paste this into your WhatsApp sender's \"Webhook URL for incoming messages\" and \"Status callback URL\" (HTTP POST).",
+          "content": {
+            "title": "Content templates",
+            "how": "Outside the 24 hours after a client last wrote, WhatsApp delivers only approved templates. For each message, paste the Content SID (HX…) from Twilio's Content Template Builder and list the words that fill {{1}}, {{2}}… in order, separated by commas. Without one, that message goes by text instead.",
+            "invalid": "Check the Content SIDs and words.",
+            "event": "Message",
+            "sid": "Content SID",
+            "variables": "Words for {{1}}, {{2}}…",
+            "sidFor": "Content SID for {{name}}",
+            "variablesFor": "Words for {{name}}",
+            "save": "Save templates"
+          }
+        },
         "own": {
           "choose": "Use my own Meta app",
           "how": "Have your own Meta app for the WhatsApp Cloud API? Connect with its App ID, App secret and a System User token instead of Meta's sign-up window.",
@@ -3007,7 +3045,8 @@
       "rules": "A word to fill in can't start or end the message, and two can't sit side by side. Up to 1024 characters.",
       "buttons": "Reply buttons",
       "deleteTitle": "Delete the WhatsApp template for {{name}}?",
-      "deleteBody": "It is deleted at Meta too. Its name can't be used again for 30 days, so a new one gets the next number."
+      "deleteBody": "It is deleted at Meta too. Its name can't be used again for 30 days, so a new one gets the next number.",
+      "viaTwilio": "Your salon sends WhatsApp through Twilio: map each message to a Twilio Content template in Settings → Channels."
     }
   },
   "workflows": {

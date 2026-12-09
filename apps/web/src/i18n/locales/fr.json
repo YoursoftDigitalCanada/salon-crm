@@ -888,6 +888,44 @@
           "ended": "Votre numéro a été déconnecté dans l'application WhatsApp Business ({{reason}}). Connectez-le à nouveau pour l'utiliser ici.",
           "endedNoReason": "Votre numéro a été déconnecté dans l'application WhatsApp Business. Connectez-le à nouveau pour l'utiliser ici."
         },
+        "provider": {
+          "title": "Fournisseur WhatsApp",
+          "sub": "Envoyez et recevez WhatsApp via Meta (votre propre numéro) ou via votre propre compte Twilio. Un seul à la fois.",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "WhatsApp passe par Meta. Pour passer à Twilio, déconnectez d'abord le numéro ci-dessous.",
+          "locked_twilio": "WhatsApp passe par votre compte Twilio. Pour passer à Meta, déconnectez d'abord Twilio ci-dessous."
+        },
+        "twilio": {
+          "title": "WhatsApp via Twilio",
+          "sub": "Votre compte Twilio et son expéditeur WhatsApp : rappels, messages de réservation et boîte de réception.",
+          "connect": "Connecter WhatsApp Twilio",
+          "replace": "Remplacer les clés ou l'expéditeur",
+          "metaFirst": "WhatsApp passe actuellement par Meta. Déconnectez d'abord ce numéro.",
+          "how": "Dans Twilio, activez un numéro pour WhatsApp (ou utilisez un service de messagerie avec un expéditeur WhatsApp). Collez l'Account SID et l'Auth Token depuis Twilio Console → Account info.",
+          "reuse": "Utiliser le compte Twilio déjà utilisé pour vos SMS",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "Expéditeur WhatsApp (numéro ou SID du service de messagerie)",
+          "unsupported": "Non disponible via Twilio : le catalogue Meta, les WhatsApp Flows et le menu « Bonjour », le partage d'un numéro avec l'application WhatsApp Business, le gestionnaire de modèles Meta, les campagnes WhatsApp et les rapports de coûts Meta. Utilisez Meta pour cela.",
+          "disconnectBody": "Les messages WhatsApp ne partent plus via Twilio. Les messages déjà envoyés restent dans le journal et la boîte de réception.",
+          "test": "Envoyer un WhatsApp de test",
+          "testSent": "WhatsApp de test envoyé à {{to}}.",
+          "testHint": "WhatsApp ne le livre que si ce numéro a écrit à votre expéditeur dans les dernières 24 heures (ou a rejoint votre sandbox Twilio).",
+          "inbound": "Webhook des messages entrants et des rappels de statut",
+          "inboundHint": "Dans Twilio, collez ceci dans « Webhook URL for incoming messages » et « Status callback URL » de votre expéditeur WhatsApp (HTTP POST).",
+          "content": {
+            "title": "Modèles Content",
+            "how": "En dehors des 24 heures suivant le dernier message d'un client, WhatsApp ne livre que des modèles approuvés. Pour chaque message, collez le Content SID (HX…) du Content Template Builder de Twilio et indiquez les mots qui remplissent {{1}}, {{2}}… dans l'ordre, séparés par des virgules. Sans modèle, ce message part par SMS.",
+            "invalid": "Vérifiez les Content SID et les mots.",
+            "event": "Message",
+            "sid": "Content SID",
+            "variables": "Mots pour {{1}}, {{2}}…",
+            "sidFor": "Content SID pour {{name}}",
+            "variablesFor": "Mots pour {{name}}",
+            "save": "Enregistrer les modèles"
+          }
+        },
         "own": {
           "choose": "Utiliser ma propre application Meta",
           "how": "Vous avez votre propre application Meta pour l'API WhatsApp Cloud ? Connectez-la avec son ID d'application, sa clé secrète et un jeton d'utilisateur système au lieu de la fenêtre d'inscription de Meta.",
@@ -3007,7 +3045,8 @@
       "rules": "Un mot à remplir ne peut ni commencer ni terminer le message, et deux ne peuvent pas se suivre. 1024 caractères au maximum.",
       "buttons": "Boutons de réponse",
       "deleteTitle": "Supprimer le modèle WhatsApp pour {{name}} ?",
-      "deleteBody": "Il est aussi supprimé chez Meta. Son nom ne peut pas être réutilisé pendant 30 jours ; le nouveau prend donc le numéro suivant."
+      "deleteBody": "Il est aussi supprimé chez Meta. Son nom ne peut pas être réutilisé pendant 30 jours ; le nouveau prend donc le numéro suivant.",
+      "viaTwilio": "Votre salon envoie WhatsApp via Twilio : associez chaque message à un modèle Content Twilio dans Paramètres → Canaux."
     }
   },
   "workflows": {

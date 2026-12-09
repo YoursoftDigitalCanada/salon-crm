@@ -203,7 +203,7 @@ function BookingFlowRow() {
  * AI replies (review log #62): when on, the bot answers what clients write in words, books from the chat with live
  * times, and hands the chat to the team in the Inbox when it should. Off until the salon turns it on.
  */
-function AiRepliesRow() {
+export function AiRepliesRow() {
   const { t } = useTranslation()
   const errorText = useErrorText()
   const qc = useQueryClient()

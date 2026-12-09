@@ -33,6 +33,8 @@ interface WaList {
   language: string
   data: WaRow[]
   other: WaOther[]
+  /** Phase 18E: WhatsApp goes through Twilio, whose Content templates are mapped in Settings → Channels. */
+  provider?: 'twilio'
 }
 // Under 'settings': Meta's review (its webhook, settings.changed) refreshes the list at once.
 const KEY = ['settings', 'wa-templates'] as const
@@ -69,7 +71,7 @@ export function WaTemplates({ locale }: { locale: Locale }) {
   if (v && !v.connected)
     return (
       <Alert>
-        {t('messaging.wa.notConnected')}{' '}
+        {t(v.provider === 'twilio' ? 'messaging.wa.viaTwilio' : 'messaging.wa.notConnected')}{' '}
         <button type="button" className="btn ghost sm" onClick={() => go('settings', 'channels')}>
           {t('messaging.wa.connect')}
         </button>

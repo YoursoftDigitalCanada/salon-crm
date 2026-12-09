@@ -33,6 +33,7 @@ The address is the TCP peer unless the peer is a trusted proxy: loopback and pri
 | Phone and WhatsApp bookings | 20 per phone / 10 min | public.service.ts | apps/api/test/voice-tools.spec.ts |
 | Platform admin | 300 per admin / min; impersonation 20 / hour | [admin.guard.ts](apps/api/src/modules/admin/admin.guard.ts) | apps/api/test/admin.spec.ts |
 | Custom-domain checks, TLS ask | 20 per salon / 10 min; 600 per address / min | domains.service.ts | apps/api/test/domains.spec.ts |
+| Test WhatsApp through Twilio (Phase 18E) | 10 per salon / hour | `wa-twilio-test` in rate-limit.guard.ts | apps/api/test/phase18-whatsapp-twilio.spec.ts |
 | **Inbound webhooks** (new) | 6000 / min per address, route and salon/channel in the path, and 12000 / min per address and route whatever the path says (so rotating the salon id doesn't give a fresh bucket); both to be confirmed | [rate-limit.guard.ts](apps/api/src/common/rate-limit.guard.ts) | security-pass.spec.ts |
 | **Voice: a call is ringing** (new) | 600 per address (IPv6 /64) per provider / min, before the signature check (to be confirmed) | apps/voice/src/calls/incoming-call.controller.ts | apps/voice/test/flood-cap.spec.ts |
 | **Booking page reads** (new) | 600 per address / min, one counter for the salon page, availability and its published reviews (reviews at this cap: to be confirmed); a review link's page keeps 60 / 10 min | rate-limit.guard.ts, reviews.service.ts | security-pass.spec.ts |
@@ -111,6 +112,7 @@ Every webhook refuses an unsigned or wrongly signed request before doing anythin
 | WhatsApp, a salon's own Meta app (Phase 18C) | `/hooks/whatsapp/salon/:tenantId`: the handshake needs that salon's own verify token, a post that salon's own app secret's `X-Hub-Signature-256`; only events for that salon's number and account are taken (a salon's app can't speak for another salon); the platform hook drops events for such a salon; Flow requests for it are checked with its app secret only; disconnecting clears both secrets, so its URL stops answering | whatsapp-own-app.spec.ts |
 | Meta lead ads | `X-Hub-Signature-256`; leads/meta-leads.controller.ts | meta-leads.spec.ts |
 | Telegram, Viber, Twilio SMS | secret-token header, `X-Viber-Content-Signature`, `X-Twilio-Signature`; channels.controller.ts | channels.spec.ts |
+| WhatsApp through Twilio (Phase 18E) | `X-Twilio-Signature` with the salon's own auth token over the exact hook URL; wa-twilio.service.ts `verify` | phase18-whatsapp-twilio.spec.ts |
 | Google Calendar push | channel token compared to its hash; gcal.controller.ts | gcal.spec.ts |
 | Voice: Twilio, Exotel, media streams | apps/voice/src/calls/signatures.ts, stream-tokens.ts; Phase 18A: a number in a salon's own Twilio account is checked with that salon's Auth Token (channel_accounts, channel voice), every other number with the platform's (incoming-calls.ts, twilio-accounts.ts) | apps/voice/test/incoming-calls.spec.ts, media-streams.spec.ts, own-twilio.spec.ts |
 

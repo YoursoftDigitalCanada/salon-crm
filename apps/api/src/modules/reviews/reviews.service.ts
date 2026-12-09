@@ -271,7 +271,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
         };
         const key = `review_request:${a.id}`;
         // Phase 18F: WhatsApp instead of a text as before, then the owner's channels for today (Settings → Messaging rules).
-        const waOk = c.optInWhatsapp && c.phoneE164 && chat.some((t) => t.channel === "sms") ? Boolean(await this.waTemplates.approved(tx, tenantId, "review_request", locale)) : false;
+        const waOk = c.optInWhatsapp && c.phoneE164 && chat.some((t) => t.channel === "sms") ? Boolean(await this.waTemplates.approved(tx, tenantId, "review_request", locale, c.phoneE164)) : false;
         const routed = await this.rules.byDay(
           tx,
           tenantId,
@@ -279,7 +279,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
           { phone: c.phoneE164, whatsapp: waOk, tz: a.branch.timezone },
         );
         for (const to of routed) {
-          const wa = to.channel === "whatsapp" ? await this.waTemplates.approved(tx, tenantId, "review_request", locale) : null;
+          const wa = to.channel === "whatsapp" ? await this.waTemplates.approved(tx, tenantId, "review_request", locale, c.phoneE164) : null;
           if (to.channel === "whatsapp" && !wa) continue;
           const own = to.channel as Exclude<typeof to.channel, "whatsapp">;
           const id = wa

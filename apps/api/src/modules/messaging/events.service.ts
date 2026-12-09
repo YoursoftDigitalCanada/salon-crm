@@ -246,7 +246,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c, { email: !(event === "booking_confirmed" && opts.online) });
     // WhatsApp instead of a text (review log #56): the client said yes to WhatsApp (Meta requires their opt-in), and the
     // salon's template for this event and language is approved. A client on Telegram or Viber stays there.
-    const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
+    const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale, c.phoneE164) : null;
     if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
     // Phase 18F: the owner's channels for today (Settings → Messaging rules), in the branch's zone.
     to.splice(0, to.length, ...(await this.rules.byDay(tx, tenantId, to, { phone: c.phoneE164, whatsapp: Boolean(wa), tz: a.branch.timezone, now })));
@@ -371,7 +371,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
         };
         const event = "waitlist_offer" as const;
         const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c);
-        const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
+        const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale, c.phoneE164) : null;
         if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
         // Phase 18F: the owner's channels for today (Settings → Messaging rules).
         to.splice(0, to.length, ...(await this.rules.byDay(tx, tenantId, to, { phone: c.phoneE164, whatsapp: Boolean(wa), tz })));

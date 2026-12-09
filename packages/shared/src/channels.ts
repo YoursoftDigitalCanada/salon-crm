@@ -14,7 +14,7 @@ const token = (re: RegExp, hint: string) => z.string().trim().max(300).regex(re,
 export const SMS_PROVIDERS = ["twilio", "msg91"] as const;
 export type SmsProvider = (typeof SMS_PROVIDERS)[number];
 
-const twilioFields = {
+export const twilioFields = {
   /** Twilio Console → Account info. */
   accountSid: token(/^AC[0-9a-fA-F]{32}$/, "The Account SID starts with AC and has 34 characters"),
   authToken: token(/^[0-9a-fA-F]{32}$/, "The Auth Token has 32 letters and digits"),

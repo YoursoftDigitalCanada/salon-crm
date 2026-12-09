@@ -91,7 +91,8 @@ export function fakeChannels(redis: Redis): Fetch {
       if (/^0+$/.test(auth.split(":")[1] ?? ""))
         return answer(401, { code: 20003, message: "Authenticate", status: 401 });
       // Phase 18A: the keys' check (the Account resource) and a number's (IncomingPhoneNumbers). Every number is in the
-      // account but one ending in 9999, which isn't, so that path can be tried too.
+      // account but one ending in 9999, which isn't, so that path can be tried too. (Phase 18E's WhatsApp connect uses
+      // the same Account check.)
       const own = /^\/2010-04-01\/Accounts\/([^/]+)\.json$/.exec(u.pathname);
       if ((init?.method ?? "POST") === "GET" && own) return answer(200, { sid: decodeURIComponent(own[1]!), friendly_name: "Salon (test mode)", status: "active", type: "Full" });
       if ((init?.method ?? "POST") === "GET" && u.pathname.endsWith("/IncomingPhoneNumbers.json")) {
@@ -110,6 +111,14 @@ export function fakeChannels(redis: Redis): Fetch {
       }
       await keep({ provider: "twilio", method: "Messages", account: sid, body });
       return answer(201, { sid: `SM${randomUUID().replace(/-/g, "")}`, status: "queued" });
+    }
+    // Phase 18E: a Messaging Service of the account (Fetch a Service resource). An all-zero SID is one Twilio doesn't have.
+    if (u.hostname === "messaging.twilio.com" && (init?.method ?? "GET") === "GET") {
+      const auth = Buffer.from((init?.headers?.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
+      if (/^0+$/.test(auth.split(":")[1] ?? "")) return answer(401, { code: 20003, message: "Authenticate", status: 401 });
+      const sid = decodeURIComponent(u.pathname.split("/")[3] ?? "");
+      if (!/^MG[0-9a-fA-F]{32}$/.test(sid) || /^MG0+$/.test(sid)) return answer(404, { code: 20404, message: `The requested resource /Services/${sid} was not found`, status: 404 });
+      return answer(200, { sid, account_sid: auth.split(":")[0], friendly_name: "Salon messaging" });
     }
     if (u.hostname === "control.msg91.com" && u.pathname === "/api/v5/flow") {
       const body = json();
@@ -366,6 +375,8 @@ export function fakeMediaUpload(redis: Redis): MediaFetch {
 
 /** The stand-in's media a client "sent" (POST /dev/whatsapp/media): id → { phoneNumberId, mimeType, base64 }. */
 export const FAKE_WA_MEDIA = "dev:wa:media:";
+/** Phase 18E: the stand-in's Twilio media, by URL → { mimeType, base64 } (tests put them there). */
+export const FAKE_TWILIO_MEDIA = "dev:twilio:media:";
 const FAKE_MEDIA_HOST = "media.fake-meta.test";
 
 /**
@@ -383,6 +394,16 @@ export function fakeMediaDownload(redis: Redis): BytesFetch {
   const err = (status: number, code: number, message: string) => bytesOf(status, { error: { message, type: "OAuthException", code, fbtrace_id: "fake" } });
   return async (url, init) => {
     const u = new URL(url);
+    // Phase 18E: a file a client sent through Twilio (FAKE_TWILIO_MEDIA + its URL), only with that account's keys.
+    if (u.hostname === "api.twilio.com") {
+      const [sid = "", token = ""] = Buffer.from((init.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString().split(":");
+      const raw = await redis.get(FAKE_TWILIO_MEDIA + url);
+      if (!token || /^0+$/.test(token) || u.pathname.split("/")[3] !== sid) return bytesOf(401, { code: 20003, message: "Authenticate", status: 401 });
+      if (!raw) return bytesOf(404, { code: 20404, message: "Not found", status: 404 });
+      const m = JSON.parse(raw) as { mimeType: string; base64: string };
+      const bytes = new Uint8Array(Buffer.from(m.base64, "base64"));
+      return { ...bytesOf(200, bytes), headers: { get: (n: string) => (n.toLowerCase() === "content-type" ? m.mimeType : n.toLowerCase() === "content-length" ? String(bytes.length) : null) } };
+    }
     const token = init.headers.authorization?.replace(/^Bearer /, "") ?? "";
     if (!(await redis.get(`${FAKE_WA}token:${token}`))) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
     if (u.hostname === FAKE_MEDIA_HOST) {

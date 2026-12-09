@@ -9,7 +9,7 @@ import { api } from '../../lib/api'
 import { Confirm, PanelPending } from './common'
 import EmailSenderCard from './EmailSenderCard'
 import VoiceTwilioCard from './VoiceTwilioCard'
-import WhatsAppCard from './WhatsAppCard'
+import WhatsAppChannel from './WhatsAppTwilioCard'
 import '../../styles/pages/settings-salon.css'
 
 interface Channel {
@@ -62,7 +62,7 @@ export default function ChannelsPanel() {
   return (
     <>
       {q.data.fake ? <Alert>{t('settings.channels.fake')}</Alert> : null}
-      <WhatsAppCard />
+      <WhatsAppChannel />
       <EmailSenderCard />
       {q.data.data.map((c, i) => (
         <Card key={c.channel} className="st-card" d={120 + i * 60}>
