@@ -34,6 +34,7 @@ import { reachOf } from "./reach";
 import { CONSENT_FIELDS, consentOf } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
 import { TemplatesService } from "./templates.service";
+import { MessagingRulesService } from "./rules.service";
 
 /** Pronto's reminder windows (`app/api/cron/notify`): 23–25 h before, and 45–75 min before. */
 export const REMINDER_WINDOWS = {
@@ -87,6 +88,7 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     private readonly templates: TemplatesService,
     private readonly channels: ChannelsService,
     private readonly waTemplates: WaTemplatesService,
+    private readonly rules: MessagingRulesService,
   ) {}
 
   async onModuleInit() {
@@ -246,6 +248,8 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
     // salon's template for this event and language is approved. A client on Telegram or Viber stays there.
     const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
     if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
+    // Phase 18F: the owner's channels for today (Settings → Messaging rules), in the branch's zone.
+    to.splice(0, to.length, ...(await this.rules.byDay(tx, tenantId, to, { phone: c.phoneE164, whatsapp: Boolean(wa), tz: a.branch.timezone, now })));
 
     // A move is a new message for each new time; the rest once per booking.
     const key =
@@ -369,6 +373,8 @@ export class EventsService implements OnModuleInit, OnModuleDestroy {
         const to: { channel: TemplateChannel | "whatsapp"; recipient: string }[] = await clientChannels(tx, this.channels, tenantId, c);
         const wa = c.optInWhatsapp && c.phoneE164 && to.some((t) => t.channel === "sms") ? await this.waTemplates.approved(tx, tenantId, event, locale) : null;
         if (wa) for (const t of to) if (t.channel === "sms") t.channel = "whatsapp";
+        // Phase 18F: the owner's channels for today (Settings → Messaging rules).
+        to.splice(0, to.length, ...(await this.rules.byDay(tx, tenantId, to, { phone: c.phoneE164, whatsapp: Boolean(wa), tz })));
         const key = `${event}:${w.id}:${w.offerStartsAt.getTime()}`;
         const out: string[] = [];
         for (const t of to) {

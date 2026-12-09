@@ -34,6 +34,7 @@ import { ChannelsService } from "../channels/channels.service";
 import { MailService } from "../mail/mail.service";
 import { clientChannels, visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
+import { messagingRules, MessagingRulesService } from "../messaging/rules.service";
 import { TemplatesService } from "../messaging/templates.service";
 import { WaTemplatesService } from "../whatsapp/wa-templates.service";
 import { emailDate, mails } from "../mail/templates";
@@ -140,6 +141,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
     private readonly templates: TemplatesService,
     private readonly waTemplates: WaTemplatesService,
     private readonly notifier: NotifyUserService,
+    private readonly rules: MessagingRulesService,
   ) {}
 
   onModuleInit() {
@@ -268,11 +270,18 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
           address: [a.branch.address, a.branch.city].filter(Boolean).join(", "),
         };
         const key = `review_request:${a.id}`;
-        for (const to of chat) {
-          const wa =
-            to.channel === "sms" && c.optInWhatsapp
-              ? await this.waTemplates.approved(tx, tenantId, "review_request", locale)
-              : null;
+        // Phase 18F: WhatsApp instead of a text as before, then the owner's channels for today (Settings → Messaging rules).
+        const waOk = c.optInWhatsapp && c.phoneE164 && chat.some((t) => t.channel === "sms") ? Boolean(await this.waTemplates.approved(tx, tenantId, "review_request", locale)) : false;
+        const routed = await this.rules.byDay(
+          tx,
+          tenantId,
+          chat.map((t) => (waOk && t.channel === "sms" ? { ...t, channel: "whatsapp" as const } : t)),
+          { phone: c.phoneE164, whatsapp: waOk, tz: a.branch.timezone },
+        );
+        for (const to of routed) {
+          const wa = to.channel === "whatsapp" ? await this.waTemplates.approved(tx, tenantId, "review_request", locale) : null;
+          if (to.channel === "whatsapp" && !wa) continue;
+          const own = to.channel as Exclude<typeof to.channel, "whatsapp">;
           const id = wa
             ? await this.notify.add(tx, tenantId, {
                 event: "review_request",
@@ -291,10 +300,10 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
               })
             : await this.notify.add(tx, tenantId, {
                 event: "review_request",
-                channel: to.channel,
+                channel: own,
                 recipient: to.recipient,
-                dedupeKey: `${key}:${to.channel}`,
-                body: (await this.templates.compose(tx, tenantId, "review_request", to.channel, locale, vars)).body,
+                dedupeKey: `${key}:${own}`,
+                body: (await this.templates.compose(tx, tenantId, "review_request", own, locale, vars)).body,
                 link,
                 clientId: c.id,
                 appointmentId: a.id,
@@ -302,13 +311,18 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
           if (id) ids.push(id);
         }
       }
-      if (!c.email && !ids.length) return null;
-      return { a, c, t, link, ids };
+      // Phase 18F: the review email goes outside the message log, so the owner's rules are asked here: not with
+      // automated messages turned off, nor on a day whose channels have no email.
+      const rules = await messagingRules(tx, tenantId);
+      const emailOk =
+        Boolean(c.email) && rules.automatedOn && (await this.rules.byDay(tx, tenantId, [{ channel: "email", recipient: c.email ?? "" }], { phone: null, whatsapp: false, tz: a.branch.timezone })).length > 0;
+      if (!emailOk && !ids.length) return null;
+      return { a, c, t, link, ids, emailOk };
     });
     if (!found) return "skipped";
-    const { a, c, t, link, ids } = found;
+    const { a, c, t, link, ids, emailOk } = found;
     for (const id of ids) await this.notify.kick(tenantId, id);
-    if (c.email)
+    if (c.email && emailOk)
       this.mail.sendAsSalonInBackground(
         tenantId,
         mails.reviewRequest(t.name, c.email, {
