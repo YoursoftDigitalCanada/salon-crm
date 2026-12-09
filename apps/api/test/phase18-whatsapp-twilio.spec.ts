@@ -8,6 +8,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { Logger } from "@nestjs/common";
 import { twilioDownloadMedia, twilioSignature } from "@salon/channels";
 import { withTenant } from "@salon/db";
+import { MESSAGING_RULES_DEFAULTS, type MessagingRules } from "@salon/shared";
 import { at, nextWeekday, type Salon, salonIn } from "./booking-fixtures";
 import { call, type Harness, openHarness } from "./support";
 import { FAKE_TWILIO_MEDIA } from "../src/modules/channels/fake";
@@ -454,6 +455,35 @@ describe("secrets", () => {
     } finally {
       for (const sp of spies) sp.mockRestore();
     }
+  });
+});
+
+// Phase 18F × 18E: WhatsApp through Twilio is the "whatsapp" channel for the owner's messaging rules.
+describe("messaging rules with Twilio WhatsApp", () => {
+  const rules = (s: Salon, patch: Partial<MessagingRules>) => call(h, "PUT", "/messaging/rules", { token: s.token, body: { ...MESSAGING_RULES_DEFAULTS, ...patch } });
+  const days = (chat: ("whatsapp" | "sms")[]) => Array.from({ length: 7 }, () => ({ email: false, chat }));
+
+  it("the main switch stops it, and the day schedule picks WhatsApp (Twilio) or a text", async () => {
+    const s = await twSalon();
+    await call(h, "PUT", "/whatsapp/twilio/content", { token: s.token, body: { content: { booking_confirmed: { contentSid: HX(), variables: ["first_name"] } } } });
+    // Off: kept in the log, not sent, not even to Twilio.
+    expect((await rules(s, { automatedOn: false })).status).toBe(200);
+    const sentBefore = (await waSent(s)).length;
+    const off = await book(s, await client(s, { phone: phone(), optInWhatsapp: true }));
+    const l1 = await settled(s, off);
+    expect(l1.map((l) => [l.channel, l.status])).toEqual([["whatsapp", "failed"]]);
+    expect(l1[0]!.error).toMatch(/automated messages are turned off/);
+    expect(await waSent(s)).toHaveLength(sentBefore);
+
+    // On, and texts only every day: an opted-in client gets a text, not WhatsApp.
+    expect((await rules(s, { daySchedule: { enabled: true, days: days(["sms"]) } })).status).toBe(200);
+    const sms = await book(s, await client(s, { phone: phone(), optInWhatsapp: true }), at(TUESDAY, "12:00"));
+    expect((await settled(s, sms)).map((l) => l.channel)).toEqual(["sms"]);
+    // WhatsApp first: through Twilio.
+    expect((await rules(s, { daySchedule: { enabled: true, days: days(["whatsapp", "sms"]) } })).status).toBe(200);
+    const wa = await book(s, await client(s, { phone: phone(), optInWhatsapp: true }), at(TUESDAY, "14:00"));
+    expect((await settled(s, wa)).map((l) => [l.channel, l.status])).toEqual([["whatsapp", "sent"]]);
+    expect((await waSent(s)).length).toBe(sentBefore + 1);
   });
 });
 

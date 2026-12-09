@@ -604,7 +604,7 @@ export class WhatsAppService {
     if ((c && c.provider !== want) || meta)
       throw new ConflictException({
         code: "WA_PROVIDER_ACTIVE",
-        message: c.provider === "twilio" ? "WhatsApp goes through Twilio now. Disconnect Twilio first to connect a number through Meta." : "WhatsApp goes through Meta now. Disconnect that number first to send WhatsApp through Twilio.",
+        message: c?.provider === "twilio" ? "WhatsApp goes through Twilio now. Disconnect Twilio first to connect a number through Meta." : "WhatsApp goes through Meta now. Disconnect that number first to send WhatsApp through Twilio.",
       });
   }
 
