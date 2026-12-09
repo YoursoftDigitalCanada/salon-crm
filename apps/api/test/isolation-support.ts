@@ -55,6 +55,8 @@ const OVERRIDES: Record<string, () => Record<string, unknown>> = {
   commissions: () => ({ period: "2030-01" }),
   packages: () => ({ items: JSON.stringify([{ serviceId: randomUUID(), qty: 1 }]) }),
   meta_lead_pages: () => ({ page_id: String(Date.now()) }),
+  website_sources: () => ({ url: "https://iso.example/" }),
+  knowledge_uploads: () => ({ kind: "txt", size_bytes: 10 }),
 };
 
 export async function fillTenant(owner: pg.Client, tenantId: string, marker: string): Promise<Synth> {

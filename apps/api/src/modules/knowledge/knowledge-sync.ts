@@ -5,7 +5,8 @@
 // categories: CatalogController; branches, hours, closures, booking settings: SetupController; the salon's name and
 // address: BusinessController; who does which service at what price: StaffController; the first-run wizard:
 // OnboardingController; a payment account connected or removed, which decides whether deposits are taken:
-// PaymentsController; the salon's FAQs: FaqController, Phase 13), a sync of that salon is queued. A new salon (sign-up, POST /auth/register, or another salon,
+// PaymentsController; the salon's FAQs: FaqController, Phase 13; the owner's notes: NotesController, Phase 18D), a sync
+// of that salon is queued. (Uploaded documents and the website queue theirs when their text is read: sources.service.ts.) A new salon (sign-up, POST /auth/register, or another salon,
 // POST /tenants) gets its first sync too: those answer with a session in the new salon, whose id is read from it. It is caught on the way out of the request (an interceptor)
 // rather than added to each of those services, so the services stay as they are and a new route on those screens is
 // covered without remembering to. The interceptor only queues; the save has already been committed and its answer
@@ -36,6 +37,7 @@ import { SetupController } from "../setup/setup.controller";
 import { StaffController } from "../staff/staff.controller";
 import { EmbeddingUnavailableError } from "./embeddings";
 import { FaqController } from "./faq.controller";
+import { NotesController } from "./notes.controller";
 import { KnowledgeService } from "./knowledge.service";
 
 const QUEUE = "knowledge";
@@ -45,7 +47,7 @@ interface Job {
 }
 
 /** The screens whose saves change what the knowledge says. */
-export const KNOWLEDGE_SOURCES: ReadonlySet<Type> = new Set<Type>([CatalogController, SetupController, BusinessController, StaffController, OnboardingController, PaymentsController, FaqController]);
+export const KNOWLEDGE_SOURCES: ReadonlySet<Type> = new Set<Type>([CatalogController, SetupController, BusinessController, StaffController, OnboardingController, PaymentsController, FaqController, NotesController]);
 /** The routes that make a salon (class, handler name); each answers with a session whose `tenant.id` is the new salon. */
 const NEW_SALON: ReadonlyArray<[Type, string]> = [
   [AuthController, "register"],

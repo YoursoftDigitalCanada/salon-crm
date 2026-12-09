@@ -4,6 +4,12 @@ import type { Fetch } from "@salon/channels";
 import type { Redis } from "ioredis";
 
 export const FAKE_BOX = "dev:channels";
+/**
+ * The stand-in's broken salon senders (Phase 18B): from-address → "auth" (the password or key stopped working),
+ * "unreachable" (the server is down) or "ambiguous" (the connection dropped after the message was handed over).
+ * Set with POST /dev/mail/sender-down; sends from that address then fail that way, as real ones would.
+ */
+export const FAKE_MAIL_DOWN = "dev:mail:down:";
 /** The stand-in's WhatsApp accounts, made by POST /dev/whatsapp/signup (what Meta's popup would create): code → ids. */
 export const FAKE_WA = "dev:wa:signup:";
 
@@ -15,11 +21,16 @@ export interface FakeWaSignup {
   verifiedName: string;
   /** A number from the WhatsApp Business app (review log #73): registered already, so not registered again. */
   coexistence?: boolean;
+  /** A salon's own Meta app (Phase 18C, POST /dev/whatsapp/own-app): the app its token was issued to, and its scopes. */
+  appId?: string;
+  scopes?: string[];
+  /** The number was moved out of the account (still readable by id, not listed in the account's numbers). */
+  notInAccount?: boolean;
 }
 
 /** What the stand-in kept: one call that would have gone to a provider. */
 export interface FakeCall {
-  provider: "telegram" | "viber" | "twilio" | "msg91" | "whatsapp";
+  provider: "telegram" | "viber" | "twilio" | "msg91" | "whatsapp" | "resend" | "smtp";
   method: string;
   /** The bot or account it was for (the Telegram bot id, the Twilio account SID, the Viber token's last 4, the MSG91 template id). */
   account: string;
@@ -79,9 +90,35 @@ export function fakeChannels(redis: Redis): Fetch {
       const auth = Buffer.from((init?.headers?.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
       if (/^0+$/.test(auth.split(":")[1] ?? ""))
         return answer(401, { code: 20003, message: "Authenticate", status: 401 });
+      // Phase 18A: the keys' check (the Account resource) and a number's (IncomingPhoneNumbers). Every number is in the
+      // account but one ending in 9999, which isn't, so that path can be tried too. (Phase 18E's WhatsApp connect uses
+      // the same Account check.)
+      const own = /^\/2010-04-01\/Accounts\/([^/]+)\.json$/.exec(u.pathname);
+      if ((init?.method ?? "POST") === "GET" && own) return answer(200, { sid: decodeURIComponent(own[1]!), friendly_name: "Salon (test mode)", status: "active", type: "Full" });
+      if ((init?.method ?? "POST") === "GET" && u.pathname.endsWith("/IncomingPhoneNumbers.json")) {
+        const e164 = u.searchParams.get("PhoneNumber") ?? "";
+        const found = /^\+[1-9]\d{6,14}$/.test(e164) && !e164.endsWith("9999");
+        const pn = `PN${createHash("sha256").update(`${sid}:${e164}`).digest("hex").slice(0, 32)}`;
+        return answer(200, { incoming_phone_numbers: found ? [{ sid: pn, phone_number: e164, voice_url: null }] : [], page: 0, page_size: 20 });
+      }
       const body = Object.fromEntries(new URLSearchParams(init?.body ?? ""));
+      // Phase 18A: the owner's test call (Twilio's Call resource, as the worker's fakeTwilioCalls answers). A To ending
+      // in 9999 is refused as Twilio refuses a number it can't call (error 21211), so that path can be tried.
+      if (u.pathname.endsWith("/Calls.json")) {
+        if ((body.To ?? "").endsWith("9999")) return answer(400, { code: 21211, message: `The 'To' number ${body.To} is not a valid phone number.`, status: 400 });
+        await keep({ provider: "twilio", method: "Calls", account: sid, body });
+        return answer(201, { sid: `CA${randomUUID().replace(/-/g, "")}`, status: "queued" });
+      }
       await keep({ provider: "twilio", method: "Messages", account: sid, body });
       return answer(201, { sid: `SM${randomUUID().replace(/-/g, "")}`, status: "queued" });
+    }
+    // Phase 18E: a Messaging Service of the account (Fetch a Service resource). An all-zero SID is one Twilio doesn't have.
+    if (u.hostname === "messaging.twilio.com" && (init?.method ?? "GET") === "GET") {
+      const auth = Buffer.from((init?.headers?.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
+      if (/^0+$/.test(auth.split(":")[1] ?? "")) return answer(401, { code: 20003, message: "Authenticate", status: 401 });
+      const sid = decodeURIComponent(u.pathname.split("/")[3] ?? "");
+      if (!/^MG[0-9a-fA-F]{32}$/.test(sid) || /^MG0+$/.test(sid)) return answer(404, { code: 20404, message: `The requested resource /Services/${sid} was not found`, status: 404 });
+      return answer(200, { sid, account_sid: auth.split(":")[0], friendly_name: "Salon messaging" });
     }
     if (u.hostname === "control.msg91.com" && u.pathname === "/api/v5/flow") {
       const body = json();
@@ -89,6 +126,34 @@ export function fakeChannels(redis: Redis): Fetch {
       if (/^0+$/.test(init?.headers?.authkey ?? "")) return answer(401, { type: "error", message: "Invalid authentication key" });
       await keep({ provider: "msg91", method: "flow", account: String(body.template_id ?? ""), body });
       return answer(200, { type: "success", message: randomUUID().replace(/-/g, "").slice(0, 24) });
+    }
+    if (u.hostname === "api.resend.com") {
+      // A salon's own Resend account (Phase 18B), as Resend's API reference shows it: errors are { statusCode, message,
+      // name }. A key starting re_rejected is refused as an invalid one, re_restricted as a sending-only key (which
+      // can't list domains). The account's domains: salon.test and example.com verified, pending.test not yet.
+      const key = (init?.headers?.authorization ?? "").replace(/^Bearer /, "");
+      const fail = (status: number, name: string, message: string) => answer(status, { statusCode: status, name, message });
+      if (!key.startsWith("re_") || key.startsWith("re_rejected")) return fail(u.pathname === "/emails" ? 401 : 400, "validation_error", "API key is invalid");
+      if (u.pathname === "/domains" && (init?.method ?? "GET") === "GET") {
+        if (key.startsWith("re_restricted")) return fail(401, "restricted_api_key", "This API key is restricted to only send emails.");
+        const domain = (name: string, status: string) => ({ id: randomUUID(), name, status, created_at: "2026-12-01 10:00:00.000000+00", region: "us-east-1", capabilities: { sending: status === "verified" ? "enabled" : "disabled", receiving: "disabled" } });
+        return answer(200, { object: "list", has_more: false, data: [domain("salon.test", "verified"), domain("example.com", "verified"), domain("pending.test", "not_started")] });
+      }
+      if (u.pathname === "/emails" && init?.method === "POST") {
+        const body = json();
+        const from = String(body.from ?? "");
+        const fromEmail = (/<([^>]+)>$/.exec(from)?.[1] ?? from).toLowerCase();
+        const down = await redis.get(FAKE_MAIL_DOWN + fromEmail);
+        if (down === "auth") return fail(401, "validation_error", "API key is invalid");
+        if (down === "unreachable") return fail(503, "service_unavailable", "API is temporarily unavailable");
+        if (down === "ambiguous") throw new Error("socket hang up");
+        const domain = fromEmail.split("@")[1] ?? "";
+        if (!["salon.test", "example.com"].includes(domain)) return fail(403, "validation_error", `The ${domain} domain is not verified. Please, add and verify your domain.`);
+        const attachments = Array.isArray(body.attachments) ? (body.attachments as Array<{ filename?: string; content?: string }>).map((a) => ({ filename: a.filename, size: Buffer.byteLength(a.content ?? "", "base64") })) : [];
+        await keep({ provider: "resend", method: "emails", account: fromEmail, body: { from, to: body.to, subject: body.subject, reply_to: body.reply_to ?? null, attachments, idempotencyKey: init?.headers?.["idempotency-key"] ?? null } });
+        return answer(200, { id: randomUUID() });
+      }
+      return fail(404, "not_found", "The requested endpoint does not exist");
     }
     if (u.hostname === "graph.facebook.com") {
       // Meta's Graph API for WhatsApp, as its reference shows (PLAN.md review log #53-54). An error is Meta's shape.
@@ -106,20 +171,34 @@ export function fakeChannels(redis: Redis): Fetch {
         await keep({ provider: "whatsapp", method: "oauth/access_token", account: s.wabaId, body: { client_id: u.searchParams.get("client_id") } });
         return answer(200, { access_token: `EAAfake${s.wabaId}`, token_type: "bearer" });
       }
+      if (parts[0] === "debug_token") {
+        // As Graph's GET /debug_token (Phase 18C): the app's token (<app id>|<app secret>) inspects a token. An app the
+        // stand-in doesn't know, or the wrong secret, is refused as Meta refuses a bad app token.
+        const [appId = "", appSecret = ""] = (u.searchParams.get("access_token") ?? "").split("|");
+        const secret = appId ? await redis.get(`${FAKE_WA}app:${appId}`) : null;
+        if (!secret || secret !== appSecret) return err(400, 190, "Invalid OAuth access token signature.");
+        const rec = await redis.get(`${FAKE_WA}token:${u.searchParams.get("input_token") ?? ""}`);
+        if (!rec) return answer(200, { data: { is_valid: false, scopes: [], error: { code: 190, message: "Invalid OAuth access token.", subcode: 0 } } });
+        const t = JSON.parse(rec) as FakeWaSignup;
+        await keep({ provider: "whatsapp", method: "debug_token", account: appId, body: {} });
+        return answer(200, {
+          data: { app_id: t.appId ?? "100000000000001", type: "SYSTEM_USER", application: "Salon (fake)", is_valid: true, scopes: t.scopes ?? ["whatsapp_business_messaging", "whatsapp_business_management", "business_management"] },
+        });
+      }
       const known = auth ? await redis.get(`${FAKE_WA}token:${auth}`) : null;
       if (!known) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
       const s = JSON.parse(known) as FakeWaSignup;
       const [id = "", edge = ""] = parts;
       if (edge === "subscribed_apps" && id === s.wabaId && init?.method === "POST") {
-        await keep({ provider: "whatsapp", method: "subscribed_apps", account: id, body: {} });
+        await keep({ provider: "whatsapp", method: "subscribed_apps", account: id, body: s.appId ? { app: s.appId } : {} });
         return answer(200, { success: true });
       }
       if (edge === "phone_numbers" && id === s.wabaId)
-        return answer(200, { data: [{ id: s.phoneNumberId, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: "GREEN" }] });
+        return answer(200, { data: s.notInAccount ? [] : [{ id: s.phoneNumberId, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: "GREEN" }] });
       // The number's quality and messaging limit (review log #70): TIER_250 and GREEN until POST /dev/whatsapp/limit.
       if (!edge && id === s.phoneNumberId && (init?.method ?? "GET") === "GET") {
         const h = JSON.parse((await redis.get(`${FAKE_WA}health:${id}`)) ?? '{"limit":"TIER_250","quality":"GREEN"}') as { limit: string; quality: string };
-        return answer(200, { id, quality_rating: h.quality, whatsapp_business_manager_messaging_limit: h.limit });
+        return answer(200, { id, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: h.quality, whatsapp_business_manager_messaging_limit: h.limit });
       }
       // The account's currency and Meta's daily charges (review log #71), from POST /dev/whatsapp/pricing; points whose
       // day starts inside the asked start()..end(), as Meta's pricing_analytics answers.
@@ -296,6 +375,8 @@ export function fakeMediaUpload(redis: Redis): MediaFetch {
 
 /** The stand-in's media a client "sent" (POST /dev/whatsapp/media): id → { phoneNumberId, mimeType, base64 }. */
 export const FAKE_WA_MEDIA = "dev:wa:media:";
+/** Phase 18E: the stand-in's Twilio media, by URL → { mimeType, base64 } (tests put them there). */
+export const FAKE_TWILIO_MEDIA = "dev:twilio:media:";
 const FAKE_MEDIA_HOST = "media.fake-meta.test";
 
 /**
@@ -313,6 +394,16 @@ export function fakeMediaDownload(redis: Redis): BytesFetch {
   const err = (status: number, code: number, message: string) => bytesOf(status, { error: { message, type: "OAuthException", code, fbtrace_id: "fake" } });
   return async (url, init) => {
     const u = new URL(url);
+    // Phase 18E: a file a client sent through Twilio (FAKE_TWILIO_MEDIA + its URL), only with that account's keys.
+    if (u.hostname === "api.twilio.com") {
+      const [sid = "", token = ""] = Buffer.from((init.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString().split(":");
+      const raw = await redis.get(FAKE_TWILIO_MEDIA + url);
+      if (!token || /^0+$/.test(token) || u.pathname.split("/")[3] !== sid) return bytesOf(401, { code: 20003, message: "Authenticate", status: 401 });
+      if (!raw) return bytesOf(404, { code: 20404, message: "Not found", status: 404 });
+      const m = JSON.parse(raw) as { mimeType: string; base64: string };
+      const bytes = new Uint8Array(Buffer.from(m.base64, "base64"));
+      return { ...bytesOf(200, bytes), headers: { get: (n: string) => (n.toLowerCase() === "content-type" ? m.mimeType : n.toLowerCase() === "content-length" ? String(bytes.length) : null) } };
+    }
     const token = init.headers.authorization?.replace(/^Bearer /, "") ?? "";
     if (!(await redis.get(`${FAKE_WA}token:${token}`))) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
     if (u.hostname === FAKE_MEDIA_HOST) {

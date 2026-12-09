@@ -45,3 +45,12 @@ Used in: sending browser push notifications (`apps/worker/src/push/`), as the un
 the full license ships in the package's `LICENSE` file. MPL-2.0 applies file by file: we use the package as a dependency and
 don't change or copy its files, so our own code keeps its own licence. If its files are ever changed, those changed files must
 stay under MPL-2.0 and their source be made available.
+
+## unpdf (library), with PDF.js inside it
+
+Used in: reading the text of PDFs a salon uploads to its AI knowledge base
+(`apps/api/src/modules/knowledge/upload-text.worker.mjs`), as the unmodified npm package `unpdf` 2.2.3
+(https://github.com/unjs/unpdf), MIT License, Copyright (c) 2023-present Johann Schopplich. It bundles Mozilla's PDF.js
+(https://github.com/mozilla/pdf.js), Apache License 2.0, Copyright Mozilla Foundation, with its image decoders (PDFium's
+JBIG2 decoder, BSD-3-Clause; OpenJPEG, BSD-2-Clause). The full licenses ship in the package's `LICENSE` and
+`dist/licenses/` files. Only text is read; nothing of it is changed.

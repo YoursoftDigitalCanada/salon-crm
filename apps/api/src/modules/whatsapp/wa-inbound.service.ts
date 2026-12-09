@@ -29,6 +29,7 @@ import {
   type WaReplies,
 } from "@salon/domain";
 import { waBillable, waCostCategory, type WaIncoming, type WaPreferenceEvent, type WaStatus } from "@salon/whatsapp";
+import { isTwilioMediaUrl, type TwilioWaEvent, twilioStatus } from "@salon/channels";
 import { AuditService } from "../../common/audit.service";
 import { RealtimeService } from "../../common/realtime.service";
 import { PRISMA } from "../../infra/infra.module";
@@ -58,6 +59,31 @@ export const INBOX_TYPE: Record<string, "image" | "audio" | "document" | "locati
 };
 /** The event a button's answer is logged under. */
 export const WA_BUTTON_REPLY = "whatsapp_reply";
+
+/**
+ * A client's message through Twilio as the shape Meta's webhook gives (Phase 18E). A file keeps Twilio's media URL as
+ * its id (downloaded with the salon's keys only, WhatsAppService.downloadMedia); a URL that isn't one of this account's
+ * media files is dropped, the file's kind kept.
+ */
+export function twilioIncoming(e: Extract<TwilioWaEvent, { kind: "message" }>, accountSid: string): WaIncoming {
+  const ct = (e.media?.contentType ?? "").split(";")[0]!.trim().toLowerCase();
+  const type = e.media ? (ct.startsWith("image/") ? "image" : ct.startsWith("audio/") ? "audio" : ct.startsWith("video/") ? "video" : "document") : e.location ? "location" : e.buttonPayload ? "button" : "text";
+  const media = e.media && isTwilioMediaUrl(e.media.url, accountSid) ? { id: e.media.url, mimeType: ct || null, filename: null, voice: ct === "audio/ogg" } : null;
+  return {
+    kind: "message",
+    phoneNumberId: "",
+    from: e.from,
+    userId: null,
+    name: e.name,
+    id: e.sid,
+    at: new Date(),
+    type,
+    text: e.location ? null : e.text,
+    buttonId: e.buttonPayload,
+    contextId: e.repliedTo,
+    media,
+  };
+}
 
 @Injectable()
 export class WaInboundService {
@@ -106,13 +132,38 @@ export class WaInboundService {
     }
   }
 
+  /**
+   * What Twilio posted for the salon's WhatsApp sender (Phase 18E), its signature already checked: a status of a
+   * message we sent moves the log as Meta's do; a client's message goes the way a Meta one does (buttons, the team bot,
+   * the Inbox, AI replies, STOP), except the "Hi" menu and booking Flow, which are Meta's interactive messages. Never
+   * throws: Twilio must get its 200.
+   */
+  async twilio(tenantId: string, e: TwilioWaEvent, accountSid: string) {
+    try {
+      if (e.kind === "status") {
+        const s = twilioStatus(e.status);
+        if (s === "queued") return;
+        const error = s === "failed" ? { code: Number(e.errorCode) || 0, title: e.status === "undelivered" ? "Undelivered" : "Failed" } : null;
+        await this.status(tenantId, { kind: "status", phoneNumberId: "", id: e.sid, status: s, at: new Date(), error, pricing: null });
+        return;
+      }
+      const m = twilioIncoming(e, accountSid);
+      if (parseWaButton(m.buttonId)) await this.button(tenantId, m);
+      else if (parseWaRating(m.buttonId)) await this.rating(tenantId, m);
+      else if (parseWaWaitlist(m.buttonId)) await this.waitlistTap(tenantId, m);
+      else await this.message(tenantId, m, false);
+    } catch (err) {
+      this.log.warn(`WhatsApp (Twilio) ${e.kind} ${e.sid} not handled: ${String(err)}`);
+    }
+  }
+
   /** What the client wrote: the menu's, the AI's (words) or the team's (everything lands in the Inbox but the menu's). */
-  private async message(tenantId: string, m: WaIncoming) {
+  private async message(tenantId: string, m: WaIncoming, menu = true) {
     // A team member's link code or command ("today", "late 10") is the team bot's, not a client's message (review log #69).
     if (await this.team.onMessage(tenantId, m)) return;
     // While the chat is with the team, even "Hi" goes to them rather than the menu (review log #62).
     const withTeam = m.type === "text" && (await this.ai.pausedFor(tenantId, m.from ?? m.userId ?? ""));
-    if (!withTeam && (await this.bot.onMessage(tenantId, m))) return;
+    if (menu && !withTeam && (await this.bot.onMessage(tenantId, m))) return;
     const conversationId = await this.toInbox(tenantId, m);
     if (!conversationId || withTeam) return;
     // "Talk to us" from the menu: the client wants a person, so the AI stays out of the chat.

@@ -23,6 +23,8 @@ const voiceEnv = {
   API_INTERNAL_URL: "http://localhost:4000",
   VOICE_INTERNAL_TOKEN,
   AI_MODE: "fake",
+  // Phase 18A: the salon's own Twilio keys are read (to check its webhooks), as the API keeps them.
+  ENCRYPTION_KEY: Buffer.alloc(32, 11).toString("base64"),
 };
 
 /** Test-only secrets (never used outside E2E); mail is captured and readable at GET /api/v1/dev/mail. */

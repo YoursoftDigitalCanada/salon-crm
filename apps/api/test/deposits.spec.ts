@@ -6,7 +6,7 @@ import { localToInstant, minutesOf } from "@salon/domain";
 import { razorpayEvent, stripeEvent } from "../src/modules/payments/fake";
 import { PaymentsService } from "../src/modules/payments/payments.service";
 import { at, nextWeekday, type Salon, salonIn } from "./booking-fixtures";
-import { call, freshIp, type Harness, joinAs, lastMail, openHarness, waitForMail } from "./support";
+import { call, freshIp, type Harness, joinAs, openHarness, waitForMail } from "./support";
 
 let h: Harness;
 let payments: PaymentsService;
@@ -616,6 +616,7 @@ describe("Razorpay (India)", () => {
     });
     expect(await row(b.id)).toMatchObject({ status: "confirmed", deposit_status: "paid" });
     expect((await row(b.id)).deposit_payment_id).toMatch(/^pay_fake_/);
-    expect(await lastMail(h, b.email, "deposit_received")).toBeTruthy();
+    // Phase 18B: the receipt is mailed in the background (now after looking up the salon's own sender): wait for it.
+    expect(await waitForMail(h, b.email, "deposit_received")).toBeTruthy();
   });
 });

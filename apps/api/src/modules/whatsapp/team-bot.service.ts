@@ -41,6 +41,8 @@ import { EventsService, visitWhen } from "../messaging/events.service";
 import { NotifyService } from "../messaging/notify.service";
 import { WaTemplatesService } from "./wa-templates.service";
 import { NotifyUserService } from "../notify-user/notify-user.service";
+import { ChannelsService } from "../channels/channels.service";
+import { waConnection } from "./wa-provider";
 
 const QUEUE = "team-bot";
 const EVERY_MS = 15 * 60_000;
@@ -76,6 +78,7 @@ export class TeamBotService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
     private readonly notifier: NotifyUserService,
+    private readonly channels: ChannelsService,
   ) {}
 
   async onModuleInit() {
@@ -93,8 +96,16 @@ export class TeamBotService implements OnModuleInit, OnModuleDestroy {
 
   /* ---------------- the member's own settings ---------------- */
 
-  private async number(tx: Tx, tenantId: string) {
-    return tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { displayNumber: true } });
+  /**
+   * The salon's WhatsApp number the team writes to: Meta's, or (Phase 18E) the Twilio sender when it is a number. A
+   * Twilio Messaging Service names no number a member could write to, so the team bot isn't offered then.
+   */
+  private async number(tx: Tx, tenantId: string): Promise<{ displayNumber: string } | null> {
+    const c = await waConnection(tx, tenantId);
+    if (c?.provider === "meta") return tx.waAccount.findUniqueOrThrow({ where: { id: c.id }, select: { displayNumber: true } });
+    if (c?.provider !== "twilio") return null;
+    const tw = await this.channels.waTwilio(tx, tenantId);
+    return tw?.cfg.from.startsWith("+") ? { displayNumber: tw.cfg.from } : null;
   }
 
   /** GET /me/whatsapp-alerts */

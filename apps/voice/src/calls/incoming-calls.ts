@@ -26,6 +26,7 @@ import type { VoiceJobs } from "./voice-jobs";
 import { normalizeE164 } from "./e164";
 import { exotelSignatureHeader, exotelSignatureValid, type Params } from "./signatures";
 import type { StreamTokens } from "./stream-tokens";
+import { type TwilioCreds, TwilioAccounts } from "./twilio-accounts";
 
 /** The salon's AI receptionist, as set on the AI Agent page. */
 export interface CallAgent {
@@ -55,6 +56,11 @@ export interface CallContext {
   finish(reason: string): Promise<void>;
   /** A finished turn of the caller or the AI, kept for the post-call pipeline (Phase 13). */
   transcript?(t: { speaker: "caller" | "agent"; text: string; at: Date }): void;
+  /**
+   * Phase 18A, Twilio calls: the account the call is on (its number's: the salon's own Twilio, or the platform's), to
+   * put it through (transfer); null when that account isn't there (no transfer). Absent for the other providers.
+   */
+  twilioAccount?: TwilioCreds | null;
   /** A call the AI places (Phase 13): why, for the outbound prompt. */
   outbound?: { id: string; reason: OutboundReason; clientId: string; refType: string | null; refId: string | null } | null;
 }
@@ -105,6 +111,11 @@ export async function onSharedPhone(tx: Tx, tenantId: string, client: { househol
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** One form field, trimmed (the first when repeated). */
+const paramOf = (body: Params, k: string) => {
+  const v = body[k];
+  return (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+};
 
 /** A salon that takes calls: the statuses the API serves its public pages in (PublicService's OPEN), not deleted. */
 const OPEN = ["trial", "active", "past_due", "read_only"];
@@ -133,7 +144,14 @@ export interface IncomingCallsDeps {
   prisma: PrismaClient;
   tokens: StreamTokens;
   publicBaseUrl: string;
+  /** The platform's Twilio Auth Token: checks the webhooks of the numbers on the platform's account. */
   twilioAuthToken: string;
+  /** Phase 18A: the platform's Twilio Account SID (with the token: puts the platform's calls through). */
+  twilioAccountSid?: string;
+  /** Phase 18A: ENCRYPTION_KEY, to read a salon's own Twilio account (twilio-accounts.ts). */
+  encryptionKey?: string;
+  /** Phase 18A: whose Twilio account a number or call is on; made from the above when not given. */
+  accounts?: TwilioAccounts;
   exotelSecret: string;
   /** Without one (until the receptionist is wired up), calls are answered "unable to take your call". */
   starter?: CallStarter;
@@ -172,11 +190,16 @@ export function parseIncoming(provider: MediaProvider, body: Params): Inbound {
 }
 
 export class IncomingCalls {
-  private readonly cache = new Map<string, { tenantId: string | null; expiresAt: number }>();
+  private readonly cache = new Map<string, { tenantId: string | null; ownAccount: boolean; expiresAt: number }>();
   private readonly now: () => Date;
+  /** Phase 18A: whose Twilio account a number or call is on, and its keys. */
+  readonly accounts: TwilioAccounts;
 
   constructor(private readonly d: IncomingCallsDeps) {
     this.now = d.now ?? (() => new Date());
+    this.accounts =
+      d.accounts ??
+      new TwilioAccounts({ prisma: d.prisma, encryptionKey: d.encryptionKey, platform: { accountSid: d.twilioAccountSid ?? "", authToken: d.twilioAuthToken }, ttlMs: d.routingCacheTtlMs });
   }
 
   /** The URL the provider calls when the number rings (and signs). */
@@ -188,13 +211,48 @@ export class IncomingCalls {
     return this.d.exotelSecret;
   }
 
-  /** Is this webhook really from the provider? */
-  verify(provider: MediaProvider, req: { params: Params; rawBody?: Buffer | string; headers: Record<string, string | string[] | undefined> }): boolean {
+  /**
+   * Is this webhook really from the provider? Twilio (Phase 18A): signed with the Auth Token of the account the called
+   * number is on, found from `To` first (the routing lookup, cached): a number of the salon's own Twilio account is
+   * checked with the salon's token, any other (or an unknown number) with the platform's, as before. Nothing else is
+   * read or done before the signature is good.
+   */
+  async verify(provider: MediaProvider, req: { params: Params; rawBody?: Buffer | string; headers: Record<string, string | string[] | undefined> }): Promise<boolean> {
     if (provider === "twilio") {
       const sig = req.headers["x-twilio-signature"];
-      return Boolean(this.d.twilioAuthToken) && verifyTwilioSignature(this.d.twilioAuthToken, this.webhookUrl("twilio"), req.params, Array.isArray(sig) ? sig[0] : sig);
+      const to = req.params.To;
+      const called = normalizeE164((Array.isArray(to) ? to[0] : to)?.trim() ?? "", "US");
+      const owner = called ? await this.route(called) : null;
+      return this.twilioSigned(owner?.ownAccount ? owner.tenantId : null, this.webhookUrl("twilio"), req.params, Array.isArray(sig) ? sig[0] : sig);
     }
     return exotelSignatureValid(this.d.exotelSecret, { url: this.webhookUrl("exotel"), params: req.params, rawBody: req.rawBody, signature: exotelSignatureHeader(req.headers) });
+  }
+
+  /**
+   * A Twilio signature with the right account's token: the salon's own (`ownTenant`) or, when null, the platform's. A
+   * salon's kept token that doesn't match is read again once (the salon may just have replaced it) before refusing.
+   */
+  private async twilioSigned(ownTenant: string | null, url: string, params: Params, signature: string | undefined): Promise<boolean> {
+    if (!ownTenant) return Boolean(this.accounts.platformToken) && verifyTwilioSignature(this.accounts.platformToken, url, params, signature);
+    if (!signature) return false;
+    const kept = await this.accounts.salon(ownTenant);
+    if (kept && verifyTwilioSignature(kept.authToken, url, params, signature)) return true;
+    const fresh = await this.accounts.salon(ownTenant, { refresh: true });
+    return Boolean(fresh && fresh.authToken !== kept?.authToken && verifyTwilioSignature(fresh.authToken, url, params, signature));
+  }
+
+  /** Phase 18A: the salon whose own Twilio account a call is on (its number's), or null for the platform's account. */
+  private async callOnOwnAccount(tenantId: string, callId: string): Promise<string | null> {
+    if (!UUID.test(tenantId) || !UUID.test(callId)) return null;
+    // Kept on the call when it was made (Phase 18 review): its number may have been removed since.
+    const c = await withTenant(this.d.prisma, tenantId, (tx) => tx.call.findFirst({ where: { id: callId }, select: { ownAccount: true } }));
+    return c?.ownAccount ? tenantId : null;
+  }
+
+  /** Phase 18A: the account a Twilio call is on (to put it through), or null. */
+  private async twilioAccountOf(tenantId: string, callId: string): Promise<TwilioCreds | null> {
+    const own = await this.callOnOwnAccount(tenantId, callId);
+    return own ? this.accounts.salon(own) : this.accounts.platform;
   }
 
   /** What to tell the provider: stream the call to us, ring the salon first, or sorry and hang up. */
@@ -205,7 +263,7 @@ export class IncomingCalls {
     const called = normalizeE164(input.to, country);
     const caller = normalizeE164(input.from, country) ?? input.from;
     if (!called) return unavailableTwiml();
-    const tenantId = await this.route(called);
+    const tenantId = (await this.route(called))?.tenantId;
     if (!tenantId) return unavailableTwiml();
 
     const plan = await withTenant(this.d.prisma, tenantId, async (tx) => {
@@ -233,6 +291,8 @@ export class IncomingCalls {
           tenantId,
           agentId: agent?.id ?? null,
           phoneNumberId: number.id,
+          // Whose Twilio account it is on, for its callbacks and transfers (even if the number is removed meanwhile).
+          ownAccount: number.ownAccount,
           direction: "inbound",
           fromE164: caller,
           toE164: called,
@@ -295,10 +355,15 @@ export class IncomingCalls {
     return `${this.d.publicBaseUrl.replace(/\/$/, "")}${DIAL_RESULT_PATH}?tenant=${tenantId}&call=${callId}`;
   }
 
-  /** Is this Twilio callback signed over the URL it was sent to (our public address + the path and query)? */
-  verifyTwilioAt(pathAndQuery: string, params: Params, signature: string | string[] | undefined): boolean {
+  /**
+   * Is this Twilio callback signed over the URL it was sent to (our public address + the path and query)? Phase 18A:
+   * with the token of the account the call named in the URL is on (`call`: its salon and id): the salon's own for a
+   * call on one of its own numbers, else the platform's (also for a call that isn't there).
+   */
+  async verifyTwilioAt(pathAndQuery: string, params: Params, signature: string | string[] | undefined, call?: { tenantId: string; callId: string }): Promise<boolean> {
     const sig = Array.isArray(signature) ? signature[0] : signature;
-    return Boolean(this.d.twilioAuthToken) && verifyTwilioSignature(this.d.twilioAuthToken, `${this.d.publicBaseUrl.replace(/\/$/, "")}${pathAndQuery}`, params, sig);
+    const own = call ? await this.callOnOwnAccount(call.tenantId, call.callId) : null;
+    return this.twilioSigned(own, `${this.d.publicBaseUrl.replace(/\/$/, "")}${pathAndQuery}`, params, sig);
   }
 
   /**
@@ -469,6 +534,55 @@ export class IncomingCalls {
     });
   }
 
+  /**
+   * Phase 18A: the owner's test call (the API's POST /channels/voice/test-call) was answered: the AI receptionist
+   * starts on a media stream as on any call. It has no outbound row (it rings the owner, not a client), so the AI
+   * answers as it would a caller. Another salon's, another call's, a stale or a repeated request just hangs up.
+   */
+  async testCallAnswer(tenantId: string, callId: string, body: Params): Promise<string> {
+    const callSid = paramOf(body, "CallSid");
+    if (!UUID.test(tenantId) || !UUID.test(callId) || !callSid || !this.d.starter) return hangupTwiml();
+    const ok = await withTenant(this.d.prisma, tenantId, async (tx) => {
+      const c = await this.testCallRow(tx, callId, callSid);
+      return Boolean(c && c.status === "ringing" && c.agent && !c.agent.deletedAt);
+    });
+    return ok ? this.streamTwiml("twilio", tenantId, callId) : hangupTwiml();
+  }
+
+  /** Phase 18A: Twilio's status callback for the owner's test call: a call never answered ends with how. */
+  async testCallStatus(tenantId: string, callId: string, body: Params): Promise<void> {
+    const callSid = paramOf(body, "CallSid");
+    const status = paramOf(body, "CallStatus").toLowerCase();
+    const duration = Number.parseInt(paramOf(body, "CallDuration"), 10);
+    if (!UUID.test(tenantId) || !UUID.test(callId) || !callSid) return;
+    await withTenant(this.d.prisma, tenantId, async (tx) => {
+      if (!(await this.testCallRow(tx, callId, callSid))) return;
+      const now = this.now();
+      if (status === "completed")
+        await tx.call.updateMany({ where: { id: callId, status: "ringing", endedAt: null }, data: { status: "completed", endReason: "completed", endedAt: now, durationS: Number.isFinite(duration) ? duration : null } });
+      else if (status === "busy" || status === "no-answer" || status === "failed" || status === "canceled") {
+        const to = status === "busy" ? "busy" : status === "no-answer" ? "no_answer" : status === "failed" ? "failed" : "cancelled";
+        await tx.call.updateMany({ where: { id: callId, status: { in: ["ringing", "in_progress"] } }, data: { status: to, endReason: status, endedAt: now } });
+      }
+    });
+  }
+
+  /** The owner's test call, as Twilio names it: outbound, Twilio, ours (RLS), no outbound row, the same CallSid. */
+  private async testCallRow(tx: Tx, callId: string, callSid: string) {
+    const c = await tx.call.findFirst({ where: { id: callId, provider: "twilio", direction: "outbound", deletedAt: null, outboundCalls: { none: {} } }, include: { agent: true } });
+    if (!c) return null;
+    if (c.providerCallSid === callSid) return c;
+    // Twilio may ask before the API saved the CallSid it was given (the request and the answer cross): take it then.
+    if (c.providerCallSid === null) {
+      const took = await tx.call.updateMany({ where: { id: callId, providerCallSid: null }, data: { providerCallSid: callSid } }).catch((err: unknown) => {
+        if (pgErrorCode(err) === PG.uniqueViolation) return { count: 0 };
+        throw err;
+      });
+      return took.count === 1 ? { ...c, providerCallSid: callSid } : null;
+    }
+    return null;
+  }
+
   /** A call the AI placed, as Twilio names it: outbound, Twilio, ours (RLS), with its outbound row and the same CallSid. */
   private async outboundCallRow(tx: Tx, callId: string, callSid: string) {
     const c = await tx.call.findFirst({ where: { id: callId, provider: "twilio", direction: "outbound", deletedAt: null }, include: { agent: true, outboundCalls: { where: { deletedAt: null }, take: 1 } } });
@@ -487,12 +601,18 @@ export class IncomingCalls {
 
   /** The media stream's side: the call a one-time token names, and how to start it. */
   async session(provider: MediaProvider, token: string): Promise<StreamSession | null> {
-    const secret = provider === "twilio" ? this.d.twilioAuthToken : this.d.exotelSecret;
     const starter = this.d.starter;
-    if (!secret || !starter) return null;
+    if (!starter) return null;
     const ticket = await this.d.tokens.peek(token);
     if (!ticket || ticket.provider !== provider) return null;
     const { tenantId, callId } = ticket;
+    // Phase 18A: Twilio signs the stream with the token of the account the call is on (the salon's own, or the platform's).
+    let secret = this.d.exotelSecret;
+    if (provider === "twilio") {
+      const own = await this.callOnOwnAccount(tenantId, callId);
+      secret = own ? ((await this.accounts.salon(own))?.authToken ?? "") : this.accounts.platformToken;
+    }
+    if (!secret) return null;
     return {
       secret,
       begin: async (info, leg) => {
@@ -541,6 +661,8 @@ export class IncomingCalls {
       return won.count === 1 ? c : null;
     });
     if (!call?.agent) throw new Error("This stream isn't for a call that is ringing.");
+    // Phase 18A: a Twilio call is put through with its own account's keys.
+    const twilioAccount = provider === "twilio" ? await this.twilioAccountOf(tenantId, callId) : undefined;
     const startedMs = this.now().getTime();
     const segments: CallSegment[] = [];
     const transcript = (t: { speaker: "caller" | "agent"; text: string; at: Date }) => {
@@ -574,6 +696,7 @@ export class IncomingCalls {
           callerE164: call.fromE164,
           calledE164: call.toE164,
           providerCallSid: call.providerCallSid,
+          ...(provider === "twilio" ? { twilioAccount } : {}),
           agent: { id: a.id, name: a.name, voice: a.voice, language: a.language, persona: a.persona, greeting: a.greeting, enabledTools: a.enabledTools, transferNumber: a.transferNumber, vadConfig: a.vadConfig },
           finish,
           transcript,
@@ -595,12 +718,19 @@ export class IncomingCalls {
     };
   }
 
-  /** The agent's CallRoutingService.resolve: which salon a number belongs to, cached for 30 s. */
-  private async route(e164: string): Promise<string | null> {
+  /**
+   * The agent's CallRoutingService.resolve: which salon a number belongs to, cached for 30 s. Phase 18A: and whether
+   * it is in the salon's own Twilio account (whose token signs its webhooks), read inside that salon.
+   */
+  private async route(e164: string): Promise<{ tenantId: string; ownAccount: boolean } | null> {
     const hit = this.cache.get(e164);
-    if (hit && hit.expiresAt > Date.now()) return hit.tenantId;
+    if (hit && hit.expiresAt > Date.now()) return hit.tenantId ? { tenantId: hit.tenantId, ownAccount: hit.ownAccount } : null;
     const tenantId = await tenantByPhoneNumber(this.d.prisma, e164);
-    this.cache.set(e164, { tenantId, expiresAt: Date.now() + (this.d.routingCacheTtlMs ?? 30_000) });
-    return tenantId;
+    const ownAccount = tenantId
+      ? Boolean((await withTenant(this.d.prisma, tenantId, (tx) => tx.phoneNumber.findFirst({ where: { e164, deletedAt: null }, select: { ownAccount: true } })))?.ownAccount)
+      : false;
+    this.cache.set(e164, { tenantId, ownAccount, expiresAt: Date.now() + (this.d.routingCacheTtlMs ?? 30_000) });
+    if (this.cache.size > 10_000) this.cache.delete(this.cache.keys().next().value!);
+    return tenantId ? { tenantId, ownAccount } : null;
   }
 }

@@ -8,16 +8,18 @@ import { useNav } from '../clients/data'
 import { Confirm } from '../settings/common'
 import { useWhen } from './hooks'
 import { type Faq, FAQS_KEY, KB_KEY, type KbOverview } from './data'
+import { NotesCard, UploadsCard, WebsiteCard } from './KnowledgeSources'
 import { AiTabs } from './Tabs'
 
 const STATUS_TONE: Record<KbOverview['status'], string> = { never: 'muted', queued: 'blue', syncing: 'blue', synced: 'green', failed: 'red' }
-const SOURCE_ICON: Record<string, string> = { salon: 'building', branch: 'pin', service: 'tag', policies: 'shield', faq: 'help', other: 'file' }
+const SOURCE_ICON: Record<string, string> = { salon: 'building', branch: 'pin', service: 'tag', policies: 'shield', faq: 'help', upload: 'file', website: 'globe', note: 'note', other: 'file' }
 
 /**
  * Knowledge base (PLAN.md §2O "Knowledge base: auto-filled from services/prices/hours/policies, plus … FAQs"): what the
  * AI knows, kept in step with the salon by itself, when it was last synced and a "Sync now"; the salon's FAQs; and
  * every document with its chunks, as ai-agent-platform's knowledge base screens show them (chunk-viewer.tsx,
- * faq-form.tsx). PDFs and the salon's website come later.
+ * faq-form.tsx). Phase 18D adds the owner's own sources (KnowledgeSources.tsx): uploaded documents, the salon's
+ * website and notes, each becoming documents in the list like the rest.
  */
 export function KnowledgePage() {
   const { t } = useTranslation()
@@ -28,6 +30,9 @@ export function KnowledgePage() {
       <div className="st-stack">
         <SyncCard />
         <FaqsCard />
+        <UploadsCard />
+        <WebsiteCard />
+        <NotesCard />
         <DocumentsCard />
       </div>
     </>

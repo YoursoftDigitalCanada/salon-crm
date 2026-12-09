@@ -41,6 +41,7 @@ import { CalendarFeedService } from "../appointments/calendar-feed.service";
 import { WaitlistService } from "../appointments/waitlist.service";
 import { googleCalendarUrl } from "@salon/domain";
 import { MailService } from "../mail/mail.service";
+import { messagingRules, MessagingRulesService } from "../messaging/rules.service";
 import { emailDate, emailMoney, emailTime, mails } from "../mail/templates";
 import { type DepositView, depositView, PaymentsService } from "../payments/payments.service";
 import { normalisePhone } from "../clients/import-format";
@@ -103,6 +104,7 @@ export class PublicService {
     private readonly feeds: CalendarFeedService,
     private readonly waitlist: WaitlistService,
     private readonly payments: PaymentsService,
+    private readonly messaging: MessagingRulesService,
   ) {}
 
   /** The salon behind a slug ("glow-studio") or a verified custom domain, if it takes bookings online. */
@@ -890,23 +892,34 @@ export class PublicService {
     deposit: DepositView | null,
     currency: string,
   ) {
-    const { branch, client } = await withTenant(this.prisma, tenantId, async (tx) => ({
-      branch: await tx.branch.findUniqueOrThrow({
+    const found = await withTenant(this.prisma, tenantId, async (tx) => {
+      const branch = await tx.branch.findUniqueOrThrow({
         where: { id: appt.branchId },
         select: { timezone: true, address: true, city: true },
-      }),
-      client: await tx.client.findFirst({
+      });
+      const client = await tx.client.findFirst({
         where: { tenantId, id: clientId },
         select: { email: true },
-      }),
-    }));
-    const to = body.email || client?.email;
-    if (!to) return;
+      });
+      const to = body.email || client?.email;
+      if (!to) return null;
+      // Phase 18F: this email goes outside the message log, so the owner's rules are asked here (as the review
+      // request's, reviews.service.ts): not with automated messages turned off, nor on a day whose channels have no
+      // email (the visit's branch's day).
+      const rules = await messagingRules(tx, tenantId);
+      const emailOk =
+        rules.automatedOn &&
+        (await this.messaging.byDay(tx, tenantId, [{ channel: "email", recipient: to }], { phone: null, whatsapp: false, tz: branch.timezone })).length > 0;
+      return emailOk ? { branch, to } : null;
+    });
+    if (!found) return;
+    const { branch, to } = found;
     const tz = branch.timezone;
     const address = [branch.address, branch.city].filter(Boolean).join(", ") || null;
     const serviceName = appt.items.map((i) => i.serviceName).join(", ");
     const staff = [...new Set(appt.items.map((i) => i.staffName))].join(", ");
-    this.mail.sendInBackground(
+    this.mail.sendAsSalonInBackground(
+      tenantId,
       mails.bookingConfirmation(salonName, to, {
         firstName: body.firstName,
         serviceName,

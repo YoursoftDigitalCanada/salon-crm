@@ -360,7 +360,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       }
       return c.channel;
     });
-    if (channel === "whatsapp" && !(await this.wa.account(a.tenantId))) throw invalid("body", "WhatsApp isn't connected (Settings → Channels)");
+    if (channel === "whatsapp" && !(await this.wa.connection(a.tenantId))) throw invalid("body", "WhatsApp isn't connected (Settings → Channels)");
     const sent = await this.send(a.tenantId, id, body, a.userId);
     // Someone from the team answered: the WhatsApp bot leaves the chat to them for 24 hours (review log #62).
     if (channel === "whatsapp") await this.tx(a, (tx) => setPause(tx, a.tenantId, id, new Date(now + BOT_PAUSE_MS)));

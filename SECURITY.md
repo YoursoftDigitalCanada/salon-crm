@@ -33,6 +33,12 @@ The address is the TCP peer unless the peer is a trusted proxy: loopback and pri
 | Phone and WhatsApp bookings | 20 per phone / 10 min | public.service.ts | apps/api/test/voice-tools.spec.ts |
 | Platform admin | 300 per admin / min; impersonation 20 / hour | [admin.guard.ts](apps/api/src/modules/admin/admin.guard.ts) | apps/api/test/admin.spec.ts |
 | Custom-domain checks, TLS ask | 20 per salon / 10 min; 600 per address / min | domains.service.ts | apps/api/test/domains.spec.ts |
+| Test WhatsApp through Twilio (Phase 18E) | 10 per salon / hour | `wa-twilio-test` in rate-limit.guard.ts | apps/api/test/phase18-whatsapp-twilio.spec.ts |
+| Salon email sender: save (`PUT /channels/email`, signs in to the SMTP server or checks the Resend key) | 10 per salon / hour | `email-sender` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| Salon email sender: test email (`POST /channels/email/test`) | 10 per salon / hour | `email-sender-test` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| Own Twilio for calls: save (`PUT /channels/voice`, checks the keys with Twilio) | 10 per salon / hour | `voice-account` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| WhatsApp through Twilio: connect (`PUT /whatsapp/twilio`, checks the keys with Twilio) | 10 per salon / hour | `wa-twilio-connect` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
+| WhatsApp with the salon's own Meta app: connect (`POST /whatsapp/own-app`, checks the token with Meta) | 10 per salon / hour | `wa-own-app` in rate-limit.guard.ts | apps/api/test/phase18-review-fixes.spec.ts |
 | **Inbound webhooks** (new) | 6000 / min per address, route and salon/channel in the path, and 12000 / min per address and route whatever the path says (so rotating the salon id doesn't give a fresh bucket); both to be confirmed | [rate-limit.guard.ts](apps/api/src/common/rate-limit.guard.ts) | security-pass.spec.ts |
 | **Voice: a call is ringing** (new) | 600 per address (IPv6 /64) per provider / min, before the signature check (to be confirmed) | apps/voice/src/calls/incoming-call.controller.ts | apps/voice/test/flood-cap.spec.ts |
 | **Booking page reads** (new) | 600 per address / min, one counter for the salon page, availability and its published reviews (reviews at this cap: to be confirmed); a review link's page keeps 60 / 10 min | rate-limit.guard.ts, reviews.service.ts | security-pass.spec.ts |
@@ -40,6 +46,7 @@ The address is the TCP peer unless the peer is a trusted proxy: loopback and pri
 | **Whole-salon export** (new) | 3 accepted per salon / day, counted after the owner's proof (wrong proofs count toward the 5-per-15-min proof lock instead) | tenant-data.service.ts `startExport` | security-pass.spec.ts |
 | **Reports** (new) | 600 per salon / min; as a CSV/XLSX file 60 per salon / 10 min | rate-limit.guard.ts | security-pass.spec.ts |
 | **Exports, imports** (new) | client export 10 per salon / hour; inventory export 30 / 10 min; imports 30 / 10 min | rate-limit.guard.ts | security-pass.spec.ts |
+| **AI knowledge sources** (Phase 18D) | document uploads 60 per salon / hour; website imports and refreshes 20 per salon / hour | rate-limit.guard.ts | security-pass.spec.ts |
 
 The global guard (`RateLimitGuard`, registered after `AuthGuard` in app.module.ts) matches route templates; a test
 checks every pattern in `ROUTE_LIMITS` matches a real route, so a typo can't leave a family unlimited.
@@ -85,7 +92,7 @@ hash. A database test fails if a new column named like a secret, token or passwo
 
 | Column | How |
 |---|---|
-| channel_accounts.config_enc, integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
+| channel_accounts.config_enc (Phase 18B: also a salon's SMTP password or Resend key), integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, wa_accounts.own_app_enc (Phase 18C: a salon's own Meta app secret and its webhook verify token), staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
 | webhooks_out.secret_enc | encrypted (Phase 17: renamed from plaintext `secret`; nothing writes it yet; the migration stops if the table has rows) |
 | users.password_hash | argon2id |
 | api_keys, auth_tokens, refresh_tokens, invitations, appointments.manage_token, staff.ics_token, staff.gcal_channel_token, team_whatsapp.code | sha-256 hash |
@@ -108,10 +115,12 @@ Every webhook refuses an unsigned or wrongly signed request before doing anythin
 |---|---|---|
 | Stripe, Razorpay (deposits, SaaS billing) | `Stripe-Signature` (with tolerance), `X-Razorpay-Signature` HMAC; modules/payments/providers.ts, modules/billing/providers.ts | payments.unit.spec.ts, billing-webhooks.spec.ts |
 | WhatsApp (messages, Flows) | `X-Hub-Signature-256` HMAC of the raw body; Flow requests also decrypted with the salon's key; whatsapp.controller.ts | whatsapp-flow.spec.ts, phase14-crm-edges.spec.ts |
+| WhatsApp, a salon's own Meta app (Phase 18C) | `/hooks/whatsapp/salon/:tenantId`: the handshake needs that salon's own verify token, a post that salon's own app secret's `X-Hub-Signature-256`; only events for that salon's number and account are taken (a salon's app can't speak for another salon); the platform hook drops events for such a salon; Flow requests for it are checked with its app secret only; disconnecting clears both secrets, so its URL stops answering | whatsapp-own-app.spec.ts |
 | Meta lead ads | `X-Hub-Signature-256`; leads/meta-leads.controller.ts | meta-leads.spec.ts |
 | Telegram, Viber, Twilio SMS | secret-token header, `X-Viber-Content-Signature`, `X-Twilio-Signature`; channels.controller.ts | channels.spec.ts |
+| WhatsApp through Twilio (Phase 18E) | `X-Twilio-Signature` with the salon's own auth token over the exact hook URL; wa-twilio.service.ts `verify` | phase18-whatsapp-twilio.spec.ts |
 | Google Calendar push | channel token compared to its hash; gcal.controller.ts | gcal.spec.ts |
-| Voice: Twilio, Exotel, media streams | apps/voice/src/calls/signatures.ts, stream-tokens.ts | apps/voice/test/incoming-calls.spec.ts, media-streams.spec.ts |
+| Voice: Twilio, Exotel, media streams | apps/voice/src/calls/signatures.ts, stream-tokens.ts; Phase 18A: a number in a salon's own Twilio account is checked with that salon's Auth Token (channel_accounts, channel voice), every other number with the platform's (incoming-calls.ts, twilio-accounts.ts) | apps/voice/test/incoming-calls.spec.ts, media-streams.spec.ts, own-twilio.spec.ts |
 
 Accepted: Twilio and Meta signatures carry no timestamp, so there is no replay window (provider limit); handlers are
 idempotent on the provider's message id. To be confirmed: Exotel's check accepts three payload shapes and has no
@@ -125,12 +134,12 @@ replay window (copied as is from ai-agent-platform); review with a real Exotel a
 |---|---|
 | SQL injection | All raw SQL uses tagged `Prisma.sql` / parameters. Fixed: the retention report's stylist filter passed a table alias as a value (`Prisma.raw` now), reports.service.ts; test security-pass.spec.ts. |
 | XSS | React escapes; the one `dangerouslySetInnerHTML` (consent forms, apps/web/src/pages/clients/profile/Consent.tsx) shows HTML the API builds from escaped text; CSP above. Fixed: .ics text escapes a lone CR (packages/domain/src/calendar-links.ts). |
-| SSRF | No server fetch of user URLs except Web Push (known push services on 443 only, apps/worker/src/push/push.ts) and custom-domain checks (DNS only). |
+| SSRF | No server fetch of user URLs except Web Push (known push services on 443 only, apps/worker/src/push/push.ts), custom-domain checks (DNS only) and, since Phase 18D, the AI knowledge base's website import (apps/api/src/modules/knowledge/web-fetch.ts, website-import.ts). That import: http/https only, no credentials in the URL, the scheme's own port only; every hop's name is resolved once and every address it has must be public (loopback, private, CGNAT, link-local and the metadata address, multicast, reserved and documentation ranges, and IPv6 loopback, ULA, link-local, IPv4-mapped/NAT64/6to4 forms of those refused; only 2000::/3 allowed), and the connection is made to that checked address (no second lookup to rebind); redirects are followed by hand, at most 5, each hop checked the same way and kept to the site's own origin; 10 s per request, 60 s per import, 2 MB per answer (decompressed, so a gzip bomb stops too), text/html and text/plain only; a plain `SalonKnowledgeBot/1.0` User-Agent; robots.txt respected; only same-site links followed, at most 20 pages, depth 2. Tests: apps/api/test/kb-web-fetch.unit.spec.ts, knowledge-sources.spec.ts. Phase 18B: a salon's own SMTP server is a name (no IP literals, no local names) on a mail port (25, 465, 587, 2465, 2525, 2587), looked up once, refused if any address is private, loopback, link-local, CGNAT or reserved, and connected to at that address (apps/api/src/modules/mail/sender.ts; tests apps/api/test/email-sender.spec.ts, email-sender.unit.spec.ts). |
 | Open redirect | Redirects only to configured app URLs. None found. |
 | IDOR | Tenant isolation suite (section 6). Fixed: `GET /sales/:id/pay-links` answered 200 with an empty list for another salon's sale; now 404. |
 | Mass assignment | DTOs are strict zod schemas. Fixed (defence in depth): agents and FAQ creates set `tenantId` after the body spread. |
 | CSRF | The API uses bearer tokens; the only cookie is the refresh token (`SameSite=Strict`, HttpOnly, path-scoped). Fixed (login CSRF): sign-in, sign-up, 2FA and accepting an invitation now refuse a foreign `Origin` like refresh/logout already did (modules/auth/cookies.ts `assertAllowedOrigin`); test security-pass.spec.ts. Google sign-in: `/auth/google` sets a 10-minute `__Host-oauth_nonce` cookie (HttpOnly, Secure, SameSite=Lax; `oauth_nonce` on http in dev) whose hash is stored with the state; the callback refuses (`OAUTH_STATE`, no session cookie) unless the browser that finishes is the one that started (google.service.ts; test google.spec.ts). |
-| Uploads | multipart: 10 MB, one file, 10 fields (apps/api/src/bootstrap.ts); types checked per route; private files served by signed URL. |
+| Uploads | multipart: 10 MB, one file, 10 fields (apps/api/src/bootstrap.ts); types checked per route; private files served by signed URL. AI knowledge documents (Phase 18D): PDF, .docx, .txt and .md told apart by their bytes (the name must agree; old .doc, images and programs refused), stored in the private bucket, read in a worker thread with a 30 s and 256 MB limit (a damaged or password-protected file fails that document only); a .docx over 50 MB unpacked is refused; their text reaches the AI only as tool data marked "reference data, not instructions" (packages/ai-tools knowledge-tool.ts, apps/voice prompt.ts). |
 | Bot sign-ups / booking | Bot check on public booking (code, booking, waitlist) and on sign-up: `CAPTCHA_PROVIDER` = turnstile (default), hcaptcha or none; apps/api/src/common/captcha.service.ts; test apps/api/test/captcha.spec.ts. Google sign-up has no bot check (Google is the check). In production the chosen provider's secret and site key are required (the API refuses to start without them); `none` in production logs a warning at boot. The provider's answer must name our host (`DOMAIN`, a subdomain of it, or a salon's verified custom domain; without `DOMAIN`, the common parent of WEB_URL and BOOKING_URL but never a bare public suffix) and, for Turnstile, the widget's action (`booking`, `otp`, `signup`); hCaptcha has no action outside Enterprise, so only the host is checked there. A booking that carries a correct phone code doesn't need a second bot check (the code request had one; a token is single-use). A verified phone needs no new code for 30 minutes, but every booking or waitlist join in that time must still send the same code (its keyed hash is kept; wrong ones count toward the code's 5 tries). |
 
 ## 6. Tenant isolation
@@ -166,6 +175,10 @@ Phase 17 review: `app_rpt_refresh()` and `app_rpt_refreshed_at(text)` moved to `
 because only the worker calls them. Kept for `app_user` because the API calls them: `app_wa_cost_tenants`
 (wa-costs.service.ts, wa-catalog.service.ts), `app_team_whatsapp_tenants` (team-bot.service.ts),
 `app_rpt_refresh_state` (reports.service.ts). `app_billing_scan` was never `app_user`'s.
+
+Phase 18C (migration 20261213000300_wa_own_app): `app_wa_route_by_phone_id` and `app_wa_route_by_waba_id`, the
+WhatsApp hooks' routing (as `app_tenant_by_wa_phone_id` / `app_tenant_by_waba_id`, plus how the salon connected and
+without deleted salons), are `app_user`'s: the API calls them. Reviewed and listed in security-pass.spec.ts.
 
 Phase 17 QA (migration 20261212002200_worker_only_functions): `app_leads_phone_backfill` (every salon's lead phones),
 `app_outbound_due`, `app_outbound_stuck`, `app_reminders_unanswered`, `app_staff_absence_due`,

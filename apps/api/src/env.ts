@@ -86,6 +86,12 @@ export const envSchema = baseEnvSchema.extend({
    */
   CHANNELS_MODE: z.enum(["fake", "live"]).optional(),
   /**
+   * A salon's own SMTP server (Phase 18B email sender): the most one send or check may take in all, the name lookup,
+   * connection, greeting, sign-in and message together (ms). Past it the send is given up: as not sent before the
+   * message was handed over, else as "may or may not have arrived" (never sent twice).
+   */
+  SMTP_SEND_DEADLINE_MS: z.coerce.number().int().min(1000, "SMTP_SEND_DEADLINE_MS: at least 1000").max(25_000, "SMTP_SEND_DEADLINE_MS: at most 25000").default(20_000),
+  /**
    * The platform's Meta app, for WhatsApp (Phase 11, PLAN.md review log #54): salons connect their own WhatsApp number
    * through Meta's Embedded Signup in Settings → Channels. App id and secret (App Dashboard → App settings → Basic),
    * the Facebook Login for Business configuration id made from the "WhatsApp Embedded Signup" template, and the verify

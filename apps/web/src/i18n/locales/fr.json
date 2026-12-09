@@ -741,6 +741,37 @@
       "test": "Envoyer un SMS de test",
       "testTo": "L’envoyer à",
       "testSent": "Envoyé à {{to}}.",
+      "voice": {
+        "title": "Appels (Twilio)",
+        "sub": "Votre propre compte et vos numéros Twilio pour les appels de la réceptionniste IA. Les numéros que nous avons configurés pour vous continuent de fonctionner.",
+        "how": "Dans la console Twilio, copiez l'Account SID et l'Auth Token (Account info). Ils sont vérifiés auprès de Twilio et ne seront plus affichés.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "reuseSms": "Utiliser mon compte Twilio des SMS",
+        "sameAsSms": "le même compte que vos SMS",
+        "disconnectBody": "Les appels vers vos propres numéros ne sont plus pris, et les clés sont supprimées. Retirez d'abord vos numéros.",
+        "webhook": "URL des appels entrants",
+        "webhookHint": "Dans la console Twilio, ouvrez chaque numéro et, sous Voice, réglez « A call comes in » sur cette URL (Webhook, HTTP POST).",
+        "numbers": "Vos numéros",
+        "noNumbers": "Aucun numéro pour l'instant. Ajoutez-en un de votre compte Twilio.",
+        "number": "Numéro",
+        "numberHint": "Un numéro de votre compte Twilio, au format international",
+        "numberFormat": "Format international, p. ex. +14165550100",
+        "add": "Ajouter le numéro",
+        "added": "Ajouté. Réglez-y l'URL des appels entrants dans Twilio.",
+        "remove": "Retirer",
+        "removeTitle": "Retirer {{number}} ?",
+        "removeBody": "Les appels vers ce numéro ne sont plus pris ici. Il reste dans votre compte Twilio ; les appels passés restent.",
+        "status": {
+          "active": "Actif",
+          "inactive": "Inactif"
+        },
+        "testCall": "Appel test vers mon téléphone",
+        "testTo": "Votre téléphone",
+        "testFrom": "Appeler depuis",
+        "testHint": "Votre réceptionniste IA vous appelle depuis ce numéro, par votre compte Twilio. Jusqu'à 3 toutes les 10 minutes.",
+        "testCalling": "Appel vers {{to}} depuis {{from}}. Décrochez pour parler à votre réceptionniste."
+      },
       "telegram": {
         "title": "Telegram",
         "sub": "Votre propre bot, pour les rappels et pour discuter avec les clients qui lui écrivent",
@@ -779,7 +810,7 @@
         "how": "La connexion ouvre la fenêtre de Meta : connectez-vous avec Facebook, choisissez ou créez votre entreprise et ajoutez le numéro à utiliser (il ne peut pas servir en même temps dans l'application WhatsApp). Meta facture ses messages WhatsApp à votre entreprise ; ajoutez un moyen de paiement dans WhatsApp Manager.",
         "connect": "Connecter WhatsApp",
         "replace": "Connecter un autre numéro",
-        "notSetUp": "WhatsApp n'est pas encore configuré sur ce serveur (l'application Meta de la plateforme manque).",
+        "notSetUp": "La fenêtre d'inscription de Meta n'est pas disponible sur ce serveur (l'application Meta de la plateforme n'est pas configurée). Vous pouvez plutôt connecter WhatsApp avec votre propre application Meta.",
         "cancelled": "La fenêtre de Meta a été fermée avant la fin. Rien n'a été connecté.",
         "sdkFailed": "La fenêtre de Meta n'a pas pu se charger. Vérifiez votre connexion ou votre bloqueur de publicités, puis réessayez.",
         "disconnectBody": "Les messages WhatsApp de ce salon s'arrêtent. Le numéro reste à vous dans WhatsApp Manager et vous pourrez le reconnecter.",
@@ -856,7 +887,104 @@
           "offboard": "Pour déconnecter ce numéro, ouvrez l'application WhatsApp Business : Paramètres → Compte → Business Platform → Déconnecter.",
           "ended": "Votre numéro a été déconnecté dans l'application WhatsApp Business ({{reason}}). Connectez-le à nouveau pour l'utiliser ici.",
           "endedNoReason": "Votre numéro a été déconnecté dans l'application WhatsApp Business. Connectez-le à nouveau pour l'utiliser ici."
+        },
+        "provider": {
+          "title": "Fournisseur WhatsApp",
+          "sub": "Envoyez et recevez WhatsApp via Meta (votre propre numéro) ou via votre propre compte Twilio. Un seul à la fois.",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "WhatsApp passe par Meta. Pour passer à Twilio, déconnectez d'abord le numéro ci-dessous.",
+          "locked_twilio": "WhatsApp passe par votre compte Twilio. Pour passer à Meta, déconnectez d'abord Twilio ci-dessous."
+        },
+        "twilio": {
+          "title": "WhatsApp via Twilio",
+          "sub": "Votre compte Twilio et son expéditeur WhatsApp : rappels, messages de réservation et boîte de réception.",
+          "connect": "Connecter WhatsApp Twilio",
+          "replace": "Remplacer les clés ou l'expéditeur",
+          "metaFirst": "WhatsApp passe actuellement par Meta. Déconnectez d'abord ce numéro.",
+          "how": "Dans Twilio, activez un numéro pour WhatsApp (ou utilisez un service de messagerie avec un expéditeur WhatsApp). Collez l'Account SID et l'Auth Token depuis Twilio Console → Account info.",
+          "reuse": "Utiliser le compte Twilio déjà utilisé pour vos SMS",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "Expéditeur WhatsApp (numéro ou SID du service de messagerie)",
+          "unsupported": "Non disponible via Twilio : le catalogue Meta, les WhatsApp Flows et le menu « Bonjour », le partage d'un numéro avec l'application WhatsApp Business, le gestionnaire de modèles Meta, les campagnes WhatsApp et les rapports de coûts Meta. Utilisez Meta pour cela.",
+          "disconnectBody": "Les messages WhatsApp ne partent plus via Twilio. Les messages déjà envoyés restent dans le journal et la boîte de réception.",
+          "test": "Envoyer un WhatsApp de test",
+          "testSent": "WhatsApp de test envoyé à {{to}}.",
+          "testHint": "WhatsApp ne le livre que si ce numéro a écrit à votre expéditeur dans les dernières 24 heures (ou a rejoint votre sandbox Twilio).",
+          "inbound": "Webhook des messages entrants et des rappels de statut",
+          "inboundHint": "Dans Twilio, collez ceci dans « Webhook URL for incoming messages » et « Status callback URL » de votre expéditeur WhatsApp (HTTP POST).",
+          "content": {
+            "title": "Modèles Content",
+            "how": "En dehors des 24 heures suivant le dernier message d'un client, WhatsApp ne livre que des modèles approuvés. Pour chaque message, collez le Content SID (HX…) du Content Template Builder de Twilio et indiquez les mots qui remplissent {{1}}, {{2}}… dans l'ordre, séparés par des virgules. Sans modèle, ce message part par SMS.",
+            "invalid": "Vérifiez les Content SID et les mots.",
+            "event": "Message",
+            "sid": "Content SID",
+            "variables": "Mots pour {{1}}, {{2}}…",
+            "sidFor": "Content SID pour {{name}}",
+            "variablesFor": "Mots pour {{name}}",
+            "save": "Enregistrer les modèles"
+          }
+        },
+        "own": {
+          "choose": "Utiliser ma propre application Meta",
+          "how": "Vous avez votre propre application Meta pour l'API WhatsApp Cloud ? Connectez-la avec son ID d'application, sa clé secrète et un jeton d'utilisateur système au lieu de la fenêtre d'inscription de Meta.",
+          "chip": "Application Meta du salon",
+          "title": "Connecter avec votre propre application Meta",
+          "intro": "Il vous faut un portefeuille d'entreprise Meta avec un compte WhatsApp Business, une application Meta avec le produit WhatsApp et un utilisateur système ayant accès aux deux. La clé secrète et le jeton sont vérifiés auprès de Meta, conservés chiffrés et ne sont plus jamais affichés.",
+          "appId": "ID de l'application",
+          "appIdHint": "Meta for Developers → votre application → Paramètres de l'application → Général → ID de l'application.",
+          "appSecret": "Clé secrète de l'application",
+          "appSecretHint": "Même page : Clé secrète (choisissez Afficher et copiez-la).",
+          "accessToken": "Jeton d'accès permanent",
+          "accessTokenHint": "Paramètres de l'entreprise → Utilisateurs → Utilisateurs système → Générer un nouveau jeton pour cette application, sans expiration, avec whatsapp_business_messaging et whatsapp_business_management.",
+          "wabaId": "ID du compte WhatsApp Business",
+          "wabaIdHint": "Votre application → WhatsApp → Configuration de l'API, ou WhatsApp Manager → aperçu du compte.",
+          "phoneNumberId": "ID du numéro de téléphone",
+          "phoneNumberIdHint": "Votre application → WhatsApp → Configuration de l'API : l'ID affiché sous le numéro (pas le numéro lui-même).",
+          "pin": "NIP de vérification en deux étapes (facultatif)",
+          "pinHint": "Seulement si ce numéro n'est pas encore inscrit à l'API Cloud : nous l'inscrivons avec ce NIP à 6 chiffres (son NIP actuel, s'il en a un). Laissez vide si vous envoyez déjà des messages depuis ce numéro.",
+          "submit": "Vérifier et connecter",
+          "cancel": "Annuler",
+          "webhookTitle": "Webhook de votre application Meta",
+          "webhookHow": "Dans votre application → WhatsApp → Configuration → Webhook, collez cette URL de rappel et ce jeton de vérification, choisissez Vérifier et enregistrer, puis abonnez-vous à ces champs : {{fields}}.",
+          "callbackUrl": "URL de rappel",
+          "verifyToken": "Jeton de vérification",
+          "appIdIs": "Application Meta {{id}}",
+          "copy": "Copier",
+          "copied": "Copié"
         }
+      },
+      "email": {
+        "title": "Expéditeur d'e-mails",
+        "sub": "Les e-mails de vos clients (confirmations, rappels, reçus, campagnes) envoyés depuis votre propre adresse",
+        "provider": "Envoyé via",
+        "providers": {
+          "smtp": "Serveur SMTP",
+          "resend": "Resend"
+        },
+        "how_smtp": "Utilisez les paramètres SMTP de votre fournisseur de messagerie (Google Workspace, Microsoft 365, Zoho, votre hébergeur…). Nous nous connectons une fois pour les vérifier. Les e-mails de compte, comme la connexion et les invitations, viennent toujours de nous.",
+        "how_resend": "Dans Resend, vérifiez votre domaine sous Domains et créez une clé API (l'accès complet nous permet de vérifier le domaine). L'adresse d'expédition doit être sur ce domaine.",
+        "host": "Serveur SMTP",
+        "port": "Port",
+        "security": "Sécurité",
+        "securities": {
+          "tls": "TLS (en général port 465)",
+          "starttls": "STARTTLS (en général port 587)"
+        },
+        "securityHint": "La connexion est toujours chiffrée : votre mot de passe ne circule jamais en clair.",
+        "user": "Nom d'utilisateur",
+        "password": "Mot de passe",
+        "apiKey": "Clé API",
+        "fromName": "Nom de l'expéditeur",
+        "fromEmail": "Adresse d'expédition",
+        "replyTo": "Adresse de réponse",
+        "replyToHint": "Facultatif : où vont les réponses, si ce n'est pas l'adresse d'expédition.",
+        "saved": "Connecté. Les paramètres ont été vérifiés et conservés ; le mot de passe ou la clé ne seront plus affichés.",
+        "failing": "En échec",
+        "lastError": "Le dernier e-mail a échoué ({{date}}) : {{error}} Les e-mails passent par notre expéditeur jusqu'à ce que cela fonctionne ; envoyez un e-mail de test une fois le problème réglé.",
+        "disconnectBody": "Les e-mails de vos clients repassent par notre expéditeur, et le mot de passe ou la clé est supprimé.",
+        "test": "M'envoyer un e-mail de test"
       }
     },
     "waAlerts": {
@@ -972,6 +1100,44 @@
       "deletedSalonsSub": "Les salons que vous avez supprimés peuvent être restaurés jusqu'à la date indiquée. Ensuite, ils sont effacés définitivement.",
       "restoreUntil": "Restaurable jusqu'au {{date}}",
       "openSalon": "Ouvrir le salon"
+    },
+    "messagingRules": {
+      "title": "Règles d'envoi",
+      "sub": "Les messages envoyés automatiquement aux clients : rappels, confirmations, offres de liste d'attente, demandes d'avis, automatisations et campagnes. Heures en {{timezone}} (la succursale du rendez-vous pour ses messages).",
+      "automatedOn": "Messages automatiques activés",
+      "automatedOnHint": "Désactivés : aucun ne part, sur aucun canal ; chacun reste dans le journal comme non envoyé. Les reçus, les liens demandés par un client, les réponses et les messages à votre équipe partent toujours.",
+      "fix": "Certaines règles sont à corriger, voir ci-dessous.",
+      "smsTitle": "Heures et limites des SMS",
+      "smsSub": "Quand les SMS automatiques peuvent partir, et combien",
+      "sender": "Les SMS partent de {{sender}} (Paramètres → Canaux).",
+      "platformSender": "Les SMS partent de l'expéditeur de la plateforme tant que vous n'avez pas connecté le vôtre (Paramètres → Canaux).",
+      "hoursOn": "N'envoyer les SMS qu'à ces heures",
+      "hoursOnHint": "Un SMS hors de ces heures attend la prochaine ouverture",
+      "noTexts": "Aucun SMS",
+      "from": "{{day}} de",
+      "to": "{{day}} jusqu'à",
+      "remove": "Retirer cette plage",
+      "addTime": "Ajouter une plage",
+      "hoursRule": "Une fin avant le début passe minuit. Le rappel 1 heure avant, les retards et les offres de liste d'attente partent tout de suite ; un changement de rendez-vous qui commence avant l'ouverture part tout de suite ; son rappel 24 heures avant ne part pas.",
+      "perDay": "SMS par jour (salon)",
+      "perClientDay": "SMS par jour (un client)",
+      "perClientWeek": "SMS par semaine (un client)",
+      "noLimitHint": "Vide : pas de limite",
+      "scheduleTitle": "Canaux par jour",
+      "scheduleSub": "Les canaux des messages automatiques pour chaque jour de la semaine",
+      "scheduleOn": "Choisir les canaux par jour",
+      "scheduleOnHint": "Désactivé : courriel, plus WhatsApp si le client l'a accepté, sinon un SMS",
+      "order": {
+        "waSms": "WhatsApp, puis SMS",
+        "smsWa": "SMS, puis WhatsApp",
+        "wa": "WhatsApp seulement",
+        "sms": "SMS seulement",
+        "none": "Pas de messagerie"
+      },
+      "email": "Courriel",
+      "precedence": "Les refus du client et son propre Telegram ou Viber passent d'abord, puis l'ordre du jour. Un canal non connecté est ignoré.",
+      "banner": "Les messages automatiques aux clients sont désactivés : aucun rappel, confirmation ni campagne ne part.",
+      "bannerAction": "Règles d'envoi"
     }
   },
   "clients": {
@@ -2879,7 +3045,8 @@
       "rules": "Un mot à remplir ne peut ni commencer ni terminer le message, et deux ne peuvent pas se suivre. 1024 caractères au maximum.",
       "buttons": "Boutons de réponse",
       "deleteTitle": "Supprimer le modèle WhatsApp pour {{name}} ?",
-      "deleteBody": "Il est aussi supprimé chez Meta. Son nom ne peut pas être réutilisé pendant 30 jours ; le nouveau prend donc le numéro suivant."
+      "deleteBody": "Il est aussi supprimé chez Meta. Son nom ne peut pas être réutilisé pendant 30 jours ; le nouveau prend donc le numéro suivant.",
+      "viaTwilio": "Votre salon envoie WhatsApp via Twilio : associez chaque message à un modèle Content Twilio dans Paramètres → Canaux."
     }
   },
   "workflows": {
@@ -3556,14 +3723,83 @@
         "service": "Prestation",
         "policies": "Règles de réservation",
         "faq": "FAQ",
-        "other": "Autre"
+        "other": "Autre",
+        "upload": "Document",
+        "website": "Site web",
+        "note": "Note"
       },
       "chunks_one": "{{count}} passage",
       "chunks_other": "{{count}} passages",
       "show": "Afficher",
       "hide": "Masquer",
       "noDocuments": "Rien pour l'instant",
-      "noDocumentsBody": "Appuyez sur Synchroniser pour la remplir avec les informations du salon."
+      "noDocumentsBody": "Appuyez sur Synchroniser pour la remplir avec les informations du salon.",
+      "uploads": {
+        "title": "Documents",
+        "sub": "Fichiers PDF, Word (.docx), texte et Markdown, jusqu'à 10 Mo chacun. L'IA lit leur texte.",
+        "drop": "Déposez des fichiers ici, ou",
+        "choose": "choisissez des fichiers",
+        "uploading": "Envoi de {{name}}…",
+        "usage": "{{files}} documents sur {{maxFiles}} · {{used}} caractères sur {{total}}",
+        "empty": "Aucun document pour le moment",
+        "emptyBody": "Ajoutez une liste de prix, une carte des soins ou vos règles.",
+        "status": {
+          "queued": "En attente",
+          "running": "Lecture",
+          "completed": "Prêt",
+          "failed": "Échec"
+        },
+        "meta": "{{size}} · {{chars}} caractères",
+        "remove": "Supprimer {{name}}",
+        "removeTitle": "Supprimer ce document ?",
+        "removeBody": "{{name}} et ce que l'IA en a appris seront supprimés.",
+        "tooBig": "{{name}} dépasse 10 Mo.",
+        "wrongType": "{{name}} n'est pas un fichier PDF, Word (.docx), texte ou Markdown.",
+        "added": "Document ajouté : l'IA va le lire dans un instant"
+      },
+      "website": {
+        "title": "Site web",
+        "sub": "L'IA lit la page de votre site et jusqu'à 20 pages du même site vers lesquelles elle renvoie.",
+        "url": "Adresse du site",
+        "placeholder": "www.votresalon.com",
+        "import": "Importer",
+        "refresh": "Actualiser",
+        "remove": "Supprimer le site",
+        "removeTitle": "Supprimer le site web ?",
+        "removeBody": "Les pages importées de {{url}} et ce que l'IA en a appris seront supprimées.",
+        "status": {
+          "queued": "En attente",
+          "running": "Import en cours",
+          "completed": "Importé",
+          "failed": "Échec"
+        },
+        "pages_one": "{{count}} page trouvée",
+        "pages_other": "{{count}} pages trouvées",
+        "imported": "Dernier import {{when}}",
+        "limited": {
+          "pages": "Arrêté à la limite de pages",
+          "chars": "Arrêté à la limite de texte",
+          "time": "Arrêté à la limite de temps"
+        },
+        "hint": "Seules les pages publiques sont lues, et les pages interdites par le robots.txt de votre site sont ignorées.",
+        "started": "Import lancé"
+      },
+      "notes": {
+        "title": "Notes",
+        "sub": "De courtes notes avec vos mots : stationnement, quoi apporter, tout ce que demandent les appelants.",
+        "add": "Ajouter une note",
+        "noteTitle": "Titre",
+        "body": "Texte",
+        "save": "Enregistrer la note",
+        "edit": "Modifier {{title}}",
+        "remove": "Supprimer {{title}}",
+        "removeTitle": "Supprimer cette note ?",
+        "empty": "Aucune note pour le moment",
+        "emptyBody": "Ajoutez ce que les appelants demandent souvent et qui ne figure ni dans vos prestations ni dans vos FAQ.",
+        "counter": "{{used}} / {{max}}",
+        "saved": "Note enregistrée",
+        "added": "Note ajoutée"
+      }
     }
   },
   "chat": {

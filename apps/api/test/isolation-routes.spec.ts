@@ -70,6 +70,8 @@ const BY_SEGMENT: Record<string, string> = {
   "inventory/suppliers": "suppliers",
   invitations: "invitations",
   "kb/faqs": "faq_entries",
+  "kb/notes": "knowledge_notes",
+  "kb/uploads": "knowledge_uploads",
   "lead-stages": "lead_stages",
   leads: "leads",
   "me/tenants": "tenants",
@@ -110,6 +112,8 @@ const BY_SEGMENT: Record<string, string> = {
   "hooks/viber": "tenants",
   webhooks: "tenants",
   "hooks/whatsapp/flow": "tenants",
+  "hooks/whatsapp-twilio": "tenants",
+  "hooks/whatsapp/salon": "tenants",
 };
 /** Params that are not row ids: what to send instead (B's where it can be B's). */
 const NOT_IDS: Record<string, (b: World) => string> = {
@@ -232,6 +236,9 @@ const NO_VALID_BODY: Record<string, string> = {
   "POST /api/v1/push/subscribe": "a browser push subscription (a real push service and keys); nothing of any salon in it",
   // Multipart upload, not JSON (the file and its kind); refused as 400 "Send the file as an upload" before any read.
   "POST /api/v1/clients/:id/files": "a multipart upload, not a JSON body",
+  // Phase 18C: Meta's ids, an app secret and a System User token, in formats the sampler can't make; no id of any salon
+  // in the path or the body (it connects the caller's own salon only). whatsapp-own-app.spec.ts covers it.
+  "POST /api/v1/whatsapp/own-app": "Meta app and account ids, an app secret and a token; nothing of any salon in it",
 };
 
 /** The query a route is called with, from its own zod schema (ids from `w`): a missing required field would be a 400. */
@@ -258,6 +265,12 @@ const ALLOW: Record<string, { status: number[]; why: string; mixedOnly?: boolean
   "POST /api/v1/hooks/viber/:tenantId": { status: [401], why: UNSIGNED },
   // Meta's WhatsApp Flows protocol: 432 = "request signature authentication fails" (wa-flow.service.ts).
   "POST /api/v1/hooks/whatsapp/flow/:tenant": { status: [432], why: UNSIGNED },
+  // Phase 18E: Twilio's WhatsApp calls, signed with the salon's own auth token (as hooks/sms).
+  "POST /api/v1/hooks/whatsapp-twilio/:tenantId": { status: [401], why: UNSIGNED },
+  // Phase 18C: a salon's own Meta app's webhook. Unsigned (or without that salon's verify token) is 401, alike for any
+  // salon in the path, before anything of the salon is answered.
+  "POST /api/v1/hooks/whatsapp/salon/:tenantId": { status: [401], why: UNSIGNED },
+  "GET /api/v1/hooks/whatsapp/salon/:tenantId": { status: [401], why: "Meta's webhook handshake: refused without that salon's own verify token, as for an unknown salon" },
   "POST /api/v1/clients/:id/files": { status: [400], why: "a multipart upload: a JSON call is refused before the client is read (NO_VALID_BODY); client-files.spec.ts covers B's client with a real upload" },
   // :channel is a kind (telegram, viber, sms), not a row: the salon is always the caller's own, so there is no B id to
   // send; a valid body would call the provider for real (Telegram getMe), which this test server can't.

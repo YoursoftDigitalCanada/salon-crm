@@ -31,6 +31,7 @@ const SECRET_COLUMNS: Array<[string, string]> = [
   ["webhooks_out", "secret_enc"], // Phase 17: renamed from secret (encrypted at rest); channel_accounts.webhook_secret dropped
   ["wa_accounts", "access_token_enc"], // the WhatsApp token and the number's 2-step PIN (JSON, encrypted)
   ["wa_accounts", "flow_key_enc"],
+  ["wa_accounts", "own_app_enc"], // Phase 18C: the salon's own Meta app secret and webhook verify token (JSON, encrypted)
   ["staff", "gcal_refresh_token_enc"],
   ["staff", "gcal_channel_token_hash"],
   ["staff", "ics_token_hash"],

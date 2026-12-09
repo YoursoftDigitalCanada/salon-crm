@@ -55,6 +55,20 @@ export const ROUTE_LIMITS: RouteLimit[] = [
   // A browser test call is a real (paid) AI voice session. (The whole-salon export's 3 a day is counted by
   // TenantDataService.startExport after the owner's proof is accepted, so wrong proofs don't use it up.)
   { name: "test-call", methods: ["POST"], path: /^\/api\/v1\/agents\/:id\/test-call$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  // Phase 18E: a test WhatsApp message through the salon's Twilio account goes to a number typed in (and costs).
+  { name: "wa-twilio-test", methods: ["POST"], path: /^\/api\/v1\/whatsapp\/twilio\/test$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  // Phase 18 review: saving a salon's own provider keys checks them against the provider (a user name and password on any
+  // public SMTP server, Twilio's or Meta's keys) and says which part was refused, so each is a credential check: a
+  // salon gets plenty for setting up, not a password-guessing service. Each route its own counter.
+  { name: "email-sender", methods: ["PUT"], path: /^\/api\/v1\/channels\/email$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  { name: "email-sender-test", methods: ["POST"], path: /^\/api\/v1\/channels\/email\/test$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  { name: "voice-account", methods: ["PUT"], path: /^\/api\/v1\/channels\/voice$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  { name: "wa-twilio-connect", methods: ["PUT"], path: /^\/api\/v1\/whatsapp\/twilio$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  { name: "wa-own-app", methods: ["POST"], path: /^\/api\/v1\/whatsapp\/own-app$/, by: "tenant", limit: { max: 10, windowS: 3600 } },
+  // Phase 18D: knowledge sources. Each upload is read in a worker thread; each website import fetches up to 20 pages of
+  // someone else's server: plenty for a salon setting up, not a crawler for hire.
+  { name: "kb-upload", methods: ["POST"], path: /^\/api\/v1\/kb\/uploads$/, by: "tenant", limit: { max: 60, windowS: 3600 } },
+  { name: "kb-website", methods: ["PUT", "POST"], path: /^\/api\/v1\/kb\/website(\/refresh)?$/, by: "tenant", limit: { max: 20, windowS: 3600 } },
 ];
 
 /** The counter id of a limit for this request (null: nothing to count it by). */

@@ -741,6 +741,37 @@
       "test": "Enviar um SMS de teste",
       "testTo": "Enviar para",
       "testSent": "Enviado para {{to}}.",
+      "voice": {
+        "title": "Chamadas (Twilio)",
+        "sub": "A sua própria conta e números Twilio para as chamadas da rececionista IA. Os números que configurámos para si continuam a funcionar.",
+        "how": "Na consola da Twilio, copie o Account SID e o Auth Token (Account info). São verificados com a Twilio e não voltam a ser mostrados.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "reuseSms": "Usar a minha conta Twilio dos SMS",
+        "sameAsSms": "a mesma conta dos seus SMS",
+        "disconnectBody": "As chamadas para os seus números deixam de ser atendidas e as chaves são apagadas. Remova primeiro os seus números.",
+        "webhook": "URL das chamadas recebidas",
+        "webhookHint": "Na consola da Twilio, abra cada número e, em Voice, defina «A call comes in» com este URL (Webhook, HTTP POST).",
+        "numbers": "Os seus números",
+        "noNumbers": "Ainda não há números. Adicione um da sua conta Twilio.",
+        "number": "Número",
+        "numberHint": "Um número da sua conta Twilio, em formato internacional",
+        "numberFormat": "Use o formato internacional, p. ex. +14165550100",
+        "add": "Adicionar número",
+        "added": "Adicionado. Defina nele o URL das chamadas recebidas na Twilio.",
+        "remove": "Remover",
+        "removeTitle": "Remover {{number}}?",
+        "removeBody": "As chamadas para este número deixam de ser atendidas aqui. Continua na sua conta Twilio; as chamadas anteriores ficam.",
+        "status": {
+          "active": "Ativo",
+          "inactive": "Inativo"
+        },
+        "testCall": "Chamada de teste para o meu telefone",
+        "testTo": "O seu telefone",
+        "testFrom": "Ligar de",
+        "testHint": "A sua rececionista IA liga-lhe deste número, através da sua conta Twilio. Até 3 a cada 10 minutos.",
+        "testCalling": "A ligar para {{to}} de {{from}}. Atenda para falar com a sua rececionista."
+      },
       "telegram": {
         "title": "Telegram",
         "sub": "Seu próprio bot, para lembretes e para conversar com os clientes que escrevem para ele",
@@ -779,7 +810,7 @@
         "how": "Ao ligar abre-se a janela da Meta: inicie sessão com o Facebook, escolha ou crie a sua empresa e adicione o número a usar (não pode estar em uso ao mesmo tempo na app WhatsApp). A Meta cobra as suas mensagens WhatsApp à sua empresa; adicione um método de pagamento no WhatsApp Manager.",
         "connect": "Ligar WhatsApp",
         "replace": "Ligar outro número",
-        "notSetUp": "O WhatsApp ainda não está configurado neste servidor (falta a app Meta da plataforma).",
+        "notSetUp": "A janela de registo da Meta não está disponível neste servidor (a app Meta da plataforma não está configurada). Pode ligar o WhatsApp com a sua própria app Meta.",
         "cancelled": "A janela da Meta foi fechada antes do fim. Nada foi ligado.",
         "sdkFailed": "A janela da Meta não carregou. Verifique a ligação ou o bloqueador de anúncios e tente novamente.",
         "disconnectBody": "As mensagens WhatsApp deste salão deixam de sair. O número continua seu no WhatsApp Manager e pode voltar a ligá-lo.",
@@ -856,7 +887,104 @@
           "offboard": "Para desligar este número, abra a app WhatsApp Business: Definições → Conta → Business Platform → Desligar.",
           "ended": "O seu número foi desligado na app WhatsApp Business ({{reason}}). Ligue-o novamente para o usar aqui.",
           "endedNoReason": "O seu número foi desligado na app WhatsApp Business. Ligue-o novamente para o usar aqui."
+        },
+        "provider": {
+          "title": "Provedor de WhatsApp",
+          "sub": "Envie e receba WhatsApp pela Meta (seu próprio número) ou pela sua própria conta Twilio. Um de cada vez.",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "O WhatsApp passa pela Meta. Para mudar para a Twilio, desconecte primeiro o número abaixo.",
+          "locked_twilio": "O WhatsApp passa pela sua conta Twilio. Para mudar para a Meta, desconecte primeiro a Twilio abaixo."
+        },
+        "twilio": {
+          "title": "WhatsApp pela Twilio",
+          "sub": "Sua conta Twilio e o remetente de WhatsApp dela: lembretes, mensagens de agendamento e a caixa de entrada.",
+          "connect": "Conectar WhatsApp da Twilio",
+          "replace": "Trocar chaves ou remetente",
+          "metaFirst": "O WhatsApp passa pela Meta agora. Desconecte esse número primeiro.",
+          "how": "Na Twilio, ative um número para WhatsApp (ou use um serviço de mensagens com remetente de WhatsApp). Cole o Account SID e o Auth Token do Twilio Console → Account info.",
+          "reuse": "Usar a conta Twilio que seus SMS já usam",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "Remetente de WhatsApp (número ou SID do serviço de mensagens)",
+          "unsupported": "Indisponível pela Twilio: o catálogo da Meta, os WhatsApp Flows e o menu \"Oi\", compartilhar um número com o app WhatsApp Business, o gerenciador de modelos da Meta, as campanhas de WhatsApp e os relatórios de custos da Meta. Use a Meta para isso.",
+          "disconnectBody": "As mensagens de WhatsApp deixam de sair pela Twilio. As já enviadas continuam no registro e na caixa de entrada.",
+          "test": "Enviar WhatsApp de teste",
+          "testSent": "WhatsApp de teste enviado para {{to}}.",
+          "testHint": "O WhatsApp só entrega se este número escreveu para o seu remetente nas últimas 24 horas (ou entrou no seu sandbox da Twilio).",
+          "inbound": "Webhook de mensagens recebidas e avisos de status",
+          "inboundHint": "Na Twilio, cole isto em \"Webhook URL for incoming messages\" e \"Status callback URL\" do seu remetente de WhatsApp (HTTP POST).",
+          "content": {
+            "title": "Modelos Content",
+            "how": "Fora das 24 horas após a última mensagem de um cliente, o WhatsApp só entrega modelos aprovados. Para cada mensagem, cole o Content SID (HX…) do Content Template Builder da Twilio e liste as palavras que preenchem {{1}}, {{2}}… em ordem, separadas por vírgulas. Sem modelo, essa mensagem vai por SMS.",
+            "invalid": "Confira os Content SID e as palavras.",
+            "event": "Mensagem",
+            "sid": "Content SID",
+            "variables": "Palavras para {{1}}, {{2}}…",
+            "sidFor": "Content SID de {{name}}",
+            "variablesFor": "Palavras de {{name}}",
+            "save": "Salvar modelos"
+          }
+        },
+        "own": {
+          "choose": "Usar a minha própria app Meta",
+          "how": "Tem a sua própria app Meta para a API WhatsApp Cloud? Ligue-a com o ID da app, a chave secreta e um token de utilizador do sistema em vez da janela de registo da Meta.",
+          "chip": "App Meta própria",
+          "title": "Ligar com a sua própria app Meta",
+          "intro": "Precisa de um portefólio empresarial Meta com uma conta WhatsApp Business, uma app Meta com o produto WhatsApp e um utilizador do sistema com acesso a ambos. A chave secreta e o token são verificados com a Meta, guardados encriptados e nunca mais mostrados.",
+          "appId": "ID da app",
+          "appIdHint": "Meta for Developers → a sua app → Definições da app → Básicas → ID da app.",
+          "appSecret": "Chave secreta da app",
+          "appSecretHint": "Na mesma página: Chave secreta (escolha Mostrar e copie-a).",
+          "accessToken": "Token de acesso permanente",
+          "accessTokenHint": "Definições do negócio → Utilizadores → Utilizadores do sistema → Gerar novo token para esta app, sem expiração, com whatsapp_business_messaging e whatsapp_business_management.",
+          "wabaId": "ID da conta WhatsApp Business",
+          "wabaIdHint": "A sua app → WhatsApp → Configuração da API, ou WhatsApp Manager → resumo da conta.",
+          "phoneNumberId": "ID do número de telefone",
+          "phoneNumberIdHint": "A sua app → WhatsApp → Configuração da API: o ID mostrado abaixo do número (não o número em si).",
+          "pin": "PIN de verificação em dois passos (opcional)",
+          "pinHint": "Só se este número ainda não estiver registado na API Cloud: registamo-lo com este PIN de 6 dígitos (o PIN atual, se tiver um). Deixe vazio se já envia mensagens a partir dele.",
+          "submit": "Verificar e ligar",
+          "cancel": "Cancelar",
+          "webhookTitle": "Webhook da sua app Meta",
+          "webhookHow": "Na sua app → WhatsApp → Configuração → Webhook, cole este URL de retorno e o token de verificação, escolha Verificar e guardar e subscreva estes campos: {{fields}}.",
+          "callbackUrl": "URL de retorno",
+          "verifyToken": "Token de verificação",
+          "appIdIs": "App Meta {{id}}",
+          "copy": "Copiar",
+          "copied": "Copiado"
         }
+      },
+      "email": {
+        "title": "Remetente de e-mail",
+        "sub": "Os e-mails para os seus clientes (confirmações, lembretes, recibos, campanhas) a partir do seu próprio endereço",
+        "provider": "Enviado por",
+        "providers": {
+          "smtp": "Servidor SMTP",
+          "resend": "Resend"
+        },
+        "how_smtp": "Use as configurações SMTP do seu provedor de e-mail (Google Workspace, Microsoft 365, Zoho, sua hospedagem…). Entramos uma vez para conferir. E-mails da conta, como login e convites, continuam saindo de nós.",
+        "how_resend": "No Resend, verifique o seu domínio em Domains e crie uma chave de API (o acesso total permite conferir o domínio). O endereço do remetente deve ser desse domínio.",
+        "host": "Servidor SMTP",
+        "port": "Porta",
+        "security": "Segurança",
+        "securities": {
+          "tls": "TLS (geralmente porta 465)",
+          "starttls": "STARTTLS (geralmente porta 587)"
+        },
+        "securityHint": "A conexão é sempre criptografada: a sua senha nunca trafega em texto aberto.",
+        "user": "Usuário",
+        "password": "Senha",
+        "apiKey": "Chave de API",
+        "fromName": "Nome do remetente",
+        "fromEmail": "Endereço do remetente",
+        "replyTo": "Endereço de resposta",
+        "replyToHint": "Opcional: para onde vão as respostas, se não for o endereço do remetente.",
+        "saved": "Conectado. As configurações foram conferidas e guardadas; a senha ou a chave não serão mostradas de novo.",
+        "failing": "Com falha",
+        "lastError": "O último e-mail falhou ({{date}}): {{error}} Os e-mails saem pelo nosso remetente até voltar a funcionar; envie um e-mail de teste quando estiver resolvido.",
+        "disconnectBody": "Os e-mails para os seus clientes voltam a sair pelo nosso remetente, e a senha ou a chave é apagada.",
+        "test": "Enviar um e-mail de teste para mim"
       }
     },
     "waAlerts": {
@@ -972,6 +1100,44 @@
       "deletedSalonsSub": "Os salões que eliminou podem ser restaurados até à data indicada. Depois disso são apagados para sempre.",
       "restoreUntil": "Pode ser restaurado até {{date}}",
       "openSalon": "Abrir salão"
+    },
+    "messagingRules": {
+      "title": "Regras de mensagens",
+      "sub": "As mensagens que saem sozinhas para os clientes: lembretes, confirmações, ofertas da lista de espera, pedidos de avaliação, fluxos e campanhas. Horários em {{timezone}} (a filial do atendimento para as mensagens dele).",
+      "automatedOn": "Mensagens automáticas ligadas",
+      "automatedOnHint": "Desligadas: nenhuma sai, por nenhum canal; cada uma fica no registro como não enviada. Recibos, links pedidos pelo cliente, respostas e mensagens para a sua equipe continuam saindo.",
+      "fix": "Algumas regras precisam de correção, veja abaixo.",
+      "smsTitle": "Horário e limites de SMS",
+      "smsSub": "Quando os SMS automáticos podem sair, e quantos",
+      "sender": "Os SMS saem de {{sender}} (Configurações → Canais).",
+      "platformSender": "Os SMS saem do remetente da plataforma até você conectar o seu (Configurações → Canais).",
+      "hoursOn": "Enviar SMS só nestes horários",
+      "hoursOnHint": "Um SMS fora do horário espera o próximo início",
+      "noTexts": "Sem SMS",
+      "from": "{{day}} das",
+      "to": "{{day}} até",
+      "remove": "Remover este horário",
+      "addTime": "Adicionar um horário",
+      "hoursRule": "Um fim antes do início passa da meia-noite. O lembrete de 1 hora, atrasos e ofertas da lista de espera saem na hora; uma mudança de um atendimento que começa antes de o horário abrir sai na hora; o lembrete de 24 horas dele não sai.",
+      "perDay": "SMS por dia (salão)",
+      "perClientDay": "SMS por dia (um cliente)",
+      "perClientWeek": "SMS por semana (um cliente)",
+      "noLimitHint": "Vazio: sem limite",
+      "scheduleTitle": "Canais por dia",
+      "scheduleSub": "Quais canais as mensagens automáticas usam em cada dia da semana",
+      "scheduleOn": "Escolher canais por dia",
+      "scheduleOnHint": "Desligado: e-mail, mais WhatsApp se o cliente aceitou, senão um SMS",
+      "order": {
+        "waSms": "WhatsApp, depois SMS",
+        "smsWa": "SMS, depois WhatsApp",
+        "wa": "Só WhatsApp",
+        "sms": "Só SMS",
+        "none": "Sem mensagens de chat"
+      },
+      "email": "E-mail",
+      "precedence": "Os descadastros do cliente e o Telegram ou Viber dele vêm primeiro, depois a ordem do dia. Um canal não conectado é pulado.",
+      "banner": "As mensagens automáticas para clientes estão desligadas: nenhum lembrete, confirmação ou campanha está saindo.",
+      "bannerAction": "Regras de mensagens"
     }
   },
   "clients": {
@@ -2879,7 +3045,8 @@
       "rules": "Uma palavra a preencher não pode começar nem terminar a mensagem, e duas não podem ficar lado a lado. Até 1024 caracteres.",
       "buttons": "Botões de resposta",
       "deleteTitle": "Excluir o modelo do WhatsApp de {{name}}?",
-      "deleteBody": "Ele também é excluído na Meta. O nome não pode ser reutilizado por 30 dias, então o novo recebe o número seguinte."
+      "deleteBody": "Ele também é excluído na Meta. O nome não pode ser reutilizado por 30 dias, então o novo recebe o número seguinte.",
+      "viaTwilio": "Seu salão envia WhatsApp pela Twilio: associe cada mensagem a um modelo Content da Twilio em Configurações → Canais."
     }
   },
   "workflows": {
@@ -3556,14 +3723,83 @@
         "service": "Serviço",
         "policies": "Regras de marcação",
         "faq": "Pergunta frequente",
-        "other": "Outro"
+        "other": "Outro",
+        "upload": "Documento",
+        "website": "Site",
+        "note": "Nota"
       },
       "chunks_one": "{{count}} excerto",
       "chunks_other": "{{count}} excertos",
       "show": "Mostrar",
       "hide": "Esconder",
       "noDocuments": "Ainda nada",
-      "noDocumentsBody": "Carregue em Sincronizar agora para a preencher com os dados do salão."
+      "noDocumentsBody": "Carregue em Sincronizar agora para a preencher com os dados do salão.",
+      "uploads": {
+        "title": "Documentos",
+        "sub": "Arquivos PDF, Word (.docx), de texto e Markdown, até 10 MB cada. A IA lê o texto deles.",
+        "drop": "Solte os arquivos aqui, ou",
+        "choose": "escolha arquivos",
+        "uploading": "Enviando {{name}}…",
+        "usage": "{{files}} de {{maxFiles}} documentos · {{used}} de {{total}} caracteres",
+        "empty": "Nenhum documento ainda",
+        "emptyBody": "Adicione uma tabela de preços, um menu de tratamentos ou suas políticas.",
+        "status": {
+          "queued": "Aguardando",
+          "running": "Lendo",
+          "completed": "Pronto",
+          "failed": "Falhou"
+        },
+        "meta": "{{size}} · {{chars}} caracteres",
+        "remove": "Remover {{name}}",
+        "removeTitle": "Remover este documento?",
+        "removeBody": "{{name}} e o que a IA aprendeu com ele serão removidos.",
+        "tooBig": "{{name}} tem mais de 10 MB.",
+        "wrongType": "{{name}} não é um arquivo PDF, Word (.docx), de texto ou Markdown.",
+        "added": "Documento adicionado: a IA vai lê-lo em instantes"
+      },
+      "website": {
+        "title": "Site",
+        "sub": "A IA lê a página do seu site e até 20 páginas do mesmo site para as quais ela aponta.",
+        "url": "Endereço do site",
+        "placeholder": "www.seusalao.com",
+        "import": "Importar",
+        "refresh": "Atualizar",
+        "remove": "Remover site",
+        "removeTitle": "Remover o site?",
+        "removeBody": "As páginas importadas de {{url}} e o que a IA aprendeu com elas serão removidas.",
+        "status": {
+          "queued": "Aguardando",
+          "running": "Importando",
+          "completed": "Importado",
+          "failed": "Falhou"
+        },
+        "pages_one": "{{count}} página encontrada",
+        "pages_other": "{{count}} páginas encontradas",
+        "imported": "Última importação {{when}}",
+        "limited": {
+          "pages": "Parou no limite de páginas",
+          "chars": "Parou no limite de texto",
+          "time": "Parou no limite de tempo"
+        },
+        "hint": "Só as páginas públicas são lidas, e as que o robots.txt do seu site não permite são ignoradas.",
+        "started": "Importação iniciada"
+      },
+      "notes": {
+        "title": "Notas",
+        "sub": "Notas curtas com suas palavras: estacionamento, o que trazer, tudo o que quem liga pergunta.",
+        "add": "Adicionar nota",
+        "noteTitle": "Título",
+        "body": "Texto",
+        "save": "Salvar nota",
+        "edit": "Editar {{title}}",
+        "remove": "Remover {{title}}",
+        "removeTitle": "Remover esta nota?",
+        "empty": "Nenhuma nota ainda",
+        "emptyBody": "Adicione o que quem liga costuma perguntar e não está nos seus serviços nem nas perguntas frequentes.",
+        "counter": "{{used}} / {{max}}",
+        "saved": "Nota salva",
+        "added": "Nota adicionada"
+      }
     }
   },
   "chat": {

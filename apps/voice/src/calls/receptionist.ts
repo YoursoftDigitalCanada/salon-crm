@@ -30,8 +30,11 @@ export interface ReceptionistDeps {
   tools: (ctx: CallContext) => CallToolSet;
   transcriptionModel?: string;
   now?: () => Date;
-  /** How each provider puts a live call through to a number; a provider without one (the browser test call) can't transfer. */
-  transfer?: Partial<Record<CallProvider, (providerCallSid: string, to: string) => Promise<void>>>;
+  /**
+   * How each provider puts a live call through to a number; a provider without one (the browser test call) can't
+   * transfer. Phase 18A: the call is given too (its Twilio account: the salon's own or the platform's).
+   */
+  transfer?: Partial<Record<CallProvider, (providerCallSid: string, to: string, ctx: CallContext) => Promise<void>>>;
   /** Phase 17: turn detection per call language (VOICE_VAD_PRESETS; realtime/vad-presets.ts). */
   vadPresets?: VadPresets;
 }
@@ -194,7 +197,8 @@ export function receptionistStarter(d: ReceptionistDeps): CallStarter {
     const dial = d.transfer?.[ctx.provider];
     const to = ctx.agent.transferNumber;
     const sid = ctx.providerCallSid;
-    const canTransfer = Boolean(dial && sid);
+    // Phase 18A: a Twilio call whose account isn't there (twilioAccount null) can't be put through.
+    const canTransfer = Boolean(dial && sid) && ctx.twilioAccount !== null;
     const tools = callToolSet(d.tools(ctx), ctx.agent.enabledTools, canTransfer);
     // The hand-over to the salon: dial, then save how it went. Once Twilio runs the <Dial> it stops our stream, and that
     // stop ("caller_hung_up") must not be saved as the call's end before this is: the call's stop waits for it.
@@ -203,8 +207,8 @@ export function receptionistStarter(d: ReceptionistDeps): CallStarter {
       play: (p) => leg.play(p),
       clear: () => leg.clear(),
       hangUp: async (reason) => {
-        if (reason === "transferred" && dial && sid && to) {
-          handover ??= dial(sid, to).then(
+        if (reason === "transferred" && canTransfer && dial && sid && to) {
+          handover ??= dial(sid, to, ctx).then(
             () => ctx.finish("transferred"),
             (e: unknown) => ctx.finish(`failed: transfer: ${e instanceof Error ? e.message : "dial request failed"}`),
           ).catch(() => undefined);

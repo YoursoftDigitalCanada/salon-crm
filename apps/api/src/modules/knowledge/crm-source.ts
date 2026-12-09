@@ -14,9 +14,10 @@ import type { Env } from "../../env";
 import { emailMoney } from "../mail/templates";
 
 export interface SourceDoc {
-  /** Stable key, kept in knowledge_documents.source_url: "crm:service:<id>", "faq:<id>", … */
+  /** Stable key, kept in knowledge_documents.source_url: "crm:service:<id>", "faq:<id>", "upload:<id>", "web:<id>", "note:<id>" */
   key: string;
-  sourceType: "crm" | "faq";
+  /** crm and faq from here; upload, website and note from the owner's own sources (owner-source.ts, Phase 18D). */
+  sourceType: "crm" | "faq" | "upload" | "website" | "note";
   title: string;
   content: string;
 }

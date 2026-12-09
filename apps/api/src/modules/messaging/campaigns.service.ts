@@ -41,6 +41,7 @@ import { campaignDedupeKey, CampaignLinks } from "./campaign-links";
 import { CONSENT_FIELDS, consentOf, MarketingConsentService } from "./marketing-consent.service";
 import { NotifyService } from "./notify.service";
 import { queueOutboundCallTx } from "../outbound/outbound.service";
+import { waConnection } from "../whatsapp/wa-provider";
 
 const QUEUE = "campaigns";
 const TICK_EVERY_MS = 60_000;
@@ -337,7 +338,8 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
   private async channelOn(tx: Tx, tenantId: string, channel: CampaignChannel) {
     if (channel === "voice")
       return Boolean(await tx.phoneNumber.findFirst({ where: { tenantId, deletedAt: null, status: "active", provider: "twilio", agent: { is: { deletedAt: null, status: "live" } } }, select: { id: true } }));
-    if (channel === "whatsapp") return Boolean(await tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { id: true } }));
+    // WhatsApp campaigns go out as Meta-approved campaign templates: only through Meta (not Twilio, Phase 18E).
+    if (channel === "whatsapp") return (await waConnection(tx, tenantId))?.provider === "meta";
     return channel === "email" || channel === "sms" ? true : Boolean(await this.channels.account(tx, tenantId, channel));
   }
 

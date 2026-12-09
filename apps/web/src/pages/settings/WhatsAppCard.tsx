@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { WaAccountView, WaAiView, WaAppSync, WaFlowView, WaSignupInput } from '@salon/shared'
-import { Alert, apiFields, TextField, useErrorText } from '../../auth/kit'
+import type { WaAccountView, WaAiView, WaAppSync, WaFlowView, WaOwnAppInput, WaOwnAppWebhook, WaSignupInput } from '@salon/shared'
+import { Alert, apiFields, PasswordField, TextField, useErrorText } from '../../auth/kit'
 import { Card, CardHead, Chip, Icon, Toggle } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm } from './common'
@@ -203,7 +203,7 @@ function BookingFlowRow() {
  * AI replies (review log #62): when on, the bot answers what clients write in words, books from the chat with live
  * times, and hands the chat to the team in the Inbox when it should. Off until the salon turns it on.
  */
-function AiRepliesRow() {
+export function AiRepliesRow() {
   const { t } = useTranslation()
   const errorText = useErrorText()
   const qc = useQueryClient()
@@ -351,6 +351,96 @@ function metaSignup(fb: FB, configId: string, coexistence: boolean): Promise<WaS
   })
 }
 
+/** A value the owner pastes into Meta's dashboard, with a copy button. */
+function CopyValue({ label, value, testId }: { label: string; value: string; testId: string }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="st-actions">
+        <code data-testid={testId}>{value}</code>
+        <button type="button" className="btn ghost sm" aria-label={`${t('settings.channels.whatsapp.own.copy')}: ${label}`} onClick={() => void navigator.clipboard?.writeText(value).then(() => setCopied(true), () => undefined)}>
+          <Icon name="copy" size={14} /> {copied ? t('settings.channels.whatsapp.own.copied') : t('settings.channels.whatsapp.own.copy')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Phase 18C: connected with the salon's own Meta app. What to paste in that app's WhatsApp webhook settings: the
+ * salon's own callback URL and verify token, and the fields to subscribe. Never the app secret or the token.
+ */
+function OwnAppWebhookRow({ hook }: { hook: WaOwnAppWebhook }) {
+  const { t } = useTranslation()
+  return (
+    <li className="st-row" data-testid="wa-own-webhook">
+      <span className="st-row-ic">
+        <Icon name="link" size={18} />
+      </span>
+      <div>
+        <strong>{t('settings.channels.whatsapp.own.webhookTitle')}</strong>
+        <small>{t('settings.channels.whatsapp.own.webhookHow', { fields: hook.fields.join(', ') })}</small>
+        <CopyValue label={t('settings.channels.whatsapp.own.callbackUrl')} value={hook.callbackUrl} testId="wa-own-callback" />
+        <CopyValue label={t('settings.channels.whatsapp.own.verifyToken')} value={hook.verifyToken} testId="wa-own-verify-token" />
+        <small className="field-hint">{t('settings.channels.whatsapp.own.appIdIs', { id: hook.appId })}</small>
+      </div>
+    </li>
+  )
+}
+
+const EMPTY_OWN: WaOwnAppInput = { appId: '', appSecret: '', accessToken: '', wabaId: '', phoneNumberId: '', pin: '' }
+
+/**
+ * Phase 18C: connect with the salon's own Meta app instead of Meta's sign-up window: the app's id and secret, a System
+ * User token and the account and number ids, each with where to find it in Meta's dashboard. Checked with Meta before
+ * anything is kept; the secret and token are never shown again.
+ */
+function OwnAppForm({ onDone, onCancel }: { onDone: (v: WaAccountView) => void; onCancel: () => void }) {
+  const { t } = useTranslation()
+  const errorText = useErrorText()
+  const [d, setD] = useState<WaOwnAppInput>(EMPTY_OWN)
+  const save = useMutation({
+    mutationFn: () => api<WaAccountView>('/whatsapp/own-app', { method: 'POST', body: { ...d, pin: d.pin?.trim() ? d.pin.trim() : undefined } }),
+    onSuccess: onDone,
+  })
+  const fields = save.error ? apiFields(save.error) : {}
+  const set = (k: keyof WaOwnAppInput) => (e: { target: { value: string } }) => setD((x) => ({ ...x, [k]: e.target.value }))
+  const k = (s: string) => `settings.channels.whatsapp.own.${s}`
+  const filled = d.appId.trim() && d.appSecret.trim() && d.accessToken.trim() && d.wabaId.trim() && d.phoneNumberId.trim()
+  return (
+    <form
+      className="form"
+      noValidate
+      aria-label={t(k('title'))}
+      data-testid="wa-own-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        save.mutate()
+      }}
+    >
+      <strong>{t(k('title'))}</strong>
+      <small className="field-hint">{t(k('intro'))}</small>
+      <TextField label={t(k('appId'))} name="appId" inputMode="numeric" autoComplete="off" value={d.appId} onChange={set('appId')} hint={t(k('appIdHint'))} error={fields.appId} />
+      <PasswordField label={t(k('appSecret'))} name="appSecret" autoComplete="off" value={d.appSecret} onChange={set('appSecret')} hint={t(k('appSecretHint'))} error={fields.appSecret} />
+      <PasswordField label={t(k('accessToken'))} name="accessToken" autoComplete="off" value={d.accessToken} onChange={set('accessToken')} hint={t(k('accessTokenHint'))} error={fields.accessToken} />
+      <TextField label={t(k('wabaId'))} name="wabaId" inputMode="numeric" autoComplete="off" value={d.wabaId} onChange={set('wabaId')} hint={t(k('wabaIdHint'))} error={fields.wabaId} />
+      <TextField label={t(k('phoneNumberId'))} name="phoneNumberId" inputMode="numeric" autoComplete="off" value={d.phoneNumberId} onChange={set('phoneNumberId')} hint={t(k('phoneNumberIdHint'))} error={fields.phoneNumberId} />
+      <TextField label={t(k('pin'))} name="pin" inputMode="numeric" autoComplete="off" maxLength={6} value={d.pin ?? ''} onChange={set('pin')} hint={t(k('pinHint'))} error={fields.pin} />
+      {save.error && !Object.keys(fields).length ? <Alert tone="error">{errorText(save.error)}</Alert> : null}
+      <div className="st-actions">
+        <button type="submit" className="btn accent" disabled={save.isPending || !filled}>
+          {t(k('submit'))}
+        </button>
+        <button type="button" className="btn ghost" disabled={save.isPending} onClick={onCancel}>
+          {t(k('cancel'))}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 /**
  * Settings → Channels → WhatsApp (Phase 11, PLAN.md review log #54): the salon connects its own WhatsApp number through
  * Meta's Embedded Signup. With the local stand-in (CHANNELS_MODE=fake) the button plays Meta's popup.
@@ -362,6 +452,9 @@ export default function WhatsAppCard() {
   const q = useQuery({ queryKey: KEY, queryFn: () => api<WaAccountView>('/whatsapp/account') })
   const [removing, setRemoving] = useState(false)
   const [cancelled, setCancelled] = useState(false)
+  // Phase 18C: the own-app form is open; it just connected.
+  const [ownOpen, setOwnOpen] = useState(false)
+  const [ownSaved, setOwnSaved] = useState(false)
   // The number's quality and Meta's messaging limit, read again now (review log #70).
   const check = useMutation({ mutationFn: () => api<WaAccountView>('/whatsapp/account/check', { method: 'POST' }), onSuccess: (v) => qc.setQueryData(KEY, v) })
   const mounted = useRef(true)
@@ -407,6 +500,7 @@ export default function WhatsAppCard() {
               <small>{t('settings.channels.connectedOn', { date: new Date(acct.connectedAt).toLocaleDateString() })}</small>
             </div>
             {acct.coexistence ? <Chip>{t('settings.channels.whatsapp.app.shared')}</Chip> : null}
+            {acct.ownApp ? <Chip>{t('settings.channels.whatsapp.own.chip')}</Chip> : null}
             <Chip tone="green">{t('settings.channels.connected')}</Chip>
             <div className="st-actions">
               <button type="button" className="btn ghost sm" disabled={check.isPending} onClick={() => check.mutate()}>
@@ -428,6 +522,7 @@ export default function WhatsAppCard() {
               </Chip>
             ) : null}
           </li>
+          {acct.ownApp ? <OwnAppWebhookRow hook={acct.ownApp} /> : null}
           {acct.appSync ? <AppSyncRow sync={acct.appSync} onView={(v2) => qc.setQueryData(KEY, v2)} /> : null}
           <CostsRow />
           <CatalogRow />
@@ -440,22 +535,56 @@ export default function WhatsAppCard() {
           {v.appDisconnected.reason ? t('settings.channels.whatsapp.app.ended', { reason: v.appDisconnected.reason }) : t('settings.channels.whatsapp.app.endedNoReason')}
         </Alert>
       ) : null}
-      {v && !v.available ? <Alert>{t('settings.channels.whatsapp.notSetUp')}</Alert> : null}
-      {v?.available ? (
+      {v && !v.available && !ownOpen ? <Alert>{t('settings.channels.whatsapp.notSetUp')}</Alert> : null}
+      {v ? (
         <div className="form st-fields">
-          {connect.isError ? <Alert tone="error">{sdkFailed ? t('settings.channels.whatsapp.sdkFailed') : errorText(connect.error)}</Alert> : null}
-          {cancelled ? <Alert>{t('settings.channels.whatsapp.cancelled')}</Alert> : null}
-          {connect.isSuccess && connect.data ? <Alert tone="success">{t('settings.channels.saved')}</Alert> : null}
-          <small className="field-hint">{t('settings.channels.whatsapp.how')}</small>
-          <small className="field-hint">{t('settings.channels.whatsapp.app.how')}</small>
-          <div className="st-actions">
-            <button type="button" className="btn accent" disabled={connect.isPending} onClick={() => connect.mutate(false)}>
-              <Icon name="chat" size={16} /> {t(acct ? 'settings.channels.whatsapp.replace' : 'settings.channels.whatsapp.connect')}
-            </button>
-            <button type="button" className="btn ghost" disabled={connect.isPending} onClick={() => connect.mutate(true)} data-testid="wa-connect-app">
-              <Icon name="chat" size={16} /> {t('settings.channels.whatsapp.app.connect')}
-            </button>
-          </div>
+          {ownOpen ? (
+            <OwnAppForm
+              onDone={(saved) => {
+                qc.setQueryData(KEY, saved)
+                setOwnOpen(false)
+                setOwnSaved(true)
+              }}
+              onCancel={() => setOwnOpen(false)}
+            />
+          ) : (
+            <>
+              {connect.isError ? <Alert tone="error">{sdkFailed ? t('settings.channels.whatsapp.sdkFailed') : errorText(connect.error)}</Alert> : null}
+              {cancelled ? <Alert>{t('settings.channels.whatsapp.cancelled')}</Alert> : null}
+              {(connect.isSuccess && connect.data) || ownSaved ? <Alert tone="success">{t('settings.channels.saved')}</Alert> : null}
+              {v.available ? (
+                <>
+                  <small className="field-hint">{t('settings.channels.whatsapp.how')}</small>
+                  <small className="field-hint">{t('settings.channels.whatsapp.app.how')}</small>
+                </>
+              ) : null}
+              <small className="field-hint">{t('settings.channels.whatsapp.own.how')}</small>
+              <div className="st-actions">
+                {v.available ? (
+                  <>
+                    <button type="button" className="btn accent" disabled={connect.isPending} onClick={() => connect.mutate(false)}>
+                      <Icon name="chat" size={16} /> {t(acct ? 'settings.channels.whatsapp.replace' : 'settings.channels.whatsapp.connect')}
+                    </button>
+                    <button type="button" className="btn ghost" disabled={connect.isPending} onClick={() => connect.mutate(true)} data-testid="wa-connect-app">
+                      <Icon name="chat" size={16} /> {t('settings.channels.whatsapp.app.connect')}
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  className={v.available ? 'btn ghost' : 'btn accent'}
+                  disabled={connect.isPending}
+                  data-testid="wa-connect-own"
+                  onClick={() => {
+                    setOwnSaved(false)
+                    setOwnOpen(true)
+                  }}
+                >
+                  <Icon name="key" size={16} /> {t('settings.channels.whatsapp.own.choose')}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : null}
       {removing ? (

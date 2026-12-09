@@ -11,6 +11,8 @@ import { join, resolve } from "node:path";
 import JSZip from "jszip";
 import pg from "pg";
 import { encrypt as encryptSecret } from "../src/common/crypto";
+import { KnowledgeService } from "../src/modules/knowledge/knowledge.service";
+import { KnowledgeSyncQueue } from "../src/modules/knowledge/knowledge-sync";
 import { NotifyService } from "../src/modules/messaging/notify.service";
 import { STORAGE, type StorageProvider } from "../src/modules/storage/storage.provider";
 import { TenantDataService } from "../src/modules/tenants/tenant-data.service";
@@ -146,8 +148,19 @@ async function aClient(tenantId: string, first = "Asha") {
   const [c] = await q("INSERT INTO clients (tenant_id, first_name, last_name) VALUES ($1, $2, 'Rao') RETURNING id", [tenantId, first]);
   return c.id as string;
 }
+/** Waits until no knowledge sync of the salon is queued or running (its knowledge base is rebuilt in the background
+ * after set-up, and since Phase 18D also from notes and documents, so a quiet half second alone is not proof). */
+async function noSync(tenantId: string) {
+  const queue = h.app.get(KnowledgeSyncQueue);
+  const kb = h.app.get(KnowledgeService);
+  for (let i = 0; i < 200; i++) {
+    if ((await queue.waiting(tenantId)) === 0 && !(await kb.isRunning(tenantId))) return;
+    await sleep(250);
+  }
+}
 /** Waits until a salon's rows stop changing (its knowledge base is rebuilt in the background after set-up). */
 async function settle(tenantId: string) {
+  await noSync(tenantId);
   const tables = await tenantTables(h.owner);
   let prev = JSON.stringify(await fingerprint(h.owner, tenantId, tables));
   for (let i = 0; i < 40; i++) {
@@ -778,6 +791,7 @@ describe("salon deletion: the purge", () => {
     const tx = await exportZip(X.token);
     const zipKey = (await q("SELECT file_url FROM export_jobs WHERE id = $1", [tx.id]))[0].file_url as string;
     // Y's background jobs (the knowledge base rebuilt after set-up) must settle before its rows are fingerprinted.
+    await noSync(Y.tenantId);
     let yBefore = await fingerprint(h.owner, Y.tenantId, tables);
     for (let i = 0; i < 40; i++) {
       await sleep(500);

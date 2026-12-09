@@ -741,6 +741,37 @@
       "test": "Send a test text",
       "testTo": "Send it to",
       "testSent": "Sent to {{to}}.",
+      "voice": {
+        "title": "Phone calls (Twilio)",
+        "sub": "Your own Twilio account and numbers for the AI receptionist's calls. Numbers we set up for you keep working as they are.",
+        "how": "In the Twilio Console, copy the Account SID and Auth Token (Account info). They're checked with Twilio and never shown again.",
+        "accountSid": "Account SID",
+        "authToken": "Auth Token",
+        "reuseSms": "Use my texting Twilio account",
+        "sameAsSms": "the same account as your texts",
+        "disconnectBody": "Calls to your own numbers stop being answered, and the keys are deleted. Remove your numbers first.",
+        "webhook": "Incoming calls URL",
+        "webhookHint": "In the Twilio Console, open each number, and under Voice set \"A call comes in\" to this URL (Webhook, HTTP POST).",
+        "numbers": "Your numbers",
+        "noNumbers": "No numbers yet. Add one from your Twilio account.",
+        "number": "Number",
+        "numberHint": "A number in your Twilio account, in international format",
+        "numberFormat": "Use international format, e.g. +14165550100",
+        "add": "Add number",
+        "added": "Added. Set the incoming calls URL on it in Twilio.",
+        "remove": "Remove",
+        "removeTitle": "Remove {{number}}?",
+        "removeBody": "Calls to it stop being answered here. It stays in your Twilio account; past calls stay.",
+        "status": {
+          "active": "Active",
+          "inactive": "Inactive"
+        },
+        "testCall": "Test call to my phone",
+        "testTo": "Your phone",
+        "testFrom": "Call from",
+        "testHint": "Your AI receptionist calls you from this number, through your Twilio account. Up to 3 every 10 minutes.",
+        "testCalling": "Calling {{to}} from {{from}}. Pick up to talk to your receptionist."
+      },
       "telegram": {
         "title": "Telegram",
         "sub": "Your own bot, for reminders and to chat with clients who write to it",
@@ -779,7 +810,7 @@
         "how": "Connecting opens Meta's window: sign in with Facebook, choose or create your business, and add the phone number to use (it can't be in use in the WhatsApp app at the same time). Meta bills its WhatsApp messages to your business; add a payment method in WhatsApp Manager.",
         "connect": "Connect WhatsApp",
         "replace": "Connect another number",
-        "notSetUp": "WhatsApp isn't set up on this server yet (the platform's Meta app is missing).",
+        "notSetUp": "Meta's sign-up window isn't available on this server (the platform's Meta app isn't set up). You can connect WhatsApp with your own Meta app instead.",
         "cancelled": "Meta's window was closed before the end. Nothing was connected.",
         "sdkFailed": "Meta's window couldn't load. Check your connection or ad blocker, then try again.",
         "disconnectBody": "Messages stop going out by WhatsApp from this salon. The number stays yours in WhatsApp Manager, and you can connect it again.",
@@ -856,7 +887,104 @@
           "offboard": "To disconnect this number, open the WhatsApp Business app: Settings → Account → Business Platform → Disconnect.",
           "ended": "Your number was disconnected in the WhatsApp Business app ({{reason}}). Connect it again to use it here.",
           "endedNoReason": "Your number was disconnected in the WhatsApp Business app. Connect it again to use it here."
+        },
+        "provider": {
+          "title": "WhatsApp provider",
+          "sub": "Send and receive WhatsApp through Meta (your own number) or through your own Twilio account. One at a time.",
+          "meta": "Meta",
+          "twilio": "Twilio",
+          "locked_meta": "WhatsApp goes through Meta. To switch to Twilio, disconnect the number below first.",
+          "locked_twilio": "WhatsApp goes through your Twilio account. To switch to Meta, disconnect Twilio below first."
+        },
+        "twilio": {
+          "title": "WhatsApp through Twilio",
+          "sub": "Your Twilio account and its WhatsApp sender: reminders, booking messages and the Inbox.",
+          "connect": "Connect Twilio WhatsApp",
+          "replace": "Replace keys or sender",
+          "metaFirst": "WhatsApp goes through Meta now. Disconnect that number first.",
+          "how": "In Twilio, enable a number for WhatsApp (or use a Messaging Service with a WhatsApp sender). Paste the Account SID and Auth Token from Twilio Console → Account info.",
+          "reuse": "Use the Twilio account your texts already use",
+          "accountSid": "Account SID",
+          "authToken": "Auth Token",
+          "from": "WhatsApp sender (number or Messaging Service SID)",
+          "unsupported": "Not available through Twilio: Meta's catalog, WhatsApp Flows and the \"Hi\" menu, sharing a number with the WhatsApp Business app, Meta's template manager, WhatsApp campaigns and Meta's cost reports. Use Meta for those.",
+          "disconnectBody": "WhatsApp messages stop going out through Twilio. Messages already sent stay in the log and the Inbox.",
+          "test": "Send test WhatsApp",
+          "testSent": "Test WhatsApp sent to {{to}}.",
+          "testHint": "WhatsApp delivers it only if this number wrote to your sender in the last 24 hours (or joined your Twilio sandbox).",
+          "inbound": "Webhook for incoming messages and status callbacks",
+          "inboundHint": "In Twilio, paste this into your WhatsApp sender's \"Webhook URL for incoming messages\" and \"Status callback URL\" (HTTP POST).",
+          "content": {
+            "title": "Content templates",
+            "how": "Outside the 24 hours after a client last wrote, WhatsApp delivers only approved templates. For each message, paste the Content SID (HX…) from Twilio's Content Template Builder and list the words that fill {{1}}, {{2}}… in order, separated by commas. Without one, that message goes by text instead.",
+            "invalid": "Check the Content SIDs and words.",
+            "event": "Message",
+            "sid": "Content SID",
+            "variables": "Words for {{1}}, {{2}}…",
+            "sidFor": "Content SID for {{name}}",
+            "variablesFor": "Words for {{name}}",
+            "save": "Save templates"
+          }
+        },
+        "own": {
+          "choose": "Use my own Meta app",
+          "how": "Have your own Meta app for the WhatsApp Cloud API? Connect with its App ID, App secret and a System User token instead of Meta's sign-up window.",
+          "chip": "Own Meta app",
+          "title": "Connect with your own Meta app",
+          "intro": "You need a Meta business portfolio with a WhatsApp Business Account, a Meta app with the WhatsApp product, and a System User with access to both. The App secret and token are checked with Meta, kept encrypted and never shown again.",
+          "appId": "App ID",
+          "appIdHint": "Meta for Developers → your app → App settings → Basic → App ID.",
+          "appSecret": "App secret",
+          "appSecretHint": "Same page: App secret (select Show and copy it).",
+          "accessToken": "Permanent access token",
+          "accessTokenHint": "Business settings → Users → System users → Generate new token for this app, set to never expire, with whatsapp_business_messaging and whatsapp_business_management.",
+          "wabaId": "WhatsApp Business Account ID",
+          "wabaIdHint": "Your app → WhatsApp → API Setup, or WhatsApp Manager → account overview.",
+          "phoneNumberId": "Phone number ID",
+          "phoneNumberIdHint": "Your app → WhatsApp → API Setup: the ID shown under the number (not the phone number itself).",
+          "pin": "Two-step verification PIN (optional)",
+          "pinHint": "Only if this number isn't registered for the Cloud API yet: we register it with this 6-digit PIN (its current PIN, if it has one). Leave empty if you already send messages from it.",
+          "submit": "Check and connect",
+          "cancel": "Cancel",
+          "webhookTitle": "Webhook for your Meta app",
+          "webhookHow": "In your app → WhatsApp → Configuration → Webhook, paste this callback URL and verify token, select Verify and save, then subscribe to these fields: {{fields}}.",
+          "callbackUrl": "Callback URL",
+          "verifyToken": "Verify token",
+          "appIdIs": "Meta app {{id}}",
+          "copy": "Copy",
+          "copied": "Copied"
         }
+      },
+      "email": {
+        "title": "Email sender",
+        "sub": "Your clients' emails (confirmations, reminders, receipts, campaigns) from your own address",
+        "provider": "Sent through",
+        "providers": {
+          "smtp": "SMTP server",
+          "resend": "Resend"
+        },
+        "how_smtp": "Use your mail provider's SMTP settings (Google Workspace, Microsoft 365, Zoho, your host…). We sign in once to check them. Account emails such as sign-in and invitations still come from us.",
+        "how_resend": "In Resend, verify your domain under Domains and create an API key (full access lets us check the domain). The From address must be on that domain.",
+        "host": "SMTP server",
+        "port": "Port",
+        "security": "Security",
+        "securities": {
+          "tls": "TLS (usually port 465)",
+          "starttls": "STARTTLS (usually port 587)"
+        },
+        "securityHint": "The connection is always encrypted: your password never travels in clear.",
+        "user": "User name",
+        "password": "Password",
+        "apiKey": "API key",
+        "fromName": "From name",
+        "fromEmail": "From address",
+        "replyTo": "Reply-To address",
+        "replyToHint": "Optional: where replies go, if not the From address.",
+        "saved": "Connected. The settings were checked and kept; the password or key won't be shown again.",
+        "failing": "Failing",
+        "lastError": "The last email failed ({{date}}): {{error}} Emails go through our sender until it works again; send a test email once it is fixed.",
+        "disconnectBody": "Your clients' emails go through our sender again, and the password or key is deleted.",
+        "test": "Send a test email to me"
       }
     },
     "waAlerts": {
@@ -972,6 +1100,44 @@
       "deletedSalonsSub": "Salons you deleted can be restored until the date shown. After that they are erased for good.",
       "restoreUntil": "Can be restored until {{date}}",
       "openSalon": "Open salon"
+    },
+    "messagingRules": {
+      "title": "Messaging rules",
+      "sub": "Messages that go to clients by themselves: reminders, confirmations, waitlist offers, review requests, workflows and campaigns. Times are in {{timezone}} (a visit's branch for messages about it).",
+      "automatedOn": "Automated messages on",
+      "automatedOnHint": "Off: none go out, on any channel; each is kept in the message log as not sent. Receipts, links a client asked for, replies and messages to your team still go.",
+      "fix": "Some rules need fixing, see below.",
+      "smsTitle": "Text message hours and limits",
+      "smsSub": "When automated texts may go, and how many",
+      "sender": "Texts go from {{sender}} (Settings → Channels).",
+      "platformSender": "Texts go from the platform's sender until you connect your own (Settings → Channels).",
+      "hoursOn": "Only send texts in these hours",
+      "hoursOnHint": "A text outside them waits for the next start",
+      "noTexts": "No texts",
+      "from": "{{day}} from",
+      "to": "{{day}} until",
+      "remove": "Remove this time",
+      "addTime": "Add a time",
+      "hoursRule": "An end before the start runs past midnight. The 1-hour reminder, running late and waitlist offers go at once; a change to a visit that starts before the hours open goes at once; a 24-hour reminder for it doesn't go.",
+      "perDay": "Texts a day (salon)",
+      "perClientDay": "Texts a day (one client)",
+      "perClientWeek": "Texts a week (one client)",
+      "noLimitHint": "Empty: no limit",
+      "scheduleTitle": "Channels by day",
+      "scheduleSub": "Which channels automated messages use on each day of the week",
+      "scheduleOn": "Choose channels by day",
+      "scheduleOnHint": "Off: email plus WhatsApp when the client opted in, else a text",
+      "order": {
+        "waSms": "WhatsApp, then text",
+        "smsWa": "Text, then WhatsApp",
+        "wa": "WhatsApp only",
+        "sms": "Text only",
+        "none": "No chat messages"
+      },
+      "email": "Email",
+      "precedence": "A client's opt-outs and their own Telegram or Viber come first, then the day's order. A channel you haven't connected is skipped.",
+      "banner": "Automated messages to clients are turned off: no reminders, confirmations or campaigns are going out.",
+      "bannerAction": "Messaging rules"
     }
   },
   "clients": {
@@ -2879,7 +3045,8 @@
       "rules": "A word to fill in can't start or end the message, and two can't sit side by side. Up to 1024 characters.",
       "buttons": "Reply buttons",
       "deleteTitle": "Delete the WhatsApp template for {{name}}?",
-      "deleteBody": "It is deleted at Meta too. Its name can't be used again for 30 days, so a new one gets the next number."
+      "deleteBody": "It is deleted at Meta too. Its name can't be used again for 30 days, so a new one gets the next number.",
+      "viaTwilio": "Your salon sends WhatsApp through Twilio: map each message to a Twilio Content template in Settings → Channels."
     }
   },
   "workflows": {
@@ -3556,14 +3723,83 @@
         "service": "Service",
         "policies": "Booking policies",
         "faq": "FAQ",
-        "other": "Other"
+        "other": "Other",
+        "upload": "Document",
+        "website": "Website",
+        "note": "Note"
       },
       "chunks_one": "{{count}} passage",
       "chunks_other": "{{count}} passages",
       "show": "Show",
       "hide": "Hide",
       "noDocuments": "Nothing yet",
-      "noDocumentsBody": "Press Sync now to fill it from your salon's details."
+      "noDocumentsBody": "Press Sync now to fill it from your salon's details.",
+      "uploads": {
+        "title": "Documents",
+        "sub": "PDF, Word (.docx), text and Markdown files, up to 10 MB each. The AI reads their text.",
+        "drop": "Drop files here, or",
+        "choose": "choose files",
+        "uploading": "Uploading {{name}}…",
+        "usage": "{{files}} of {{maxFiles}} documents · {{used}} of {{total}} characters",
+        "empty": "No documents yet",
+        "emptyBody": "Add a price list, a treatment menu or your policies.",
+        "status": {
+          "queued": "Waiting",
+          "running": "Reading",
+          "completed": "Ready",
+          "failed": "Failed"
+        },
+        "meta": "{{size}} · {{chars}} characters",
+        "remove": "Remove {{name}}",
+        "removeTitle": "Remove this document?",
+        "removeBody": "{{name}} and what the AI learned from it will be removed.",
+        "tooBig": "{{name}} is larger than 10 MB.",
+        "wrongType": "{{name}} is not a PDF, Word (.docx), text or Markdown file.",
+        "added": "Document added: the AI will read it in a moment"
+      },
+      "website": {
+        "title": "Website",
+        "sub": "The AI reads your website's page and up to 20 pages of the same site it links to.",
+        "url": "Website address",
+        "placeholder": "www.yoursalon.com",
+        "import": "Import",
+        "refresh": "Refresh",
+        "remove": "Remove website",
+        "removeTitle": "Remove the website?",
+        "removeBody": "The pages imported from {{url}} and what the AI learned from them will be removed.",
+        "status": {
+          "queued": "Waiting",
+          "running": "Importing",
+          "completed": "Imported",
+          "failed": "Failed"
+        },
+        "pages_one": "{{count}} page found",
+        "pages_other": "{{count}} pages found",
+        "imported": "Last imported {{when}}",
+        "limited": {
+          "pages": "Stopped at the page limit",
+          "chars": "Stopped at the text limit",
+          "time": "Stopped at the time limit"
+        },
+        "hint": "Only public pages are read, and pages your site's robots.txt disallows are skipped.",
+        "started": "Import started"
+      },
+      "notes": {
+        "title": "Notes",
+        "sub": "Short notes in your own words: parking, what to bring, anything callers ask.",
+        "add": "Add note",
+        "noteTitle": "Title",
+        "body": "Text",
+        "save": "Save note",
+        "edit": "Edit {{title}}",
+        "remove": "Remove {{title}}",
+        "removeTitle": "Remove this note?",
+        "empty": "No notes yet",
+        "emptyBody": "Add what callers often ask that isn't in your services or FAQs.",
+        "counter": "{{used}} / {{max}}",
+        "saved": "Note saved",
+        "added": "Note added"
+      }
     }
   },
   "chat": {

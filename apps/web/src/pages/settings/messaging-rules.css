@@ -1,0 +1,40 @@
+/* Phase 18F: Settings → Messaging rules. A day's sending times: the day's name, then its times one per line. */
+.mr-day {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.mr-day > div:first-child {
+  display: flex;
+  flex-direction: column;
+  padding-top: 8px;
+}
+.mr-times {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mr-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mr-range .input {
+  width: 150px;
+}
+.mr-range .field-error {
+  flex-basis: 100%;
+}
+.mr-times > .btn {
+  align-self: flex-start;
+}
+.mr-sched {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: end;
+}

@@ -38,12 +38,14 @@
     "ioredis": "^5.11.1",
     "jszip": "3.10.2",
     "libphonenumber-js": "^1.13.18",
+    "nodemailer": "10.6.3",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "socket.io": "^4.8.4",
     "stripe": "^22.6.2",
+    "unpdf": "2.2.3",
     "zod": "^3.25.67"
   },
   "devDependencies": {

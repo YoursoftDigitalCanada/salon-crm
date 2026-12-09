@@ -70,6 +70,15 @@ describe("withTenant", () => {
     await expectPgError(withTenant(h.app, B, (tx) => tx.client.create({ data: { tenantId: A, firstName: "Intruder" } })), PG.rlsViolation);
   });
 
+  it("messaging rules (Phase 18F, tenant_settings.messaging_rules): a salon reads and changes only its own", async () => {
+    const off = { automatedOn: false };
+    await withTenant(h.app, A, (tx) => tx.tenantSettings.upsert({ where: { tenantId: A }, create: { tenantId: A, messagingRules: off }, update: { messagingRules: off } }));
+    expect(await withTenant(h.app, B, (tx) => tx.tenantSettings.findFirst({ where: { tenantId: A }, select: { messagingRules: true } }))).toBeNull();
+    expect(await withTenant(h.app, B, (tx) => tx.tenantSettings.updateMany({ where: { tenantId: A }, data: { messagingRules: { automatedOn: true } } }))).toEqual({ count: 0 });
+    await expectPgError(withTenant(h.app, B, (tx) => tx.tenantSettings.upsert({ where: { tenantId: A }, create: { tenantId: A, messagingRules: {} }, update: {} })), PG.rlsViolation);
+    expect((await withTenant(h.app, A, (tx) => tx.tenantSettings.findFirst({ where: { tenantId: A }, select: { messagingRules: true } })))?.messagingRules).toEqual(off);
+  });
+
   it("cannot move its own row into another tenant", async () => {
     const bClient = h.ids.urban.clientIds[0]!;
     await expectPgError(withTenant(h.app, B, (tx) => tx.client.update({ where: { id: bClient }, data: { tenantId: A } })), PG.rlsViolation);
@@ -174,6 +183,132 @@ describe("withTenant", () => {
     expect(await h.app.membership.count()).toBe(0);
     // A user context alone cannot create memberships (joining a salon needs that salon's context).
     await expectPgError(withUser(h.app, urbanOwner, (tx) => tx.membership.create({ data: { tenantId: A, userId: urbanOwner, role: "owner" } })), PG.rlsViolation);
+  });
+
+  it("knowledge sources (Phase 18D): uploads, the website and its pages, and notes stay in their salon", async () => {
+    const made = await withTenant(h.app, A, async (tx) => {
+      const upload = await tx.knowledgeUpload.create({
+        data: {
+          tenantId: A,
+          fileName: "menu.pdf",
+          kind: "pdf",
+          sizeBytes: 100,
+          storageKey: `private/tenants/${A}/knowledge/x.pdf`,
+          status: "completed",
+          text: "Prices",
+          chars: 6,
+        },
+      });
+      const site = await tx.websiteSource.create({
+        data: { tenantId: A, url: "https://glow.example/" },
+      });
+      const page = await tx.websitePage.create({
+        data: {
+          tenantId: A,
+          websiteId: site.id,
+          url: "https://glow.example/",
+          title: "Home",
+          text: "Welcome",
+        },
+      });
+      const note = await tx.knowledgeNote.create({
+        data: { tenantId: A, title: "Parking", body: "Behind the salon" },
+      });
+      return { upload, site, page, note };
+    });
+    try {
+      // B sees none of them, can't change or remove them, and can't write rows for A.
+      const seen = await withTenant(h.app, B, async (tx) => [
+        await tx.knowledgeUpload.count(),
+        await tx.websiteSource.count(),
+        await tx.websitePage.count(),
+        await tx.knowledgeNote.count(),
+      ]);
+      expect(seen).toEqual([0, 0, 0, 0]);
+      const changed = await withTenant(h.app, B, async (tx) => [
+        (
+          await tx.knowledgeUpload.updateMany({
+            where: { id: made.upload.id },
+            data: { text: "hacked" },
+          })
+        ).count,
+        (await tx.websitePage.deleteMany({ where: { id: made.page.id } })).count,
+        (
+          await tx.knowledgeNote.updateMany({
+            where: { id: made.note.id },
+            data: { body: "hacked" },
+          })
+        ).count,
+        (await tx.websiteSource.deleteMany({ where: { id: made.site.id } })).count,
+      ]);
+      expect(changed).toEqual([0, 0, 0, 0]);
+      await expectPgError(
+        withTenant(h.app, B, (tx) =>
+          tx.knowledgeNote.create({ data: { tenantId: A, title: "Intruder", body: "x" } }),
+        ),
+        PG.rlsViolation,
+      );
+      await expectPgError(
+        withTenant(h.app, B, (tx) =>
+          tx.knowledgeUpload.create({
+            data: { tenantId: A, fileName: "x.txt", kind: "txt", sizeBytes: 1, storageKey: "k" },
+          }),
+        ),
+        PG.rlsViolation,
+      );
+      // A page of B can't hang off A's website (composite key), nor can B add a second website row for A.
+      await expectPgError(
+        withTenant(h.app, B, (tx) =>
+          tx.websitePage.create({
+            data: {
+              tenantId: B,
+              websiteId: made.site.id,
+              url: "https://x.example/",
+              title: "x",
+              text: "x",
+            },
+          }),
+        ),
+        PG.foreignKeyViolation,
+      );
+      // One website per salon.
+      await expectPgError(
+        withTenant(h.app, A, (tx) =>
+          tx.websiteSource.create({ data: { tenantId: A, url: "https://second.example/" } }),
+        ),
+        PG.uniqueViolation,
+      );
+      // The rows themselves keep to their own rules.
+      await expectPgError(
+        withTenant(h.app, A, (tx) =>
+          tx.knowledgeUpload.create({
+            data: { tenantId: A, fileName: "x.exe", kind: "exe", sizeBytes: 1, storageKey: "k" },
+          }),
+        ),
+        PG.checkViolation,
+      );
+      await expectPgError(
+        withTenant(h.app, B, (tx) =>
+          tx.websiteSource.create({ data: { tenantId: B, url: "file:///etc/passwd" } }),
+        ),
+        PG.checkViolation,
+      );
+      const mine = await withTenant(h.app, A, async (tx) => [
+        await tx.knowledgeUpload.count({ where: { id: made.upload.id, text: "Prices" } }),
+        await tx.websitePage.count({ where: { id: made.page.id } }),
+        await tx.knowledgeNote.count({ where: { id: made.note.id, body: "Behind the salon" } }),
+      ]);
+      expect(mine).toEqual([1, 1, 1]);
+    } finally {
+      await withTenant(h.app, A, async (tx) => {
+        await tx.knowledgeUpload.delete({ where: { id: made.upload.id } });
+        await tx.websiteSource.delete({ where: { id: made.site.id } });
+        await tx.knowledgeNote.delete({ where: { id: made.note.id } });
+      });
+    }
+    expect(
+      await withTenant(h.app, A, (tx) => tx.websitePage.count({ where: { id: made.page.id } })),
+    ).toBe(0);
   });
 });
 

@@ -17,7 +17,7 @@ import {
   viberSetWebhook,
 } from "@salon/channels";
 import { type PrismaClient, type Tx, withTenant } from "@salon/db";
-import { type ChannelConnectInput, OWN_CHANNELS, type OwnChannel } from "@salon/shared";
+import { type ChannelConnectInput, OWN_CHANNELS, type OwnChannel, type WaTwilioContentItem } from "@salon/shared";
 import type { Redis } from "ioredis";
 import { AuditService } from "../../common/audit.service";
 import type { TenantAuth } from "../../common/auth-context";
@@ -34,6 +34,21 @@ export type ChannelConfig =
   | { channel: "viber"; authToken: string; name: string; uri: string }
   | { channel: "sms"; provider: "twilio"; accountSid: string; authToken: string; from: string }
   | { channel: "sms"; provider: "msg91"; authKey: string; templateId: string };
+
+/**
+ * WhatsApp through the salon's own Twilio account (Phase 18E; channel_accounts, channel whatsapp): the keys, the
+ * WhatsApp sender, and the salon's choices for it (AI replies, each event's Content template), in the one encrypted config.
+ */
+export interface WaTwilioConfig {
+  channel: "whatsapp";
+  provider: "twilio";
+  accountSid: string;
+  authToken: string;
+  /** A number enabled for WhatsApp in Twilio (E.164) or a Messaging Service SID (MG…). */
+  from: string;
+  aiReplies?: boolean;
+  content?: Record<string, WaTwilioContentItem>;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAMES: Record<OwnChannel, string> = { telegram: "Telegram", viber: "Viber", sms: "Twilio" };
@@ -86,6 +101,34 @@ export class ChannelsService {
     const row = await tx.channelAccount.findFirst({ where: { tenantId, channel, status: "connected", deletedAt: null } });
     if (!row?.configEnc) return null;
     return { id: row.id, cfg: JSON.parse(decrypt(this.env.ENCRYPTION_KEY, row.configEnc)) as ChannelConfig, updatedAt: row.updatedAt };
+  }
+
+  /** The salon's WhatsApp-through-Twilio account with its keys, or null (Phase 18E). */
+  async waTwilio(tx: Tx, tenantId: string): Promise<{ id: string; cfg: WaTwilioConfig; updatedAt: Date } | null> {
+    const row = await tx.channelAccount.findFirst({ where: { tenantId, channel: "whatsapp", status: "connected", deletedAt: null } });
+    if (!row?.configEnc) return null;
+    const cfg = JSON.parse(decrypt(this.env.ENCRYPTION_KEY, row.configEnc)) as WaTwilioConfig;
+    return cfg.provider === "twilio" ? { id: row.id, cfg, updatedAt: row.updatedAt } : null;
+  }
+
+  /**
+   * Changes the salon's WhatsApp-through-Twilio settings (AI replies, Content templates), kept encrypted with its keys.
+   * Null when it isn't connected. The connected row is locked first (FOR UPDATE), so a disconnect or a new connect at
+   * the same moment either goes first (this then finds nothing connected) or waits for this change: the keys are never
+   * written back onto a row a disconnect let go, and two changes at once don't undo each other. The write itself is
+   * kept to a row still connected.
+   */
+  async updateWaTwilio(tx: Tx, tenantId: string, change: (cfg: WaTwilioConfig) => WaTwilioConfig): Promise<WaTwilioConfig | null> {
+    await tx.$queryRaw`
+      SELECT id FROM channel_accounts WHERE tenant_id = ${tenantId}::uuid AND channel = 'whatsapp' AND status = 'connected' AND deleted_at IS NULL FOR UPDATE`;
+    const cur = await this.waTwilio(tx, tenantId);
+    if (!cur) return null;
+    const cfg = change(structuredClone(cur.cfg));
+    const { count } = await tx.channelAccount.updateMany({
+      where: { tenantId, id: cur.id, status: "connected", deletedAt: null },
+      data: { configEnc: encrypt(this.env.ENCRYPTION_KEY, JSON.stringify(cfg)) },
+    });
+    return count === 1 ? cfg : null;
   }
 
   private describe(channel: OwnChannel, a: Awaited<ReturnType<ChannelsService["account"]>>) {

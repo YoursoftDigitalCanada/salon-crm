@@ -98,7 +98,13 @@ export function callConsentOf(c: CallConsentFields, now: number, country: string
 /** The voice service's Twilio callbacks for calls the AI places (signed by Twilio over the full URL with its query). */
 export const OUTBOUND_TWIML_PATH = "/api/v1/twilio/outbound";
 export const OUTBOUND_STATUS_PATH = "/api/v1/twilio/outbound-status";
-export const outboundCallbackUrl = (publicBaseUrl: string, path: string, tenantId: string, callId: string) => `${publicBaseUrl.replace(/\/$/, "")}${path}?tenant=${tenantId}&call=${callId}`;
+/**
+ * Phase 18A: the owner's test call (POST /channels/voice/test-call): the salon's AI receptionist rings the owner's own
+ * phone from one of the salon's own Twilio numbers. Its TwiML and status callbacks, as the outbound ones.
+ */
+export const TEST_CALL_TWIML_PATH = "/api/v1/twilio/test-call";
+export const TEST_CALL_STATUS_PATH = "/api/v1/twilio/test-call-status";
+export const outboundCallbackUrl =(publicBaseUrl: string, path: string, tenantId: string, callId: string) => `${publicBaseUrl.replace(/\/$/, "")}${path}?tenant=${tenantId}&call=${callId}`;
 
 /** A busy or unanswered call is tried again this much later (PLAN.md §9 voice.dial: "busy/no answer → +2h, max 3"). */
 export const OUTBOUND_RETRY_AFTER_MS = 2 * 3_600_000;

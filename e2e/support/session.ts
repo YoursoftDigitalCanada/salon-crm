@@ -2,8 +2,9 @@
 // refresh cookie lands in the browser, then finish the setup wizard so the dashboard opens.
 import { expect, type Page } from "@playwright/test";
 
-export const API = "http://localhost:4000/api/v1";
-export const WEB = "http://localhost:4173";
+// E2E_API / E2E_WEB: a private run's own ports (parallel agents, as E2E_DB in db.ts); the suite itself uses these.
+export const API = process.env.E2E_API ?? "http://localhost:4000/api/v1";
+export const WEB = process.env.E2E_WEB ?? "http://localhost:4173";
 export const PASSWORD = "correct horse battery";
 
 let n = 0;

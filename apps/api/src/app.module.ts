@@ -114,6 +114,7 @@ import { InventoryIoController } from "./modules/inventory/inventory-io.controll
 import { ChannelHooksController, ChannelsController, DevChannelsController } from "./modules/channels/channels.controller";
 import { TeamTelegramController, TeamTelegramService } from "./modules/messaging/team-telegram.service";
 import { ChannelsService } from "./modules/channels/channels.service";
+import { EmailSenderService } from "./modules/channels/email-sender.service";
 import { DevAiController, DevTeamBotController, DevWhatsAppController, TeamWhatsAppController, WaAiController, WaCatalogController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
 import { SalonPorts } from "./modules/ai/salon-port";
@@ -130,6 +131,8 @@ import { WaCatalogService } from "./modules/whatsapp/wa-catalog.service";
 import { WaCoexistService } from "./modules/whatsapp/wa-coexist.service";
 import { WaTemplatesService } from "./modules/whatsapp/wa-templates.service";
 import { WhatsAppService } from "./modules/whatsapp/whatsapp.service";
+import { WaTwilioService } from "./modules/whatsapp/wa-twilio.service";
+import { WaTwilioController, WaTwilioHooksController } from "./modules/whatsapp/wa-twilio.controller";
 import { CampaignsController, CampaignTrackingController, DevWorkflowsController, InboxController, MessagingController, TemplatesController, WorkflowsController } from "./modules/messaging/messaging.controller";
 import { CampaignsService } from "./modules/messaging/campaigns.service";
 import { InboxService } from "./modules/messaging/inbox.service";
@@ -137,6 +140,8 @@ import { WorkflowsService } from "./modules/messaging/workflows.service";
 import { TemplatesService } from "./modules/messaging/templates.service";
 import { EventsService } from "./modules/messaging/events.service";
 import { NotifyService } from "./modules/messaging/notify.service";
+import { MessagingRulesService } from "./modules/messaging/rules.service";
+import { MessagingRulesController } from "./modules/messaging/rules.controller";
 import { MarketingConsentService } from "./modules/messaging/marketing-consent.service";
 import { MarketingConsentController, UnsubscribeController } from "./modules/messaging/marketing-consent.controller";
 import { InventoryIoService } from "./modules/inventory/inventory-io.service";
@@ -235,12 +240,15 @@ export class AppModule {
         WaCatalogController,
         WaTemplatesController,
         WhatsAppHooksController,
+        WaTwilioController,
+        WaTwilioHooksController,
         WaFlowsController,
         WaAiController,
         DevAiController,
         WaFlowHookController,
         DevWhatsAppController,
         MessagingController,
+        MessagingRulesController,
         TemplatesController,
         WorkflowsController,
         DevWorkflowsController,
@@ -355,7 +363,9 @@ export class AppModule {
         LowStockService,
         InventoryIoService,
         ChannelsService,
+        EmailSenderService,
         WhatsAppService,
+        WaTwilioService,
         WaTemplatesService,
         WaInboundService,
         TeamBotService,
@@ -370,6 +380,7 @@ export class AppModule {
         PayLinksService,
         EbillService,
         NotifyService,
+        MessagingRulesService,
         NotifyUserService,
         PushService,
         ChatService,

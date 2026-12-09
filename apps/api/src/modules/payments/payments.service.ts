@@ -802,7 +802,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const to = r.a.client?.email;
     if (!to) return;
     const iso = r.a.startsAt.toISOString();
-    this.mail.sendInBackground(
+    // Not held by the messaging rules (Phase 18F): a receipt for the client's own payment, as RULES_EXEMPT_EVENTS treats payment_receipt.
+    this.mail.sendAsSalonInBackground(
+      tenantId,
       mails.depositReceived(r.t.name, to, {
         firstName: r.a.client!.firstName,
         amount: emailMoney(r.a.depositAmount.toFixed(2), r.t.currency),

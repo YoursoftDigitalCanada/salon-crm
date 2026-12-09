@@ -20,6 +20,8 @@ model WaAccount {
   catalogProblems  Json           @default("[]") @map("catalog_problems")
   appSync          Json           @default("{}") @map("app_sync")
   disconnectReason String?        @map("disconnect_reason")
+  appId            String?        @map("app_id")
+  ownAppEnc        String?        @map("own_app_enc")
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(3)

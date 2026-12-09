@@ -43,6 +43,7 @@ import { type MarketingChannel, MarketingConsentService } from "./marketing-cons
 import { NotifyService } from "./notify.service";
 import { TemplatesService } from "./templates.service";
 import { WaTemplatesService } from "../whatsapp/wa-templates.service";
+import { MessagingRulesService } from "./rules.service";
 
 const QUEUE = "workflows";
 const TICK_EVERY_MS = 60_000;
@@ -94,6 +95,7 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
     private readonly waTemplates: WaTemplatesService,
+    private readonly rules: MessagingRulesService,
   ) {}
 
   async onModuleInit() {
@@ -476,6 +478,8 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
 
     const marketing = isMarketingEvent(event);
     const to = await clientChannels(tx, this.channels, tenantId, c);
+    // Phase 18F: the owner's channels for today (Settings → Messaging rules); a workflow's text step has no WhatsApp.
+    to.splice(0, to.length, ...(await this.rules.byDay(tx, tenantId, to, { phone: c.phoneE164, whatsapp: false, tz: s.appointment?.branch.timezone, now })));
     if (!to.length) return { ids: [], detail: "no_contact" };
     // A notice about the client's package or membership (CASL s.6(6)(d), review log #67) needs no consent, but still
     // names the salon with an unsubscribe (s.6(2)) and isn't sent to a client who used it.
