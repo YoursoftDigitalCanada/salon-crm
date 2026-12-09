@@ -885,6 +885,37 @@
           "copy": "Copy",
           "copied": "Copied"
         }
+      },
+      "email": {
+        "title": "Email sender",
+        "sub": "Your clients' emails (confirmations, reminders, receipts, campaigns) from your own address",
+        "provider": "Sent through",
+        "providers": {
+          "smtp": "SMTP server",
+          "resend": "Resend"
+        },
+        "how_smtp": "Use your mail provider's SMTP settings (Google Workspace, Microsoft 365, Zoho, your host…). We sign in once to check them. Account emails such as sign-in and invitations still come from us.",
+        "how_resend": "In Resend, verify your domain under Domains and create an API key (full access lets us check the domain). The From address must be on that domain.",
+        "host": "SMTP server",
+        "port": "Port",
+        "security": "Security",
+        "securities": {
+          "tls": "TLS (usually port 465)",
+          "starttls": "STARTTLS (usually port 587)"
+        },
+        "securityHint": "The connection is always encrypted: your password never travels in clear.",
+        "user": "User name",
+        "password": "Password",
+        "apiKey": "API key",
+        "fromName": "From name",
+        "fromEmail": "From address",
+        "replyTo": "Reply-To address",
+        "replyToHint": "Optional: where replies go, if not the From address.",
+        "saved": "Connected. The settings were checked and kept; the password or key won't be shown again.",
+        "failing": "Failing",
+        "lastError": "The last email failed ({{date}}): {{error}} Emails go through our sender until it works again; send a test email once it is fixed.",
+        "disconnectBody": "Your clients' emails go through our sender again, and the password or key is deleted.",
+        "test": "Send a test email to me"
       }
     },
     "waAlerts": {

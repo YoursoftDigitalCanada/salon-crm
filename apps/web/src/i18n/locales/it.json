@@ -885,6 +885,37 @@
           "copy": "Copia",
           "copied": "Copiato"
         }
+      },
+      "email": {
+        "title": "Mittente email",
+        "sub": "Le email ai tuoi clienti (conferme, promemoria, ricevute, campagne) dal tuo indirizzo",
+        "provider": "Inviato tramite",
+        "providers": {
+          "smtp": "Server SMTP",
+          "resend": "Resend"
+        },
+        "how_smtp": "Usa le impostazioni SMTP del tuo provider di posta (Google Workspace, Microsoft 365, Zoho, il tuo hosting…). Accediamo una volta per verificarle. Le email dell'account, come accesso e inviti, partono ancora da noi.",
+        "how_resend": "In Resend, verifica il tuo dominio in Domains e crea una chiave API (l'accesso completo ci permette di verificare il dominio). L'indirizzo mittente deve essere su quel dominio.",
+        "host": "Server SMTP",
+        "port": "Porta",
+        "security": "Sicurezza",
+        "securities": {
+          "tls": "TLS (di solito porta 465)",
+          "starttls": "STARTTLS (di solito porta 587)"
+        },
+        "securityHint": "La connessione è sempre cifrata: la password non viaggia mai in chiaro.",
+        "user": "Nome utente",
+        "password": "Password",
+        "apiKey": "Chiave API",
+        "fromName": "Nome mittente",
+        "fromEmail": "Indirizzo mittente",
+        "replyTo": "Indirizzo di risposta",
+        "replyToHint": "Facoltativo: dove vanno le risposte, se non all'indirizzo mittente.",
+        "saved": "Collegato. Le impostazioni sono state verificate e salvate; la password o la chiave non verranno più mostrate.",
+        "failing": "In errore",
+        "lastError": "L'ultima email non è partita ({{date}}): {{error}} Le email passano dal nostro mittente finché non funziona di nuovo; invia un'email di prova quando è risolto.",
+        "disconnectBody": "Le email ai tuoi clienti tornano a passare dal nostro mittente, e la password o la chiave viene eliminata.",
+        "test": "Inviami un'email di prova"
       }
     },
     "waAlerts": {

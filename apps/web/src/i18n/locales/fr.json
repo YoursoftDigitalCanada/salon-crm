@@ -885,6 +885,37 @@
           "copy": "Copier",
           "copied": "Copié"
         }
+      },
+      "email": {
+        "title": "Expéditeur d'e-mails",
+        "sub": "Les e-mails de vos clients (confirmations, rappels, reçus, campagnes) envoyés depuis votre propre adresse",
+        "provider": "Envoyé via",
+        "providers": {
+          "smtp": "Serveur SMTP",
+          "resend": "Resend"
+        },
+        "how_smtp": "Utilisez les paramètres SMTP de votre fournisseur de messagerie (Google Workspace, Microsoft 365, Zoho, votre hébergeur…). Nous nous connectons une fois pour les vérifier. Les e-mails de compte, comme la connexion et les invitations, viennent toujours de nous.",
+        "how_resend": "Dans Resend, vérifiez votre domaine sous Domains et créez une clé API (l'accès complet nous permet de vérifier le domaine). L'adresse d'expédition doit être sur ce domaine.",
+        "host": "Serveur SMTP",
+        "port": "Port",
+        "security": "Sécurité",
+        "securities": {
+          "tls": "TLS (en général port 465)",
+          "starttls": "STARTTLS (en général port 587)"
+        },
+        "securityHint": "La connexion est toujours chiffrée : votre mot de passe ne circule jamais en clair.",
+        "user": "Nom d'utilisateur",
+        "password": "Mot de passe",
+        "apiKey": "Clé API",
+        "fromName": "Nom de l'expéditeur",
+        "fromEmail": "Adresse d'expédition",
+        "replyTo": "Adresse de réponse",
+        "replyToHint": "Facultatif : où vont les réponses, si ce n'est pas l'adresse d'expédition.",
+        "saved": "Connecté. Les paramètres ont été vérifiés et conservés ; le mot de passe ou la clé ne seront plus affichés.",
+        "failing": "En échec",
+        "lastError": "Le dernier e-mail a échoué ({{date}}) : {{error}} Les e-mails passent par notre expéditeur jusqu'à ce que cela fonctionne ; envoyez un e-mail de test une fois le problème réglé.",
+        "disconnectBody": "Les e-mails de vos clients repassent par notre expéditeur, et le mot de passe ou la clé est supprimé.",
+        "test": "M'envoyer un e-mail de test"
       }
     },
     "waAlerts": {

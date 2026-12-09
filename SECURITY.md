@@ -85,7 +85,7 @@ hash. A database test fails if a new column named like a secret, token or passwo
 
 | Column | How |
 |---|---|
-| channel_accounts.config_enc, integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, wa_accounts.own_app_enc (Phase 18C: a salon's own Meta app secret and its webhook verify token), staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
+| channel_accounts.config_enc (Phase 18B: also a salon's SMTP password or Resend key), integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, wa_accounts.own_app_enc (Phase 18C: a salon's own Meta app secret and its webhook verify token), staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
 | webhooks_out.secret_enc | encrypted (Phase 17: renamed from plaintext `secret`; nothing writes it yet; the migration stops if the table has rows) |
 | users.password_hash | argon2id |
 | api_keys, auth_tokens, refresh_tokens, invitations, appointments.manage_token, staff.ics_token, staff.gcal_channel_token, team_whatsapp.code | sha-256 hash |
@@ -126,7 +126,7 @@ replay window (copied as is from ai-agent-platform); review with a real Exotel a
 |---|---|
 | SQL injection | All raw SQL uses tagged `Prisma.sql` / parameters. Fixed: the retention report's stylist filter passed a table alias as a value (`Prisma.raw` now), reports.service.ts; test security-pass.spec.ts. |
 | XSS | React escapes; the one `dangerouslySetInnerHTML` (consent forms, apps/web/src/pages/clients/profile/Consent.tsx) shows HTML the API builds from escaped text; CSP above. Fixed: .ics text escapes a lone CR (packages/domain/src/calendar-links.ts). |
-| SSRF | No server fetch of user URLs except Web Push (known push services on 443 only, apps/worker/src/push/push.ts) and custom-domain checks (DNS only). |
+| SSRF | No server fetch of user URLs except Web Push (known push services on 443 only, apps/worker/src/push/push.ts) and custom-domain checks (DNS only). Phase 18B: a salon's own SMTP server is a name (no IP literals, no local names) on a mail port (25, 465, 587, 2465, 2525, 2587), looked up once, refused if any address is private, loopback, link-local, CGNAT or reserved, and connected to at that address (apps/api/src/modules/mail/sender.ts; tests apps/api/test/email-sender.spec.ts, email-sender.unit.spec.ts). |
 | Open redirect | Redirects only to configured app URLs. None found. |
 | IDOR | Tenant isolation suite (section 6). Fixed: `GET /sales/:id/pay-links` answered 200 with an empty list for another salon's sale; now 404. |
 | Mass assignment | DTOs are strict zod schemas. Fixed (defence in depth): agents and FAQ creates set `tenantId` after the body spread. |

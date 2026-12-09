@@ -885,6 +885,37 @@
           "copy": "Copiar",
           "copied": "Copiado"
         }
+      },
+      "email": {
+        "title": "Remitente de correo",
+        "sub": "Los correos a tus clientes (confirmaciones, recordatorios, recibos, campañas) desde tu propia dirección",
+        "provider": "Enviado a través de",
+        "providers": {
+          "smtp": "Servidor SMTP",
+          "resend": "Resend"
+        },
+        "how_smtp": "Usa la configuración SMTP de tu proveedor de correo (Google Workspace, Microsoft 365, Zoho, tu hosting…). Iniciamos sesión una vez para comprobarla. Los correos de la cuenta, como el inicio de sesión y las invitaciones, siguen saliendo de nosotros.",
+        "how_resend": "En Resend, verifica tu dominio en Domains y crea una clave de API (con acceso completo podemos comprobar el dominio). La dirección del remitente debe ser de ese dominio.",
+        "host": "Servidor SMTP",
+        "port": "Puerto",
+        "security": "Seguridad",
+        "securities": {
+          "tls": "TLS (normalmente puerto 465)",
+          "starttls": "STARTTLS (normalmente puerto 587)"
+        },
+        "securityHint": "La conexión siempre va cifrada: tu contraseña nunca viaja en claro.",
+        "user": "Usuario",
+        "password": "Contraseña",
+        "apiKey": "Clave de API",
+        "fromName": "Nombre del remitente",
+        "fromEmail": "Dirección del remitente",
+        "replyTo": "Dirección de respuesta",
+        "replyToHint": "Opcional: adónde van las respuestas, si no es la dirección del remitente.",
+        "saved": "Conectado. La configuración se comprobó y se guardó; la contraseña o la clave no se volverán a mostrar.",
+        "failing": "Con fallos",
+        "lastError": "El último correo falló ({{date}}): {{error}} Los correos salen por nuestro remitente hasta que vuelva a funcionar; envía un correo de prueba cuando lo corrijas.",
+        "disconnectBody": "Los correos a tus clientes vuelven a salir por nuestro remitente, y la contraseña o la clave se eliminan.",
+        "test": "Enviarme un correo de prueba"
       }
     },
     "waAlerts": {

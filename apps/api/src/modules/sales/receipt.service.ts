@@ -12,6 +12,7 @@ import { safeEqual } from "../../common/crypto";
 import type { Env } from "../../env";
 import { ENV, PRISMA } from "../../infra/infra.module";
 import { MailService } from "../mail/mail.service";
+import { SenderError } from "../mail/sender";
 import { emailMoney, mails } from "../mail/templates";
 import { SmsService } from "../sms/sms.service";
 import { buildReceipt, receiptFileName, receiptKey, receiptLink } from "./receipt";
@@ -95,7 +96,8 @@ export class ReceiptService {
     try {
       if (d.channel === "email") {
         const pdf = await this.pdf.render(r.doc);
-        await this.mail.send(
+        await this.mail.sendAsSalon(
+          a.tenantId,
           mails.receipt(r.tenant.name, to, {
             name: r.client?.firstName ?? null,
             invoiceNo: r.sale.invoiceNo,
@@ -112,6 +114,10 @@ export class ReceiptService {
       }
     } catch (err) {
       this.log.error(`receipt ${d.channel} for sale ${saleId} failed: ${String(err)}`);
+      // Phase 18B: the salon's own mail server dropped the connection after taking the message: it may have arrived,
+      // so the till isn't told to try again.
+      if (err instanceof SenderError && err.delivery === "unknown")
+        throw new BadGatewayException({ code: "SEND_UNCERTAIN", message: "Your email server didn't confirm the receipt; it may still arrive. Check with the client before sending it again." });
       throw new BadGatewayException({ code: "SEND_FAILED", message: "The receipt couldn't be sent. Try again in a moment." });
     }
     await this.audit.record({

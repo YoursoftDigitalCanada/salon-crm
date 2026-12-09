@@ -65,6 +65,70 @@ export const channelTestSchema = z.object({
   to: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, "Use international format, e.g. +14165550100"),
 });
 
+/**
+ * The salon's own email sender (Phase 18B): emails to its clients come from its own address, through its own SMTP server
+ * or its own Resend account. Account emails (sign-in, invitations, billing) stay on the platform's sender.
+ */
+export const EMAIL_SENDER_PROVIDERS = ["smtp", "resend"] as const;
+export type EmailSenderProvider = (typeof EMAIL_SENDER_PROVIDERS)[number];
+/**
+ * How the SMTP connection is protected: "tls" is TLS from the first byte (port 465), "starttls" upgrades a plain
+ * connection and refuses to go on if the server can't (587). No plain-text option: the password would cross the
+ * network in clear.
+ */
+export const SMTP_SECURITY = ["tls", "starttls"] as const;
+export type SmtpSecurity = (typeof SMTP_SECURITY)[number];
+/** The submission ports mail providers use (465/587, 25, and the 2xxx alternates of SES, SendGrid, Mailgun…). */
+export const SMTP_PORTS = [25, 465, 587, 2465, 2525, 2587] as const;
+
+/** No line breaks or other control characters: these values end up in mail headers. */
+const NO_CONTROL = /^[^\p{Cc}]*$/u;
+const oneLine = (max: number) => z.string().trim().min(1, "Required").max(max, `At most ${max} characters`).regex(NO_CONTROL, "No line breaks");
+/** A public mail domain: dotted labels, no IP address, no local names. */
+const HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const LOCAL_TLD = /\.(?:local|localhost|internal|intranet|lan|home|corp|home\.arpa)$/;
+const mailbox = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254, "At most 254 characters")
+  .regex(NO_CONTROL, "No line breaks")
+  .email("Enter an email address")
+  .refine((e) => HOST.test(e.split("@")[1] ?? ""), "Use an address on a real domain (name@yoursalon.com)");
+export const emailSenderFields = {
+  /** The name clients see: no quotes, angle brackets or line breaks (they would change the From header). */
+  fromName: oneLine(80).refine((s) => !/["<>\\]/.test(s), 'No quotes or < > in the name'),
+  fromEmail: mailbox,
+  /** Where clients' replies go, when not the From address. */
+  replyTo: z.preprocess((v) => (typeof v === "string" && !v.trim() ? undefined : v), mailbox.optional()),
+};
+const smtpSender = z.object({
+  provider: z.literal("smtp"),
+  host: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(HOST, "The server's name, e.g. smtp.yourprovider.com")
+    .refine((h) => !LOCAL_TLD.test(h), "The server's name, e.g. smtp.yourprovider.com"),
+  port: z.coerce
+    .number({ invalid_type_error: "A port number" })
+    .int("A port number")
+    .refine((p) => (SMTP_PORTS as readonly number[]).includes(p), `Use one of the mail ports: ${SMTP_PORTS.join(", ")}`),
+  security: z.enum(SMTP_SECURITY),
+  user: oneLine(254),
+  password: z.string().min(1, "Required").max(500, "At most 500 characters").regex(NO_CONTROL, "No line breaks"),
+  ...emailSenderFields,
+});
+const resendSender = z.object({
+  provider: z.literal("resend"),
+  /** Resend → API Keys: starts with re_. */
+  apiKey: z.string().trim().regex(/^re_[A-Za-z0-9_]{8,200}$/, "Paste the API key from Resend: it starts with re_"),
+  ...emailSenderFields,
+});
+/** PUT /channels/email */
+export const emailSenderSchema = z.discriminatedUnion("provider", [smtpSender, resendSender]);
+export type EmailSenderInput = z.infer<typeof emailSenderSchema>;
+
 /** The notification log (PLAN.md §2I "Notification log with status + retry"): what was sent to whom, and how it went. */
 export const MESSAGE_CHANNELS = ["email", "sms", "telegram", "viber", "whatsapp"] as const;
 export const LOG_STATUSES = ["queued", "sent", "delivered", "read", "failed"] as const;
@@ -87,7 +151,7 @@ export const templateKindSchema = z.object({
 export type TemplateKind = z.infer<typeof templateKindSchema>;
 export const templateSaveSchema = templateKindSchema.extend({
   /** Email only; ignored for the other channels. */
-  subject: z.string().trim().max(200, "At most 200 characters").nullable().optional(),
+  subject: z.string().trim().max(200, "At most 200 characters").regex(/^[^\r\n]*$/, "No line breaks").nullable().optional(),
   body: z.string().trim().min(1, "Write the message").max(1600, "At most 1600 characters"),
 });
 export type TemplateSave = z.infer<typeof templateSaveSchema>;
