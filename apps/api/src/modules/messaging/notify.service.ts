@@ -136,7 +136,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   private async send(
     tx: Tx,
     tenantId: string,
-    m: { channel: Channel; recipient: string; subject: string | null; body: string; link: string | null; event: string; payload: Prisma.JsonValue | null },
+    m: { id: string; channel: Channel; recipient: string; subject: string | null; body: string; link: string | null; event: string; clientId: string | null; payload: Prisma.JsonValue | null },
   ): Promise<{ providerId: string | null }> {
     const f = this.channels.fetch;
     const failed = (err: unknown): never => {
@@ -146,7 +146,12 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     switch (m.channel) {
       case "email": {
         const salon = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } })).name;
-        await this.mail.send(mails.message(`notify:${m.event}`, m.recipient, salon, m.subject ?? salon, m.body, m.link, m.event === CAMPAIGN_EVENT ? openPixelFor(m.link) : null)).catch(failed);
+        const mail = mails.message(`notify:${m.event}`, m.recipient, salon, m.subject ?? salon, m.body, m.link, m.event === CAMPAIGN_EVENT ? openPixelFor(m.link) : null);
+        // Phase 18B: to a client, from the salon's own sender when it has one (falling back to the platform's when it
+        // fails; a send that may have arrived is a SenderError that isn't retried). The team's notices (new_booking…)
+        // stay on the platform's sender.
+        if (clientFacing(m.event, m.clientId)) await this.mail.sendAsSalon(tenantId, mail, { idempotencyKey: `notify-${m.id}` }).catch(failed);
+        else await this.mail.send(mail).catch(failed);
         return { providerId: null };
       }
       case "sms": {

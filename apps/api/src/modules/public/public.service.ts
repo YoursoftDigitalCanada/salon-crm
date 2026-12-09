@@ -906,7 +906,8 @@ export class PublicService {
     const address = [branch.address, branch.city].filter(Boolean).join(", ") || null;
     const serviceName = appt.items.map((i) => i.serviceName).join(", ");
     const staff = [...new Set(appt.items.map((i) => i.staffName))].join(", ");
-    this.mail.sendInBackground(
+    this.mail.sendAsSalonInBackground(
+      tenantId,
       mails.bookingConfirmation(salonName, to, {
         firstName: body.firstName,
         serviceName,

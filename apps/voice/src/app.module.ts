@@ -57,10 +57,14 @@ export function defaultStarter(env: Env, prisma: ReturnType<typeof createPrisma>
     tools: apiTools(env.API_INTERNAL_URL, env.VOICE_INTERNAL_TOKEN),
     transcriptionModel: env.OPENAI_REALTIME_TRANSCRIPTION_MODEL,
     vadPresets: parseVadPresets(env.VOICE_VAD_PRESETS),
-    transfer:
-      env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN
-        ? { twilio: (sid, to) => twilioUpdateCall(fetch, { accountSid: env.TWILIO_ACCOUNT_SID, authToken: env.TWILIO_AUTH_TOKEN }, sid, dialTwiml(to)) }
-        : {},
+    // Phase 18A: with the keys of the account the call is on (the salon's own Twilio, or the platform's; IncomingCalls
+    // resolves it when the call starts). A call on an account that isn't there isn't offered the transfer.
+    transfer: {
+      twilio: (sid, to, ctx) => {
+        if (!ctx.twilioAccount) throw new Error("No Twilio account for this call");
+        return twilioUpdateCall(fetch, ctx.twilioAccount, sid, dialTwiml(to));
+      },
+    },
   });
 }
 
@@ -101,6 +105,9 @@ export class AppModule {
               tokens: redisStreamTokens(c.redis),
               publicBaseUrl: env.VOICE_PUBLIC_URL,
               twilioAuthToken: env.TWILIO_AUTH_TOKEN,
+              // Phase 18A: a salon's own Twilio account (its numbers' signatures, its transfers).
+              twilioAccountSid: env.TWILIO_ACCOUNT_SID,
+              encryptionKey: env.ENCRYPTION_KEY,
               exotelSecret: env.EXOTEL_WEBHOOK_SECRET || env.EXOTEL_API_TOKEN,
               starter: overrides.starter ?? defaultStarter(env, c.prisma),
               internalToken: env.VOICE_INTERNAL_TOKEN,

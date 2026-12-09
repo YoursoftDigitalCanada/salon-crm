@@ -15,6 +15,16 @@ export const envSchema = baseEnvSchema.extend({
   TWILIO_AUTH_TOKEN: z.string().optional().default(""),
   // The account's SID (console.twilio.com → Account info), with the Auth Token: puts a caller through to the salon.
   TWILIO_ACCOUNT_SID: z.string().optional().default(""),
+  // Phase 18A: the API's ENCRYPTION_KEY (32 bytes, base64), to read a salon's own Twilio account (Settings → Channels →
+  // Phone calls): its Auth Token checks the webhooks of the salon's own numbers and its keys put their calls through.
+  // Unset: only the platform's numbers can be answered (a salon's own numbers are refused, as an unsigned call is).
+  ENCRYPTION_KEY: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z
+      .string()
+      .refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded")
+      .optional(),
+  ),
   EXOTEL_WEBHOOK_SECRET: z.string().optional().default(""),
   EXOTEL_API_TOKEN: z.string().optional().default(""),
   // The call's tools run in the API (PLAN.md review log #75): its address on the internal network, and the token both

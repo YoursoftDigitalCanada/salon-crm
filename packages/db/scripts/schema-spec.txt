@@ -42,7 +42,7 @@ enum WaTemplateCategory utility marketing authentication
 enum WaTemplateStatus draft pending approved rejected paused
 enum WaFlowKind booking feedback lead signup
 enum WaCostCategory utility marketing authentication service
-enum WaConnectedVia embedded_signup manual platform
+enum WaConnectedVia embedded_signup manual platform own_app
 enum AgentKind receptionist outbound
 enum PhoneProvider twilio exotel
 enum NumberMode ai_always after_hours overflow no_answer forward_only

@@ -11,7 +11,10 @@ export interface WaConnection {
   id: string;
 }
 
-/** The salon's connected WhatsApp provider (no keys), or null. Meta first: the two are never both connected. */
+/**
+ * The salon's connected WhatsApp provider (no keys), or null. Meta first: the two are never both connected. "meta" is
+ * any connected number, through Embedded Signup or the salon's own Meta app (Phase 18C, connected_via own_app).
+ */
 export async function waConnection(tx: Tx, tenantId: string): Promise<WaConnection | null> {
   const meta = await tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { id: true } });
   if (meta) return { provider: "meta", id: meta.id };

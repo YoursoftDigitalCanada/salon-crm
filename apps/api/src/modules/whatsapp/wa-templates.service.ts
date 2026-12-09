@@ -140,12 +140,15 @@ export class WaTemplatesService {
 
   /**
    * The receipt template's example PDF (review log #58): a sample bill in the salon's name and language, uploaded to the
-   * platform's Meta app; the handle goes in the template's header.
+   * Meta app the number is connected through (the platform's, or the salon's own); the handle goes in the template's header.
    */
   private async documentHandle(a: TenantAuth, token: string) {
     const t = await withTenant(this.prisma, a.tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: a.tenantId }, select: { name: true, locale: true, country: true, currency: true } }));
     const pdf = await this.pdf.render(sampleReceipt(t));
-    return waUploadHandle(this.channels.fetchMedia, this.wa.app!.appId, token, { name: "receipt-sample.pdf", type: "application/pdf", bytes: new Uint8Array(pdf) });
+    // To the app the number is connected through: the salon's own Meta app (Phase 18C) or the platform's.
+    const app = await this.wa.appOf(a.tenantId);
+    if (!app) throw new BadRequestException({ code: "WA_NOT_SET_UP", message: "WhatsApp isn't set up on this server yet." });
+    return waUploadHandle(this.channels.fetchMedia, app.appId, token, { name: "receipt-sample.pdf", type: "application/pdf", bytes: new Uint8Array(pdf) });
   }
 
   private refused(err: unknown): never {
@@ -436,11 +439,11 @@ export class WaTemplatesService {
   }
 
   /** Meta's message_template_status_update webhook: every salon on that account gets the new status. */
-  async onStatus(e: WaTemplateEvent) {
+  async onStatus(e: WaTemplateEvent & { tenants?: string[] }) {
     const status = waTemplateStatus(e.event);
     if (!status) return 0;
     let n = 0;
-    for (const tenantId of await tenantsByWabaId(this.prisma, e.wabaId)) {
+    for (const tenantId of e.tenants ?? (await tenantsByWabaId(this.prisma, e.wabaId))) {
       n += await withTenant(this.prisma, tenantId, async (tx) => {
         const which = e.templateId ? { metaTemplateId: e.templateId } : { name: e.name!, language: e.language!, metaTemplateId: { not: null } };
         const rows = await tx.waTemplate.findMany({ where: { tenantId, waAccount: { wabaId: e.wabaId }, deletedAt: null, ...which } });

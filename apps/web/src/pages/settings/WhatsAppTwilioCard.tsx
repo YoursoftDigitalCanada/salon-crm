@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type WaProvider, type WaTwilioContentItem, waTwilioConnectSchema, waTwilioContentSchema, waTwilioTestSchema, type WaTwilioView } from '@salon/shared'
+import { type WaAccountView, type WaProvider, type WaTwilioContentItem, waTwilioConnectSchema, waTwilioContentSchema, waTwilioTestSchema, type WaTwilioView } from '@salon/shared'
 import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth/kit'
 import { Card, CardHead, Chip, Icon, Segmented, Toggle } from '../../components/typed'
 import { api } from '../../lib/api'
@@ -12,15 +12,18 @@ import WhatsAppCard, { AiRepliesRow } from './WhatsAppCard'
 const KEY = ['settings', 'whatsapp', 'twilio'] as const
 
 /**
- * Settings → Channels → WhatsApp (Phase 18E): who sends the salon's WhatsApp, Meta (its own number, Embedded Signup)
- * or the salon's own Twilio account. One at a time: while one is connected the other waits until it is disconnected.
+ * Settings → Channels → WhatsApp (Phase 18E): who sends the salon's WhatsApp, Meta (its own number, through Embedded
+ * Signup or the salon's own Meta app, both on the Meta card) or the salon's own Twilio account. One at a time: while
+ * one is connected the choice is locked until it is disconnected.
  */
 export default function WhatsAppChannel() {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: KEY, queryFn: () => api<WaTwilioView>('/whatsapp/twilio') })
+  // The Meta card's own query (same key, same cache): a number it just connected locks the choice at once.
+  const meta = useQuery({ queryKey: ['settings', 'whatsapp'], queryFn: () => api<WaAccountView>('/whatsapp/account') })
   const [choice, setChoice] = useState<WaProvider>('meta')
   const v = q.data
-  const locked: WaProvider | null = v?.connected ? 'twilio' : v?.metaConnected ? 'meta' : null
+  const locked: WaProvider | null = v?.connected ? 'twilio' : meta.data?.account || v?.metaConnected ? 'meta' : null
   const provider = locked ?? choice
   return (
     <>

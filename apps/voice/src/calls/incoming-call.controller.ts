@@ -63,7 +63,7 @@ export class IncomingCallController {
   @HttpCode(200)
   async dialResult(@Req() req: FastifyRequest, @Res() reply: FastifyReply, @Query("tenant") tenant: string, @Query("call") call: string) {
     const params = formParams(req.body);
-    if (!this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"])) throw new ForbiddenException("Invalid Twilio signature.");
+    if (!(await this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"], { tenantId: String(tenant ?? ""), callId: String(call ?? "") }))) throw new ForbiddenException("Invalid Twilio signature.");
     const xml = await this.calls.dialResult(String(tenant ?? ""), String(call ?? ""), params);
     return reply.code(200).header("content-type", "text/xml; charset=utf-8").send(xml);
   }
@@ -73,7 +73,7 @@ export class IncomingCallController {
   @HttpCode(200)
   async outbound(@Req() req: FastifyRequest, @Res() reply: FastifyReply, @Query("tenant") tenant: string, @Query("call") call: string) {
     const params = formParams(req.body);
-    if (!this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"])) throw new ForbiddenException("Invalid Twilio signature.");
+    if (!(await this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"], { tenantId: String(tenant ?? ""), callId: String(call ?? "") }))) throw new ForbiddenException("Invalid Twilio signature.");
     const xml = await this.calls.outboundAnswer(String(tenant ?? ""), String(call ?? ""), params);
     return reply.code(200).header("content-type", "text/xml; charset=utf-8").send(xml);
   }
@@ -82,15 +82,34 @@ export class IncomingCallController {
   @Post("twilio/outbound-status")
   async outboundStatus(@Req() req: FastifyRequest, @Res() reply: FastifyReply, @Query("tenant") tenant: string, @Query("call") call: string) {
     const params = formParams(req.body);
-    if (!this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"])) throw new ForbiddenException("Invalid Twilio signature.");
+    if (!(await this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"], { tenantId: String(tenant ?? ""), callId: String(call ?? "") }))) throw new ForbiddenException("Invalid Twilio signature.");
     await this.calls.outboundStatus(String(tenant ?? ""), String(call ?? ""), params);
+    return reply.code(204).send();
+  }
+
+  /** Phase 18A: the owner's test call was answered (the `Url` the API started it with), signed by the salon's account. */
+  @Post("twilio/test-call")
+  @HttpCode(200)
+  async testCall(@Req() req: FastifyRequest, @Res() reply: FastifyReply, @Query("tenant") tenant: string, @Query("call") call: string) {
+    const params = formParams(req.body);
+    if (!(await this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"], { tenantId: String(tenant ?? ""), callId: String(call ?? "") }))) throw new ForbiddenException("Invalid Twilio signature.");
+    const xml = await this.calls.testCallAnswer(String(tenant ?? ""), String(call ?? ""), params);
+    return reply.code(200).header("content-type", "text/xml; charset=utf-8").send(xml);
+  }
+
+  /** Phase 18A: Twilio's status callback for the owner's test call. 204 once signed. */
+  @Post("twilio/test-call-status")
+  async testCallStatus(@Req() req: FastifyRequest, @Res() reply: FastifyReply, @Query("tenant") tenant: string, @Query("call") call: string) {
+    const params = formParams(req.body);
+    if (!(await this.calls.verifyTwilioAt(req.url, params, req.headers["x-twilio-signature"], { tenantId: String(tenant ?? ""), callId: String(call ?? "") }))) throw new ForbiddenException("Invalid Twilio signature.");
+    await this.calls.testCallStatus(String(tenant ?? ""), String(call ?? ""), params);
     return reply.code(204).send();
   }
 
   private async handle(provider: MediaProvider, req: FastifyRequest & { rawBody?: Buffer }, reply: FastifyReply) {
     await this.floodCap(provider, req.ip);
     const params = formParams(req.body);
-    if (!this.calls.verify(provider, { params, rawBody: req.rawBody, headers: req.headers })) throw new ForbiddenException(`Invalid ${provider === "twilio" ? "Twilio" : "Exotel"} signature.`);
+    if (!(await this.calls.verify(provider, { params, rawBody: req.rawBody, headers: req.headers }))) throw new ForbiddenException(`Invalid ${provider === "twilio" ? "Twilio" : "Exotel"} signature.`);
     let xml: string;
     try {
       xml = await this.calls.answer(provider, params);

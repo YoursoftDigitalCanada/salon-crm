@@ -127,6 +127,9 @@ describe("cross-salon functions app_user may run (reviewed list)", () => {
     "app_team_whatsapp_tenants", "app_tenant_by_billing_ref", "app_tenant_by_gcal_channel", "app_tenant_by_host",
     "app_tenant_by_ics_token", "app_tenant_by_invitation", "app_tenant_by_manage_token", "app_tenant_by_meta_page", "app_tenant_by_phone_number",
     "app_tenant_by_slug", "app_tenant_by_wa_phone_id", "app_tenant_by_waba_id", "app_wa_cost_tenants", "app_workflow_runs_due",
+    // Phase 18C (migration 20261213000300_wa_own_app): the WhatsApp hook's routing, as app_tenant_by_wa_phone_id /
+    // app_tenant_by_waba_id plus how the salon connected (a public provider id in, one salon's id and method out).
+    "app_wa_route_by_phone_id", "app_wa_route_by_waba_id",
   ];
   it("matches the reviewed list (and app_rpt_tenants is not on it)", async () => {
     const fns = await rows<{ f: string }>(

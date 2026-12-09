@@ -317,8 +317,12 @@ export class WaFlowService {
    * is opened with the salon's private key (421 when it can't be). Returns the sealed answer (base64 text).
    */
   async endpoint(tenantId: string, raw: Buffer | undefined, signature: string | undefined, body: unknown): Promise<string> {
-    const app = this.wa.app;
-    if (!app || !raw || !waVerifySignature(app.appSecret, raw, signature)) throw new WaFlowError(432, "Bad signature");
+    if (!raw || !signature) throw new WaFlowError(432, "Bad signature");
+    // Phase 18C: a salon on its own Meta app has its Flow requests signed with that app's secret (only that one);
+    // every other salon, or an unknown one, with the platform app's.
+    const salonApp = /^[0-9a-f-]{36}$/i.test(tenantId) ? await this.wa.appOf(tenantId) : null;
+    const app = salonApp?.own ? salonApp : this.wa.app;
+    if (!app || !waVerifySignature(app.appSecret, raw, signature)) throw new WaFlowError(432, "Bad signature");
     if (!/^[0-9a-f-]{36}$/i.test(tenantId)) throw new WaFlowError(421, "Unknown salon");
     const acct = await withTenant(this.prisma, tenantId, (tx) =>
       tx.waAccount.findFirst({ where: { tenantId, status: "connected", deletedAt: null }, select: { flowKeyEnc: true } }),
@@ -484,7 +488,9 @@ export class WaFlowService {
     const c = waFlowClient(publicPem);
     const sealed = c.seal(request);
     const raw = Buffer.from(JSON.stringify(sealed.body));
-    const sig = `sha256=${createHmac("sha256", this.wa.app!.appSecret).update(raw).digest("hex")}`;
+    // Signed as Meta would: with the app the salon's number is connected through (its own app, Phase 18C).
+    const app = (await this.wa.appOf(tenantId)) ?? this.wa.app!;
+    const sig = `sha256=${createHmac("sha256", app.appSecret).update(raw).digest("hex")}`;
     try {
       return { status: 200, body: c.open(await this.endpoint(tenantId, raw, sig, sealed.body), sealed.aesKey, sealed.iv) };
     } catch (err) {

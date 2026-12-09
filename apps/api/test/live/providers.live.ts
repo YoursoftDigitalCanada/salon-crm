@@ -23,7 +23,8 @@ describe("Email (Resend)", () => {
   when(has("RESEND_API_KEY", "MAIL_FROM", "LIVE_TEST_EMAIL_TO"))(
     "sends a real email from MAIL_FROM to LIVE_TEST_EMAIL_TO",
     async () => {
-      const mail = new MailService({ ...env(), MAIL_TRANSPORT: "resend" }, null as never);
+      // Phase 18B: MailService also reads salon senders (Prisma), not used by the platform's send().
+      const mail = new MailService({ ...env(), MAIL_TRANSPORT: "resend" }, null as never, null as never);
       await expect(
         mail.send({
           to: e.LIVE_TEST_EMAIL_TO!,
@@ -32,7 +33,7 @@ describe("Email (Resend)", () => {
           html: "<p>If you can read this, Resend sending works.</p>",
           kind: "live_test",
         }),
-      ).resolves.toBeUndefined();
+      ).resolves.toMatchObject({ via: "platform" });
     },
   );
 });

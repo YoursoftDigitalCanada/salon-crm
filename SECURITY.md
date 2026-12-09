@@ -86,7 +86,7 @@ hash. A database test fails if a new column named like a secret, token or passwo
 
 | Column | How |
 |---|---|
-| channel_accounts.config_enc, integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
+| channel_accounts.config_enc (Phase 18B: also a salon's SMTP password or Resend key), integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, wa_accounts.own_app_enc (Phase 18C: a salon's own Meta app secret and its webhook verify token), staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
 | webhooks_out.secret_enc | encrypted (Phase 17: renamed from plaintext `secret`; nothing writes it yet; the migration stops if the table has rows) |
 | users.password_hash | argon2id |
 | api_keys, auth_tokens, refresh_tokens, invitations, appointments.manage_token, staff.ics_token, staff.gcal_channel_token, team_whatsapp.code | sha-256 hash |
@@ -109,11 +109,12 @@ Every webhook refuses an unsigned or wrongly signed request before doing anythin
 |---|---|---|
 | Stripe, Razorpay (deposits, SaaS billing) | `Stripe-Signature` (with tolerance), `X-Razorpay-Signature` HMAC; modules/payments/providers.ts, modules/billing/providers.ts | payments.unit.spec.ts, billing-webhooks.spec.ts |
 | WhatsApp (messages, Flows) | `X-Hub-Signature-256` HMAC of the raw body; Flow requests also decrypted with the salon's key; whatsapp.controller.ts | whatsapp-flow.spec.ts, phase14-crm-edges.spec.ts |
+| WhatsApp, a salon's own Meta app (Phase 18C) | `/hooks/whatsapp/salon/:tenantId`: the handshake needs that salon's own verify token, a post that salon's own app secret's `X-Hub-Signature-256`; only events for that salon's number and account are taken (a salon's app can't speak for another salon); the platform hook drops events for such a salon; Flow requests for it are checked with its app secret only; disconnecting clears both secrets, so its URL stops answering | whatsapp-own-app.spec.ts |
 | Meta lead ads | `X-Hub-Signature-256`; leads/meta-leads.controller.ts | meta-leads.spec.ts |
 | Telegram, Viber, Twilio SMS | secret-token header, `X-Viber-Content-Signature`, `X-Twilio-Signature`; channels.controller.ts | channels.spec.ts |
 | WhatsApp through Twilio (Phase 18E) | `X-Twilio-Signature` with the salon's own auth token over the exact hook URL; wa-twilio.service.ts `verify` | phase18-whatsapp-twilio.spec.ts |
 | Google Calendar push | channel token compared to its hash; gcal.controller.ts | gcal.spec.ts |
-| Voice: Twilio, Exotel, media streams | apps/voice/src/calls/signatures.ts, stream-tokens.ts | apps/voice/test/incoming-calls.spec.ts, media-streams.spec.ts |
+| Voice: Twilio, Exotel, media streams | apps/voice/src/calls/signatures.ts, stream-tokens.ts; Phase 18A: a number in a salon's own Twilio account is checked with that salon's Auth Token (channel_accounts, channel voice), every other number with the platform's (incoming-calls.ts, twilio-accounts.ts) | apps/voice/test/incoming-calls.spec.ts, media-streams.spec.ts, own-twilio.spec.ts |
 
 Accepted: Twilio and Meta signatures carry no timestamp, so there is no replay window (provider limit); handlers are
 idempotent on the provider's message id. To be confirmed: Exotel's check accepts three payload shapes and has no
@@ -127,7 +128,7 @@ replay window (copied as is from ai-agent-platform); review with a real Exotel a
 |---|---|
 | SQL injection | All raw SQL uses tagged `Prisma.sql` / parameters. Fixed: the retention report's stylist filter passed a table alias as a value (`Prisma.raw` now), reports.service.ts; test security-pass.spec.ts. |
 | XSS | React escapes; the one `dangerouslySetInnerHTML` (consent forms, apps/web/src/pages/clients/profile/Consent.tsx) shows HTML the API builds from escaped text; CSP above. Fixed: .ics text escapes a lone CR (packages/domain/src/calendar-links.ts). |
-| SSRF | No server fetch of user URLs except Web Push (known push services on 443 only, apps/worker/src/push/push.ts) and custom-domain checks (DNS only). |
+| SSRF | No server fetch of user URLs except Web Push (known push services on 443 only, apps/worker/src/push/push.ts) and custom-domain checks (DNS only). Phase 18B: a salon's own SMTP server is a name (no IP literals, no local names) on a mail port (25, 465, 587, 2465, 2525, 2587), looked up once, refused if any address is private, loopback, link-local, CGNAT or reserved, and connected to at that address (apps/api/src/modules/mail/sender.ts; tests apps/api/test/email-sender.spec.ts, email-sender.unit.spec.ts). |
 | Open redirect | Redirects only to configured app URLs. None found. |
 | IDOR | Tenant isolation suite (section 6). Fixed: `GET /sales/:id/pay-links` answered 200 with an empty list for another salon's sale; now 404. |
 | Mass assignment | DTOs are strict zod schemas. Fixed (defence in depth): agents and FAQ creates set `tenantId` after the body spread. |
@@ -168,6 +169,10 @@ Phase 17 review: `app_rpt_refresh()` and `app_rpt_refreshed_at(text)` moved to `
 because only the worker calls them. Kept for `app_user` because the API calls them: `app_wa_cost_tenants`
 (wa-costs.service.ts, wa-catalog.service.ts), `app_team_whatsapp_tenants` (team-bot.service.ts),
 `app_rpt_refresh_state` (reports.service.ts). `app_billing_scan` was never `app_user`'s.
+
+Phase 18C (migration 20261213000300_wa_own_app): `app_wa_route_by_phone_id` and `app_wa_route_by_waba_id`, the
+WhatsApp hooks' routing (as `app_tenant_by_wa_phone_id` / `app_tenant_by_waba_id`, plus how the salon connected and
+without deleted salons), are `app_user`'s: the API calls them. Reviewed and listed in security-pass.spec.ts.
 
 Phase 17 QA (migration 20261212002200_worker_only_functions): `app_leads_phone_backfill` (every salon's lead phones),
 `app_outbound_due`, `app_outbound_stuck`, `app_reminders_unanswered`, `app_staff_absence_due`,

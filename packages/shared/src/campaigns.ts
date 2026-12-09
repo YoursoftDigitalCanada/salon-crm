@@ -47,6 +47,8 @@ export const campaignSaveSchema = z
       .string()
       .trim()
       .max(CAMPAIGN_LIMITS.subject, `At most ${CAMPAIGN_LIMITS.subject} characters`)
+      // A mail header: no line breaks (Phase 18B).
+      .regex(/^[^\r\n]*$/, "No line breaks")
       .nullable()
       .default(null)
       .transform((s) => s || null),

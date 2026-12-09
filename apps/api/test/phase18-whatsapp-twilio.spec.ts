@@ -4,7 +4,7 @@
 // template; without one, the message goes another way (a text), as with a Meta template that isn't approved. Twilio
 // posts incoming messages and status callbacks to POST /api/v1/hooks/whatsapp-twilio/:tenantId, signed with the
 // salon's auth token. CHANNELS_MODE=fake plays Twilio (and Meta), AI_MODE=fake the model.
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { Logger } from "@nestjs/common";
 import { twilioDownloadMedia, twilioSignature } from "@salon/channels";
 import { withTenant } from "@salon/db";
@@ -454,5 +454,67 @@ describe("secrets", () => {
     } finally {
       for (const sp of spies) sp.mockRestore();
     }
+  });
+});
+
+// Phase 18C × 18E: the salon's own Meta app is Meta too. One provider at a time, both ways, and Meta's webhooks (the
+// platform's and the salon's own) never reach a salon whose WhatsApp goes through Twilio.
+describe("own Meta app and Twilio", () => {
+  type OwnApp = { appId: string; appSecret: string; accessToken: string; wabaId: string; phoneNumberId: string };
+  const PLATFORM_SECRET = "fake-meta-app-secret-for-tests";
+  const devApp = async () => (await call(h, "POST", "/dev/whatsapp/own-app", { origin: null, body: {} })).body as OwnApp;
+  const ownApp = (s: Salon, a: OwnApp) => call(h, "POST", "/whatsapp/own-app", { token: s.token, body: { appId: a.appId, appSecret: a.appSecret, accessToken: a.accessToken, wabaId: a.wabaId, phoneNumberId: a.phoneNumberId } });
+  const metaSign = (secret: string, payload: string) => `sha256=${createHmac("sha256", secret).update(payload).digest("hex")}`;
+  const metaText = (phoneNumberId: string, wabaId: string, body: string) =>
+    JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ id: wabaId, changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { display_phone_number: "15550783881", phone_number_id: phoneNumberId }, contacts: [{ profile: { name: "Asha" }, wa_id: "16505551234" }], messages: [{ from: "16505551234", id: `wamid.${randomBytes(8).toString("hex")}`, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body } }] } }] }],
+    });
+  const inject = (url: string, payload: string, sig: string) => h.app.inject({ method: "POST", url, headers: { "content-type": "application/json", "x-hub-signature-256": sig }, payload });
+  const metaCalls = async (account: string) => ((await call(h, "GET", `/dev/channels?provider=whatsapp&account=${account}`)).body as { data: unknown[] }).data.length;
+
+  it("Twilio is refused while an own-app number is connected; own-app is refused while Twilio is; each after a disconnect", async () => {
+    const s = await salonIn(h);
+    const app = await devApp();
+    const own = await ownApp(s, app);
+    expect(own.status).toBe(200);
+    expect(own.body.account.connectedVia).toBe("own_app");
+    // waConnection reports the own app as Meta.
+    expect((await call(h, "GET", "/whatsapp/twilio", { token: s.token })).body).toMatchObject({ connected: false, metaConnected: true });
+    expect((await call(h, "GET", "/whatsapp/ai", { token: s.token })).body.connected).toBe(true);
+    const tw = await call(h, "PUT", "/whatsapp/twilio", { token: s.token, body: { accountSid: SID(), authToken: TOKEN(), from: SENDER } });
+    expect([tw.status, tw.body.error.code]).toEqual([409, "WA_PROVIDER_ACTIVE"]);
+    expect(await q("SELECT id FROM channel_accounts WHERE tenant_id = $1 AND channel = 'whatsapp' AND deleted_at IS NULL", [s.tenantId])).toEqual([]);
+
+    expect((await call(h, "DELETE", "/whatsapp/account", { token: s.token })).status).toBe(200);
+    expect((await call(h, "PUT", "/whatsapp/twilio", { token: s.token, body: { accountSid: SID(), authToken: TOKEN(), from: SENDER } })).status).toBe(200);
+    // Now the own app waits, and Meta is asked nothing for it.
+    const app2 = await devApp();
+    const before = [await metaCalls(app2.wabaId), await metaCalls(app2.phoneNumberId)];
+    const again = await ownApp(s, app2);
+    expect([again.status, again.body.error.code]).toEqual([409, "WA_PROVIDER_ACTIVE"]);
+    expect([await metaCalls(app2.wabaId), await metaCalls(app2.phoneNumberId)]).toEqual(before);
+    expect((await call(h, "GET", "/whatsapp/account", { token: s.token })).body.account).toBeNull();
+
+    // Meta's hooks: the old own-app number's events and the salon's own-app hook don't reach this Twilio salon.
+    const p = metaText(app.phoneNumberId, app.wabaId, "via the old Meta number");
+    expect((await inject(`/api/v1/hooks/whatsapp/salon/${s.tenantId}`, p, metaSign(app.appSecret, p))).statusCode).toBe(401);
+    expect((await inject("/api/v1/hooks/whatsapp", p, metaSign(PLATFORM_SECRET, p))).statusCode).toBe(200);
+    expect(await q("SELECT id FROM messages WHERE tenant_id = $1 AND body = 'via the old Meta number'", [s.tenantId])).toEqual([]);
+
+    expect((await call(h, "DELETE", "/whatsapp/twilio", { token: s.token })).status).toBe(200);
+    expect((await ownApp(s, app2)).status).toBe(200);
+    expect((await call(h, "GET", "/whatsapp/twilio", { token: s.token })).body).toMatchObject({ connected: false, metaConnected: true });
+  });
+
+  it("an Embedded Signup number let go for Twilio no longer routes the platform hook's messages to the salon", async () => {
+    const s = await salonIn(h);
+    const su = (await call(h, "POST", "/dev/whatsapp/signup", { origin: null, body: {} })).body as { code: string; wabaId: string; phoneNumberId: string };
+    expect((await call(h, "POST", "/whatsapp/embedded-signup", { token: s.token, body: su })).status).toBe(200);
+    expect((await call(h, "DELETE", "/whatsapp/account", { token: s.token })).status).toBe(200);
+    expect((await call(h, "PUT", "/whatsapp/twilio", { token: s.token, body: { accountSid: SID(), authToken: TOKEN(), from: SENDER } })).status).toBe(200);
+    const p = metaText(su.phoneNumberId, su.wabaId, "old embedded number");
+    expect((await inject("/api/v1/hooks/whatsapp", p, metaSign(PLATFORM_SECRET, p))).statusCode).toBe(200);
+    expect(await q("SELECT id FROM messages WHERE tenant_id = $1", [s.tenantId])).toEqual([]);
   });
 });

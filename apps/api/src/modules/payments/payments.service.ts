@@ -802,7 +802,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const to = r.a.client?.email;
     if (!to) return;
     const iso = r.a.startsAt.toISOString();
-    this.mail.sendInBackground(
+    this.mail.sendAsSalonInBackground(
+      tenantId,
       mails.depositReceived(r.t.name, to, {
         firstName: r.a.client!.firstName,
         amount: emailMoney(r.a.depositAmount.toFixed(2), r.t.currency),

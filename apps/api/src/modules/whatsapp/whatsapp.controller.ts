@@ -1,8 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { Public, ZodPipe } from "@salon/server-kit";
 import { MESSAGE_EVENT_KEYS, type MessageEvent } from "@salon/domain";
-import { type WaAiSave, waAiSaveSchema, waSignupSchema, type WaSignupInput, type WaTemplateKind, waTemplateKindSchema, type WaTemplateSave, waTemplateSaveSchema } from "@salon/shared";
-import { createHmac } from "node:crypto";
+import { type WaAiSave, waAiSaveSchema, type WaOwnAppInput, waOwnAppSchema, waSignupSchema, type WaSignupInput, type WaTemplateKind, waTemplateKindSchema, type WaTemplateSave, waTemplateSaveSchema } from "@salon/shared";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -52,6 +51,15 @@ export class WhatsAppController {
   @HttpCode(200)
   connect(@Auth() a: AuthContext, @Body(new ZodPipe(waSignupSchema)) d: WaSignupInput) {
     return this.wa.connect(a as TenantAuth, d);
+  }
+
+  /** Phase 18C: connect with the salon's own Meta app and System User token (works without the platform's app). */
+  @RequirePerm("settings.manage")
+  @NoImpersonation()
+  @Post("own-app")
+  @HttpCode(200)
+  connectOwnApp(@Auth() a: AuthContext, @Body(new ZodPipe(waOwnAppSchema)) d: WaOwnAppInput) {
+    return this.wa.connectOwnApp(a as TenantAuth, d);
   }
 
   @RequirePerm("settings.manage")
@@ -278,9 +286,29 @@ export class WhatsAppHooksController {
   @Post()
   @HttpCode(200)
   async hook(@Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature?: string) {
+    return this.handle(await this.wa.hook(req.rawBody, signature, body));
+  }
+
+  /**
+   * Phase 18C: a salon's own Meta app's webhook, /hooks/whatsapp/salon/:tenantId. The handshake needs that salon's
+   * verify token; a post needs its app secret's signature, and only that salon's number and account are taken.
+   */
+  @Get("salon/:tenantId")
+  async salonChallenge(@Param("tenantId") tenantId: string, @Query() q: Record<string, unknown>, @Res({ passthrough: true }) reply: FastifyReply) {
+    const c = await this.wa.salonChallenge(tenantId, q);
+    reply.header("content-type", "text/plain; charset=utf-8");
+    return c;
+  }
+
+  @Post("salon/:tenantId")
+  @HttpCode(200)
+  async salonHook(@Param("tenantId") tenantId: string, @Body() body: unknown, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature?: string) {
+    return this.handle(await this.wa.salonHook(tenantId, req.rawBody, signature, body));
+  }
+
+  private async handle({ routed, templates, quality, fromApp, accounts, preferences }: Awaited<ReturnType<WhatsAppService["hook"]>>) {
     // Let in (or refused), then handled: template reviews, delivery statuses and reminder buttons (review log #55-56).
     // Other messages reach the Inbox with its WhatsApp step. Acknowledged either way, so Meta doesn't retry.
-    const { routed, templates, quality, fromApp, accounts, preferences } = await this.wa.hook(req.rawBody, signature, body);
     for (const e of templates) await this.templates.onStatus(e);
     for (const e of quality) await this.wa.onQuality(e);
     // The WhatsApp Business app on a coexistence number (review log #73): its messages, past chats and contacts, and
@@ -335,6 +363,7 @@ const devLimitSchema = z.object({
   quality: z.string().max(20).optional(),
   webhook: z.boolean().optional(),
 });
+const devOwnAppSchema = z.object({ displayNumber: z.string().max(40).optional(), verifiedName: z.string().max(80).optional(), scopes: z.array(z.string().max(64)).max(10).optional() }).default({});
 const devSignupSchema = z.object({ displayNumber: z.string().max(40).optional(), verifiedName: z.string().max(80).optional(), coexistence: z.boolean().optional() }).default({});
 
 /** The stand-in for Meta's popup. Answers only with CHANNELS_MODE=fake outside production. */
@@ -381,8 +410,8 @@ export class DevWhatsAppController {
       object: "whatsapp_business_account",
       entry: [{ id: d.wabaId, time: Math.floor(Date.now() / 1000), changes: [{ field: "message_template_status_update", value: { event: d.event, message_template_id: Number(id), message_template_name: t.name, message_template_language: t.language, reason: d.reason ?? "NONE" } }] }],
     });
-    const sig = `sha256=${createHmac("sha256", this.wa.app!.appSecret).update(payload).digest("hex")}`;
-    const { templates } = await this.wa.hook(Buffer.from(payload), sig, JSON.parse(payload));
+    // Signed by the app the account's salon connected through (its own app, Phase 18C), through that app's hook.
+    const { templates } = await this.wa.devDeliver(d.wabaId, payload);
     let updated = 0;
     for (const e of templates) updated += await this.templates.onStatus(e);
     return { updated };
@@ -416,8 +445,7 @@ export class DevWhatsAppController {
       object: "whatsapp_business_account",
       entry: [{ id: d.wabaId, time: Math.floor(Date.now() / 1000), changes: [{ field: "phone_number_quality_update", value: { display_phone_number: "15550000000", event: "THROUGHPUT_UPGRADE", current_limit: d.tier, max_daily_conversations_per_business: d.tier } }] }],
     });
-    const sig = `sha256=${createHmac("sha256", this.wa.app!.appSecret).update(payload).digest("hex")}`;
-    const { quality } = await this.wa.hook(Buffer.from(payload), sig, JSON.parse(payload));
+    const { quality } = await this.wa.devDeliver(d.wabaId, payload);
     let updated = 0;
     for (const e of quality) updated += await this.wa.onQuality(e);
     return { ok: true, updated };
@@ -429,6 +457,14 @@ export class DevWhatsAppController {
     if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
     const all = await this.redis.hgetall(`${FAKE_WA}catalog:${id}`);
     return { data: Object.values(all).map((v) => JSON.parse(v) as Record<string, unknown>) };
+  }
+
+  /** Phase 18C: a salon's own Meta app, token and number as the stand-in knows them (test values made up here). */
+  @Post("own-app")
+  @HttpCode(200)
+  ownApp(@Body(new ZodPipe(devOwnAppSchema)) d: z.infer<typeof devOwnAppSchema>) {
+    if (this.env.NODE_ENV === "production" || this.env.CHANNELS_MODE !== "fake") throw new NotFoundException();
+    return this.wa.devOwnApp(d);
   }
 
   @Post("signup")
