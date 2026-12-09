@@ -15,6 +15,11 @@ export interface FakeWaSignup {
   verifiedName: string;
   /** A number from the WhatsApp Business app (review log #73): registered already, so not registered again. */
   coexistence?: boolean;
+  /** A salon's own Meta app (Phase 18C, POST /dev/whatsapp/own-app): the app its token was issued to, and its scopes. */
+  appId?: string;
+  scopes?: string[];
+  /** The number was moved out of the account (still readable by id, not listed in the account's numbers). */
+  notInAccount?: boolean;
 }
 
 /** What the stand-in kept: one call that would have gone to a provider. */
@@ -106,20 +111,34 @@ export function fakeChannels(redis: Redis): Fetch {
         await keep({ provider: "whatsapp", method: "oauth/access_token", account: s.wabaId, body: { client_id: u.searchParams.get("client_id") } });
         return answer(200, { access_token: `EAAfake${s.wabaId}`, token_type: "bearer" });
       }
+      if (parts[0] === "debug_token") {
+        // As Graph's GET /debug_token (Phase 18C): the app's token (<app id>|<app secret>) inspects a token. An app the
+        // stand-in doesn't know, or the wrong secret, is refused as Meta refuses a bad app token.
+        const [appId = "", appSecret = ""] = (u.searchParams.get("access_token") ?? "").split("|");
+        const secret = appId ? await redis.get(`${FAKE_WA}app:${appId}`) : null;
+        if (!secret || secret !== appSecret) return err(400, 190, "Invalid OAuth access token signature.");
+        const rec = await redis.get(`${FAKE_WA}token:${u.searchParams.get("input_token") ?? ""}`);
+        if (!rec) return answer(200, { data: { is_valid: false, scopes: [], error: { code: 190, message: "Invalid OAuth access token.", subcode: 0 } } });
+        const t = JSON.parse(rec) as FakeWaSignup;
+        await keep({ provider: "whatsapp", method: "debug_token", account: appId, body: {} });
+        return answer(200, {
+          data: { app_id: t.appId ?? "100000000000001", type: "SYSTEM_USER", application: "Salon (fake)", is_valid: true, scopes: t.scopes ?? ["whatsapp_business_messaging", "whatsapp_business_management", "business_management"] },
+        });
+      }
       const known = auth ? await redis.get(`${FAKE_WA}token:${auth}`) : null;
       if (!known) return err(401, 190, "Invalid OAuth access token - Cannot parse access token");
       const s = JSON.parse(known) as FakeWaSignup;
       const [id = "", edge = ""] = parts;
       if (edge === "subscribed_apps" && id === s.wabaId && init?.method === "POST") {
-        await keep({ provider: "whatsapp", method: "subscribed_apps", account: id, body: {} });
+        await keep({ provider: "whatsapp", method: "subscribed_apps", account: id, body: s.appId ? { app: s.appId } : {} });
         return answer(200, { success: true });
       }
       if (edge === "phone_numbers" && id === s.wabaId)
-        return answer(200, { data: [{ id: s.phoneNumberId, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: "GREEN" }] });
+        return answer(200, { data: s.notInAccount ? [] : [{ id: s.phoneNumberId, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: "GREEN" }] });
       // The number's quality and messaging limit (review log #70): TIER_250 and GREEN until POST /dev/whatsapp/limit.
       if (!edge && id === s.phoneNumberId && (init?.method ?? "GET") === "GET") {
         const h = JSON.parse((await redis.get(`${FAKE_WA}health:${id}`)) ?? '{"limit":"TIER_250","quality":"GREEN"}') as { limit: string; quality: string };
-        return answer(200, { id, quality_rating: h.quality, whatsapp_business_manager_messaging_limit: h.limit });
+        return answer(200, { id, display_phone_number: s.displayNumber, verified_name: s.verifiedName, quality_rating: h.quality, whatsapp_business_manager_messaging_limit: h.limit });
       }
       // The account's currency and Meta's daily charges (review log #71), from POST /dev/whatsapp/pricing; points whose
       // day starts inside the asked start()..end(), as Meta's pricing_analytics answers.

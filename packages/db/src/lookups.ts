@@ -51,6 +51,26 @@ export function tenantByWaPhoneId(prisma: PrismaClient, phoneNumberId: string): 
   return one(prisma.$queryRaw`SELECT app_tenant_by_wa_phone_id(${phoneNumberId}) AS id`);
 }
 
+/** A salon on a WhatsApp number or account, and how it connected it (Phase 18C: embedded_signup, own_app…). */
+export interface WaRoute {
+  tenantId: string;
+  connectedVia: string;
+}
+
+/** Who has this WhatsApp number (a live salon), and how it connected it: the platform hook's routing. */
+export async function waRouteByPhoneId(prisma: PrismaClient, phoneNumberId: string): Promise<WaRoute | null> {
+  if (!/^\d{5,32}$/.test(phoneNumberId)) return null;
+  const rows = await prisma.$queryRaw<{ tenant_id: string; connected_via: string }[]>`SELECT tenant_id, connected_via FROM app_wa_route_by_phone_id(${phoneNumberId})`;
+  return rows[0] ? { tenantId: rows[0].tenant_id, connectedVia: rows[0].connected_via } : null;
+}
+
+/** The live salons on a WhatsApp Business account, and how each connected. */
+export async function waRoutesByWabaId(prisma: PrismaClient, wabaId: string): Promise<WaRoute[]> {
+  if (!/^\d{5,32}$/.test(wabaId)) return [];
+  const rows = await prisma.$queryRaw<{ tenant_id: string; connected_via: string }[]>`SELECT tenant_id, connected_via FROM app_wa_route_by_waba_id(${wabaId})`;
+  return rows.map((r) => ({ tenantId: r.tenant_id, connectedVia: r.connected_via }));
+}
+
 /** The salon that connected a Facebook Page for Lead Ads (Meta's leadgen webhook names the Page; Phase 14). */
 export function tenantByMetaPage(prisma: PrismaClient, pageId: string): Promise<string | null> {
   if (!/^\d{1,32}$/.test(pageId)) return Promise.resolve(null);

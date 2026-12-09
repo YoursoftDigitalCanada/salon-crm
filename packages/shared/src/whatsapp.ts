@@ -20,8 +20,44 @@ export const waSignupSchema = z
   .refine((d) => d.coexistence || d.phoneNumberId, { message: "Missing number", path: ["phoneNumberId"] });
 export type WaSignupInput = z.infer<typeof waSignupSchema>;
 
+/**
+ * Phase 18C: connect with the salon's own Meta app instead of Embedded Signup. The owner pastes the app's id and secret
+ * (App settings, Basic), a permanent System User token with whatsapp_business_messaging and
+ * whatsapp_business_management (Business settings, System users), and the account and number ids (WhatsApp Manager,
+ * or the app's WhatsApp API Setup). `pin`: only for a number not yet registered for the Cloud API; it is registered
+ * with that 6-digit two-step verification PIN. The secret and token are never sent back.
+ */
+export const waOwnAppSchema = z.object({
+  appId: z.string().trim().regex(/^\d{5,32}$/, "The App ID is the number at the top of your app in Meta's dashboard"),
+  appSecret: z.string().trim().regex(/^[A-Za-z0-9]{16,128}$/, "Paste the App secret from App settings, Basic (letters and digits)"),
+  accessToken: z
+    .string()
+    .trim()
+    .min(20, "Paste the whole access token")
+    .max(2048, "That's too long for an access token")
+    .regex(/^[A-Za-z0-9._|-]+$/, "An access token has no spaces or symbols"),
+  wabaId: z.string().trim().regex(/^\d{5,32}$/, "The WhatsApp Business Account ID is a number"),
+  phoneNumberId: z.string().trim().regex(/^\d{5,32}$/, "The phone number ID is a number (not the phone number itself)"),
+  pin: z.union([z.literal("").transform(() => undefined), z.string().trim().regex(/^\d{6}$/, "The PIN is 6 digits")]).optional(),
+});
+export type WaOwnAppInput = z.infer<typeof waOwnAppSchema>;
+
+/** How a number was connected: Meta's Embedded Signup with the platform's app, or the salon's own Meta app. */
+export type WaConnectedVia = "embedded_signup" | "own_app" | "manual" | "platform";
+
+/** What the salon pastes into its own Meta app's webhook settings (never its secret or token). */
+export interface WaOwnAppWebhook {
+  appId: string;
+  callbackUrl: string;
+  verifyToken: string;
+  fields: string[];
+}
+
 export interface WaAccountView {
-  /** Whether this server can connect WhatsApp at all (the platform's Meta app is set up, or the local stand-in). */
+  /**
+   * Whether Embedded Signup can be used (the platform's Meta app is set up, or the local stand-in). Connecting with the
+   * salon's own Meta app (POST /whatsapp/own-app) works either way.
+   */
   available: boolean;
   fake: boolean;
   /** What the page needs to open Meta's popup. */
@@ -39,6 +75,9 @@ export interface WaAccountView {
     coexistence: boolean;
     /** The one-time copy of the app's contacts and chats; null when not coexistence. */
     appSync: WaAppSync | null;
+    connectedVia: WaConnectedVia;
+    /** Connected with the salon's own Meta app: its webhook settings to paste in Meta's dashboard. */
+    ownApp: WaOwnAppWebhook | null;
   } | null;
   /** The salon disconnected the number in the WhatsApp Business app (Meta's reason, e.g. ACCOUNT_DISCONNECTED). */
   appDisconnected: { at: string; reason: string | null } | null;

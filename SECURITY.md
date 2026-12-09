@@ -85,7 +85,7 @@ hash. A database test fails if a new column named like a secret, token or passwo
 
 | Column | How |
 |---|---|
-| channel_accounts.config_enc, integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
+| channel_accounts.config_enc, integrations.config_enc, wa_accounts.access_token_enc, wa_accounts.flow_key_enc, wa_accounts.own_app_enc (Phase 18C: a salon's own Meta app secret and its webhook verify token), staff.gcal_refresh_token_enc, users.totp_secret_enc | encrypted |
 | webhooks_out.secret_enc | encrypted (Phase 17: renamed from plaintext `secret`; nothing writes it yet; the migration stops if the table has rows) |
 | users.password_hash | argon2id |
 | api_keys, auth_tokens, refresh_tokens, invitations, appointments.manage_token, staff.ics_token, staff.gcal_channel_token, team_whatsapp.code | sha-256 hash |
@@ -108,6 +108,7 @@ Every webhook refuses an unsigned or wrongly signed request before doing anythin
 |---|---|---|
 | Stripe, Razorpay (deposits, SaaS billing) | `Stripe-Signature` (with tolerance), `X-Razorpay-Signature` HMAC; modules/payments/providers.ts, modules/billing/providers.ts | payments.unit.spec.ts, billing-webhooks.spec.ts |
 | WhatsApp (messages, Flows) | `X-Hub-Signature-256` HMAC of the raw body; Flow requests also decrypted with the salon's key; whatsapp.controller.ts | whatsapp-flow.spec.ts, phase14-crm-edges.spec.ts |
+| WhatsApp, a salon's own Meta app (Phase 18C) | `/hooks/whatsapp/salon/:tenantId`: the handshake needs that salon's own verify token, a post that salon's own app secret's `X-Hub-Signature-256`; only events for that salon's number and account are taken (a salon's app can't speak for another salon); the platform hook drops events for such a salon; Flow requests for it are checked with its app secret only; disconnecting clears both secrets, so its URL stops answering | whatsapp-own-app.spec.ts |
 | Meta lead ads | `X-Hub-Signature-256`; leads/meta-leads.controller.ts | meta-leads.spec.ts |
 | Telegram, Viber, Twilio SMS | secret-token header, `X-Viber-Content-Signature`, `X-Twilio-Signature`; channels.controller.ts | channels.spec.ts |
 | Google Calendar push | channel token compared to its hash; gcal.controller.ts | gcal.spec.ts |
@@ -166,6 +167,10 @@ Phase 17 review: `app_rpt_refresh()` and `app_rpt_refreshed_at(text)` moved to `
 because only the worker calls them. Kept for `app_user` because the API calls them: `app_wa_cost_tenants`
 (wa-costs.service.ts, wa-catalog.service.ts), `app_team_whatsapp_tenants` (team-bot.service.ts),
 `app_rpt_refresh_state` (reports.service.ts). `app_billing_scan` was never `app_user`'s.
+
+Phase 18C (migration 20261213000300_wa_own_app): `app_wa_route_by_phone_id` and `app_wa_route_by_waba_id`, the
+WhatsApp hooks' routing (as `app_tenant_by_wa_phone_id` / `app_tenant_by_waba_id`, plus how the salon connected and
+without deleted salons), are `app_user`'s: the API calls them. Reviewed and listed in security-pass.spec.ts.
 
 Phase 17 QA (migration 20261212002200_worker_only_functions): `app_leads_phone_backfill` (every salon's lead phones),
 `app_outbound_due`, `app_outbound_stuck`, `app_reminders_unanswered`, `app_staff_absence_due`,
