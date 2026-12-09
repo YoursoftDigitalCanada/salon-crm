@@ -3556,14 +3556,83 @@
         "service": "Serviço",
         "policies": "Regras de marcação",
         "faq": "Pergunta frequente",
-        "other": "Outro"
+        "other": "Outro",
+        "upload": "Documento",
+        "website": "Site",
+        "note": "Nota"
       },
       "chunks_one": "{{count}} excerto",
       "chunks_other": "{{count}} excertos",
       "show": "Mostrar",
       "hide": "Esconder",
       "noDocuments": "Ainda nada",
-      "noDocumentsBody": "Carregue em Sincronizar agora para a preencher com os dados do salão."
+      "noDocumentsBody": "Carregue em Sincronizar agora para a preencher com os dados do salão.",
+      "uploads": {
+        "title": "Documentos",
+        "sub": "Arquivos PDF, Word (.docx), de texto e Markdown, até 10 MB cada. A IA lê o texto deles.",
+        "drop": "Solte os arquivos aqui, ou",
+        "choose": "escolha arquivos",
+        "uploading": "Enviando {{name}}…",
+        "usage": "{{files}} de {{maxFiles}} documentos · {{used}} de {{total}} caracteres",
+        "empty": "Nenhum documento ainda",
+        "emptyBody": "Adicione uma tabela de preços, um menu de tratamentos ou suas políticas.",
+        "status": {
+          "queued": "Aguardando",
+          "running": "Lendo",
+          "completed": "Pronto",
+          "failed": "Falhou"
+        },
+        "meta": "{{size}} · {{chars}} caracteres",
+        "remove": "Remover {{name}}",
+        "removeTitle": "Remover este documento?",
+        "removeBody": "{{name}} e o que a IA aprendeu com ele serão removidos.",
+        "tooBig": "{{name}} tem mais de 10 MB.",
+        "wrongType": "{{name}} não é um arquivo PDF, Word (.docx), de texto ou Markdown.",
+        "added": "Documento adicionado: a IA vai lê-lo em instantes"
+      },
+      "website": {
+        "title": "Site",
+        "sub": "A IA lê a página do seu site e até 20 páginas do mesmo site para as quais ela aponta.",
+        "url": "Endereço do site",
+        "placeholder": "www.seusalao.com",
+        "import": "Importar",
+        "refresh": "Atualizar",
+        "remove": "Remover site",
+        "removeTitle": "Remover o site?",
+        "removeBody": "As páginas importadas de {{url}} e o que a IA aprendeu com elas serão removidas.",
+        "status": {
+          "queued": "Aguardando",
+          "running": "Importando",
+          "completed": "Importado",
+          "failed": "Falhou"
+        },
+        "pages_one": "{{count}} página encontrada",
+        "pages_other": "{{count}} páginas encontradas",
+        "imported": "Última importação {{when}}",
+        "limited": {
+          "pages": "Parou no limite de páginas",
+          "chars": "Parou no limite de texto",
+          "time": "Parou no limite de tempo"
+        },
+        "hint": "Só as páginas públicas são lidas, e as que o robots.txt do seu site não permite são ignoradas.",
+        "started": "Importação iniciada"
+      },
+      "notes": {
+        "title": "Notas",
+        "sub": "Notas curtas com suas palavras: estacionamento, o que trazer, tudo o que quem liga pergunta.",
+        "add": "Adicionar nota",
+        "noteTitle": "Título",
+        "body": "Texto",
+        "save": "Salvar nota",
+        "edit": "Editar {{title}}",
+        "remove": "Remover {{title}}",
+        "removeTitle": "Remover esta nota?",
+        "empty": "Nenhuma nota ainda",
+        "emptyBody": "Adicione o que quem liga costuma perguntar e não está nos seus serviços nem nas perguntas frequentes.",
+        "counter": "{{used}} / {{max}}",
+        "saved": "Nota salva",
+        "added": "Nota adicionada"
+      }
     }
   },
   "chat": {

@@ -3556,14 +3556,83 @@
         "service": "Service",
         "policies": "Booking policies",
         "faq": "FAQ",
-        "other": "Other"
+        "other": "Other",
+        "upload": "Document",
+        "website": "Website",
+        "note": "Note"
       },
       "chunks_one": "{{count}} passage",
       "chunks_other": "{{count}} passages",
       "show": "Show",
       "hide": "Hide",
       "noDocuments": "Nothing yet",
-      "noDocumentsBody": "Press Sync now to fill it from your salon's details."
+      "noDocumentsBody": "Press Sync now to fill it from your salon's details.",
+      "uploads": {
+        "title": "Documents",
+        "sub": "PDF, Word (.docx), text and Markdown files, up to 10 MB each. The AI reads their text.",
+        "drop": "Drop files here, or",
+        "choose": "choose files",
+        "uploading": "Uploading {{name}}…",
+        "usage": "{{files}} of {{maxFiles}} documents · {{used}} of {{total}} characters",
+        "empty": "No documents yet",
+        "emptyBody": "Add a price list, a treatment menu or your policies.",
+        "status": {
+          "queued": "Waiting",
+          "running": "Reading",
+          "completed": "Ready",
+          "failed": "Failed"
+        },
+        "meta": "{{size}} · {{chars}} characters",
+        "remove": "Remove {{name}}",
+        "removeTitle": "Remove this document?",
+        "removeBody": "{{name}} and what the AI learned from it will be removed.",
+        "tooBig": "{{name}} is larger than 10 MB.",
+        "wrongType": "{{name}} is not a PDF, Word (.docx), text or Markdown file.",
+        "added": "Document added: the AI will read it in a moment"
+      },
+      "website": {
+        "title": "Website",
+        "sub": "The AI reads your website's page and up to 20 pages of the same site it links to.",
+        "url": "Website address",
+        "placeholder": "www.yoursalon.com",
+        "import": "Import",
+        "refresh": "Refresh",
+        "remove": "Remove website",
+        "removeTitle": "Remove the website?",
+        "removeBody": "The pages imported from {{url}} and what the AI learned from them will be removed.",
+        "status": {
+          "queued": "Waiting",
+          "running": "Importing",
+          "completed": "Imported",
+          "failed": "Failed"
+        },
+        "pages_one": "{{count}} page found",
+        "pages_other": "{{count}} pages found",
+        "imported": "Last imported {{when}}",
+        "limited": {
+          "pages": "Stopped at the page limit",
+          "chars": "Stopped at the text limit",
+          "time": "Stopped at the time limit"
+        },
+        "hint": "Only public pages are read, and pages your site's robots.txt disallows are skipped.",
+        "started": "Import started"
+      },
+      "notes": {
+        "title": "Notes",
+        "sub": "Short notes in your own words: parking, what to bring, anything callers ask.",
+        "add": "Add note",
+        "noteTitle": "Title",
+        "body": "Text",
+        "save": "Save note",
+        "edit": "Edit {{title}}",
+        "remove": "Remove {{title}}",
+        "removeTitle": "Remove this note?",
+        "empty": "No notes yet",
+        "emptyBody": "Add what callers often ask that isn't in your services or FAQs.",
+        "counter": "{{used}} / {{max}}",
+        "saved": "Note saved",
+        "added": "Note added"
+      }
     }
   },
   "chat": {

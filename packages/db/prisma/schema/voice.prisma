@@ -292,6 +292,79 @@ model FaqEntry {
   @@map("faq_entries")
 }
 
+/// A document the salon uploaded for its knowledge base (Phase 18D): the original in private storage, its text here.
+model KnowledgeUpload {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  fileName   String    @map("file_name")
+  kind       String
+  sizeBytes  Int       @map("size_bytes")
+  storageKey String    @map("storage_key")
+  status     JobStatus @default(queued)
+  error      String?
+  text       String?
+  chars      Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("knowledge_uploads")
+}
+
+/// The salon's website, imported into its knowledge base (Phase 18D); one per salon.
+model WebsiteSource {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  url          String
+  siteUrl      String?       @map("site_url")
+  status       JobStatus     @default(queued)
+  error        String?
+  pagesFound   Int           @default(0) @map("pages_found")
+  limited      String?
+  importedAt   DateTime?     @map("imported_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  websitePages WebsitePage[] @relation("WebsitePage_websiteId")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId])
+  @@index([tenantId])
+  @@map("website_sources")
+}
+
+model WebsitePage {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String        @map("tenant_id") @db.Uuid
+  websiteId String        @map("website_id") @db.Uuid
+  website   WebsiteSource @relation("WebsitePage_websiteId", fields: [websiteId], references: [id], onDelete: Cascade)
+  url       String
+  title     String
+  text      String
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([websiteId])
+  @@map("website_pages")
+}
+
+/// A note the owner writes for the AI ("About us", "Parking"; Phase 18D).
+model KnowledgeNote {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  title     String
+  body      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("knowledge_notes")
+}
+
 model MemoryFact {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId     String    @map("tenant_id") @db.Uuid

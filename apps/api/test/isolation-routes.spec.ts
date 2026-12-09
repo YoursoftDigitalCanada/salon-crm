@@ -70,6 +70,8 @@ const BY_SEGMENT: Record<string, string> = {
   "inventory/suppliers": "suppliers",
   invitations: "invitations",
   "kb/faqs": "faq_entries",
+  "kb/notes": "knowledge_notes",
+  "kb/uploads": "knowledge_uploads",
   "lead-stages": "lead_stages",
   leads: "leads",
   "me/tenants": "tenants",

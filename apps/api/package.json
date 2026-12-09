@@ -44,6 +44,7 @@
     "rxjs": "^7.8.2",
     "socket.io": "^4.8.4",
     "stripe": "^22.6.2",
+    "unpdf": "2.2.3",
     "zod": "^3.25.67"
   },
   "devDependencies": {

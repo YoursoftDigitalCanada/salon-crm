@@ -113,7 +113,7 @@ export function readme(salon: string): string {
     "salon.json      the salon's settings",
     "team.json       the people with access (name, email, role)",
     "tables/*.json   every table of the salon, one file each (the same data as .csv for spreadsheets)",
-    "files/          client files, photos, consent signatures and the logo",
+    "files/          client files, photos, consent signatures, the logo and documents uploaded for the AI",
     "manifest.json   how many rows each table has",
     "",
     "Left out on purpose: passwords, sign-in tokens, and the keys of connected services (payments, WhatsApp, Google),",
@@ -237,6 +237,8 @@ export class TenantJobs {
           }
           for (const f of await tx.clientFile.findMany({ where: { tenantId }, select: { url: true } })) fileKeys.push(f.url);
           for (const f of await tx.consentSignature.findMany({ where: { tenantId }, select: { signatureUrl: true } })) fileKeys.push(f.signatureUrl);
+          // Phase 18D: documents uploaded for the AI's knowledge.
+          for (const f of await tx.knowledgeUpload.findMany({ where: { tenantId }, select: { storageKey: true } })) fileKeys.push(f.storageKey);
         },
         { userId, timeout: 3600_000, isolationLevel: "RepeatableRead" },
       );
@@ -326,6 +328,8 @@ export class TenantJobs {
       (await tx.consentSignature.findMany({ where: { tenantId }, select: { signatureUrl: true } })).forEach((f) => add(f.signatureUrl));
       (await tx.exportJob.findMany({ where: { tenantId }, select: { fileUrl: true } })).forEach((f) => add(f.fileUrl));
       (await tx.importJob.findMany({ where: { tenantId }, select: { fileUrl: true, errorsUrl: true } })).forEach((f) => (add(f.fileUrl), add(f.errorsUrl)));
+      // Phase 18D: documents uploaded for the AI's knowledge (private storage).
+      (await tx.knowledgeUpload.findMany({ where: { tenantId }, select: { storageKey: true } })).forEach((f) => add(f.storageKey));
       if (t.logoUrl) add(this.d.storage.keyFromUrl(t.logoUrl));
       const subs = await tx.subscription.findMany({ where: { tenantId, status: { not: "cancelled" }, providerSubscriptionId: { not: null } }, select: { provider: true, providerSubscriptionId: true } });
       const google = await tx.staff.findMany({ where: { tenantId, gcalRefreshTokenEnc: { not: null } }, select: { id: true, gcalRefreshTokenEnc: true } });

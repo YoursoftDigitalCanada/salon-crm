@@ -3556,14 +3556,83 @@
         "service": "Prestation",
         "policies": "Règles de réservation",
         "faq": "FAQ",
-        "other": "Autre"
+        "other": "Autre",
+        "upload": "Document",
+        "website": "Site web",
+        "note": "Note"
       },
       "chunks_one": "{{count}} passage",
       "chunks_other": "{{count}} passages",
       "show": "Afficher",
       "hide": "Masquer",
       "noDocuments": "Rien pour l'instant",
-      "noDocumentsBody": "Appuyez sur Synchroniser pour la remplir avec les informations du salon."
+      "noDocumentsBody": "Appuyez sur Synchroniser pour la remplir avec les informations du salon.",
+      "uploads": {
+        "title": "Documents",
+        "sub": "Fichiers PDF, Word (.docx), texte et Markdown, jusqu'à 10 Mo chacun. L'IA lit leur texte.",
+        "drop": "Déposez des fichiers ici, ou",
+        "choose": "choisissez des fichiers",
+        "uploading": "Envoi de {{name}}…",
+        "usage": "{{files}} documents sur {{maxFiles}} · {{used}} caractères sur {{total}}",
+        "empty": "Aucun document pour le moment",
+        "emptyBody": "Ajoutez une liste de prix, une carte des soins ou vos règles.",
+        "status": {
+          "queued": "En attente",
+          "running": "Lecture",
+          "completed": "Prêt",
+          "failed": "Échec"
+        },
+        "meta": "{{size}} · {{chars}} caractères",
+        "remove": "Supprimer {{name}}",
+        "removeTitle": "Supprimer ce document ?",
+        "removeBody": "{{name}} et ce que l'IA en a appris seront supprimés.",
+        "tooBig": "{{name}} dépasse 10 Mo.",
+        "wrongType": "{{name}} n'est pas un fichier PDF, Word (.docx), texte ou Markdown.",
+        "added": "Document ajouté : l'IA va le lire dans un instant"
+      },
+      "website": {
+        "title": "Site web",
+        "sub": "L'IA lit la page de votre site et jusqu'à 20 pages du même site vers lesquelles elle renvoie.",
+        "url": "Adresse du site",
+        "placeholder": "www.votresalon.com",
+        "import": "Importer",
+        "refresh": "Actualiser",
+        "remove": "Supprimer le site",
+        "removeTitle": "Supprimer le site web ?",
+        "removeBody": "Les pages importées de {{url}} et ce que l'IA en a appris seront supprimées.",
+        "status": {
+          "queued": "En attente",
+          "running": "Import en cours",
+          "completed": "Importé",
+          "failed": "Échec"
+        },
+        "pages_one": "{{count}} page trouvée",
+        "pages_other": "{{count}} pages trouvées",
+        "imported": "Dernier import {{when}}",
+        "limited": {
+          "pages": "Arrêté à la limite de pages",
+          "chars": "Arrêté à la limite de texte",
+          "time": "Arrêté à la limite de temps"
+        },
+        "hint": "Seules les pages publiques sont lues, et les pages interdites par le robots.txt de votre site sont ignorées.",
+        "started": "Import lancé"
+      },
+      "notes": {
+        "title": "Notes",
+        "sub": "De courtes notes avec vos mots : stationnement, quoi apporter, tout ce que demandent les appelants.",
+        "add": "Ajouter une note",
+        "noteTitle": "Titre",
+        "body": "Texte",
+        "save": "Enregistrer la note",
+        "edit": "Modifier {{title}}",
+        "remove": "Supprimer {{title}}",
+        "removeTitle": "Supprimer cette note ?",
+        "empty": "Aucune note pour le moment",
+        "emptyBody": "Ajoutez ce que les appelants demandent souvent et qui ne figure ni dans vos prestations ni dans vos FAQ.",
+        "counter": "{{used}} / {{max}}",
+        "saved": "Note enregistrée",
+        "added": "Note ajoutée"
+      }
     }
   },
   "chat": {

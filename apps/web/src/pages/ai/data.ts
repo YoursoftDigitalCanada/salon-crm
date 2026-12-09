@@ -131,6 +131,55 @@ export interface Faq {
   updatedAt: string
 }
 
+/** Phase 18D: the owner's own sources (apps/api modules/knowledge sources.service.ts, notes.controller.ts). */
+export type SourceStatus = 'queued' | 'running' | 'completed' | 'failed'
+export interface KbUpload {
+  id: string
+  fileName: string
+  kind: 'pdf' | 'docx' | 'txt' | 'md'
+  sizeBytes: number
+  status: SourceStatus
+  error: string | null
+  chars: number
+  chunks: number
+  createdAt: string
+  updatedAt: string
+}
+export interface KbUploads {
+  data: KbUpload[]
+  limits: { files: number; maxBytes: number; maxChars: number; totalChars: number; usedChars: number }
+}
+export interface KbWebsite {
+  website: {
+    id: string
+    url: string
+    siteUrl: string | null
+    status: SourceStatus
+    error: string | null
+    pagesFound: number
+    limited: 'pages' | 'chars' | 'time' | null
+    importedAt: string | null
+    pages: { id: string; url: string; title: string; chars: number; chunks: number }[]
+  } | null
+  limits: { pages: number; chars: number }
+}
+export interface KbNote {
+  id: string
+  title: string
+  body: string
+  createdAt: string
+  updatedAt: string
+}
+export interface KbNotes {
+  data: KbNote[]
+  limits: { notes: number; title: number; body: number }
+}
+/** What the file picker offers; the API checks the bytes themselves too (upload-text.ts sniffUpload). */
+export const UPLOAD_ACCEPT = '.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown'
+export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+export const uploadKindOk = (name: string) => /\.(pdf|docx|txt|text|md|markdown)$/i.test(name)
+export const sourceBusy = (s: SourceStatus | undefined) => s === 'queued' || s === 'running'
+
 /** Reasons the front desk can pick for "Call with AI" (packages/db OutboundReason; the automatic ones are left out). */
 export const CALL_REASONS = ['REMINDER', 'FEEDBACK', 'NO_SHOW', 'REBOOK_DUE', 'REACTIVATION', 'PAYMENT_DUE', 'PACKAGE_EXPIRY', 'BIRTHDAY', 'MANUAL'] as const
 
@@ -140,6 +189,9 @@ export const AGENTS_KEY = ['ai', 'agents'] as const
 export const NUMBERS_KEY = ['ai', 'numbers'] as const
 export const KB_KEY = ['ai', 'kb'] as const
 export const FAQS_KEY = ['ai', 'faqs'] as const
+export const UPLOADS_KEY = ['ai', 'kb-uploads'] as const
+export const WEBSITE_KEY = ['ai', 'kb-website'] as const
+export const NOTES_KEY = ['ai', 'kb-notes'] as const
 export const clientCallsKey = (clientId: string) => ['clients', clientId, 'calls'] as const
 
 export interface CallFilters {
