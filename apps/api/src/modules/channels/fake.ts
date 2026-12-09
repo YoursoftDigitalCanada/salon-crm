@@ -4,6 +4,12 @@ import type { Fetch } from "@salon/channels";
 import type { Redis } from "ioredis";
 
 export const FAKE_BOX = "dev:channels";
+/**
+ * The stand-in's broken salon senders (Phase 18B): from-address → "auth" (the password or key stopped working),
+ * "unreachable" (the server is down) or "ambiguous" (the connection dropped after the message was handed over).
+ * Set with POST /dev/mail/sender-down; sends from that address then fail that way, as real ones would.
+ */
+export const FAKE_MAIL_DOWN = "dev:mail:down:";
 /** The stand-in's WhatsApp accounts, made by POST /dev/whatsapp/signup (what Meta's popup would create): code → ids. */
 export const FAKE_WA = "dev:wa:signup:";
 
@@ -19,7 +25,7 @@ export interface FakeWaSignup {
 
 /** What the stand-in kept: one call that would have gone to a provider. */
 export interface FakeCall {
-  provider: "telegram" | "viber" | "twilio" | "msg91" | "whatsapp";
+  provider: "telegram" | "viber" | "twilio" | "msg91" | "whatsapp" | "resend" | "smtp";
   method: string;
   /** The bot or account it was for (the Telegram bot id, the Twilio account SID, the Viber token's last 4, the MSG91 template id). */
   account: string;
@@ -89,6 +95,34 @@ export function fakeChannels(redis: Redis): Fetch {
       if (/^0+$/.test(init?.headers?.authkey ?? "")) return answer(401, { type: "error", message: "Invalid authentication key" });
       await keep({ provider: "msg91", method: "flow", account: String(body.template_id ?? ""), body });
       return answer(200, { type: "success", message: randomUUID().replace(/-/g, "").slice(0, 24) });
+    }
+    if (u.hostname === "api.resend.com") {
+      // A salon's own Resend account (Phase 18B), as Resend's API reference shows it: errors are { statusCode, message,
+      // name }. A key starting re_rejected is refused as an invalid one, re_restricted as a sending-only key (which
+      // can't list domains). The account's domains: salon.test and example.com verified, pending.test not yet.
+      const key = (init?.headers?.authorization ?? "").replace(/^Bearer /, "");
+      const fail = (status: number, name: string, message: string) => answer(status, { statusCode: status, name, message });
+      if (!key.startsWith("re_") || key.startsWith("re_rejected")) return fail(u.pathname === "/emails" ? 401 : 400, "validation_error", "API key is invalid");
+      if (u.pathname === "/domains" && (init?.method ?? "GET") === "GET") {
+        if (key.startsWith("re_restricted")) return fail(401, "restricted_api_key", "This API key is restricted to only send emails.");
+        const domain = (name: string, status: string) => ({ id: randomUUID(), name, status, created_at: "2026-12-01 10:00:00.000000+00", region: "us-east-1", capabilities: { sending: status === "verified" ? "enabled" : "disabled", receiving: "disabled" } });
+        return answer(200, { object: "list", has_more: false, data: [domain("salon.test", "verified"), domain("example.com", "verified"), domain("pending.test", "not_started")] });
+      }
+      if (u.pathname === "/emails" && init?.method === "POST") {
+        const body = json();
+        const from = String(body.from ?? "");
+        const fromEmail = (/<([^>]+)>$/.exec(from)?.[1] ?? from).toLowerCase();
+        const down = await redis.get(FAKE_MAIL_DOWN + fromEmail);
+        if (down === "auth") return fail(401, "validation_error", "API key is invalid");
+        if (down === "unreachable") return fail(503, "service_unavailable", "API is temporarily unavailable");
+        if (down === "ambiguous") throw new Error("socket hang up");
+        const domain = fromEmail.split("@")[1] ?? "";
+        if (!["salon.test", "example.com"].includes(domain)) return fail(403, "validation_error", `The ${domain} domain is not verified. Please, add and verify your domain.`);
+        const attachments = Array.isArray(body.attachments) ? (body.attachments as Array<{ filename?: string; content?: string }>).map((a) => ({ filename: a.filename, size: Buffer.byteLength(a.content ?? "", "base64") })) : [];
+        await keep({ provider: "resend", method: "emails", account: fromEmail, body: { from, to: body.to, subject: body.subject, reply_to: body.reply_to ?? null, attachments, idempotencyKey: init?.headers?.["idempotency-key"] ?? null } });
+        return answer(200, { id: randomUUID() });
+      }
+      return fail(404, "not_found", "The requested endpoint does not exist");
     }
     if (u.hostname === "graph.facebook.com") {
       // Meta's Graph API for WhatsApp, as its reference shows (PLAN.md review log #53-54). An error is Meta's shape.

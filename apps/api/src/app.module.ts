@@ -114,6 +114,7 @@ import { InventoryIoController } from "./modules/inventory/inventory-io.controll
 import { ChannelHooksController, ChannelsController, DevChannelsController } from "./modules/channels/channels.controller";
 import { TeamTelegramController, TeamTelegramService } from "./modules/messaging/team-telegram.service";
 import { ChannelsService } from "./modules/channels/channels.service";
+import { EmailSenderService } from "./modules/channels/email-sender.service";
 import { DevAiController, DevTeamBotController, DevWhatsAppController, TeamWhatsAppController, WaAiController, WaCatalogController, WaFlowHookController, WaFlowsController, WaTemplatesController, WhatsAppController, WhatsAppHooksController } from "./modules/whatsapp/whatsapp.controller";
 import { WaFlowService } from "./modules/whatsapp/wa-flow.service";
 import { SalonPorts } from "./modules/ai/salon-port";
@@ -355,6 +356,7 @@ export class AppModule {
         LowStockService,
         InventoryIoService,
         ChannelsService,
+        EmailSenderService,
         WhatsAppService,
         WaTemplatesService,
         WaInboundService,

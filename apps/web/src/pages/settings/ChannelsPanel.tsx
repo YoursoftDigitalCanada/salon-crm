@@ -7,6 +7,7 @@ import { Alert, apiFields, TextField, useErrorText, zodFields } from '../../auth
 import { Card, CardHead, Chip, Icon, Segmented } from '../../components/typed'
 import { api } from '../../lib/api'
 import { Confirm, PanelPending } from './common'
+import EmailSenderCard from './EmailSenderCard'
 import WhatsAppCard from './WhatsAppCard'
 import '../../styles/pages/settings-salon.css'
 
@@ -46,7 +47,7 @@ const FIELDS: Record<'telegram' | 'viber' | SmsProvider, Field[]> = {
 
 /**
  * Settings → Channels (PLAN.md §2I "Per-tenant credentials", review log #40): the salon's own WhatsApp number (review
- * log #54), Telegram bot, Viber bot and Twilio account, for reminders and the Inbox. The token is checked with the provider when saved, and never shown
+ * log #54), email sender (Phase 18B), Telegram bot, Viber bot and Twilio account, for reminders and the Inbox. The token is checked with the provider when saved, and never shown
  * again.
  */
 export default function ChannelsPanel() {
@@ -61,6 +62,7 @@ export default function ChannelsPanel() {
     <>
       {q.data.fake ? <Alert>{t('settings.channels.fake')}</Alert> : null}
       <WhatsAppCard />
+      <EmailSenderCard />
       {q.data.data.map((c, i) => (
         <Card key={c.channel} className="st-card" d={120 + i * 60}>
           <CardHead title={t(`settings.channels.${c.channel}.title`)} sub={t(`settings.channels.${c.channel}.sub`)} />

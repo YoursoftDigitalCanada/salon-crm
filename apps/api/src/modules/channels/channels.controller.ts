@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { parseTelegramUpdate, parseViberCallback } from "@salon/channels";
 import { Public, ZodPipe } from "@salon/server-kit";
-import { channelConnectSchema, channelTestSchema, type ChannelConnectInput, OWN_CHANNELS, type OwnChannel } from "@salon/shared";
+import { channelConnectSchema, channelTestSchema, type ChannelConnectInput, type EmailSenderInput, emailSenderSchema, OWN_CHANNELS, type OwnChannel } from "@salon/shared";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { Auth, type AuthContext, RequirePerm, type TenantAuth } from "../../common/auth-context";
@@ -12,6 +12,7 @@ import { InboxService } from "../messaging/inbox.service";
 import { NotifyService } from "../messaging/notify.service";
 import { TeamTelegramService } from "../messaging/team-telegram.service";
 import { ChannelsService } from "./channels.service";
+import { EmailSenderService } from "./email-sender.service";
 import { FAKE_BOX, type FakeCall } from "./fake";
 
 const channelOf = (c: string): OwnChannel => {
@@ -25,7 +26,39 @@ export class ChannelsController {
   constructor(
     private readonly channels: ChannelsService,
     private readonly notify: NotifyService,
+    private readonly emailSender: EmailSenderService,
   ) {}
+
+  /* The salon's own email sender (Phase 18B). Static paths: they win over :channel. */
+
+  @RequirePerm("settings.manage")
+  @Get("email")
+  emailView(@Auth() a: AuthContext) {
+    return this.emailSender.view(a as TenantAuth);
+  }
+
+  @RequirePerm("settings.manage")
+  @NoImpersonation()
+  @Put("email")
+  emailConnect(@Auth() a: AuthContext, @Body(new ZodPipe(emailSenderSchema)) d: EmailSenderInput) {
+    return this.emailSender.connect(a as TenantAuth, d);
+  }
+
+  @RequirePerm("settings.manage")
+  @NoImpersonation()
+  @Delete("email")
+  emailDisconnect(@Auth() a: AuthContext) {
+    return this.emailSender.disconnect(a as TenantAuth);
+  }
+
+  /** One email through the salon's sender to the signed-in user's own address. */
+  @RequirePerm("settings.manage")
+  @NoImpersonation()
+  @Post("email/test")
+  @HttpCode(200)
+  emailTest(@Auth() a: AuthContext) {
+    return this.emailSender.test(a as TenantAuth);
+  }
 
   @RequirePerm("settings.manage")
   @Get()

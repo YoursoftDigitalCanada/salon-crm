@@ -857,6 +857,37 @@
           "ended": "O seu número foi desligado na app WhatsApp Business ({{reason}}). Ligue-o novamente para o usar aqui.",
           "endedNoReason": "O seu número foi desligado na app WhatsApp Business. Ligue-o novamente para o usar aqui."
         }
+      },
+      "email": {
+        "title": "Remetente de e-mail",
+        "sub": "Os e-mails para os seus clientes (confirmações, lembretes, recibos, campanhas) a partir do seu próprio endereço",
+        "provider": "Enviado por",
+        "providers": {
+          "smtp": "Servidor SMTP",
+          "resend": "Resend"
+        },
+        "how_smtp": "Use as configurações SMTP do seu provedor de e-mail (Google Workspace, Microsoft 365, Zoho, sua hospedagem…). Entramos uma vez para conferir. E-mails da conta, como login e convites, continuam saindo de nós.",
+        "how_resend": "No Resend, verifique o seu domínio em Domains e crie uma chave de API (o acesso total permite conferir o domínio). O endereço do remetente deve ser desse domínio.",
+        "host": "Servidor SMTP",
+        "port": "Porta",
+        "security": "Segurança",
+        "securities": {
+          "tls": "TLS (geralmente porta 465)",
+          "starttls": "STARTTLS (geralmente porta 587)"
+        },
+        "securityHint": "A conexão é sempre criptografada: a sua senha nunca trafega em texto aberto.",
+        "user": "Usuário",
+        "password": "Senha",
+        "apiKey": "Chave de API",
+        "fromName": "Nome do remetente",
+        "fromEmail": "Endereço do remetente",
+        "replyTo": "Endereço de resposta",
+        "replyToHint": "Opcional: para onde vão as respostas, se não for o endereço do remetente.",
+        "saved": "Conectado. As configurações foram conferidas e guardadas; a senha ou a chave não serão mostradas de novo.",
+        "failing": "Com falha",
+        "lastError": "O último e-mail falhou ({{date}}): {{error}} Os e-mails saem pelo nosso remetente até voltar a funcionar; envie um e-mail de teste quando estiver resolvido.",
+        "disconnectBody": "Os e-mails para os seus clientes voltam a sair pelo nosso remetente, e a senha ou a chave é apagada.",
+        "test": "Enviar um e-mail de teste para mim"
       }
     },
     "waAlerts": {

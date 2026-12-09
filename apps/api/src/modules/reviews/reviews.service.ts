@@ -309,7 +309,8 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
     const { a, c, t, link, ids } = found;
     for (const id of ids) await this.notify.kick(tenantId, id);
     if (c.email)
-      this.mail.sendInBackground(
+      this.mail.sendAsSalonInBackground(
+        tenantId,
         mails.reviewRequest(t.name, c.email, {
           firstName: c.firstName,
           services: a.appointmentItems.map((i) => i.service.name).join(", "),
