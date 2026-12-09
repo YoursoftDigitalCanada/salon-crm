@@ -96,7 +96,7 @@ describe("AI replies on WhatsApp", () => {
     expect(reqs).toHaveLength(3);
     expect(reqs[0]!.instructions).toMatch(/WhatsApp assistant of .*Today is \w+ \d{4}-\d{2}-\d{2}, \d{2}:\d{2} in the salon's time zone \(Asia\/Kolkata\)/s);
     expect(reqs[0]!.instructions).toContain("ask their name");
-    expect(reqs[0]!.tools!.map((t) => t.name)).toEqual(["list_services", "check_availability", "book_appointment", "my_appointments", "cancel_appointment", "salon_info", "talk_to_human"]);
+    expect(reqs[0]!.tools!.map((t) => t.name)).toEqual(["list_services", "check_availability", "book_appointment", "my_appointments", "cancel_appointment", "salon_info", "talk_to_human", "search_knowledge"]);
     expect(reqs[0]!.input).toEqual([{ role: "user", content: "kal haircut with Asha milega?" }]);
     const services = outputs(reqs[1]!)[0]!;
     expect(services.data.services).toEqual(expect.arrayContaining([expect.objectContaining({ id: s.svc.cut, name: "Cut", minutes: 30, price: expect.stringContaining("500"), staff: expect.arrayContaining([{ id: asha, name: "Asha" }]) })]));
